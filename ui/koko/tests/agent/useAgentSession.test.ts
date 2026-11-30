@@ -2,7 +2,7 @@ import type { AgentClient } from "#koko/composables/agent/agentClient";
 import type { AgentSseConnection, AgentSseOptions } from "#koko/composables/agent/agentSse";
 import { AgentHttpError } from "#koko/composables/agent/agentClient";
 import { AgentStreamHttpError, createAgentSseParser } from "#koko/composables/agent/agentSse";
-import type { AgentDomain } from "#koko/composables/agent/types";
+import type { AgentDomain, AgentEvent } from "#koko/composables/agent/types";
 import { beforeEach, expect, it, vi } from "vitest";
 import { agentEventLifecycle } from "#koko/composables/agent/agentChatStream";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
@@ -56,7 +56,11 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function panelRecoveryHarness() {
+function panelRecoveryHarness(
+  domain: AgentDomain = "terminal",
+  beforeSendMessage?: (id: string) => void,
+  shouldHandleEvent?: (event: AgentEvent) => boolean
+) {
   const streams: AgentSseOptions[] = [];
   const stop = vi.fn();
   const onMessage = vi.fn();
@@ -79,12 +83,16 @@ function panelRecoveryHarness() {
   };
   const onHistoryReset = vi.fn();
   const onUnavailable = vi.fn();
+  const onInputLock = vi.fn();
   const controller = useAgentSession({
-    domain: "terminal",
+    domain,
     client: client as unknown as AgentClient,
     relay: new AgentToolRelay({ resourceSessionId: () => "resource-1", sendFrame: vi.fn() }),
     messageMetadata: () => ({}),
+    beforeSendMessage,
+    shouldHandleEvent,
     onMessage,
+    onInputLock,
     onAvailability: vi.fn(),
     onHistoryReset,
     onUnavailable,
@@ -93,7 +101,7 @@ function panelRecoveryHarness() {
       return { start: vi.fn(), stop } as unknown as AgentSseConnection;
     }
   });
-  return { client, controller, streams, onHistoryReset, onUnavailable, onMessage, stop };
+  return { client, controller, streams, onHistoryReset, onUnavailable, onMessage, onInputLock, stop };
 }
 
 it("replaces retry progress for the active run without adding chat messages, including on reconnect", async () => {
@@ -211,6 +219,131 @@ it("recovers an expired context request without clearing the conversation", asyn
     await controller.actions.dispose();
   }
 });
+
+it.each([false, true])("rechecks workspace dispatch after panel recovery (taken over: %s)", async (cancelled) => {
+  const panels: string[] = [];
+  const { client, controller } = panelRecoveryHarness("workspace", (messageId) => {
+    expect(messageId).toBe("message");
+    panels.push(controller.state.agentSessionId);
+    if (cancelled && panels.length > 1) throw new DOMException("Taken over", "AbortError");
+  });
+  await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+  client.sendMessage.mockRejectedValueOnce(new AgentHttpError(409, '{"code":"panel_expired"}'));
+  try {
+    const sending = controller.actions.sendMessage({
+      id: "message",
+      role: "user",
+      parts: [{ type: "text", text: "read" }]
+    });
+    if (cancelled) await expect(sending).rejects.toMatchObject({ name: "AbortError" });
+    else await sending;
+    expect(panels).toEqual(["panel-1", "panel-2"]);
+    expect(client.sendMessage.mock.calls.map(([id]) => id)).toEqual(cancelled ? ["panel-1"] : panels);
+  } finally {
+    await controller.actions.dispose();
+  }
+});
+
+it.each([false, true])(
+  "keeps the active workspace run after a late cancellation (cancel failed: %s)",
+  async (failed) => {
+    const { controller, streams, client, onInputLock } = panelRecoveryHarness("workspace");
+    await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+    try {
+      const stream = streams[0]!;
+      stream.onEvent({ type: "run.started", run_id: "one", seq: 1 });
+      if (failed) {
+        client.cancel.mockRejectedValueOnce(new Error("timeout"));
+        await expect(controller.actions.cancel()).rejects.toThrow("timeout");
+      } else await controller.actions.cancel();
+      expect(controller.state.activeRunId).toBe("");
+      stream.onEvent({ type: "run.started", run_id: "two", seq: 2, payload: { input_locked: true } });
+      stream.onEvent({ type: "run.cancelled", run_id: "one", seq: 3, payload: { input_locked: false } });
+      expect(onInputLock).toHaveBeenLastCalledWith(true);
+      await controller.actions.cancel();
+      expect(client.cancel).toHaveBeenLastCalledWith("panel-1", "resource-1", "two");
+    } finally {
+      await controller.actions.dispose();
+    }
+  }
+);
+
+it.each(["tool.cancel", "tool.result"] as const)(
+  "keeps %s for a pending workspace tool after takeover",
+  async (type) => {
+    let stopped = false;
+    const { controller, streams, onMessage } = panelRecoveryHarness(
+      "workspace",
+      undefined,
+      (event) => !stopped || event.type === "run.cancelled"
+    );
+    await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+    try {
+      const emit = streams[0]!.onEvent;
+      const call = { run_id: "one", tool_call_id: "call" };
+      emit({ ...call, type: "tool.call", seq: 1, payload: { tool_name: "navigate_workspace" } });
+      stopped = true;
+      onMessage.mockClear();
+      emit({ ...call, type, seq: 2, tool_call_id: "unrelated" });
+      emit({ ...call, type, seq: 3, payload: { status: "success", done: true } });
+      emit({ type: "run.cancelled", seq: 4, run_id: "one" });
+      const receipts = onMessage.mock.calls
+        .flatMap(([message]) => message.parts)
+        .filter((part) => part.type === "data-agent-tool");
+      expect(receipts).toMatchObject([
+        { data: { toolCallId: "call", status: type === "tool.cancel" ? "cancelled" : "success" } }
+      ]);
+    } finally {
+      await controller.actions.dispose();
+    }
+  }
+);
+
+it.each(["accepted", "queued"])(
+  "ends a %s workspace task if the panel expires before the run starts",
+  async (stage) => {
+    const { controller, streams, onUnavailable } = panelRecoveryHarness("workspace");
+    await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+    try {
+      await controller.actions.sendMessage({ id: "message", role: "user", parts: [{ type: "text", text: "read" }] });
+      if (stage === "queued") streams[0]!.onEvent({ type: "run.queued", run_id: "run-1", seq: 1 });
+      const expired = new AgentStreamHttpError(409, '{"code":"panel_closed"}');
+      streams[0]!.onUnavailable?.(expired);
+      await vi.waitFor(() => expect(controller.state.agentSessionId).toBe("panel-2"));
+      expect(onUnavailable).toHaveBeenCalledWith(expired);
+    } finally {
+      await controller.actions.dispose();
+    }
+  }
+);
+
+it.each(["takeover", "completed"])(
+  "does not revive a workspace run when its HTTP response arrives after %s",
+  async (end) => {
+    const { controller, client, streams } = panelRecoveryHarness("workspace");
+    await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+    try {
+      const pending = deferred<{ run_id: string }>();
+      client.sendMessage.mockReturnValueOnce(pending.promise);
+      const sending = controller.actions.sendMessage({
+        id: "message",
+        role: "user",
+        parts: [{ type: "text", text: "read" }]
+      });
+      expect(client.sendMessage).toHaveBeenCalledOnce();
+      if (end === "takeover") await controller.actions.cancel();
+      else {
+        streams[0]!.onEvent({ type: "run.started", run_id: "one", seq: 1 });
+        streams[0]!.onEvent({ type: "run.completed", run_id: "one", seq: 2 });
+      }
+      pending.resolve({ run_id: "one" });
+      await sending;
+      expect(controller.state.activeRunId).toBe("");
+    } finally {
+      await controller.actions.dispose();
+    }
+  }
+);
 
 it("coalesces heartbeat and SSE expiry, cancels the old run and ignores old events", async () => {
   const { client, controller, streams, onUnavailable } = panelRecoveryHarness();
@@ -2229,4 +2362,78 @@ it("forwards an MCP error response as a completed tool result", async () => {
   expect(onUnavailable).not.toHaveBeenCalled();
   await expect(controller.actions.receiveKokoFrame(errorResponse)).resolves.toBe(false);
   controller.actions.dispose();
+});
+
+it("reports confirmed desktop actions and restores unconfirmed actions from workspace history", async () => {
+  const { client, controller, streams, onMessage } = panelRecoveryHarness("workspace");
+  await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+  const stream = streams[0]!;
+  stream.onEvent({
+    type: "run.failed",
+    seq: 1,
+    payload: {
+      error_code: "model_invalid_request",
+      reason: "PRIVATE INPUT",
+      failure: { completed_steps: [{ tool_name: "desktop_act", status: "success" }] }
+    }
+  });
+  expect(onMessage.mock.calls.at(-1)![0].parts).toEqual([
+    {
+      type: "data-error",
+      data: {
+        code: "model_invalid_request",
+        review: {
+          checkDesktopModel: false,
+          desktopCompleted: true,
+          desktopUnconfirmed: false,
+          reconnectUnconfirmed: false
+        }
+      }
+    }
+  ]);
+  client.history.mockResolvedValueOnce({
+    events: [
+      {
+        type: "run.interrupted",
+        seq: 2,
+        payload: {
+          failure: {
+            completed_steps: [{ tool_name: "desktop_read_screen" }],
+            uncertain_steps: [{ tool_name: "desktop_act" }, { tool_name: "reconnect_session" }]
+          }
+        }
+      }
+    ],
+    next_cursor: 2,
+    has_more: false
+  });
+  await stream.onCursorExpired!(1);
+  expect(onMessage.mock.calls.at(-1)![0].parts).toContainEqual({
+    type: "data-agent-notice",
+    data: {
+      code: "run.interrupted",
+      review: {
+        checkDesktopModel: false,
+        desktopCompleted: false,
+        desktopUnconfirmed: true,
+        reconnectUnconfirmed: true
+      }
+    }
+  });
+  await controller.actions.dispose();
+});
+
+it("presents a stable workspace model error without exposing provider input or diagnostics", () => {
+  const message = agentEventToUiMessage(
+    {
+      type: "run.failed",
+      seq: 1,
+      run_id: "run",
+      payload: { error_code: "desktop_model_image_rejected", reason: "PRIVATE INPUT", detail: "PRIVATE DETAILS" }
+    },
+    "workspace",
+    {}
+  );
+  expect(message?.parts).toEqual([{ type: "data-error", data: { code: "desktop_model_image_rejected" } }]);
+  expect(JSON.stringify(message)).not.toContain("PRIVATE");
 });

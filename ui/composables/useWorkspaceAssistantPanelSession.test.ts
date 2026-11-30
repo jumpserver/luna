@@ -1,3 +1,5 @@
+import type { LionWorkspaceSessionController } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
+import { registerLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { effectScope, nextTick, reactive, shallowReactive, shallowRef } from "vue";
@@ -25,7 +27,8 @@ vi.mock("./useWorkspaceAssistantSession", () => ({
   workspaceAssistantScopeId: () => `scope-${mocks.nextId++}`,
   ensureWorkspaceAssistantSession: (scopeId: string, _runtime: unknown, tabId: string) => {
     if (!mocks.sessions.has(scopeId)) {
-      mocks.sessions.set(scopeId, { scopeId, tabId, draft: "", messages: [] });
+      const messages = shallowRef<unknown[]>([]);
+      mocks.sessions.set(scopeId, { scopeId, tabId, draft: "", messages: messages.value, chat: { messages } });
     }
     return mocks.sessions.get(scopeId);
   },
@@ -227,6 +230,70 @@ describe("tab-scoped workspace assistant conversations", () => {
     scope.stop();
   });
 
+  it("keeps a suspended desktop conversation and its draft until the connection changes", async () => {
+    const { scope, runtime, panel } = setup();
+    const identity = shallowRef({});
+    const available = shallowRef(false);
+    const previous = panel.session.value!;
+    previous.draft = "workspace draft";
+    const release = registerLionWorkspaceSession("pane-a", {
+      computerUse: {
+        getSessionId: () => (available.value ? "same-lion-session" : null),
+        getConnectionIdentity: () => identity.value
+      }
+    } as unknown as LionWorkspaceSessionController);
+    try {
+      const tab = runtime.tabs.tabs.value[0]!;
+      Object.assign(tab.panes[0]!, { orgId: "org", status: "connected", assetName: "Desktop" });
+      runtime.tabs.tabs.value = [...runtime.tabs.tabs.value];
+      await nextTick();
+      expect(panel.session.value).toBe(previous);
+      expect(panel.desktopSuspended.value).toBe(false);
+      available.value = true;
+      await nextTick();
+      const connected = panel.session.value!;
+      expect(connected).not.toBe(previous);
+      connected.draft = "continue on this desktop";
+      available.value = false;
+      await nextTick();
+      expect(panel.desktopSuspended.value).toBe(true);
+      panel.newSession();
+      await nextTick();
+      expect(panel.session.value).toBe(connected);
+      expect(mocks.interrupt).not.toHaveBeenCalled();
+      runtime.tabs.activePaneId.value = "pane-a-2";
+      await nextTick();
+      expect(panel.desktopSuspended.value).toBe(false);
+      expect(panel.session.value).toBe(previous);
+      expect(previous.draft).toBe("workspace draft");
+      runtime.tabs.activePaneId.value = "pane-a";
+      await nextTick();
+      available.value = true;
+      await nextTick();
+      expect(panel.session.value).toBe(connected);
+      expect(connected.draft).toBe("continue on this desktop");
+      expect(mocks.dispose).not.toHaveBeenCalledWith(connected.scopeId);
+      identity.value = {};
+      await nextTick();
+      expect(panel.session.value).not.toBe(connected);
+      expect(mocks.dispose).toHaveBeenCalledWith(connected.scopeId);
+      const replacement = panel.session.value!;
+      expect(panel.desktopSuspended.value).toBe(false);
+      panel.newSession();
+      await nextTick();
+      expect(mocks.interrupt).toHaveBeenCalledWith(replacement.scopeId);
+      const reconnected = panel.session.value!;
+      expect(reconnected).not.toBe(replacement);
+      expect(reconnected).not.toBe(previous);
+      release();
+      await nextTick();
+      expect(mocks.dispose).toHaveBeenCalledWith(reconnected.scopeId);
+    } finally {
+      release();
+      scope.stop();
+    }
+  });
+
   it("restores each nested target conversation and reports background tasks for its tab", async () => {
     mocks.terminalSessions.set("child-a", { paneId: "child-a", ownerId: "pane-a" });
     mocks.terminalSessions.set("child-b", { paneId: "child-b", ownerId: "pane-a" });
@@ -369,6 +436,67 @@ describe("tab-scoped workspace assistant conversations", () => {
     await nextTick();
     expect(panel.session.value).toBe(replacement);
     scope.stop();
+  });
+
+  it.each(["pending", "completed"])("keeps the %s connection task accessible on the first desktop", async (status) => {
+    const { scope, runtime, panel } = setup();
+    const identity = shallowRef({});
+    const release = registerLionWorkspaceSession("rdp", {
+      computerUse: { getSessionId: () => "session", getConnectionIdentity: () => identity.value }
+    } as unknown as LionWorkspaceSessionController);
+    try {
+      runtime.tabs.tabs.value = [];
+      runtime.tabs.activeTabId.value = "";
+      await nextTick();
+      const original = panel.session.value!;
+      const confirmLogin = () =>
+        original.chat.messages.value.push({
+          id: "result",
+          role: "assistant",
+          parts: [{ type: "text", text: "login confirmed" }]
+        });
+      if (status === "pending") mocks.busyScopes.add(original.scopeId);
+      else confirmLogin();
+      const pane = { id: "rdp", status: "connecting", orgId: "org" };
+      runtime.tabs.tabs.value = [{ id: "remote", panes: [pane] }];
+      runtime.tabs.activeTabId.value = "remote";
+      runtime.tabs.activePaneId.value = pane.id;
+      await nextTick();
+      if (status === "completed") {
+        runtime.tabs.tabs.value = [...runtime.tabs.tabs.value, { id: "other", panes: [] }];
+        runtime.tabs.activeTabId.value = "other";
+        await nextTick();
+      }
+      pane.status = "connected";
+      runtime.tabs.tabs.value = [...runtime.tabs.tabs.value];
+      runtime.tabs.activeTabId.value = "remote";
+      await nextTick();
+      if (status === "pending") {
+        expect(panel.session.value).toBe(original);
+        expect(panel.conversation.value).toBe("workspace");
+      } else expect(panel.conversation.value).toBe("desktop");
+      panel.switchConversation("desktop");
+      const desktop = panel.session.value!;
+      expect(desktop).not.toBe(original);
+      expect(panel.conversation.value).toBe("desktop");
+      if (mocks.busyScopes.delete(original.scopeId)) confirmLogin();
+      panel.switchConversation("workspace");
+      expect(panel.scopeId.value).toBe(original.scopeId);
+      expect(panel.session.value?.chat.messages.value[0]?.parts).toEqual([{ type: "text", text: "login confirmed" }]);
+      expect(mocks.interrupt).not.toHaveBeenCalled();
+      identity.value = {};
+      await nextTick();
+      panel.switchConversation("workspace");
+      expect(panel.session.value).not.toBe(original);
+      expect(panel.conversation.value).toBe("");
+      expect(mocks.dispose).toHaveBeenCalledWith(desktop.scopeId);
+      runtime.tabs.tabs.value = [];
+      await nextTick();
+      expect(mocks.dispose).toHaveBeenCalledWith(original.scopeId);
+    } finally {
+      release();
+      scope.stop();
+    }
   });
 
   it("moves a pre-tab conversation to the first opened tab", async () => {
