@@ -923,7 +923,31 @@
     "CommandsHistoryEmpty": "Bu varlıkta henüz kaydedilmiş komut yok",
     "CommandsInsert": "Komut Satırına Yapıştır",
     "CommandsRun": "Çalıştır",
-    "CommandsBroadcast": "Bu komut {count} terminale gönderilecek."
+    "CommandsBroadcast": "Bu komut {count} terminale gönderilecek.",
+    "LunaAiCapabilityDesktop": "Geçerli masaüstünü denetle",
+    "DesktopModelCheck": {
+      "check": "Masaüstü modelini kontrol et",
+      "checking": "Model kontrol ediliyor…",
+      "test_image": "Masaüstünüzün ekran görüntüsü alınmaz. Kontrol için bir test görüntüsü kullanılır.",
+      "desktop_model_ready": "Model test masaüstünde ekranı tanıdı, giriş alanına tıkladı, kodu girdi ve sonucu okudu.",
+      "desktop_model_tools_unverified": "Araç çağrıları doğrulanamadı. Model ve ağ geçidi ayarlarını kontrol edip tekrar deneyin.",
+      "desktop_model_image_rejected": "Model veya ağ geçidi, aracın döndürdüğü görüntüyü reddetti. Görüntü girişini etkinleştirin ve ağ geçidinin araç sonuçlarındaki görüntüleri ilettiğinden emin olun.",
+      "desktop_model_target_unverified": "Model test görüntüsündeki giriş alanını bulamadı. Tekrar deneyin veya arayüz öğelerinin konumunu daha doğru belirleyen bir görüntü modeli seçin.",
+      "desktop_model_image_unverified": "Model ilk görüntüdeki veya sonuç görüntüsündeki doğrulama kodunu okuyamadı. Modelin görüntüleri desteklediğini ve ağ geçidinin araç sonuçlarındaki görüntüleri ilettiğini kontrol edip tekrar deneyin.",
+      "desktop_model_responses_unavailable": "Bu uç nokta Responses API'yi desteklemiyor. Uyumlu bir uç nokta seçin.",
+      "desktop_model_endpoint_unverified": "Yapılandırılan model uç noktasına ulaşılamadı. Temel URL'yi ve model adını kontrol edin. Ağ geçidinin POST /v1/responses isteğini desteklediğinden emin olun.",
+      "desktop_model_check_unavailable": "Model kontrolü geçici olarak kullanılamıyor. Daha sonra tekrar deneyin veya bir yöneticiden model hizmetini kontrol etmesini isteyin.",
+      "model_authentication": "Model hizmeti kimlik bilgilerini reddetti. Bir yöneticiden yapılandırılan anahtarı kontrol etmesini isteyin.",
+      "model_rate_limit": "Model hizmetinin istek sınırına ulaşıldı veya kotası doldu. Daha sonra tekrar deneyin veya kotayı kontrol edin.",
+      "model_timeout": "Model hizmeti zaman aşımına uğradı. Daha sonra tekrar deneyin veya ağ geçidini kontrol edin.",
+      "login_required": "Bu kontrolü çalıştırmak için JumpServer'da yeniden oturum açın.",
+      "permission_denied": "Hesabınızın bu kontrolü çalıştırma yetkisi yok. Erişim için bir yöneticiye başvurun.",
+      "check_not_found": "Bu Kael kurulumunda model kontrolü için uç nokta yok. Luna ve KoKo sürümlerinin uyumlu olduğunu kontrol edin.",
+      "check_rate_limited": "Çok fazla kontrol isteği gönderildi. Biraz bekleyip tekrar deneyin."
+    },
+    "LunaAiDesktopInterrupted": "Masaüstü denetimi duraklatıldı. Devam etmek için yeni bir istek gönderin.",
+    "LunaAiTool_desktop_read_screen": "Masaüstü ekranını oku",
+    "LunaAiTool_desktop_act": "Masaüstünü denetle"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Uzak SFTP'ye bağlan",

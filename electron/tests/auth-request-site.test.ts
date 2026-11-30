@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { stripTypeScriptTypes } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import { normalizeCompatibilitySite } from "../src/auth/compatibility.ts";
 import { parseUrl } from "../src/shared/url.ts";
 
 // Exercise request paths without starting Electron, like the auth-language checks.
@@ -27,7 +28,11 @@ function setup(env: Record<string, string> = {}, origin = "https://jumpserver.te
   const auth = runInNewContext(script, {
     process: { env },
     parseUrl,
+    normalizeCompatibilitySite,
     URL,
+    Blob,
+    ArrayBuffer,
+    FormData,
     AbortSignal,
     TextDecoder,
     electronLog: { warn() {}, info() {} }
@@ -42,6 +47,62 @@ function setup(env: Record<string, string> = {}, origin = "https://jumpserver.te
   });
   return { auth, requests, session };
 }
+
+test("uses the bound desktop login to upload screen bytes to its Kael tool call", async () => {
+  const { auth, requests, session } = setup();
+  const call = {
+    service: "kael",
+    method: "POST",
+    path: "/kael/api/v1/tool-calls/call-1/screen",
+    orgId: session.orgId,
+    desktopScreen: {
+      site: session.origin,
+      accountId: session.sessionKey,
+      bytes: new Uint8Array([1, 2]).buffer,
+      mediaType: "image/png",
+      runId: "run-1",
+      panelId: "panel-1"
+    }
+  };
+  await auth.apiRequest(call);
+  const { init, url } = requests[0];
+  assert.equal(url, "https://jumpserver.test/kael/api/v1/tool-calls/call-1/screen");
+  assert.equal(new Headers(init.headers).get("Authorization"), "Bearer test-token");
+  assert.equal(new Headers(init.headers).get("Content-Type"), null);
+  const encoded = new Request(url, { method: "POST", headers: init.headers, body: init.body });
+  assert.match(encoded.headers.get("Content-Type")!, /^multipart\/form-data; boundary=/);
+  const body = await encoded.formData();
+  assert.equal(body.get("panel_session_id"), "panel-1");
+  assert.equal(body.get("run_id"), "run-1");
+  assert.equal((body.get("file") as File).size, 2);
+  await assert.rejects(auth.apiRequest({ ...call, path: "/api/v1/other" }), /Invalid Kael desktop screen/);
+  await assert.rejects(auth.apiRequest({ ...call, body: {} }), /Invalid Kael desktop screen/);
+  for (const overrides of [{ site: "https://another.test" }, { accountId: "other-login" }])
+    await assert.rejects(
+      auth.apiRequest({ ...call, desktopScreen: { ...call.desktopScreen, ...overrides } }),
+      /login changed/
+    );
+  await assert.rejects(auth.apiRequest({ ...call, orgId: "another-org" }), /login changed/);
+  assert.equal(requests.length, 1);
+});
+
+test("checks the desktop model with no payload and refuses a stale renderer login", async () => {
+  const { auth, requests, session } = setup({}, "https://jumpserver.test/site");
+  const request = {
+    service: "kael",
+    path: "/kael/api/v1/desktop-model-check",
+    method: "POST",
+    orgId: session.orgId,
+    timeoutMs: 130_000,
+    expectedLogin: { site: session.origin, accountId: session.sessionKey }
+  };
+  await auth.apiRequest(request);
+  assert.equal(requests[0].url, "https://jumpserver.test/site/kael/api/v1/desktop-model-check");
+  assert.equal(requests[0].init.body, undefined);
+  assert.equal(new Headers(requests[0].init.headers).get("X-JMS-ORG"), session.orgId);
+  await assert.rejects(auth.apiRequest({ ...request, orgId: "other" }), /login changed/);
+  assert.equal(requests.length, 1);
+});
 
 function setupFreshToken(exchangeToken: () => Promise<Record<string, unknown>>) {
   const auth = runInNewContext(freshTokenScript, { electronLog: { warn() {} } });

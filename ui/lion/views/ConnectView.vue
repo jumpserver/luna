@@ -57,6 +57,7 @@ let ticketRefreshPromise: Promise<string> | null = null;
 
 const {
   guaDisplay,
+  computerUse,
   connectToGuacamole,
   connectStatus,
   disconnected,
@@ -444,6 +445,7 @@ const shareAdapter = useLionSessionShareAdapter({
 });
 
 const controller = {
+  computerUse,
   actionPermission: action_permission,
   disconnected,
   autoFit,

@@ -1,0 +1,289 @@
+import type { AgentMcpManifest } from "#koko/composables/agent/types";
+import type { AgentSessionOptions } from "#koko/composables/agent/useAgentSession";
+import type { LionWorkspaceSessionController } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
+import { afterEach, expect, it, vi } from "vitest";
+import { shallowRef } from "vue";
+import { registerLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
+import {
+  disposeWorkspaceAssistantSession,
+  ensureWorkspaceAssistantSession,
+  isWorkspaceDesktopInterrupted,
+  submitWorkspaceAssistantPrompt
+} from "./useWorkspaceAssistantSession";
+import { desktopConversationKey, desktopTarget } from "./workspaceDesktopTools";
+
+const mocks = vi.hoisted(() => ({
+  createAgent: vi.fn(),
+  upload: vi.fn()
+}));
+vi.mock("#koko/composables/agent/useAgentSession", () => ({ useAgentSession: mocks.createAgent }));
+vi.mock("#koko/composables/agent/agentClient", async (original) => ({
+  ...(await original<typeof import("#koko/composables/agent/agentClient")>()),
+  uploadDesktopScreen: mocks.upload
+}));
+vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => ({ currentUser: null }) }));
+
+const scopeId = "desktop-test";
+const cleanups: Array<() => void> = [];
+afterEach(() => {
+  disposeWorkspaceAssistantSession(scopeId);
+  cleanups.splice(0).forEach((cleanup) => cleanup());
+  vi.clearAllMocks();
+});
+
+function surface(id: string) {
+  const identity = shallowRef({});
+  const revision = shallowRef(0);
+  const frame = { frameId: id, image: new Blob(["test"], { type: "image/png" }), width: 640, height: 480 };
+  const controller = {
+    getSessionId: () => `lion-session-${id}`,
+    getConnectionIdentity: () => identity.value,
+    getInputRevision: () => revision.value,
+    capture: vi.fn().mockResolvedValue(frame),
+    act: vi.fn().mockResolvedValue({ ...frame, frameId: `${id}-after` })
+  };
+  cleanups.push(
+    registerLionWorkspaceSession(id, { computerUse: controller } as unknown as LionWorkspaceSessionController)
+  );
+  return { id, controller, identity, revision, frame };
+}
+
+async function run(target = "auto") {
+  const first = surface("one");
+  const second = surface("two");
+  const panes = [first, second].map(({ id }) => ({ id, status: "connected", assetName: `host ${id}`, orgId: "org" }));
+  const tab = { id: "tab", panes };
+  const activePaneId = shallowRef(first.id);
+  const runtime = {
+    userInfoStore: {
+      currentUser: { org: { id: "org" } },
+      currentSite: "site",
+      currentAccountId: "user",
+      loggedIn: true
+    },
+    tabs: { tabs: shallowRef([tab]), activePaneId, getTabById: (id: string) => (id === tab.id ? tab : null) },
+    automation: {
+      snapshot: shallowRef({ revision: 7, candidates: [] }),
+      uiRevision: shallowRef(7),
+      clearAssetSelectionRequest() {}
+    }
+  };
+  let opts!: AgentSessionOptions;
+  let manifest!: AgentMcpManifest;
+  const state = { agentSessionId: "panel", activeRunId: "run", available: true, registrationIds: {} };
+  const resolveApproval = vi.fn();
+  const received = vi.fn(async (frame: unknown) => {
+    const result = opts.relay.consumeKokoFrame(frame);
+    result?.complete(true);
+    return result?.payload;
+  });
+  mocks.createAgent.mockImplementation((options: AgentSessionOptions) => {
+    opts = options;
+    return {
+      state,
+      actions: {
+        attachManifest: async (value: AgentMcpManifest) => {
+          manifest = value;
+          state.registrationIds = Object.fromEntries(value.tools.map((tool) => [tool.name, `reg-${tool.name}`]));
+          options.onAvailability(true);
+        },
+        updateContext: vi.fn(),
+        sendMessage: async () =>
+          options.onMessage({
+            id: "started",
+            role: "assistant",
+            metadata: { agentEventType: "run.started", agentRunId: state.activeRunId },
+            parts: [{ type: "data-progress", data: { state: "running" } }]
+          }),
+        receiveKokoFrame: received,
+        resolveApproval,
+        dispose: vi.fn()
+      }
+    };
+  });
+  const session = ensureWorkspaceAssistantSession(
+    scopeId,
+    runtime as unknown as Parameters<typeof ensureWorkspaceAssistantSession>[1],
+    tab.id
+  );
+  session.target = target;
+  mocks.upload.mockResolvedValue("screen-ref");
+  await submitWorkspaceAssistantPrompt("Inspect the open desktop", scopeId);
+  let seq = 0;
+  async function call(name: string, args: Record<string, unknown>, runId = state.activeRunId) {
+    const index = ++seq;
+    opts.relay.forwardAgentEvent({
+      seq: index,
+      type: "tool.call",
+      tool_call_id: `call-${index}`,
+      run_id: runId,
+      payload: {
+        id: `rpc-${index}`,
+        registration_id: `reg-${name}`,
+        invocation_id: `invoke-${index}`,
+        revision: manifest.revision,
+        tool_name: name,
+        arguments: args
+      }
+    });
+    await vi.waitFor(() => expect(received).toHaveBeenCalledTimes(index));
+    return await received.mock.results[index - 1]!.value;
+  }
+  async function finishRun() {
+    opts.onMessage({
+      id: "finished",
+      role: "assistant",
+      metadata: { agentEventType: "run.completed", agentRunId: state.activeRunId },
+      parts: [{ type: "data-progress", data: { state: "completed" } }]
+    });
+    await vi.waitFor(() => expect(session.chat.status.value).toBe("ready"));
+  }
+  return {
+    call,
+    first,
+    second,
+    panes,
+    activePaneId,
+    state,
+    session,
+    runtime,
+    finishRun,
+    present: opts.onMessage,
+    resolveApproval
+  };
+}
+
+it("dispatches screenshot, input and post-action screenshot on the original surface across pane focus changes", async () => {
+  const { call, first, second, activePaneId, session } = await run();
+  expect(session.runContext?.desktop_target).toEqual({
+    pane_id: "one",
+    session_id: "lion-session-one",
+    label: "host one"
+  });
+  activePaneId.value = second.id;
+  expect(await call("desktop_read_screen", {})).toMatchObject({
+    status: "success",
+    result: { frame_id: "one", frame_ref: "screen-ref", width: 640, height: 480 }
+  });
+  expect(mocks.upload).toHaveBeenCalledWith(
+    { site: "site", accountId: "user", organizationId: "org", panelId: "panel", runId: "run", toolCallId: "call-1" },
+    first.frame.image,
+    expect.any(AbortSignal),
+    expect.any(Function)
+  );
+  const action = { kind: "click", x: 100, y: 200 };
+  expect(await call("desktop_act", { frame_id: "one", action })).toMatchObject({
+    status: "success",
+    result: { frame_id: "one-after", frame_ref: "screen-ref" }
+  });
+  expect(first.controller.act).toHaveBeenCalledWith("one", action, expect.any(AbortSignal));
+  expect(second.controller.capture).not.toHaveBeenCalled();
+  expect(second.controller.act).not.toHaveBeenCalled();
+});
+
+it("rejects previous runs and same-pane reconnections, even when Lion reuses its session id", async () => {
+  const { call, first, panes } = await run();
+  expect(await call("desktop_read_screen", {}, "other")).toMatchObject({ status: "error" });
+  const pane = panes[0] as Parameters<typeof desktopTarget>[0];
+  const oldKey = desktopConversationKey(desktopTarget(pane, "org"));
+  first.identity.value = {};
+  expect(desktopConversationKey(desktopTarget(pane, "org"))).not.toBe(oldKey);
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+  expect(first.controller.capture).not.toHaveBeenCalled();
+  expect(mocks.upload).not.toHaveBeenCalled();
+});
+
+it("keeps workspace-only requests from reading an open desktop", async () => {
+  const { call, session, first } = await run("workspace");
+  expect(session.runContext?.desktop_target).toBeUndefined();
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+  expect(first.controller.capture).not.toHaveBeenCalled();
+});
+
+it("drops a frame when its connection changes during capture and reports completed input if its upload fails", async () => {
+  const { call, first } = await run();
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
+  mocks.upload.mockRejectedValueOnce(new Error("Screen upload failed"));
+  expect(await call("desktop_act", { frame_id: "one", action: { kind: "key", keys: ["Enter"] } })).toMatchObject({
+    status: "error",
+    error: { message: expect.stringMatching(/action was sent.*read the screen/i) }
+  });
+  first.controller.capture.mockImplementation(async () => {
+    first.identity.value = {};
+    return first.frame;
+  });
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+  expect(mocks.upload).toHaveBeenCalledTimes(2);
+});
+
+it("requires a frame received in this run and retires it after one action", async () => {
+  const { call, first } = await run();
+  const args = { frame_id: "one", action: { kind: "key", keys: ["Enter"] } };
+  expect(await call("desktop_act", args)).toMatchObject({
+    status: "error",
+    error: { message: expect.stringMatching(/frame_id/) }
+  });
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
+  expect(await call("desktop_act", args)).toMatchObject({ status: "success" });
+  expect(await call("desktop_act", args)).toMatchObject({ status: "error" });
+  expect(first.controller.act).toHaveBeenCalledTimes(1);
+});
+
+it("stops every remaining desktop action and read after manual takeover without rotating the conversation", async () => {
+  const { call, first, panes, finishRun, state } = await run();
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
+  const pane = panes[0] as Parameters<typeof desktopTarget>[0];
+  const key = desktopConversationKey(desktopTarget(pane, "org"));
+  expect(isWorkspaceDesktopInterrupted(scopeId)).toBe(false);
+  first.revision.value++;
+  expect(isWorkspaceDesktopInterrupted(scopeId)).toBe(true);
+  expect(desktopConversationKey(desktopTarget(pane, "org"))).toBe(key);
+  expect(await call("desktop_act", { frame_id: "one", action: { kind: "click", x: 1, y: 1 } })).toMatchObject({
+    status: "error",
+    error: { message: expect.stringMatching(/new user request/) }
+  });
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+  expect(first.controller.act).not.toHaveBeenCalled();
+  expect(first.controller.capture).toHaveBeenCalledTimes(1);
+  await finishRun();
+  state.activeRunId = "new-run";
+  await submitWorkspaceAssistantPrompt("Read the screen again", scopeId);
+  expect(isWorkspaceDesktopInterrupted(scopeId)).toBe(false);
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
+});
+
+it.each(["site", "org", "registration", "panel", "run"] as const)(
+  "rejects a changed %s binding before capture",
+  async (change) => {
+    const { call, first, runtime, state } = await run();
+    if (change === "site") runtime.userInfoStore.currentSite = "another";
+    if (change === "org") runtime.userInfoStore.currentUser.org.id = "new-org";
+    if (change === "panel") state.agentSessionId = "new-panel";
+    if (change === "run") state.activeRunId = "new-run";
+    if (change === "registration") state.registrationIds = { desktop_read_screen: "replaced" };
+    expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+    expect(first.controller.capture).not.toHaveBeenCalled();
+  }
+);
+
+it("shows desktop approvals against their original target and leaves the decision with the user", async () => {
+  const { present, session, resolveApproval } = await run();
+  const approval = {
+    id: "approval",
+    tool: "desktop_act",
+    runId: "run",
+    resolved: false,
+    desktopLabel: "",
+    arguments: { frame_id: "one", action: { kind: "click", x: 10, y: 20 } }
+  };
+  present({ id: "approval-requested", role: "assistant", parts: [{ type: "data-approval", data: approval }] });
+  expect(session.runtimeState).toBe("waiting_approval");
+  expect(approval.desktopLabel).toBe("host one");
+  expect(resolveApproval).not.toHaveBeenCalled();
+  present({
+    id: "approval-resolved",
+    role: "assistant",
+    parts: [{ type: "data-approval", data: { ...approval, resolved: true } }]
+  });
+  expect(session.runtimeState).toBe("running");
+});

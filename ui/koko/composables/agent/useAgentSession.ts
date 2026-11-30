@@ -13,6 +13,7 @@ import type { EffectScope, Ref } from "vue";
 import { effectScope, reactive, watch } from "vue";
 import { useAiPreferences } from "~/shared/aiPreferences";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
+import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { useDesktopCodexSession } from "./localCodexClient";
 import type { AgentSessionClient } from "./localCodexClient";
@@ -572,7 +573,10 @@ export function agentEventToUiMessage(
   if (event.type === "run.failed") {
     part = {
       type: "data-error",
-      data: { ...payload, code: payload.error_code || "run_failed", message: payload.reason || "Agent run failed" }
+      data:
+        domain === "workspace" && desktopModelErrorKey(payload.error_code)
+          ? { code: payload.error_code }
+          : { ...payload, code: payload.error_code || "run_failed", message: payload.reason || "Agent run failed" }
     };
   }
   if (event.type === "approval.requested") {
