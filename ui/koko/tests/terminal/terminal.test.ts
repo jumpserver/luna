@@ -233,6 +233,7 @@ function startContextMenuInput(overrides: {
   let onSelectionChange!: () => void;
   let onKey: (event: { key: string }) => void = () => {};
   let keyHandler: (event: KeyboardEvent) => boolean = () => true;
+  const paste = vi.fn((text: string) => onData(text));
   const input = useKokoTerminalInput({
     container: shallowRef(container as HTMLElement),
     terminal: ref({
@@ -250,7 +251,7 @@ function startContextMenuInput(overrides: {
         onKey = handler;
         return { dispose: vi.fn() };
       },
-      paste: (text: string) => onData(text),
+      paste,
       onResize: vi.fn(),
       onSelectionChange: (handler: () => void) => {
         onSelectionChange = handler;
@@ -281,6 +282,7 @@ function startContextMenuInput(overrides: {
     input,
     onContextMenu,
     send,
+    paste,
     onData,
     onSelectionChange,
     onKey: (key: string) => onKey({ key }),
@@ -351,7 +353,7 @@ it.each([false, true])("preserves the terminal interrupt policy while locked (re
 
 it("pastes on right-click when quickPaste is enabled", async () => {
   vi.mocked(readText).mockResolvedValue("clipped");
-  const { container, input, onContextMenu, send } = startContextMenuInput({
+  const { container, input, onContextMenu, send, paste } = startContextMenuInput({
     getTerminalConfig: () => ({ quickPaste: "1" }),
     socket: { send: vi.fn() }
   });
@@ -359,6 +361,7 @@ it("pastes on right-click when quickPaste is enabled", async () => {
   container.dispatchEvent(event);
   await vi.waitFor(() => expect(send).toHaveBeenCalled());
   expect(onContextMenu).not.toHaveBeenCalled();
+  expect(paste).toHaveBeenCalledWith("clipped");
   input.stop();
 });
 
