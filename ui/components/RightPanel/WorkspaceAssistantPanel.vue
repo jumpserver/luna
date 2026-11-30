@@ -7,6 +7,7 @@ import {
   assertWorkspaceTerminalTaskCurrent,
   interruptWorkspaceAssistant,
   isWorkspaceAssistantBusy,
+  isWorkspaceDesktopInterrupted,
   resolveWorkspaceAssistantApproval,
   submitWorkspaceAssistantPrompt,
   useWorkspaceAssistantRuntime,
@@ -14,10 +15,13 @@ import {
   workspaceAssistantTerminalTargets
 } from "~/composables/useWorkspaceAssistantSession";
 import { resolveWorkspaceTerminalTarget } from "~/composables/useWorkspaceTerminalTasks";
+import { desktopConversationKey, desktopTarget } from "~/composables/workspaceDesktopTools";
+import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import AiComposer from "./ai/AiComposer.vue";
 import AiPresenceHeader from "./ai/AiPresenceHeader.vue";
 import { terminalAiPanelDomain } from "./ai/domains/terminal/adapter";
 import { useAiConnectionNotice } from "./ai/useAiConnectionNotice";
+import DesktopModelCheck from "./workspace/DesktopModelCheck.vue";
 import WorkspaceAssistantTimeline from "./workspace/WorkspaceAssistantTimeline.vue";
 
 const { t } = useI18n();
@@ -33,12 +37,12 @@ const localShellPane = computed(
   () => activeTab.value?.panes.find((pane) => pane.id === activePaneId.value && pane.protocol === "local-shell") || null
 );
 const hasLocalShell = computed(() => activeTab.value?.panes.some((pane) => pane.protocol === "local-shell") || false);
-const capabilities = computed(() => [
-  t("RightPanel.LunaAiCapabilitySearchAssets"),
-  t("RightPanel.LunaAiCapabilityConnectSessions"),
-  t("RightPanel.LunaAiCapabilityTerminalTasks"),
-  ...(hasLocalShell.value ? [t("RightPanel.LunaAiCapabilityLocalShell")] : [])
-]);
+const currentDesktop = computed(() =>
+  desktopTarget(
+    activeTab.value?.panes.find((pane) => pane.id === activePaneId.value),
+    session.value?.organizationId || ""
+  )
+);
 const available = computed(() => Boolean(session.value?.enabled && session.value.agent.state.available));
 const busy = computed(() => Boolean(session.value && isWorkspaceAssistantBusy(scopeId.value)));
 const activeTerminalTask = computed(() => session.value?.terminalTasks.find((task) => task.active));
@@ -54,6 +58,45 @@ const selectedTarget = computed({
     if (session.value) session.value.target = value;
   }
 });
+const modelCheckTarget = computed(() => {
+  const current = session.value;
+  const desktop = currentDesktop.value;
+  if (
+    !available.value ||
+    selectedTarget.value !== "auto" ||
+    !desktop ||
+    !current ||
+    !current.agent.state.registrationIds?.desktop_read_screen ||
+    !current.agent.state.registrationIds.desktop_act
+  )
+    return null;
+  const { loggedIn, orgId, currentSite, currentAccountId } = assistantRuntime.userInfoStore;
+  if (!loggedIn || !orgId || orgId !== current.organizationId) return null;
+  return {
+    key: JSON.stringify([
+      scopeId.value,
+      current.agent.state.agentSessionId,
+      desktopConversationKey(desktop),
+      currentSite,
+      currentAccountId,
+      orgId
+    ]),
+    site: currentSite,
+    accountId: currentAccountId,
+    organizationId: orgId
+  };
+});
+const errorMessage = computed(() => {
+  const key = desktopModelErrorKey(session.value?.errorCode);
+  return key ? t(key) : session.value?.errorText || session.value?.errorCode;
+});
+const capabilities = computed(() => [
+  t("RightPanel.LunaAiCapabilitySearchAssets"),
+  t("RightPanel.LunaAiCapabilityConnectSessions"),
+  t("RightPanel.LunaAiCapabilityTerminalTasks"),
+  ...(hasLocalShell.value ? [t("RightPanel.LunaAiCapabilityLocalShell")] : []),
+  ...(currentDesktop.value && selectedTarget.value === "auto" ? [t("RightPanel.LunaAiCapabilityDesktop")] : [])
+]);
 const currentTarget = computed(() =>
   resolveWorkspaceTerminalTarget(terminalTargets.value, activePaneId.value, selectedTarget.value)
 );
@@ -108,7 +151,12 @@ const draft = computed({
 });
 const waitingStatus = computed(() => {
   const activeTasks = session.value?.terminalTasks.filter((task) => task.active) || [];
-  if (activeTasks.some((task) => task.status === "waiting_approval")) return "RightPanel.AIStatusAwaitingApproval";
+  if (isWorkspaceDesktopInterrupted(scopeId.value)) return "RightPanel.LunaAiDesktopInterrupted";
+  if (
+    (session.value?.taskActive && session.value.runtimeState === "waiting_approval") ||
+    activeTasks.some((task) => task.status === "waiting_approval")
+  )
+    return "RightPanel.AIStatusAwaitingApproval";
   if (activeTasks.some((task) => task.status === "waiting_input")) return "RightPanel.AIStatusWaitingInput";
   return "";
 });
@@ -136,7 +184,16 @@ const displayedTarget = computed(() =>
       (session.value?.runContext?.default_terminal_target as typeof currentTarget.value)
     : currentTarget.value
 );
+const desktopLabel = computed(() =>
+  running.value
+    ? (session.value?.runContext?.desktop_target as { label: string } | undefined)?.label || ""
+    : selectedTarget.value === "auto"
+      ? currentDesktop.value?.label || ""
+      : ""
+);
 const contextItems = computed<AiContextItem[]>(() => {
+  if (desktopLabel.value)
+    return [{ key: "desktop", icon: "i-lucide-monitor", label: `@${desktopLabel.value}`, title: desktopLabel.value }];
   const target = displayedTarget.value;
   if (!target && localShellPane.value) {
     return [
@@ -160,7 +217,8 @@ const targetLabel = computed(() => {
   const label = displayedTarget.value?.label;
   if (selectedTarget.value === "workspace")
     return [t("RightPanel.LunaAiWorkspaceOnly"), label].filter(Boolean).join(" · ");
-  if (selectedTarget.value === "auto") return label || localShellPane.value?.assetName || t("RightPanel.AIContext");
+  if (selectedTarget.value === "auto")
+    return desktopLabel.value || label || localShellPane.value?.assetName || t("RightPanel.AIContext");
   return label || t("RightPanel.LunaAiTargetChanged");
 });
 function terminalAction(taskId: string, action: AiTimelineAction) {
@@ -310,6 +368,13 @@ watch(
       />
 
       <footer class="shrink-0 space-y-2 p-3">
+        <DesktopModelCheck
+          v-if="modelCheckTarget"
+          :key="modelCheckTarget.key"
+          :site="modelCheckTarget.site"
+          :account-id="modelCheckTarget.accountId"
+          :organization-id="modelCheckTarget.organizationId"
+        />
         <UAlert
           v-if="connectionNotice"
           icon="i-lucide-wifi-off"
@@ -323,7 +388,7 @@ watch(
           class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-[11px] text-error"
         >
           <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
-          <span class="min-w-0 flex-1 break-words">{{ session.errorText || session.errorCode }}</span>
+          <span class="min-w-0 flex-1 break-words">{{ errorMessage }}</span>
           <UButton
             size="xs"
             color="neutral"

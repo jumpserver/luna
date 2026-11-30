@@ -1,9 +1,11 @@
 import type { FileTransferTask, SessionShareAdapter } from "@jumpserver/connectors-core";
 import type { ComputedRef, Ref } from "vue";
 
+import type { DesktopComputerUse } from "./desktopComputerUse";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
 
 export interface LionWorkspaceSessionController {
+  computerUse?: DesktopComputerUse;
   actionPermission: Ref<Record<string, any>>;
   autoFit: Ref<boolean>;
   clipboardDraft: Ref<string>;
