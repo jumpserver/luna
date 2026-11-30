@@ -53,8 +53,9 @@ export function useKokoTerminalInput(options: {
   };
 
   const pasteClipboard = async () => {
+    const terminal = options.terminal.value;
     const socket = options.socket.value;
-    if (!socket || options.inputLocked() || !options.isSocketOpen(socket)) return false;
+    if (!terminal || !socket || options.inputLocked() || !options.isSocketOpen(socket)) return false;
     if (!options.validateClipboardText("paste", "")) return false;
 
     let text = "";
@@ -64,13 +65,19 @@ export function useKokoTerminalInput(options: {
       text = options.selectionText.value;
     }
     // Clipboard access is asynchronous; the original session must still accept input.
-    if (!text || options.socket.value !== socket || options.inputLocked() || !options.isSocketOpen(socket)) {
+    if (
+      !text ||
+      options.terminal.value !== terminal ||
+      options.socket.value !== socket ||
+      options.inputLocked() ||
+      !options.isSocketOpen(socket)
+    ) {
       return false;
     }
     if (!options.validateClipboardText("paste", text)) return false;
     if (options.routeUserInput?.(text, true)) return true;
     options.onExternalData?.();
-    socket.send(formatMessage(options.terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, text));
+    terminal.paste(text);
     return true;
   };
 
