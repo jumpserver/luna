@@ -1,4 +1,5 @@
 import type { FaceLiveHostMessage, FaceLivePageMode } from "~/types/face";
+import { getRendererAppBasePath } from "./runtime";
 
 export const FACE_LIVE_MESSAGE_SOURCE = "jumpserver-facelive" as const;
 export const FACE_CAPTURE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -51,8 +52,7 @@ export function buildFaceLiveRendererPageUrl(options: {
   mode?: FaceLivePageMode;
 }) {
   const page = new URL(options.rendererUrl);
-  const base = /\/luna\/?$/.test(page.pathname) ? "/luna" : "";
-  page.pathname = `${base}/facelive/${options.mode || "capture"}`.replace(/\/{2,}/g, "/");
+  page.pathname = `${getRendererAppBasePath(page)}facelive/${options.mode || "capture"}`;
   page.search = "";
   page.hash = "";
   page.searchParams.set("token", options.token);

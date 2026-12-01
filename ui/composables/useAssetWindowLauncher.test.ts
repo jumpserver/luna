@@ -28,6 +28,7 @@ describe("asset window dispatch", () => {
 
   beforeEach(() => {
     vi.stubGlobal("isDesktopRuntime", () => true);
+    vi.stubGlobal("window", { location: new URL("jms-app://app/") });
     openDesktopWindow.mockResolvedValue({ label: "asset-1" });
   });
 
@@ -52,6 +53,18 @@ describe("asset window dispatch", () => {
       expect.stringMatching(/^asset-asset-1-/),
       expect.objectContaining({ url: expect.stringMatching(/^\/session\/asset-1\?/) })
     );
+  });
+
+  it.each([false, true])("keeps the HTTP app base in a new window (desktop %s)", async (desktop) => {
+    vi.stubGlobal("isDesktopRuntime", () => desktop);
+    vi.stubGlobal("window", { location: new URL("https://site.example/site/test/luna/") });
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    await useAssetWindowLauncher().openAssetInWindow(asset, connection);
+    const path = "/site/test/luna/session/asset-1?protocol=ssh";
+    if (desktop)
+      expect(openDesktopWindow).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ url: path }));
+    else expect(String(open.mock.calls[0]?.[0])).toBe(`https://site.example${path}`);
   });
 
   it("opens the connection dialog without a saved connection", () => {

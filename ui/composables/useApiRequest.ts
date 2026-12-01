@@ -486,7 +486,12 @@ export async function apiRequest<T>(request: ApiRequest): Promise<T> {
 
     return await webApiRequest<T>(request);
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401 && error.data?.code === "authentication_required") {
+    if (
+      error instanceof ApiRequestError &&
+      error.status === 401 &&
+      (error.data?.code === "authentication_required" ||
+        (request.path === "/api/v1/authentication/web-session/status/" && error.data?.code === "not_authenticated"))
+    ) {
       throw error;
     }
     // Desktop auth failures are scoped by the main process's auth-session-expired
