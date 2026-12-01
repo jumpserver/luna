@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import type { AssetItem } from "~/types";
+import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import KokoSftpTransferCenter from "#koko/components/FileManagement/SftpTransferCenter.vue";
 import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
@@ -266,7 +267,7 @@ onMounted(() => {
       return desktopInvoke("create_koko_connect_ticket", { ...request });
     }
 
-    const url = `${request.baseUrl.replace(/\/+$/, "")}/koko/api/connect-ticket/`;
+    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
     const response = await fetch(url, {
       method: "POST",
       credentials: "include",
