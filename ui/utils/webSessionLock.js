@@ -551,7 +551,7 @@ export function createWebSessionLock({
       state.locked = true;
       state.error = null;
       publish();
-      onUnauthenticated?.(detail.login_url);
+      onUnauthenticated?.(detail.login_url, initial && !state.session);
       return;
     }
     if (initial && (status === 401 || status === 403)) {
