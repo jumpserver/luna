@@ -27,6 +27,39 @@ function compileComponent(source: string, services: Record<string, unknown> = {}
   );
 }
 
+it.skipIf(typeof document === "undefined")(
+  "renders server icons without CORS masks and recovers after image failure",
+  async () => {
+    const props = Vue.reactive({
+      src: "https://server.example/static/img/platforms/macos.123456abcdef.svg",
+      fallback: "i-lucide-terminal"
+    });
+    const icon = compileComponent(iconSource);
+    const app = Vue.createApp({ render: () => Vue.h(icon, props) });
+    app.component(
+      "UIcon",
+      Vue.defineComponent({
+        props: { name: String },
+        setup: (iconProps) => () => Vue.h("span", { "data-fallback": iconProps.name })
+      })
+    );
+    const host = document.createElement("div");
+    app.mount(host);
+    try {
+      expect(host.querySelector("img")?.getAttribute("src")).toBe(props.src);
+      expect(host.querySelector("[style*='mask']")).toBeNull();
+      host.querySelector("img")!.dispatchEvent(new Event("error"));
+      await Vue.nextTick();
+      expect(host.querySelector("[data-fallback]")?.getAttribute("data-fallback")).toBe(props.fallback);
+      props.src = "/icons/linux.svg";
+      await Vue.nextTick();
+      expect(host.querySelector("img")?.getAttribute("src")).toBe(props.src);
+    } finally {
+      app.unmount();
+    }
+  }
+);
+
 it.skipIf(typeof document === "undefined").each([false, true])(
   "preserves group icons and excludes hidden tabs from width (standalone: %s)",
   async (standalone) => {
@@ -41,6 +74,7 @@ it.skipIf(typeof document === "undefined").each([false, true])(
       useResizeObserver,
       sessionGroupSaveError: Vue.ref(""),
       resolveAssetIconFromFields,
+      useAssetIcon: () => resolveAssetIconFromFields,
       useUserInfoStore: () => ({ loggedIn: Vue.ref(true) }),
       storeToRefs: (store: unknown) => store,
       useI18n: () => ({ t: (key: string) => key }),

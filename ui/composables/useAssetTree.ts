@@ -326,7 +326,7 @@ export const useAssetTree = () => {
             search: search || "",
             limit: 999 - assets.length,
             offset: assets.length,
-            fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes"
+            fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes,icon_url"
           },
           options?.orgId
         );
@@ -367,6 +367,7 @@ export const useAssetTree = () => {
       id,
       name: String(data.name || node.name),
       address: String(data.address || ""),
+      icon_url: data.icon_url,
       org_id: typeof data.org_id === "string" ? data.org_id : undefined,
       platform: String(
         (typeof data.platform === "object" ? data.platform?.name : data.platform) || data.platform_type || ""

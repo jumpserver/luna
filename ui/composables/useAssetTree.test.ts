@@ -203,7 +203,7 @@ describe("asset tree search", () => {
         search: "production",
         limit: 999,
         offset: 0,
-        fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes"
+        fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes,icon_url"
       },
       undefined
     );
@@ -310,12 +310,13 @@ describe("asset tree search", () => {
     expect(search.nodes.value).toEqual([]);
   });
 
-  it("keeps all parent nodes and connection fields when searching across server pages", async () => {
+  it("requests and preserves platform icons and connection fields across search pages", async () => {
     const asset = {
       id: "asset-1",
       name: "web-1",
       address: "10.0.0.1",
       comment: "Production web server",
+      icon_url: "/media/img/platform-icons/uploaded.png",
       org_id: "org-1",
       is_active: false,
       platform: { id: 1, name: "Ubuntu" },
@@ -327,7 +328,10 @@ describe("asset tree search", () => {
       ]
     };
     getAuthorizedAssets
-      .mockResolvedValueOnce({ results: [asset], next: "/next" })
+      .mockImplementationOnce(async ({ fields }: { fields: string }) => ({
+        results: [Object.fromEntries(Object.entries(asset).filter(([key]) => fields.split(",").includes(key)))],
+        next: "/next"
+      }))
       .mockResolvedValueOnce({ results: [{ id: "asset-2", name: "web-2" }], next: null });
     const { fetchTree, treeNodeToAsset } = useAssetTree();
     const nodes = await fetchTree("search", undefined, "web");
@@ -342,13 +346,14 @@ describe("asset tree search", () => {
       level: 0,
       isParent: false,
       chkDisabled: true,
-      meta: { data: { nodes: asset.nodes } }
+      meta: { data: { nodes: asset.nodes, icon_url: asset.icon_url } }
     });
     expect(treeNodeToAsset(nodes[0]!)).toMatchObject({
       id: "asset-1",
       name: "web-1",
       address: "10.0.0.1",
       comment: asset.comment,
+      icon_url: asset.icon_url,
       org_id: "org-1",
       isActive: false,
       platform: "Ubuntu",

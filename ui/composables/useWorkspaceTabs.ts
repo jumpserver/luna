@@ -61,6 +61,7 @@ export interface WorkspaceSurfaceSession {
   assetType: string;
   assetPlatform: string;
   assetCategory: string;
+  assetIconUrl?: string;
   orgId?: string;
   address: string;
   permedProtocols?: PermedProtocol[];
@@ -282,6 +283,7 @@ const syncTabFromPrimaryPane = (tab: WorkspaceSessionTab) => {
   tab.assetType = primaryPane.assetType;
   tab.assetPlatform = primaryPane.assetPlatform;
   tab.assetCategory = primaryPane.assetCategory;
+  tab.assetIconUrl = primaryPane.assetIconUrl;
   tab.orgId = primaryPane.orgId;
   tab.address = primaryPane.address;
   tab.permedProtocols = primaryPane.permedProtocols;
@@ -621,6 +623,7 @@ export const useWorkspaceTabs = () => {
         assetType: asset.type || "",
         assetPlatform: asset.platform || "",
         assetCategory: asset.category || "",
+        assetIconUrl: asset.icon_url,
         orgId: asset.org_id,
         address: asset.address,
         permedProtocols: asset.permedProtocols,
@@ -666,6 +669,7 @@ export const useWorkspaceTabs = () => {
         assetType: asset.type || "",
         assetPlatform: asset.platform || "",
         assetCategory: asset.category || "",
+        assetIconUrl: asset.icon_url,
         orgId: asset.org_id,
         address: asset.address,
         permedProtocols: asset.permedProtocols,
@@ -1056,6 +1060,7 @@ export const useWorkspaceTabs = () => {
             assetType: asset.type,
             assetPlatform: asset.platform,
             assetCategory: asset.category,
+            assetIconUrl: asset.icon_url,
             protocol: source.connection.protocol,
             account: source.connection.username,
             connectMethod: source.connection.connectMethod,

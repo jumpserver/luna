@@ -42,6 +42,7 @@ const assetFromRaw = (raw: any): AssetItem | null => {
     id: String(id),
     name: String(data?.name || source?.name || id),
     address: String(data?.address || ""),
+    icon_url: typeof data?.icon_url === "string" ? data.icon_url : undefined,
     platform: String(data?.platform?.name || data?.platform || data?.platform_type || ""),
     zone: String(data?.zone?.name || data?.zone || ""),
     category: String(data?.category?.value || data?.category || ""),
