@@ -7,11 +7,11 @@ it("keeps download tickets on the selected KoKo endpoint in the browser and Elec
   const origin = typeof window === "undefined" ? "http://localhost" : window.location.origin;
   const remote = "https://connector.example";
   const route = "/koko/chen/api/v1/downloads";
-  vi.stubGlobal("withWebSitePrefix", (path: string) => "/site" + path);
+  vi.stubGlobal("withWebSitePrefix", (path: string) => `/site${path}`);
   for (const [desktop, endpoint, expected] of [
-    [false, origin, "/site" + route],
+    [false, origin, `/site${route}`],
     [false, remote, remote + route],
-    [true, remote, "jms-app://app" + route + "?__jms_chen_endpoint=" + encodeURIComponent(remote)]
+    [true, remote, `jms-app://app${route}?__jms_chen_endpoint=${encodeURIComponent(remote)}`]
   ] as const) {
     vi.stubGlobal("isElectronRuntime", () => desktop);
     const fetchTicket = vi
