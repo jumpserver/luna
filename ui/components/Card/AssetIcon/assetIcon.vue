@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { resolveAssetIconSrc } from "~/utils/assetIcon";
+import { useAssetIcon } from "~/composables/useAssetIcon";
 
 interface Props {
   type?: string;
+  iconUrl?: string;
   size?: "sm" | "md" | "lg" | "xl";
   class?: string;
 }
@@ -12,11 +13,11 @@ const props = withDefaults(defineProps<Props>(), {
   class: "",
   type: "linux"
 });
-const appBaseURL = useRuntimeConfig().app.baseURL;
+const resolveAssetIcon = useAssetIcon();
 
 const imageProps = computed(() => {
   const prop: { src?: string; alt?: string } = {};
-  const src = resolveAssetIconSrc(props.type, appBaseURL);
+  const src = resolveAssetIcon({ type: props.type, icon_url: props.iconUrl }).src;
   const alt = props.type;
 
   if (src) {

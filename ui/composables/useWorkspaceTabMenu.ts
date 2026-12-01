@@ -17,6 +17,7 @@ function sessionToAsset(session: WorkspaceSurfaceSession): AssetItem {
     name: session.assetName,
     address: session.address,
     platform: session.assetPlatform,
+    icon_url: session.assetIconUrl,
     type: session.assetType,
     category: session.assetCategory,
     org_id: session.orgId,
@@ -40,6 +41,7 @@ async function requiresCredentialSetup(tab: WorkspaceSessionTab) {
   if (tab.protocol.toLowerCase() === "sftp") return { asset, needsSetup: false };
   const detail = await getAssetDetailRequest(tab.assetId, tab.orgId || "");
   asset.permedAccounts = detail.permed_accounts || [];
+  asset.icon_url = detail.icon_url || asset.icon_url;
   asset.permedProtocols = detail.permed_protocols || asset.permedProtocols;
   const accounts = asset.permedAccounts.filter((item) =>
     [item.id, item.name, item.username, item.alias].includes(tab.account)
