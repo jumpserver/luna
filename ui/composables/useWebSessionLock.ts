@@ -4,7 +4,7 @@ import {
   notifyWebSessionClose,
   setWebSessionAuthState
 } from "~/composables/useApiRequest";
-import { isDesktopRuntime, redirectToWebLogin, redirectToWebLogout } from "~/utils/runtime";
+import { isDesktopClient, redirectToWebLogin, redirectToWebLogout } from "~/utils/runtime";
 import { createWebSessionLock, describeWebSessionError } from "~/utils/webSessionLock";
 
 export interface WebLoginSession {
@@ -61,7 +61,7 @@ export function useWebSessionLock() {
     session: null
   }));
   const start = async () => {
-    if (!import.meta.client || isDesktopRuntime()) return null;
+    if (!import.meta.client || isDesktopClient()) return null;
     if (!creating) {
       creating = (async () => {
         const controller: WebLockController = createWebSessionLock({
@@ -113,7 +113,7 @@ export function useWebSessionLock() {
       await (await start())?.sync();
     },
     logout: () => {
-      if (import.meta.client && !isDesktopRuntime()) redirectToWebLogout();
+      if (import.meta.client && !isDesktopClient()) redirectToWebLogout();
     }
   };
 }

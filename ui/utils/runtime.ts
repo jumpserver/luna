@@ -1,5 +1,7 @@
 export type DesktopRuntime = "electron" | "web";
 
+const DESKTOP_APP_SCHEME = "jms-app:";
+
 export const getDesktopRuntime = (): DesktopRuntime => {
   if (!import.meta.client) return "web";
   const runtime = globalThis as any;
@@ -10,6 +12,8 @@ export const getDesktopRuntime = (): DesktopRuntime => {
 
 export const isDesktopRuntime = () => getDesktopRuntime() !== "web";
 export const isElectronRuntime = () => getDesktopRuntime() === "electron";
+export const isDesktopClient = () =>
+  isDesktopRuntime() || (import.meta.client && globalThis.location?.protocol === DESKTOP_APP_SCHEME);
 export const isMobileDevice = () => {
   const nav = globalThis.navigator;
   return (

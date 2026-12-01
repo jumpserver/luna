@@ -51,8 +51,8 @@ export function buildFaceLiveRendererPageUrl(options: {
   mode?: FaceLivePageMode;
 }) {
   const page = new URL(options.rendererUrl);
-  const prefix = resolveJumpServerPrefix(page.pathname, page.pathname);
-  page.pathname = `${prefix}/luna/facelive/${options.mode || "capture"}`.replace(/\/{2,}/g, "/");
+  const base = /\/luna\/?$/.test(page.pathname) ? "/luna" : "";
+  page.pathname = `${base}/facelive/${options.mode || "capture"}`.replace(/\/{2,}/g, "/");
   page.search = "";
   page.hash = "";
   page.searchParams.set("token", options.token);
