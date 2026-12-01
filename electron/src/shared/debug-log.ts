@@ -7,6 +7,10 @@ export type DebugLogLevel = (typeof METHODS)[number];
 
 const DEFAULT_MAX_LINES = 2000;
 const DEFAULT_FILE_NAME = "jumpserver-debug.log";
+// Node prints Electron's failed navigation warning as one console argument, including
+// the full destination, an optional warning code, and sometimes a multiline trace.
+const electronLoadWarning = /^(?:\([\w.-]+:\d+\) )?(?:\[[^\]\r\n]+\] )?electron: Failed to load URL:/;
+const storedLogHeader = /^\d{4}-\d\d-\d\dT[\d:.]+Z \[[^\]\r\n]+\] \[[^\]\r\n]+\] /;
 
 type ConsoleLike = Pick<Console, DebugLogLevel>;
 
@@ -84,7 +88,16 @@ export class DebugLogService {
   async initialize() {
     await mkdir(path.dirname(this.filePath), { recursive: true });
     const existing = await readFile(this.filePath, "utf8").catch(() => "");
-    this.lines = existing.split(/\r?\n/).filter(Boolean).slice(-this.maxLines);
+    // Older files stored warnings as plain text; ignore their continuation lines on export.
+    let skipWarning = false;
+    this.lines = existing
+      .split(/\r?\n/)
+      .filter((line) => {
+        const header = storedLogHeader.exec(line);
+        if (header) skipWarning = electronLoadWarning.test(line.slice(header[0].length));
+        return line.length > 0 && !skipWarning;
+      })
+      .slice(-this.maxLines);
   }
 
   setEnabled(enabled: boolean) {
@@ -95,7 +108,7 @@ export class DebugLogService {
   }
 
   record(level: string, args: unknown[]) {
-    if (!this.enabled) return;
+    if (!this.enabled || (typeof args[0] === "string" && electronLoadWarning.test(args[0]))) return;
     const line = formatDebugLogLine(this.source, level, args);
     this.lines.push(line);
     if (this.lines.length > this.maxLines) {

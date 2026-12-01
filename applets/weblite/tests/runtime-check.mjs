@@ -47,8 +47,10 @@ if (secure) {
   await rm(certificateDirectory, { recursive: true, force: true });
 }
 const requests = [];
+const callbackPath = "/signed-in?from=login#done";
 const handler = (req, res) => {
   requests.push(req.url);
+  if (req.url === "/redirect") return res.writeHead(302, { Location: callbackPath }).end();
   if (req.url === "/disconnect") return res.destroy();
   res.setHeader("content-type", "text/html");
   if (standalone || addressOnly)
@@ -168,7 +170,7 @@ try {
     await address.press("Enter");
   }
   const page = await waitFor(() => pages().find((page) => page.url() === target), "Direct target never loaded");
-  assert.equal(await address.inputValue(), target, "address bar must retain the launch URL, query and fragment");
+  assert.equal(await address.inputValue(), target);
   assert.equal(await address.evaluate((input) => input.readOnly), !standalone);
   if (addressOnly)
     await shell
@@ -200,6 +202,11 @@ try {
     shell.evaluate(() => window.webApplet.invoke("start_web_proxy_recording", {})),
     /WebProxy\.AppletRecordingDisabled/
   );
+  if (mode === "address") {
+    await page.goto(new URL("/redirect", target).href);
+    const callbackUrl = new URL(callbackPath, target).href;
+    await waitFor(async () => (await address.inputValue()) === callbackUrl, "Address did not follow the redirect");
+  }
   if (standaloneErrors) {
     await address.fill("file:///invalid");
     await address.press("Enter");

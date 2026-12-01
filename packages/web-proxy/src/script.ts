@@ -1,5 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { exactWebOrigin, normalizedWebOrigin, releaseCredentials, selectorLookupScript } from "./credentials";
+import { WebProxyError, webProxyErrorMessage } from "./control";
 import { INTERACTION_WORLD, WebProxyInteraction } from "./interaction";
 
 const documentSetup = `
@@ -92,7 +93,7 @@ export class WebProxyScript {
 
   private assertRunning() {
     if (this.controller.signal.aborted) throw this.controller.signal.reason;
-    if (this.contents.isDestroyed()) throw new Error("WebProxy.PageClosed");
+    if (this.contents.isDestroyed()) throw new WebProxyError("WebProxy.PageClosed");
   }
 
   private async runCode(code) {
@@ -128,7 +129,7 @@ export class WebProxyScript {
   private async waitFor(step, read, optional = false) {
     const timeout = (step.timeout || 20) * 1000;
     const deadline = Date.now() + timeout;
-    const timedOut = new Error(`WebProxy.ScriptStepTimeout: ${step.step} (${step.command})`);
+    const timedOut = new WebProxyError(`WebProxy.ScriptStepTimeout: ${step.step} (${step.command})`);
     const timer = setTimeout(() => this.cancel(timedOut), timeout);
     try {
       while (Date.now() < deadline) {
@@ -164,14 +165,14 @@ export class WebProxyScript {
     // Recheck after a potentially slow network release. Never deliver a value to
     // another document that happened to reuse the same field id.
     const currentDocument = await this.waitFor(step, () => this.runCode(probeScript(step)));
-    if (currentDocument !== documentId) throw new Error(`WebProxy.ScriptPageChanged: ${step.step}`);
+    if (currentDocument !== documentId) throw new WebProxyError(`WebProxy.ScriptPageChanged: ${step.step}`);
     let value = step.value.replace(/\{USERNAME\}|\{SECRET\}/g, (key) =>
       key === "{USERNAME}" ? this.credentials?.username || "" : this.credentials?.password || ""
     );
     const navigation = this.navigation;
     try {
       const done = await this.runCode(actionScript(step, documentId, value));
-      if (!done) throw new Error(`WebProxy.ScriptElementChanged: ${step.step}`);
+      if (!done) throw new WebProxyError(`WebProxy.ScriptElementChanged: ${step.step}`);
     } catch (error) {
       this.assertRunning();
       // Navigation can destroy the reply after the input/click was delivered.
@@ -205,7 +206,7 @@ export class WebProxyScript {
     try {
       const deadline = Date.now() + (step.timeout || 180) * 1000;
       while (!this.verificationDone) {
-        if (Date.now() >= deadline) throw new Error(`WebProxy.ScriptVerificationTimeout: ${step.step}`);
+        if (Date.now() >= deadline) throw new WebProxyError(`WebProxy.ScriptVerificationTimeout: ${step.step}`);
         await this.pause();
       }
     } finally {
@@ -236,7 +237,7 @@ export class WebProxyScript {
     }
   }
 
-  cancel(reason = new Error("WebProxy.LoginScriptEnded")) {
+  cancel(reason = new WebProxyError("WebProxy.LoginScriptEnded")) {
     if (!this.controller.signal.aborted) this.controller.abort(reason);
     if (this.credentials) {
       this.credentials.username = "";
@@ -248,8 +249,9 @@ export class WebProxyScript {
   }
 
   async run() {
-    const timer = setTimeout(() => this.cancel(new Error("WebProxy.LoginScriptTimeout")), 600_000);
+    const timer = setTimeout(() => this.cancel(new WebProxyError("WebProxy.LoginScriptTimeout")), 600_000);
     this.contents.on("did-start-navigation", this.navigated);
+    let failure = "WebProxy.LoginScriptFailed";
     try {
       const finalStep = this.session.steps.at(-1);
       if (finalStep.command === "success" && this.onOrigin(finalStep.origin)) {
@@ -258,13 +260,14 @@ export class WebProxyScript {
         if (authenticated && (await this.runCode("globalThis.__jmsScriptCleanup?.() ?? true"))) return "success";
       }
       for (const step of this.session.steps) {
+        failure = `WebProxy.LoginScriptFailed: ${step.step} (${step.command})`;
         this.assertRunning();
         this.hooks.state("filling", `WebProxy.ScriptStepRunning: ${step.step} (${step.command})`);
         switch (step.command) {
           case "open":
             // Script URLs are validated as HTTP(S) before the runner starts.
             if (this.hooks.canNavigate && !this.hooks.canNavigate(step.url))
-              throw new Error("WebProxy.AddressNotAllowed");
+              throw new WebProxyError("WebProxy.AddressNotAllowed");
             await this.contents.loadURL(step.url);
             break;
           case "sleep":
@@ -287,8 +290,12 @@ export class WebProxyScript {
       }
       this.assertRunning();
       const cleaned = await this.runCode("globalThis.__jmsScriptCleanup?.() ?? true");
-      if (!cleaned) throw new Error("WebProxy.CredentialCleanupFailed");
+      if (!cleaned) throw new WebProxyError("WebProxy.CredentialCleanupFailed");
       return finalStep.command === "success" ? "success" : "submitted";
+    } catch (error) {
+      if (this.controller.signal.aborted && error === this.controller.signal.reason) throw error;
+      // Page evaluation and navigation rejections may contain credentials or the full URL.
+      throw new WebProxyError(webProxyErrorMessage(error, failure));
     } finally {
       clearTimeout(timer);
       this.contents.removeListener("did-start-navigation", this.navigated);
@@ -299,12 +306,12 @@ export class WebProxyScript {
 }
 
 export function webProxyNavigationPolicy(targetUrl, allowedUrls: unknown = []) {
-  if (!Array.isArray(allowedUrls) || allowedUrls.length > 100) throw new Error("WebProxy.AllowedSitesLimit");
+  if (!Array.isArray(allowedUrls) || allowedUrls.length > 100) throw new WebProxyError("WebProxy.AllowedSitesLimit");
   let origins: Set<string>;
   try {
     origins = new Set(allowedUrls.map(exactWebOrigin));
   } catch {
-    throw new Error("WebProxy.InvalidAllowedSite");
+    throw new WebProxyError("WebProxy.InvalidAllowedSite");
   }
   const restricted = origins.size > 0;
   origins.add(normalizedWebOrigin(targetUrl));

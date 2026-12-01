@@ -74,6 +74,7 @@ import { productNameAllowsDevTools } from "../shared/product-name";
 import { parseUrl, toFetchUrl } from "../shared/url";
 import { certificateSiteOrigin, SiteCertificateService } from "../shared/site-certificates";
 import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
+import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import { resolveExecutablePath } from "./executable-path";
 import { chenExportTarget, saveChenDownload } from "./chen-export";
 import { createHash } from "node:crypto";
@@ -156,12 +157,23 @@ const shortcutEnvironment = { mac: process.platform === "darwin", desktop: true 
 const localShellSessions = new Map();
 const clipboardHistory = new ClipboardHistoryService(() => clipboard.readText());
 const apiStreams = new Map();
+let debugLogService: DebugLogService;
 const webProxyManager = createWebProxyManager({
   emit: emitDesktopEvent,
   labelForWindow,
   log: electronLog,
   startRecording: (options) => WebVideoRecording.start(options, path.join(electronDir, "web-recording-preload.js"))
 });
+function logWebProxyPageErrors(label: string, errors: WebProxyPageErrorSummary[]) {
+  debugLogService.record("error", ["web proxy page errors", label, errors]);
+}
+
+function setDebugLogEnabled(enabled: boolean) {
+  // Detaching observers flushes pending errors while the previous log is still open.
+  webProxyManager.setPageErrorLogger(enabled ? logWebProxyPageErrors : undefined);
+  debugLogService.setEnabled(enabled);
+}
+
 const clientNoticeLayers = new ClientPolicyNoticeLayers({
   url: () => rendererTarget("/luna/auth/client-notices"),
   preload: path.join(electronDir, "preload.js"),
@@ -191,7 +203,6 @@ let localApplicationLauncher;
 let offlineRecordings;
 let replayTranscoder;
 let ffmpegPlugin;
-let debugLogService;
 let faceEngine;
 let appIcon;
 let allowCloseDuringTranscode = false;
@@ -780,6 +791,7 @@ function createWindow(
     webPreferences: {
       preload: path.join(electronDir, "preload.js"),
       additionalArguments: [`--jms-window-label=${label}`],
+      devTools: allowDevTools,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1566,10 +1578,14 @@ async function handleInvoke(event, request) {
         "client-policy-notices",
         "client-policy-notice-dismiss",
         "client-policy-notice-layer",
-        "site-certificate-policy-changed"
+        "site-certificate-policy-changed",
+        "web-proxy-state",
+        "web-proxy-autofill-state",
+        "web-proxy-recording-state",
+        "web-proxy-interaction"
       ].includes(args.event)
     )
-      throw new Error("Client lock events are owned by the main process");
+      throw new Error("This event is owned by the main process");
     emitDesktopEvent(args.event, args.payload);
     return null;
   }
@@ -1858,7 +1874,7 @@ async function handleInvoke(event, request) {
         (args.successSelector || args.interactiveSelector || args.allowedUrls?.length))
     ) {
       const settings = await authService.apiRequest({ method: "GET", path: "/api/v1/settings/public/" }, binding);
-      if (settings?.XPACK_LICENSE_IS_VALID !== true) throw new Error("此 Web 高级功能需要有效的企业版许可证");
+      if (settings?.XPACK_LICENSE_IS_VALID !== true) throw new Error("WebProxy.EnterpriseLicenseRequired");
     }
     return withIpcErrorLog(command, async () => {
       const result = await webProxyManager.invoke(command, event, win, args, () => {
@@ -1902,16 +1918,20 @@ async function handleInvoke(event, request) {
   if (command === "debug_log_set_enabled") {
     const enabled = Boolean(args.enabled);
     if (enabled) {
-      debugLogService?.setEnabled(true);
+      setDebugLogEnabled(true);
       electronLog.info(`debug log enabled: ${debugLogService?.filePath || ""}`);
     } else {
       electronLog.info("debug log disabled");
-      debugLogService?.setEnabled(false);
+      setDebugLogEnabled(false);
     }
     return null;
   }
-  if (command === "debug_log_read") return debugLogService?.read() || "";
+  if (command === "debug_log_read") {
+    webProxyManager.flushPageErrors();
+    return debugLogService?.read() || "";
+  }
   if (command === "debug_log_clear") {
+    webProxyManager.flushPageErrors();
     await debugLogService?.clear();
     return null;
   }
@@ -2176,7 +2196,7 @@ app.whenReady().then(async () => {
   } catch {
     shortcutOverrides = {};
   }
-  debugLogService.setEnabled(parsePersistedDebugLogEnabled(persistedSettings));
+  setDebugLogEnabled(parsePersistedDebugLogEnabled(persistedSettings));
   activateDebugLogService(debugLogService);
   if (debugLogService.isEnabled) {
     electronLog.info(`debug log enabled: ${debugLogService.filePath}`);

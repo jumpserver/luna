@@ -2,9 +2,9 @@
 
 Luna 工作区中的独立 Electron 浏览器，用于替换内置 Chrome。Tinker 仍负责 RemoteApp 启动，浏览器直接复用 `packages/web-proxy` 的代填、登录脚本、交互区域、成功 selector 和安全输入控制。客户端也使用同一份实现。Applet 清单及其发布包由 `jumpserver/terminal/applets` 维护；本仓库只构建可部署的 WebLite 应用安装包。
 
-直接运行 `weblite.exe` 且不传入 Tinker 启动管道时，会打开轻量浏览模式。地址栏支持输入 HTTP/HTTPS 地址，并保留后退、前进和刷新；该模式不读取账号凭据、不连接 Koko，也不启用 Web 录像。收到 Tinker 启动参数时，地址栏仍保持只读，并继续执行资产白名单与安全登录约束。
+直接运行 `weblite.exe` 且不传入 Tinker 启动管道时，会打开轻量浏览模式。地址栏支持输入 HTTP/HTTPS 地址，并保留后退、前进和刷新；该模式不读取账号凭据、不连接 Koko，也不启用 Web 录像。收到 Tinker 启动参数时，地址栏只读，显示当前页面的完整 URL，并随登录重定向更新，导航继续执行白名单与安全登录约束。
 
-Applet 清单声明 `exec_type: exe` 和 `stdin: true`，接收通用 `AppletArgs` JSON。WebLite 从 `asset.address` 解析地址并自动打开、显示到地址栏；即使 `autofill` 为 `none`，也不需要手工输入地址。如果启动后显示 JumpServer 官网且地址栏可编辑，说明进入了独立浏览模式，应检查清单的 `stdin: true` 是否生效、Tinker 是否支持通用 JSON 启动管道。MSI 部署的清单固定指向 `%ProgramFiles%/JumpServer/WebLite/weblite.exe`，直接运行 Electron 并保留启动管道和进程生命周期；不再经过额外启动器，升级无需修改可执行文件路径。
+Applet 清单声明 `exec_type: exe` 和 `stdin: true`，接收通用 `AppletArgs` JSON。WebLite 从 `asset.address` 解析并打开完整地址；即使 `autofill` 为 `none`，也不需要手工输入地址。如果启动后显示 JumpServer 官网且地址栏可编辑，说明进入了独立浏览模式，应检查清单的 `stdin: true` 是否生效、Tinker 是否支持通用 JSON 启动管道。MSI 部署的清单固定指向 `%ProgramFiles%/JumpServer/WebLite/weblite.exe`，直接运行 Electron 并保留启动管道和进程生命周期；不再经过额外启动器，升级无需修改可执行文件路径。
 
 Windows 上 Electron 将 `process.stdin` 替换为空流，WebLite 必须直接读取继承的标准输入描述符 `0`。未包含此修复的版本即使收到正确的 Applet 管道，也会误进独立浏览模式并打开官网。
 
@@ -54,7 +54,7 @@ pnpm --dir electron test:web-proxy:interaction
 pnpm weblite:package
 ```
 
-`test:runtime` 启动真实 Electron，使用本地测试站验证资产地址自动打开（含查询参数和片段）、Applet 地址栏只读、无账号代填和匿名账号的地址启动、平台配置回退、无 Koko 的基本/脚本登录、同名账号空密码代填、延迟分块启动管道、隐藏成功元素的处理、IPC 隔离和窗口退出，还会验证旧版代理/录像参数不会启用 Koko，渲染进程无法启动 Web 录像。HTTPS 用例使用 OpenSSL 临时生成自签名证书，验证自动登录和独立浏览，需要测试环境提供 `openssl`。交互回归覆盖验证码输入、按钮点击、拖动、失败后再次验证及脚本流程。
+`test:runtime` 启动真实 Electron，使用本地测试站验证资产地址自动打开（含查询参数和片段）、托管地址栏跟随重定向显示完整地址、独立浏览地址栏保留完整地址、无账号代填和匿名账号的地址启动、平台配置回退、无 Koko 的基本/脚本登录、同名账号空密码代填、延迟分块启动管道、隐藏成功元素的处理、IPC 隔离和窗口退出，还会验证旧版代理/录像参数不会启用 Koko，渲染进程无法启动 Web 录像。HTTPS 用例使用 OpenSSL 临时生成自签名证书，验证自动登录和独立浏览，需要测试环境提供 `openssl`。交互回归覆盖验证码输入、按钮点击、拖动、失败后再次验证及脚本流程。
 
 设置环境变量 `WEBLITE_EXECUTABLE` 为打包后的实际 `weblite.exe` 绝对路径，再运行 `test:runtime`，可对独立包执行同一套启动管道回归，避免仅测试内存流而漏掉 Windows / Electron 的标准输入差异。
 

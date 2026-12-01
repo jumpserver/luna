@@ -111,6 +111,7 @@
     "ResumeVerification": "继续验证",
     "Return": "返回",
     "ConnectionFailed": "连接失败",
+    "EnterpriseLicenseRequired": "此 Web 高级功能需要有效的企业版许可证",
     "SecureLoginPreview": "安全登录期间显示页面预览",
     "Reconnect": "重新连接",
     "VerificationCollapsed": "验证区域已收起，点击“继续验证”可恢复操作。",

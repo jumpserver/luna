@@ -1,10 +1,10 @@
 import ts from "typescript";
-import { createI18n } from "vue-i18n";
-import { formatWebProxyMessage, webProxyMessages } from "../../packages/web-proxy/src/i18n";
 import { expect, it, vi } from "vitest";
 import { computed, effectScope, nextTick, reactive, ref, toRaw, watch } from "vue";
 import * as Vue from "vue";
+import { createI18n } from "vue-i18n";
 import { compileScript, parse } from "vue/compiler-sfc";
+import { formatWebProxyMessage, webProxyIpcErrorCode, webProxyMessages } from "../../packages/web-proxy/src/i18n";
 import source from "../../packages/web-proxy/src/WebProxySurface.vue?raw";
 import aiPanelSource from "../components/RightPanel/AiOverlayPanel.vue?raw";
 import workspaceSource from "./WebProxySessionSurface.vue?raw";
@@ -58,6 +58,7 @@ function setupSurface(safeMode = false, observe = false, dom?: Document) {
     exports: {},
     require: () => ({
       formatWebProxyMessage,
+      webProxyIpcErrorCode,
       webProxyMessages,
       useI18n: () =>
         createI18n<{}, "en" | "fr" | "zh", false>({ legacy: false, locale: "zh", messages: webProxyMessages }).global,
@@ -104,7 +105,7 @@ function setupSurface(safeMode = false, observe = false, dom?: Document) {
   const surface = effects.run(() =>
     new Function(
       ...Object.keys(scope),
-      `${outputText}\nreturn { statusSummary, recordingStatus, interactivePending, interactiveCanComplete, verificationCollapsed, collapseVerification, resumeVerification, verificationCompletionError, completeVerification, verificationFrame, verificationRenderedRevision, verificationCursor, verificationWaitingMessage, autofillStatus, verificationInputRef, verificationPointer, verificationText, startRecording, closeView, syncView, viewCreated, contentRef, viewLabel, handleState, preview, error, navigationError, navigationDisabled, safeMode, addressValue, navigate, history, reload, reconnect };`
+      `${outputText}\nreturn { statusSummary, contentStatusMessage, recordingStatus, interactivePending, interactiveCanComplete, verificationCollapsed, collapseVerification, resumeVerification, verificationCompletionError, completeVerification, verificationFrame, verificationRenderedRevision, verificationCursor, verificationWaitingMessage, autofillStatus, verificationInputRef, verificationPointer, verificationText, startRecording, closeView, syncView, viewCreated, contentRef, viewLabel, handleState, preview, error, navigationError, navigationDisabled, safeMode, addressValue, navigate, history, reload, reconnect };`
     )(...Object.values(scope))
   );
   surface.viewCreated.value = true;
@@ -242,6 +243,22 @@ it.each([true, false])(
   }
 );
 
+it("shows the full managed address and follows login redirects", async () => {
+  const { surface, props, desktopWebProxy, mount, stop } = setupSurface();
+  const targetUrl = "https://asset.test:8443/private/path?ticket=private#fragment";
+  const redirect = "https://sso.test/return?code=private#callback";
+  props.request.targetUrl = targetUrl;
+  try {
+    await mount();
+    expect(desktopWebProxy.create).toHaveBeenCalledWith(expect.objectContaining({ targetUrl }));
+    expect(surface.addressValue.value).toBe(targetUrl);
+    surface.handleState({ label: surface.viewLabel, url: redirect });
+    expect(surface.addressValue.value).toBe(redirect);
+  } finally {
+    stop();
+  }
+});
+
 it("allows normalized HTTP navigation only in standalone browser mode", async () => {
   const { surface, desktopWebProxy, props } = setupSurface();
   surface.handleState({
@@ -311,6 +328,7 @@ it("keeps the current page usable after a blocked navigation", async () => {
   const { surface, desktopWebProxy } = setupSurface();
   surface.handleState({
     label: surface.viewLabel,
+    initialPageReady: true,
     url: "https://asset.test/dashboard",
     error: "",
     loading: false,
@@ -323,18 +341,62 @@ it("keeps the current page usable after a blocked navigation", async () => {
   expect(desktopWebProxy.setActive).toHaveBeenLastCalledWith(surface.viewLabel, true);
 });
 
+it("shows progress while the proxy and first asset page load, keeping the view active", async () => {
+  const { surface, desktopWebProxy, emit } = setupSurface();
+  const state = { label: surface.viewLabel, loading: false, initialPageReady: false, error: "", autofillPending: true };
+  surface.handleState(state);
+  expect(surface.contentStatusMessage.value).toBe("WebProxy.EstablishingSecureLogin");
+  await surface.syncView();
+  expect(desktopWebProxy.setActive).toHaveBeenLastCalledWith(surface.viewLabel, true);
+  surface.handleState({ ...state, autofillPending: false });
+  expect(surface.contentStatusMessage.value).toBe("WebProxy.Loading");
+  expect(surface.statusSummary.value).toContain("正在连接");
+  expect(emit).not.toHaveBeenCalled();
+  surface.handleState({ ...state, autofillPending: false, initialPageReady: true });
+  expect(surface.contentStatusMessage.value).toBe("");
+  expect(surface.statusSummary.value).toContain("已通过代理连接");
+  expect(emit).toHaveBeenCalledExactlyOnceWith("connected");
+  surface.handleState({ ...state, autofillPending: false, initialPageReady: true, loading: true });
+  expect(surface.contentStatusMessage.value).toBe("");
+});
+
+it("lets standalone users enter another address or reload after the first page fails", async () => {
+  const { surface, desktopWebProxy, props, emit } = setupSurface();
+  props.browsable = true;
+  surface.handleState({
+    label: surface.viewLabel,
+    initialPageReady: false,
+    loading: false,
+    error: "",
+    autofillPending: false,
+    navigationError: "WebProxy.PageLoadFailed: ERR_NAME_NOT_RESOLVED"
+  });
+  expect(surface.contentStatusMessage.value).toBe("");
+  expect(surface.statusSummary.value).toBe("连接异常");
+  expect(surface.navigationDisabled.value).toBe(false);
+  surface.reload();
+  expect(desktopWebProxy.reload).toHaveBeenCalledWith(surface.viewLabel);
+  surface.addressValue.value = "https://another.test";
+  await surface.navigate();
+  expect(desktopWebProxy.navigate).toHaveBeenCalledWith(surface.viewLabel, "https://another.test/");
+  expect(surface.contentStatusMessage.value).toBe("WebProxy.Loading");
+  expect(emit).not.toHaveBeenCalled();
+});
+
 it("keeps a safe preview through timeout and only marks the session connected after autofill finishes", async () => {
   const { surface, desktopWebProxy, markSessionConnected } = setupSurface();
   const state = {
     label: surface.viewLabel,
     url: "https://example.test",
+    initialPageReady: true,
     loading: false,
     error: "",
     autofillPending: true,
     autofillStartedAt: Date.now()
   };
-  surface.handleState({ ...state, preview: "data:image/jpeg;base64,safe" });
+  surface.handleState({ ...state, autofillPreviewFrozen: true, preview: "data:image/jpeg;base64,safe" });
   expect(surface.preview.value).toContain("safe");
+  expect(surface.contentStatusMessage.value).toBe("WebProxy.EstablishingSecureLogin");
   expect(surface.navigationDisabled.value).toBe(true);
   surface.history("back");
   surface.reload();
@@ -346,6 +408,7 @@ it("keeps a safe preview through timeout and only marks the session connected af
   surface.handleState({ ...state, autofillPending: false, error: "timeout" });
   await surface.syncView();
   expect(surface.preview.value).toContain("safe");
+  expect(surface.contentStatusMessage.value).toBe("timeout");
   expect(markSessionConnected).not.toHaveBeenCalled();
   expect(desktopWebProxy.setBounds).not.toHaveBeenCalled();
 
@@ -375,14 +438,18 @@ it.each([
   }
 });
 
-it("reports native view creation errors to the host", async () => {
+it.each([
+  ["native failure at https://asset.test/private?ticket=test", "ConnectionFailed"],
+  ["WebProxy.ViewClosed: private diagnostic", "ConnectionFailed"],
+  ["Error invoking remote method 'web-proxy:invoke': Error: WebProxy.ViewClosed", "ViewClosed"]
+] as const)("reports only known error codes when creating the native view", async (message, code) => {
   const { surface, desktopWebProxy, emit, mount, stop } = setupSurface(false, true);
-  desktopWebProxy.create.mockRejectedValue(new Error("native view unavailable"));
+  desktopWebProxy.create.mockRejectedValue(new Error(message));
   surface.viewCreated.value = false;
   try {
     await mount();
     await nextTick();
-    expect(emit).toHaveBeenCalledWith("fatal", "Error: native view unavailable");
+    expect(emit).toHaveBeenCalledWith("fatal", webProxyMessages.zh.WebProxy[code]);
     expect(surface.viewCreated.value).toBe(false);
   } finally {
     stop();
@@ -506,6 +573,7 @@ it("keeps navigation locked and does not mark a manual-verification session as a
   };
   surface.handleState(state);
   expect(surface.interactivePending.value).toBe(true);
+  expect(surface.contentStatusMessage.value).toBe("");
   expect(surface.navigationDisabled.value).toBe(true);
   expect(markSessionConnected).not.toHaveBeenCalled();
   surface.verificationFrame.value = { image: "verification", width: 100, height: 100, revision: 1 };
@@ -586,6 +654,7 @@ it("only offers manual completion when enabled by the main process and preserves
   expect(desktopWebProxy.completeVerification).not.toHaveBeenCalled();
   const state = {
     label: surface.viewLabel,
+    initialPageReady: true,
     loading: false,
     error: "",
     autofillPending: true,
