@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { redirectToWebLogin } from "~/utils/runtime";
+import { isDesktopClient, redirectToWebLogin } from "~/utils/runtime";
 import { describeWebSessionError } from "~/utils/webSessionLock";
 
-const desktop = isDesktopRuntime();
+const desktop = isDesktopClient();
 const { t } = useI18n();
 const { state, start, unlock: verify, refresh, logout } = useWebSessionLock();
 const dialog = ref<HTMLDialogElement | null>(null);
