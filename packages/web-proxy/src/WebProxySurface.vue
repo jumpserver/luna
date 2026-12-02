@@ -2,13 +2,14 @@
 import type { WebProxySurfaceProps } from "./surface";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { formatWebProxyMessage, webProxyMessages } from "./i18n";
+import { formatWebProxyMessage, webProxyIpcErrorCode, webProxyMessages } from "./i18n";
 
 interface WebProxyState {
   label: string;
   url: string;
   title: string;
   loading: boolean;
+  initialPageReady: boolean;
   error: string;
   navigationError?: string;
   autofillPending: boolean;
@@ -29,8 +30,6 @@ interface WebProxyRecordingState {
   label: string;
   status: "recording" | "paused" | "finishing" | "finished" | "error";
   frameCount: number;
-  message: string;
-  path: string;
 }
 
 const props = defineProps<WebProxySurfaceProps>();
@@ -42,6 +41,7 @@ const toolbarRef = ref<HTMLElement>();
 const contentRef = ref<HTMLElement>();
 const addressValue = ref("");
 const loading = ref(true);
+const initialPageReady = ref(false);
 const error = ref("");
 const navigationError = ref("");
 const autofillStatus = ref<WebProxyAutofillState["status"]>();
@@ -50,6 +50,13 @@ const autofillPreviewFrozen = ref(false);
 const autofillMessage = ref("WebProxy.EstablishingSecureLogin");
 const preview = ref("");
 const interactivePending = ref(false);
+const contentStatusMessage = computed(() => {
+  if (error.value) return error.value;
+  if (interactivePending.value) return "";
+  if (autofillPending.value && autofillPreviewFrozen.value) return autofillMessage.value;
+  if (initialPageReady.value || navigationError.value) return "";
+  return autofillPending.value ? autofillMessage.value : "WebProxy.Loading";
+});
 const interactiveCanComplete = ref(false);
 const verificationCollapsed = ref(false);
 const verificationCompletionError = ref("");
@@ -167,21 +174,18 @@ const recordingLabel = computed(() => {
       return "";
   }
 });
+const connectionStatus = computed(() => {
+  if (error.value || (!initialPageReady.value && navigationError.value)) return t("WebProxy.ConnectionError");
+  if (!initialPageReady.value || !viewCreated.value || loading.value)
+    return t(props.browsable ? "WebProxy.Loading" : "WebProxy.Connecting");
+  if (props.browsable) return t("WebProxy.LightweightBrowsing");
+  return t(request.value?.proxyUrl ? "WebProxy.ConnectedThroughProxy" : "WebProxy.Connected");
+});
 const statusSummary = computed(() =>
   props.browsable
-    ? error.value
-      ? t("WebProxy.ConnectionError")
-      : loading.value
-        ? t("WebProxy.Loading")
-        : t("WebProxy.LightweightBrowsing")
+    ? connectionStatus.value
     : [
-        error.value
-          ? t("WebProxy.ConnectionError")
-          : !viewCreated.value || loading.value
-            ? t("WebProxy.Connecting")
-            : request.value?.proxyUrl
-              ? t("WebProxy.ConnectedThroughProxy")
-              : t("WebProxy.Connected"),
+        connectionStatus.value,
         autofillStatus.value === "unavailable"
           ? t("WebProxy.CredentialAutofillNotConfigured")
           : t("WebProxy.AutofillStatus", { status: autofillLabel.value || t("WebProxy.AwaitingStatus") }),
@@ -234,11 +238,11 @@ async function setViewVisible(visible: boolean) {
 async function syncView() {
   const visible = shouldShowView();
   await setViewVisible(visible).catch((cause) => {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   });
   if (!visible || !viewCreated.value) return;
   await desktopWebProxy.setBounds(viewLabel, viewBounds()).catch((cause) => {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   });
 }
 
@@ -246,6 +250,7 @@ function handleState(state: WebProxyState) {
   if (state.label !== viewLabel) return;
   if (state.url) addressValue.value = state.url;
   loading.value = state.loading;
+  initialPageReady.value = state.initialPageReady;
   error.value = state.error;
   if (state.navigationError !== undefined) navigationError.value = state.navigationError;
   autofillPending.value = state.autofillPending;
@@ -263,7 +268,7 @@ function handleState(state: WebProxyState) {
     clearInterval(waitingTimer);
     if (!state.error) preview.value = "";
   }
-  if (!state.loading && !state.error && !state.autofillPending) emit("connected");
+  if (state.initialPageReady && !state.loading && !state.error && !state.autofillPending) emit("connected");
 }
 
 function history(direction: "back" | "forward") {
@@ -300,7 +305,7 @@ async function navigate() {
     await desktopWebProxy.navigate(viewLabel, target.toString());
   } catch (cause) {
     loading.value = false;
-    navigationError.value = `WebProxy.OpenPageFailed: ${String(cause instanceof Error ? cause.message : cause)}`;
+    if (!navigationError.value) navigationError.value = webProxyIpcErrorCode(cause, "WebProxy.OpenPageFailed");
   }
 }
 
@@ -340,7 +345,7 @@ async function reconnect() {
     await closeView();
     emit("reconnect");
   } catch (cause) {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   } finally {
     actionPending.value = false;
   }
@@ -470,8 +475,8 @@ watch([() => props.active, overlayOpen, error, verificationCollapsed], () => nex
 watch([() => props.colorScheme, viewCreated], async ([colorScheme, created]) => {
   if (!created) return;
   // Also sync after creation in case the theme changed while its IPC was pending.
-  await desktopWebProxy.setColorScheme(viewLabel, colorScheme).catch((cause) => {
-    console.warn("Web Proxy color scheme sync failed", cause);
+  await desktopWebProxy.setColorScheme(viewLabel, colorScheme).catch(() => {
+    console.warn("Web Proxy color scheme sync failed");
   });
 });
 
@@ -566,7 +571,7 @@ onMounted(async () => {
   } catch (cause) {
     clearInterval(waitingTimer);
     loading.value = false;
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   }
 });
 
@@ -710,9 +715,9 @@ defineExpose({ focus, close: closeView });
         class="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
       />
       <div
-        v-if="error || (autofillPending && !interactivePending && (autofillPreviewFrozen || !viewCreated))"
+        v-if="contentStatusMessage"
         class="web-proxy-login-overlay absolute inset-0 flex flex-col overflow-auto p-6 text-center"
-        :aria-busy="autofillPending && !error"
+        :aria-busy="!error"
       >
         <div
           class="m-auto flex min-w-0 shrink-0 flex-col items-center justify-center gap-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-overlay)] text-sm text-[var(--app-fg)] shadow-[var(--theme-shadow-soft)]"
@@ -730,9 +735,9 @@ defineExpose({ focus, close: closeView });
             class="max-h-[40vh] w-full overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
             :class="error ? 'leading-6' : ''"
           >
-            {{ formatMessage(error || autofillMessage) }}
+            {{ formatMessage(contentStatusMessage) }}
           </p>
-          <p v-if="!error" class="text-xs text-muted">
+          <p v-if="autofillPending && !error" class="text-xs text-muted">
             {{ t("WebProxy.WaitedSeconds", { seconds: waitingSeconds }) }}
           </p>
           <p v-if="preview && !error" class="text-xs text-muted">{{ t("WebProxy.SecureLoginPreview") }}</p>

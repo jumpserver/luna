@@ -2,7 +2,12 @@ import type { Session, WebContents } from "electron";
 import { BrowserWindow, ipcMain, session } from "electron";
 import { randomUUID } from "node:crypto";
 import { Agent } from "node:http";
-import { requestWebProxyControl } from "@jumpserver/web-proxy/control";
+import {
+  readWebProxyJson,
+  requestWebProxyControl,
+  WebProxyError,
+  webProxyErrorMessage
+} from "@jumpserver/web-proxy/control";
 
 const RECORDING_PATH = "/_jumpserver/web-recordings";
 const RECORDER_URL = "https://weblite-recording.invalid/";
@@ -51,9 +56,9 @@ export class WebVideoRecording {
   );
 
   static async start(options: RecordingOptions, preload: string) {
-    if (activeRecorders.size >= 8) throw new Error("At most 8 website video recordings can run concurrently");
+    if (activeRecorders.size >= 8) throw new WebProxyError("At most 8 website video recordings can run concurrently");
     if (![options.width, options.height].every((value) => Number.isInteger(value) && value > 0 && value <= 8192))
-      throw new Error("WebProxy.InvalidRecordingDimensions");
+      throw new WebProxyError("WebProxy.InvalidRecordingDimensions");
     const recording = new WebVideoRecording(options, preload);
     try {
       await recording.initialize();
@@ -61,7 +66,7 @@ export class WebVideoRecording {
     } catch (error) {
       if (recording.id) await recording.request("", "DELETE").catch(() => undefined);
       recording.dispose();
-      throw error;
+      throw new WebProxyError(webProxyErrorMessage(error, "WebProxy.KokoRecordingStartFailed"));
     }
   }
 
@@ -100,9 +105,11 @@ export class WebVideoRecording {
     });
     this.window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     this.window.webContents.on("will-navigate", (event) => event.preventDefault());
-    this.window.webContents.on("render-process-gone", () => this.fail(new Error("Website video encoder exited")));
+    this.window.webContents.on("render-process-gone", () =>
+      this.fail(new WebProxyError("Website video encoder exited"))
+    );
     this.window.on("closed", () => {
-      if (!this.disposed) this.fail(new Error("Website video encoder closed"));
+      if (!this.disposed) this.fail(new WebProxyError("Website video encoder closed"));
     });
     recorderSession.setPermissionRequestHandler((contents, permission, callback, details) => {
       callback(
@@ -120,9 +127,7 @@ export class WebVideoRecording {
         details.mediaType === "video"
     );
     recorderSession.setDisplayMediaRequestHandler((_request, callback) => callback(null));
-    ipcMain.handle(this.channel, async (event, command, data) => {
-      if (event.sender !== this.window.webContents || event.senderFrame !== event.sender.mainFrame)
-        throw new Error("Invalid website recorder sender");
+    const handleRecorderRequest = async (command, data) => {
       if (command === "bootstrap") {
         const scale = Math.min(1, 1920 / this.options.width, 1080 / this.options.height);
         return {
@@ -132,13 +137,13 @@ export class WebVideoRecording {
         };
       }
       if (command === "ready") {
-        if (this.id || !["mp4", "webm"].includes(data?.format)) throw new Error("Invalid website video format");
+        if (this.id || !["mp4", "webm"].includes(data?.format)) throw new WebProxyError("Invalid website video format");
         if (
           ![data.width, data.height].every((value) => Number.isInteger(value) && value > 0) ||
           data.width > 1920 ||
           data.height > 1080
         )
-          throw new Error("Invalid website video dimensions");
+          throw new WebProxyError("Invalid website video dimensions");
         this.format = data.format;
         const result = await this.request("", "POST", {
           session_id: this.options.sessionId,
@@ -147,10 +152,10 @@ export class WebVideoRecording {
           height: data.height,
           format: this.format
         });
-        if (typeof result.id !== "string" || !result.id) throw new Error("WebProxy.RecordingIdMissing");
+        if (typeof result.id !== "string" || !result.id) throw new WebProxyError("WebProxy.RecordingIdMissing");
         this.id = result.id;
         if (result.format !== this.format)
-          throw new Error("Koko does not support website video recording; upgrade Koko");
+          throw new WebProxyError("Koko does not support website video recording; upgrade Koko");
         this.pauseReasons = new Set(this.options.getPauseReasons().filter((reason) => reason !== "inactive"));
         this.startedAt = Date.now();
         return { paused: this.pauseReasons.size > 0 };
@@ -169,7 +174,7 @@ export class WebVideoRecording {
           !Number.isSafeInteger(data.sequence) ||
           data.sequence < 0
         )
-          throw new Error("Invalid website video chunk");
+          throw new WebProxyError("Invalid website video chunk");
         let result;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
@@ -185,7 +190,7 @@ export class WebVideoRecording {
           }
         }
         if (!Number.isSafeInteger(result?.chunk_count) || result.chunk_count !== data.sequence + 1)
-          throw new Error("Invalid website video chunk response");
+          throw new WebProxyError("Invalid website video chunk response");
         this.frameCount = result.chunk_count;
         return;
       }
@@ -194,10 +199,21 @@ export class WebVideoRecording {
         return;
       }
       if (command === "error") {
-        this.fail(new Error(typeof data === "string" ? data.slice(0, 1024) : "Website video recording failed"));
+        this.fail(new WebProxyError("WebProxy.RecordingFailed"));
         return;
       }
-      throw new Error("Unknown website recorder command");
+      throw new WebProxyError("Unknown website recorder command");
+    };
+    ipcMain.handle(this.channel, async (event, command, data) => {
+      if (event.sender !== this.window.webContents || event.senderFrame !== event.sender.mainFrame)
+        throw new WebProxyError("Invalid website recorder sender");
+      try {
+        return await handleRecorderRequest(command, data);
+      } catch (error) {
+        const failure = new WebProxyError(webProxyErrorMessage(error, "WebProxy.RecordingFailed"));
+        this.fail(failure);
+        throw failure;
+      }
     });
     activeRecorders.add(this);
   }
@@ -206,7 +222,7 @@ export class WebVideoRecording {
     this.sourceBackgroundThrottling = this.options.webContents.getBackgroundThrottling();
     this.options.webContents.setBackgroundThrottling(false);
     const timer = setTimeout(
-      () => this.rejectInitialized(new Error("Website video encoder startup timed out")),
+      () => this.rejectInitialized(new WebProxyError("Website video encoder startup timed out")),
       60_000
     );
     try {
@@ -248,13 +264,13 @@ export class WebVideoRecording {
 
   private control(command: string, paused = false) {
     return new Promise<void>((resolve, reject) => {
-      if (this.window.isDestroyed()) return reject(new Error("Website video encoder closed"));
+      if (this.window.isDestroyed()) return reject(new WebProxyError("Website video encoder closed"));
       if (this.failure) return reject(this.failure);
       const id = ++this.nextControl;
       const timer = setTimeout(
         () => {
           this.controls.delete(id);
-          reject(new Error(`Website recorder ${command} timed out`));
+          reject(new WebProxyError(`Website recorder ${command} timed out`));
         },
         command === "stop" ? 60_000 : 10_000
       );
@@ -276,11 +292,11 @@ export class WebVideoRecording {
 
   private fail(error: Error) {
     if (this.disposed || this.failure) return;
-    this.failure = error;
+    this.failure = new WebProxyError(webProxyErrorMessage(error, "WebProxy.RecordingFailed"));
     this.stopped = true;
-    this.rejectInitialized(error);
-    this.options.emit(this.state("error", String(error)));
-    for (const control of this.controls.values()) control.reject(error);
+    this.rejectInitialized(this.failure);
+    this.options.emit(this.state("error", this.failure.message));
+    for (const control of this.controls.values()) control.reject(this.failure);
     // A failed pause acknowledgement must stop native capture before autofill proceeds.
     if (!this.window.isDestroyed()) this.window.destroy();
     this.restoreSourceBackgroundThrottling();
@@ -294,6 +310,7 @@ export class WebVideoRecording {
       {
         method,
         proxyAuth: this.options.proxyAuth,
+        action: "WebProxy.RecordingFailed",
         signal: AbortSignal.timeout(timeout),
         agent: this.agent,
         headers: { "content-type": data instanceof Uint8Array ? "application/octet-stream" : "application/json" },
@@ -301,8 +318,10 @@ export class WebVideoRecording {
       }
     );
     if (!response.ok)
-      throw Object.assign(new Error(`Website video recording: HTTP ${response.status}`), { status: response.status });
-    return response.status === 204 ? null : response.json();
+      throw Object.assign(new WebProxyError(`WebProxy.RecordingFailed: HTTP ${response.status}`), {
+        status: response.status
+      });
+    return response.status === 204 ? null : readWebProxyJson(response, "WebProxy.RecordingFailed");
   }
 
   finish() {
@@ -321,15 +340,15 @@ export class WebVideoRecording {
         await this.request("", "DELETE");
         return this.state("finished", "WebProxy.RecordingTooShort");
       }
-      const result = await this.request(
+      await this.request(
         "/finish",
         "POST",
         { duration_ms: Math.min(Date.now() - this.startedAt, 86_400_000) },
         5 * 60_000
       );
       const state = this.failure
-        ? this.state("error", String(this.failure))
-        : this.state("finished", "WebProxy.WebRecordingFinished", result.path || "");
+        ? this.state("error", this.failure.message)
+        : this.state("finished", "WebProxy.WebRecordingFinished");
       this.options.emit(state);
       return state;
     } finally {
@@ -348,7 +367,7 @@ export class WebVideoRecording {
     if (this.disposed) return;
     this.disposed = true;
     this.restoreSourceBackgroundThrottling();
-    this.rejectInitialized(new Error("Website recorder disposed"));
+    this.rejectInitialized(new WebProxyError("Website recorder disposed"));
     activeRecorders.delete(this);
     this.agent.destroy();
     ipcMain.removeHandler(this.channel);
@@ -356,7 +375,7 @@ export class WebVideoRecording {
     this.recorderSession.setPermissionCheckHandler(null);
     this.recorderSession.setDisplayMediaRequestHandler(null);
     this.recorderSession.protocol.unhandle("https");
-    for (const control of this.controls.values()) control.reject(new Error("Website recorder disposed"));
+    for (const control of this.controls.values()) control.reject(new WebProxyError("Website recorder disposed"));
     if (!this.window.isDestroyed()) this.window.destroy();
   }
 }

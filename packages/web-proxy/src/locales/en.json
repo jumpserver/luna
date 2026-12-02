@@ -111,6 +111,7 @@
     "ResumeVerification": "Resume verification",
     "Return": "Return",
     "ConnectionFailed": "Connection failed",
+    "EnterpriseLicenseRequired": "This web feature requires a valid Enterprise Edition license",
     "SecureLoginPreview": "Page preview during secure login",
     "Reconnect": "Reconnect",
     "VerificationCollapsed": "Verification area is collapsed. Click “Resume verification” to continue.",
