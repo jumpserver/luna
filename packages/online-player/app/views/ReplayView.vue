@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import type { ReplayCommand, ReplayIndexEvent, ReplayPartItem, ReplayPlayerHandle } from "#online-player/types";
+import type {
+  ReplayCommand,
+  ReplayIndexEvent,
+  ReplayMarker,
+  ReplayPartItem,
+  ReplayPlayerHandle
+} from "#online-player/types";
 import ReplayPlayerHost from "#online-player/components/players/ReplayPlayerHost.vue";
 import ReplayControls from "#online-player/components/ReplayControls.vue";
 import ReplayHeader from "#online-player/components/ReplayHeader.vue";
@@ -65,6 +71,8 @@ const seeking = ref(false);
 const seekWaiting = ref(false);
 const positionMs = ref(0);
 const durationMs = ref(0);
+const markers = shallowRef<ReplayMarker[]>([]);
+const activeMarkerOffset = ref<number>();
 const durationReady = ref(false);
 const speed = ref(1);
 const railCollapsed = ref(true);
@@ -120,7 +128,7 @@ const showRail = computed(() =>
     commandCount: commands.value.length,
     commandsLoading: commandsLoading.value,
     commandsError: Boolean(commandsError.value),
-    indexAvailable: Boolean(recordingIndex.value),
+    indexAvailable: Boolean(recordingIndex.value || markers.value.length),
     indexLoading: indexLoading.value,
     indexError: Boolean(indexError.value)
   })
@@ -130,7 +138,14 @@ const asciiBleed = computed(() => playerType.value === "asciicast");
 watch(
   () => [commands.value.length, commandsError.value, commandsLoading.value] as const,
   ([count, , loading]) => {
-    if (count === 0 && !loading && !recordingIndex.value && !indexLoading.value && !indexError.value) {
+    if (
+      count === 0 &&
+      !loading &&
+      !markers.value.length &&
+      !recordingIndex.value &&
+      !indexLoading.value &&
+      !indexError.value
+    ) {
       railCollapsed.value = true;
     }
   }
@@ -148,6 +163,8 @@ watch(queryStartMs, (value) => {
 });
 
 watch(playerSrc, () => {
+  markers.value = [];
+  activeMarkerOffset.value = undefined;
   playerError.value = "";
   seekWaiting.value = false;
   seeking.value = false;
@@ -179,6 +196,7 @@ async function restart() {
   if (!api) return;
 
   playerError.value = "";
+  activeMarkerOffset.value = undefined;
   activeCommandOffset.value = null;
   activeIndexOrdinal.value = null;
   pendingIndexSelection.value = null;
@@ -224,7 +242,15 @@ function onPlayerError(message: string) {
   pendingIndexSelection.value = null;
 }
 
+function onSelectMarker(marker: ReplayMarker) {
+  activeCommandOffset.value = null;
+  activeIndexOrdinal.value = null;
+  activeMarkerOffset.value = marker.offsetMs;
+  void seekTo(marker.offsetMs);
+}
+
 function onSelectCommand(item: ReplayCommand) {
+  activeMarkerOffset.value = undefined;
   activeCommandOffset.value = item.offsetMs;
   activeIndexOrdinal.value = null;
   pendingIndexSelection.value = null;
@@ -232,6 +258,7 @@ function onSelectCommand(item: ReplayCommand) {
 }
 
 function onSelectIndexEvent(event: ReplayIndexEvent) {
+  activeMarkerOffset.value = undefined;
   seekGeneration += 1;
   indexJumpError.value = "";
   playerError.value = "";
@@ -332,6 +359,7 @@ watch(
                   :start-at-ms="playerStartAtMs"
                   @playing="playing = $event"
                   @position="onPlayerPosition"
+                  @markers="markers = $event"
                   @duration="durationMs = $event"
                   @seeking="seeking = $event"
                   @seek-waiting="seekWaiting = $event"
@@ -350,6 +378,8 @@ watch(
             :duration-ms="durationMs"
             :duration-ready="durationReady"
             :speed="speed"
+            :markers="markers"
+            :active-marker-offset="activeMarkerOffset"
             :commands="commands"
             :index-events="recordingIndex?.events || []"
             :is-parts="replay?.type === 'parts'"
@@ -365,6 +395,7 @@ watch(
             @toggle="togglePlayback"
             @restart="restart"
             @seek="seekTo"
+            @select-marker="onSelectMarker"
             @select-command="onSelectCommand"
             @select-index-event="onSelectIndexEvent"
             @select-part="onSelectPart"
@@ -407,6 +438,9 @@ watch(
           :class="railCollapsed ? 'hidden' : ''"
         >
           <ReplayRail
+            :markers="markers"
+            :active-marker-offset="activeMarkerOffset"
+            @select-marker="onSelectMarker"
             :commands="commands"
             :index-events="recordingIndex?.events || []"
             :has-index="Boolean(recordingIndex)"

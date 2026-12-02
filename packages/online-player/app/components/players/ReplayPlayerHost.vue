@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Component } from "vue";
-import type { ReplayPlayerHandle } from "#online-player/types";
+import type { ReplayMarker, ReplayPlayerHandle } from "#online-player/types";
 import AsciicastPlayer from "#online-player/components/players/AsciicastPlayer.vue";
 import GuacamolePlayer from "#online-player/components/players/GuacamolePlayer.vue";
 import Mp4Player from "#online-player/components/players/Mp4Player.vue";
@@ -16,6 +16,7 @@ const emit = defineEmits<{
   playing: [boolean];
   position: [number];
   duration: [number];
+  markers: [ReplayMarker[]];
   seeking: [boolean];
   seekWaiting: [boolean];
   error: [string];
@@ -66,6 +67,7 @@ defineExpose(handle);
     :start-at-ms="props.startAtMs"
     @playing="emit('playing', $event)"
     @position="emit('position', $event)"
+    @markers="emit('markers', $event)"
     @duration="emit('duration', $event)"
     @seeking="emit('seeking', $event)"
     @seek-waiting="emit('seekWaiting', $event)"

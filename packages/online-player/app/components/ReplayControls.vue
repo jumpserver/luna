@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-import type { ReplayCommand, ReplayIndexEvent, ReplayPartItem } from "#online-player/types";
+import type { ReplayCommand, ReplayIndexEvent, ReplayMarker, ReplayPartItem } from "#online-player/types";
 import { REPLAY_SPEEDS } from "#online-player/types";
-import { eventExcerpt, eventPositionMs, visibleIndexMarkers } from "#online-player/utils/replayIndex";
+import {
+  eventExcerpt,
+  eventPositionMs,
+  sampleTimelineMarkers,
+  visibleIndexMarkers
+} from "#online-player/utils/replayIndex";
 import { formatClock } from "#online-player/utils/time";
 
 const props = defineProps<{
@@ -13,6 +18,8 @@ const props = defineProps<{
   durationReady?: boolean;
   speed: number;
   commands: ReplayCommand[];
+  markers: ReplayMarker[];
+  activeMarkerOffset?: number;
   indexEvents?: ReplayIndexEvent[];
   isParts?: boolean;
   activePartIndex?: number;
@@ -32,6 +39,7 @@ const emit = defineEmits<{
   restart: [];
   seek: [number];
   selectCommand: [ReplayCommand];
+  selectMarker: [ReplayMarker];
   selectIndexEvent: [ReplayIndexEvent];
   selectPart: [ReplayPartItem];
   toggleCommandRail: [];
@@ -58,7 +66,7 @@ function onSlide(value: number | number[] | undefined) {
 }
 
 const ticks = computed(() =>
-  props.commands
+  (props.markers.length ? [] : props.commands)
     .filter((item) => props.durationMs > 0 && item.offsetMs <= props.durationMs)
     .map((item) => ({
       id: item.id || `${item.timestamp}`,
@@ -67,6 +75,10 @@ const ticks = computed(() =>
       active: item.offsetMs === props.activeCommandOffset,
       command: item
     }))
+);
+
+const recordingTicks = computed(() =>
+  sampleTimelineMarkers(props.markers.filter((marker) => props.durationMs > 0 && marker.offsetMs <= props.durationMs))
 );
 
 const indexTicks = computed(() =>
@@ -129,6 +141,19 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
       >
         <span class="replay-command-marker-tick" />
         <span class="replay-command-marker-label">{{ tick.command.input }}</span>
+      </button>
+      <button
+        v-for="(marker, index) in recordingTicks"
+        :key="`marker-${index}`"
+        type="button"
+        class="replay-command-marker"
+        :style="{ left: `${(marker.offsetMs / props.durationMs) * 100}%` }"
+        :aria-label="`${formatClock(marker.offsetMs)} ${marker.label}`"
+        :class="{ 'is-active': marker.offsetMs === activeMarkerOffset }"
+        @click.stop="emit('selectMarker', marker)"
+      >
+        <span class="replay-command-marker-tick" />
+        <span class="replay-command-marker-label">{{ marker.label || formatClock(marker.offsetMs) }}</span>
       </button>
       <button
         v-for="tick in indexTicks"

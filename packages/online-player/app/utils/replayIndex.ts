@@ -61,7 +61,13 @@ export function eventPositionMs(event: ReplayIndexEvent, isParts: boolean, activ
 }
 
 export function visibleIndexMarkers(events: ReplayIndexEvent[], limit = 200) {
-  const eligible = events.filter((event) => event.timeline_marker !== false);
-  const stride = Math.max(1, Math.ceil(eligible.length / limit));
-  return eligible.filter((_, index) => index % stride === 0);
+  return sampleTimelineMarkers(
+    events.filter((event) => event.timeline_marker !== false),
+    limit
+  );
+}
+
+export function sampleTimelineMarkers<T>(events: T[], limit = 200) {
+  const stride = Math.max(1, Math.ceil(events.length / limit));
+  return stride === 1 ? events : events.filter((_, index) => index % stride === 0);
 }

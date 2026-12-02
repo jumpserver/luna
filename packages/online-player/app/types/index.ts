@@ -26,6 +26,11 @@ export interface ReplaySession {
   protocol?: string;
 }
 
+export interface ReplayMarker {
+  offsetMs: number;
+  label: string;
+}
+
 export interface ReplayCommand {
   id?: string;
   input: string;
