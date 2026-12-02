@@ -107,6 +107,13 @@ let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchController: AbortController | undefined;
 const controllers = new Set<AbortController>();
 const searching = computed(() => !!search.value.trim());
+// Databases whose name matches the search, shown above the matching objects:
+// the search API only looks inside one database, and the database list is paged.
+const databaseMatches = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  if (!q) return [];
+  return root.value.children.filter((child) => child.type === "database" && child.label.toLowerCase().includes(q));
+});
 let browsingSelection = "";
 let browsingScroll = 0;
 async function toggleSearch() {
@@ -178,8 +185,10 @@ const rows = computed(() => {
     else if (current.more) result.push({ node: current, depth, type: "more" });
     else if (current.loaded && !current.children.length) result.push({ node: current, depth, type: "empty" });
   }
-  if (searching.value) children(searchNode.value, 0);
-  else {
+  if (searching.value) {
+    for (const database of databaseMatches.value) result.push({ node: database, depth: 0, type: "node" });
+    children(searchNode.value, 0);
+  } else {
     walk(recent.value, 0);
     walk(root.value, 0);
   }
@@ -291,7 +300,23 @@ async function toggle(current: Node) {
   current.expanded = !current.expanded;
   if (current.expanded) await resumeExpanded(current);
 }
+async function loadAllDatabases() {
+  while (props.ready && root.value.more && !root.value.loading && !root.value.error) {
+    await load(root.value, true);
+  }
+}
+async function openDatabase(current: Node) {
+  browsingSelection = current.id;
+  current.expanded = true;
+  await toggleSearch();
+  tree.value?.querySelector<HTMLElement>("[data-tree-node][data-active]")?.scrollIntoView({ block: "center" });
+  await resumeExpanded(current);
+}
 function select(current: Node, event: MouseEvent) {
+  if (searching.value && current.type === "database") {
+    void openDatabase(current);
+    return;
+  }
   selected.value = current.id;
   if (searchOpen.value && !searchScope.value.database && current.database) searchScope.value = context(current);
   // A native double click produces two clicks. Expand once, never run a query here.
@@ -596,6 +621,7 @@ watch(search, () => {
   searchNode.value.more = false;
   searchNode.value.loading = false;
   searchNode.value.error = "";
+  if (searching.value) void loadAllDatabases();
   if (searching.value && props.ready && searchScope.value.database) {
     searchNode.value.loading = true;
     searchTimer = setTimeout(runSearch, 250);
@@ -744,13 +770,15 @@ onBeforeUnmount(() => {
       <SideBarSearchInput
         ref="searchInput"
         v-model="search"
-        :placeholder="t('Chen.GoV1FindTable')"
+        :placeholder="t('Chen.GoV1FindTableOrDatabase')"
         :clear-label="t('Chen.GoV1ClearSearch')"
-        :disabled="!searchScope.database"
         @keydown.down="focusSearchResults"
       />
     </div>
-    <p v-if="searchOpen && !searchScope.database" class="shrink-0 px-4 py-3 text-center text-xs text-muted">
+    <p
+      v-if="searchOpen && !searchScope.database && !databaseMatches.length"
+      class="shrink-0 px-4 py-3 text-center text-xs text-muted"
+    >
       {{ t("Chen.SelectDatabaseAction") }}
     </p>
     <p
@@ -800,7 +828,7 @@ onBeforeUnmount(() => {
             @keydown.self="keydown($event, row.node)"
           >
             <button
-              v-if="expandable(row.node)"
+              v-if="expandable(row.node) && !(searching && row.node.type === 'database')"
               type="button"
               tabindex="-1"
               class="flex size-5 shrink-0 items-center justify-center"
