@@ -3,6 +3,7 @@ import type { ChenGoApi, GoAnalysis } from "./api";
 import type { SqlSourceRange } from "./executionRange";
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
+import { chenErrorText } from "~/chen/utils/errorMessages";
 import { chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { formatChenSql } from "~/chen/utils/sqlFormat";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
@@ -49,6 +50,8 @@ let analysis: { consoleId: string; result: GoAnalysis } | undefined;
 let analysisRequest: { consoleId: string; version: number; promise: Promise<GoAnalysis | undefined> } | undefined;
 let analysisController: AbortController | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | undefined;
+// Why the last analysis request failed, so a run can say it instead of a generic text.
+let analysisFailure: unknown;
 let framedStatement: SqlSourceRange | null = null;
 const statementFrame = shallowRef<{ left: number; top: number; width: number; height: number; gutter: number }>();
 let unregisterClipboard: (() => void) | undefined;
@@ -274,6 +277,7 @@ async function analyzeDocument(): Promise<GoAnalysis | undefined> {
   const controller = new AbortController();
   analysisController = controller;
   const candidate = model;
+  analysisFailure = undefined;
   const promise = props.api
     .analyze(consoleId, candidate.getValue(), version, controller.signal)
     .then((result) => {
@@ -288,7 +292,10 @@ async function analyzeDocument(): Promise<GoAnalysis | undefined> {
       updateScope();
       return result;
     })
-    .catch(() => undefined)
+    .catch((cause) => {
+      if (!controller.signal.aborted) analysisFailure = cause;
+      return undefined;
+    })
     .finally(() => {
       if (analysisController === controller) analysisRequest = undefined;
     });
@@ -335,7 +342,14 @@ async function currentStatement(action: "run" | "explain") {
   if (!position) return;
   const offset = model.getOffsetAt(position);
   const consoleId = props.consoleId;
-  const result = await analyzeDocument();
+  let result = await analyzeDocument();
+  if (!result && analysisFailure) {
+    // A request that overlaps the previous execution can be refused while the
+    // console is still busy: try once more before giving up.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    if (!model || model.isDisposed()) return;
+    result = await analyzeDocument();
+  }
   if (!model || model.isDisposed() || props.visible === false || props.online === false) return;
   const currentPosition = editor.getPosition();
   if (
@@ -348,7 +362,11 @@ async function currentStatement(action: "run" | "explain") {
     return;
   }
   if (!result) {
-    emit("editorError", t("Chen.GoV1SelectExecutionRange"));
+    const reason = analysisFailure ? chenErrorText(analysisFailure, t) : "";
+    emit(
+      "editorError",
+      reason ? `${t("Chen.GoV1SelectExecutionRange")} (${reason})` : t("Chen.GoV1SelectExecutionRange")
+    );
     return;
   }
   const range = statementAt(model.getValue(), result.statements, offset);
