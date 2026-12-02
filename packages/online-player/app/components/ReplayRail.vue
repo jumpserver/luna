@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ReplayCommand, ReplayIndexEvent, ReplayPartItem } from "#online-player/types";
+import type { ReplayCommand, ReplayIndexEvent, ReplayMarker, ReplayPartItem } from "#online-player/types";
 import type { ReplayRailTab } from "#online-player/utils/replay";
 import { initialRailTab } from "#online-player/utils/replay";
 import { eventExcerpt, eventMatchesQuery } from "#online-player/utils/replayIndex";
@@ -7,6 +7,8 @@ import { formatClock } from "#online-player/utils/time";
 
 const props = defineProps<{
   commands: ReplayCommand[];
+  markers: ReplayMarker[];
+  activeMarkerOffset?: number;
   indexEvents?: ReplayIndexEvent[];
   hasIndex?: boolean;
   indexLoading?: boolean;
@@ -22,6 +24,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  selectMarker: [ReplayMarker];
   selectCommand: [ReplayCommand];
   selectIndexEvent: [ReplayIndexEvent];
   selectPart: [ReplayPartItem];
@@ -33,7 +36,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const commandQuery = ref("");
 const indexQuery = ref("");
-const visibleIndexCount = ref(100);
+const markerQuery = ref("");
+const visibleEventCount = ref(100);
 const bodyRef = shallowRef<HTMLElement | null>(null);
 const tab = ref<ReplayRailTab>(initialRailTab(Boolean(props.showParts), Boolean(props.hasIndex)));
 
@@ -51,6 +55,22 @@ watch(
   }
 );
 
+watch(
+  () => Boolean(props.markers.length),
+  (hasMarkers) => {
+    if (hasMarkers && !props.hasIndex && !props.indexError) tab.value = "markers";
+    if (!hasMarkers && tab.value === "markers")
+      tab.value = initialRailTab(Boolean(props.showParts), Boolean(props.hasIndex));
+  },
+  { immediate: true }
+);
+
+const filteredMarkers = computed(() => {
+  const query = markerQuery.value.trim().toLocaleLowerCase();
+  if (!query) return props.markers;
+  return props.markers.filter((marker) => marker.label.toLocaleLowerCase().includes(query));
+});
+
 const filteredCommands = computed(() => {
   const keyword = commandQuery.value.trim().toLowerCase();
   if (!keyword) return props.commands;
@@ -60,29 +80,33 @@ const filteredCommands = computed(() => {
 const filteredIndexEvents = computed(() =>
   (props.indexEvents || []).filter((item) => eventMatchesQuery(item, indexQuery.value))
 );
-const visibleIndexEvents = computed(() => filteredIndexEvents.value.slice(0, visibleIndexCount.value));
+const visibleIndexEvents = computed(() => filteredIndexEvents.value.slice(0, visibleEventCount.value));
 
-watch(indexQuery, () => {
-  visibleIndexCount.value = 100;
+watch([tab, indexQuery, markerQuery], () => {
+  visibleEventCount.value = 100;
   if (bodyRef.value) bodyRef.value.scrollTop = 0;
 });
 
 const hasIndexTab = computed(() => Boolean(props.hasIndex || props.indexLoading || props.indexError));
-const activeTab = computed(() => (props.showParts || hasIndexTab.value ? tab.value : "commands"));
+const activeTab = computed(() =>
+  props.showParts || hasIndexTab.value || props.markers.length ? tab.value : "commands"
+);
 const count = computed(() =>
   activeTab.value === "parts"
     ? props.parts.length
     : activeTab.value === "index"
       ? filteredIndexEvents.value.length
-      : filteredCommands.value.length
+      : activeTab.value === "markers"
+        ? filteredMarkers.value.length
+        : filteredCommands.value.length
 );
 
 useInfiniteScroll(
   bodyRef,
   () => {
     if (activeTab.value === "commands") emit("loadMore");
-    if (activeTab.value === "index" && visibleIndexCount.value < filteredIndexEvents.value.length) {
-      visibleIndexCount.value += 100;
+    if ((activeTab.value === "index" || activeTab.value === "markers") && visibleEventCount.value < count.value) {
+      visibleEventCount.value += 100;
     }
   },
   { distance: 80 }
@@ -92,7 +116,16 @@ useInfiniteScroll(
 <template>
   <div class="flex h-full min-h-0 flex-col bg-[var(--replay-panel)]" data-replay-rail>
     <div class="flex h-12 shrink-0 items-center gap-2 border-b border-[var(--replay-border)] px-3.5">
-      <template v-if="showParts || hasIndexTab">
+      <template v-if="showParts || hasIndexTab || markers.length">
+        <UButton
+          v-if="markers.length"
+          size="xs"
+          color="neutral"
+          :variant="activeTab === 'markers' ? 'soft' : 'ghost'"
+          :label="t('Replay.Markers')"
+          data-rail-tab="markers"
+          @click="tab = 'markers'"
+        />
         <UButton
           v-if="showParts"
           size="xs"
@@ -131,7 +164,7 @@ useInfiniteScroll(
     </div>
 
     <div
-      v-if="(activeTab === 'commands' && !error) || (activeTab === 'index' && !indexError)"
+      v-if="activeTab === 'markers' || (activeTab === 'commands' && !error) || (activeTab === 'index' && !indexError)"
       class="border-b border-[var(--replay-border)] p-3"
     >
       <UInput
@@ -141,6 +174,14 @@ useInfiniteScroll(
         icon="i-lucide-search"
         :placeholder="t('Replay.SearchIndex')"
         data-replay-index-search
+      />
+      <UInput
+        v-else-if="activeTab === 'markers'"
+        v-model="markerQuery"
+        size="sm"
+        icon="i-lucide-search"
+        :placeholder="t('Operation.Search')"
+        data-replay-marker-search
       />
       <UInput
         v-else
@@ -288,6 +329,31 @@ useInfiniteScroll(
         :title="indexQuery ? t('Replay.IndexNoMatch') : t('Replay.IndexEmpty')"
         :description="indexQuery ? t('Replay.IndexNoMatchHint') : t('Replay.IndexEmptyHint')"
         data-replay-index-empty
+      />
+
+      <div v-else-if="activeTab === 'markers' && filteredMarkers.length" class="flex flex-col py-1">
+        <button
+          v-for="(marker, index) in filteredMarkers.slice(0, visibleEventCount)"
+          :key="index"
+          type="button"
+          class="replay-command flex min-h-9 w-full items-start gap-2.5 px-3 py-2 text-left hover:bg-[var(--replay-hover)]"
+          :class="{ 'is-active': marker.offsetMs === activeMarkerOffset }"
+          @click="emit('selectMarker', marker)"
+        >
+          <span class="min-w-0 flex-1 break-words text-xs">{{ marker.label || formatClock(marker.offsetMs) }}</span>
+          <span class="shrink-0 font-mono text-[10.5px] tabular text-[var(--replay-muted)]">
+            {{ formatClock(marker.offsetMs) }}
+          </span>
+        </button>
+      </div>
+
+      <UEmpty
+        v-else-if="activeTab === 'markers'"
+        icon="i-lucide-search-x"
+        size="sm"
+        variant="naked"
+        :title="t('Replay.IndexNoMatch')"
+        :description="t('Replay.IndexNoMatchHint')"
       />
 
       <div v-else-if="filteredCommands.length > 0" class="flex flex-col py-1">

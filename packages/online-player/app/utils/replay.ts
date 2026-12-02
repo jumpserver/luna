@@ -4,7 +4,7 @@ import { formatClock, toStartMs } from "#online-player/utils/time";
 
 export type ReplayPollDecision = "ready" | "not-found" | "converting";
 export type ReplayOverlayKind = "blocked" | "converting" | "not-found" | "error" | null;
-export type ReplayRailTab = "parts" | "commands" | "index";
+export type ReplayRailTab = "parts" | "commands" | "index" | "markers";
 
 export const REPLAY_POLL_MAX_MS = 120_000;
 export const REPLAY_POLL_START_DELAY_MS = 2000;

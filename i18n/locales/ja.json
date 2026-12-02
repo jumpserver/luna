@@ -24,6 +24,7 @@
     "Play": "再生",
     "Pause": "一時停止",
     "Restart": "最初から再生",
+    "Markers": "録画マーカー",
     "HistoryCommands": "コマンド履歴",
     "Playlist": "プレイリスト",
     "SearchCommands": "コマンドを検索...",
