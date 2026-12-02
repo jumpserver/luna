@@ -6,6 +6,7 @@ import {
   eventExcerpt,
   eventPositionMs,
   sampleTimelineMarkers,
+  visibleCommandTicks,
   visibleIndexMarkers
 } from "#online-player/utils/replayIndex";
 import { formatClock } from "#online-player/utils/time";
@@ -18,6 +19,8 @@ const props = defineProps<{
   durationReady?: boolean;
   speed: number;
   commands: ReplayCommand[];
+  commandDateStart?: string;
+  databaseWorkbench?: boolean;
   markers: ReplayMarker[];
   activeMarkerOffset?: number;
   indexEvents?: ReplayIndexEvent[];
@@ -65,20 +68,20 @@ function onSlide(value: number | number[] | undefined) {
   emit("seek", next);
 }
 
+const recordingTicks = computed(() =>
+  sampleTimelineMarkers(props.markers.filter((marker) => props.durationMs > 0 && marker.offsetMs <= props.durationMs))
+);
+
 const ticks = computed(() =>
-  (props.markers.length ? [] : props.commands)
+  visibleCommandTicks(props.commands, recordingTicks.value, props.commandDateStart, props.databaseWorkbench)
     .filter((item) => props.durationMs > 0 && item.offsetMs <= props.durationMs)
-    .map((item) => ({
-      id: item.id || `${item.timestamp}`,
+    .map((item, index) => ({
+      id: item.id || `command-${index}`,
       left: `${(item.offsetMs / props.durationMs) * 100}%`,
       danger: (item.risk_level || 0) >= 4,
       active: item.offsetMs === props.activeCommandOffset,
       command: item
     }))
-);
-
-const recordingTicks = computed(() =>
-  sampleTimelineMarkers(props.markers.filter((marker) => props.durationMs > 0 && marker.offsetMs <= props.durationMs))
 );
 
 const indexTicks = computed(() =>

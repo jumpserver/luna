@@ -17,6 +17,7 @@ export interface Replay {
 }
 
 export interface ReplaySession {
+  type?: { value: string };
   asset?: string;
   asset_id?: string;
   user?: string;

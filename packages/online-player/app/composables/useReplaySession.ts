@@ -22,6 +22,7 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
   const status = ref<ReplayLoadStatus>("idle");
   const errorMessage = ref("");
   const watermark = ref<ReplayWatermarkSettings | null>(null);
+  const databaseWorkbench = ref(false);
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let generation = 0;
 
@@ -38,6 +39,8 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
         fetchReplayProfile().catch(() => null),
         fetchReplaySession(current.id).catch(() => null)
       ]);
+      if (replay.value !== current) return;
+      databaseWorkbench.value = session?.type?.value === "db_workbench";
 
       if (!settings?.SECURITY_WATERMARK_ENABLED) {
         watermark.value = null;
@@ -122,6 +125,7 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
     generation += 1;
     replay.value = null;
     watermark.value = null;
+    databaseWorkbench.value = false;
     errorMessage.value = "";
     status.value = "loading";
 
@@ -145,6 +149,7 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
     status,
     errorMessage,
     watermark,
+    databaseWorkbench,
     reload: load
   };
 }

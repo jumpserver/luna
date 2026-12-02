@@ -33,7 +33,7 @@ const queryStartMs = computed(() => {
   return Math.max(0, raw * 1000 - COMMAND_SEEK_LEAD_MS);
 });
 
-const { replay, status, errorMessage, watermark, reload } = useReplaySession(() =>
+const { replay, status, errorMessage, watermark, databaseWorkbench, reload } = useReplaySession(() =>
   props.blocked ? "" : sessionId.value
 );
 const {
@@ -381,6 +381,8 @@ watch(
             :markers="markers"
             :active-marker-offset="activeMarkerOffset"
             :commands="commands"
+            :command-date-start="replay?.type === 'parts' ? undefined : replay?.date_start"
+            :database-workbench="databaseWorkbench"
             :index-events="recordingIndex?.events || []"
             :is-parts="replay?.type === 'parts'"
             :active-part-index="currentPart?.partIndex"
@@ -440,7 +442,6 @@ watch(
           <ReplayRail
             :markers="markers"
             :active-marker-offset="activeMarkerOffset"
-            @select-marker="onSelectMarker"
             :commands="commands"
             :index-events="recordingIndex?.events || []"
             :has-index="Boolean(recordingIndex)"
@@ -453,6 +454,7 @@ watch(
             :active-index-ordinal="activeIndexOrdinal ?? undefined"
             :loading="commandsLoading && commands.length === 0"
             :error="commandsError"
+            @select-marker="onSelectMarker"
             @select-command="onSelectCommand"
             @select-index-event="onSelectIndexEvent"
             @load-more="loadMore"
