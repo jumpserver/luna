@@ -2664,6 +2664,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Buscar bases de datos, tablas o vistas",
     "GoV1FindTableHint": "Escribe parte del nombre de una tabla o vista para buscar.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
