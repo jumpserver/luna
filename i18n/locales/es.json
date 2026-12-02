@@ -2458,6 +2458,7 @@
     "CloseLogConsole": "Cerrar consola de registros",
     "NoSessionLogs": "No hay registros en esta sesión de base de datos.",
     "SaveSql": "Guardar SQL",
+    "ShareSqlWithEveryone": "Compartir con todos",
     "SelectSql": "Seleccionar SQL",
     "NoSavedSql": "No hay SQL guardado.",
     "Content": "Contenido",

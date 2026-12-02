@@ -96,6 +96,7 @@ export interface SqlSnippetPayload {
   name: string;
   args: string;
   module: string;
+  scope?: "private" | "public";
 }
 
 export interface SqlSnippetListParams extends Record<string, unknown> {

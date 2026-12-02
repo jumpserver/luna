@@ -177,7 +177,7 @@ function openSaveSnippet() {
   snippetError.value = "";
   saveSnippetOpen.value = true;
 }
-async function saveSnippet(name: string) {
+async function saveSnippet(name: string, shared = false) {
   if (!saveSnippetOpen.value || !canSaveSnippet.value || sqlSnippets.saving.value) return;
   const sql = editor.value?.snapshot().documentSql ?? props.query.sql;
   if (!name.trim() || !sql.trim()) {
@@ -191,7 +191,7 @@ async function saveSnippet(name: string) {
   const generation = snippetGeneration;
   snippetError.value = "";
   try {
-    await sqlSnippets.save(name.trim(), sql);
+    await sqlSnippets.save(name.trim(), sql, shared);
     if (generation !== snippetGeneration) return;
     saveSnippetOpen.value = false;
     toast.add({ title: t("Chen.SaveSucceeded"), color: "success" });

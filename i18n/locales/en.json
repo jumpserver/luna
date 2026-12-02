@@ -2639,6 +2639,7 @@
     "CloseLogConsole": "Close Log Console",
     "NoSessionLogs": "No logs in this database session.",
     "SaveSql": "Save SQL",
+    "ShareSqlWithEveryone": "Share with everyone",
     "SelectSql": "Select SQL",
     "NoSavedSql": "No saved SQL.",
     "Content": "Content",

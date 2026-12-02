@@ -2456,6 +2456,7 @@
     "CloseLogConsole": "關閉日誌控制台",
     "NoSessionLogs": "此數據庫會話暫無日誌。",
     "SaveSql": "保存 SQL",
+    "ShareSqlWithEveryone": "與所有人共享",
     "SelectSql": "選擇 SQL",
     "NoSavedSql": "暫無已保存的 SQL。",
     "Content": "內容",

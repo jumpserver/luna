@@ -112,12 +112,14 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     }
   }
 
-  async function save(name: string, args: string) {
+  // Saved SQL is private unless the user chooses to share it: the core
+  // creates ad hoc scripts as public by default.
+  async function save(name: string, args: string, shared = false) {
     if (saving.value) return;
     const started = generation;
     saving.value = true;
     try {
-      return await requests.create({ name, args, module: getDbType() });
+      return await requests.create({ name, args, module: getDbType(), scope: shared ? "public" : "private" });
     } finally {
       if (started === generation) saving.value = false;
     }

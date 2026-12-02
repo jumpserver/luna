@@ -2458,6 +2458,7 @@
     "CloseLogConsole": "로그 콘솔 닫기",
     "NoSessionLogs": "이 데이터베이스 세션에 로그가 없습니다.",
     "SaveSql": "SQL 저장",
+    "ShareSqlWithEveryone": "모두와 공유",
     "SelectSql": "SQL 선택",
     "NoSavedSql": "저장된 SQL이 없습니다.",
     "Content": "내용",

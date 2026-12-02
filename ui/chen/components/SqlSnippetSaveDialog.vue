@@ -10,19 +10,20 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
-  confirm: [name: string];
+  confirm: [name: string, shared: boolean];
 }>();
 
 const { t } = useI18n();
 
 const name = ref("");
+const shared = ref(false);
 const visible = computed({
   get: () => props.open,
   set: (open: boolean) => emit("update:open", open)
 });
 
 function submit() {
-  if (!props.saving) emit("confirm", name.value);
+  if (!props.saving) emit("confirm", name.value, shared.value);
 }
 
 function close() {
@@ -45,6 +46,7 @@ function close() {
           @keydown.enter.prevent="submit"
         />
       </UFormField>
+      <UCheckbox v-model="shared" :disabled="saving" :label="t('Chen.ShareSqlWithEveryone')" class="mt-3" />
     </template>
 
     <template #footer>
