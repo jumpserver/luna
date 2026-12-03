@@ -2458,6 +2458,7 @@
     "CloseLogConsole": "ログコンソールを閉じる",
     "NoSessionLogs": "このデータベースセッションにログはありません。",
     "SaveSql": "SQL を保存",
+    "ShareSqlWithEveryone": "全員と共有",
     "SelectSql": "SQL を選択",
     "NoSavedSql": "保存済みの SQL はありません。",
     "Content": "内容",

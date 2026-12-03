@@ -2641,6 +2641,7 @@
     "CloseLogConsole": "Fermer la console des journaux",
     "NoSessionLogs": "Aucun journal dans cette session de base de données.",
     "SaveSql": "Enregistrer le SQL",
+    "ShareSqlWithEveryone": "Partager avec tout le monde",
     "SelectSql": "Sélectionner du SQL",
     "NoSavedSql": "Aucun SQL enregistré.",
     "Content": "Contenu",

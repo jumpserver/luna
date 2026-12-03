@@ -2458,6 +2458,7 @@
     "CloseLogConsole": "Закрыть консоль журнала",
     "NoSessionLogs": "В этом сеансе базы данных нет записей журнала.",
     "SaveSql": "Сохранить SQL",
+    "ShareSqlWithEveryone": "Поделиться со всеми",
     "SelectSql": "Выбрать SQL",
     "NoSavedSql": "Нет сохранённых SQL.",
     "Content": "Содержимое",

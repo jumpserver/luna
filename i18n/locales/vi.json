@@ -2458,6 +2458,7 @@
     "CloseLogConsole": "Đóng bảng nhật ký",
     "NoSessionLogs": "Không có nhật ký trong phiên cơ sở dữ liệu này.",
     "SaveSql": "Lưu SQL",
+    "ShareSqlWithEveryone": "Chia sẻ với mọi người",
     "SelectSql": "Chọn SQL",
     "NoSavedSql": "Chưa có SQL đã lưu.",
     "Content": "Nội dung",
