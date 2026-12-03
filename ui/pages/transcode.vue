@@ -327,7 +327,7 @@ const startLabel = computed(() =>
 
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <p class="min-w-0 flex-1 truncate text-sm font-medium text-[var(--app-fg)]">
+              <p class="min-w-0 truncate text-sm font-medium text-[var(--app-fg)]">
                 {{ item.displayName }}
               </p>
               <TranscodeMetaPopover v-if="item.metadata" :metadata="item.metadata" />
