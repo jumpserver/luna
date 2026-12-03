@@ -10,6 +10,8 @@
     "Task": "任務 ID：{id}"
   },
   "Monitor": {
+    "Pause": "暫停",
+    "Resume": "恢復",
     "Unavailable": "工作階段已結束或不支援監控。",
     "PauseSent": "暫停任務已傳送",
     "ResumeSent": "恢復任務已傳送"

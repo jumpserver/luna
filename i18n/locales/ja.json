@@ -10,6 +10,8 @@
     "Task": "タスク ID：{id}"
   },
   "Monitor": {
+    "Pause": "停止",
+    "Resume": "回復",
     "Unavailable": "このセッションは終了したか、監視できません。",
     "PauseSent": "一時停止タスクを送信しました",
     "ResumeSent": "再開タスクを送信しました"

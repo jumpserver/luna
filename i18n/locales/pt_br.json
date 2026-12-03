@@ -10,6 +10,8 @@
     "Task": "ID da tarefa: {id}"
   },
   "Monitor": {
+    "Pause": "Pausar",
+    "Resume": "Restaurar",
     "Unavailable": "A sessão terminou ou não pode ser monitorada.",
     "PauseSent": "A tarefa de pausa foi enviada",
     "ResumeSent": "A tarefa de retomada foi enviada"

@@ -10,6 +10,8 @@
     "Task": "ID de la tâche : {id}"
   },
   "Monitor": {
+    "Pause": "Pause",
+    "Resume": "Reprendre",
     "Unavailable": "Cette session est terminée ou ne peut pas être surveillée.",
     "PauseSent": "La tâche de suspension a été envoyée",
     "ResumeSent": "La tâche de reprise a été envoyée"

@@ -10,6 +10,8 @@
     "Task": "작업 ID: {id}"
   },
   "Monitor": {
+    "Pause": "일시 중지",
+    "Resume": "복구",
     "Unavailable": "세션이 종료되었거나 모니터링할 수 없습니다.",
     "PauseSent": "일시 중지 작업을 전송했습니다",
     "ResumeSent": "재개 작업을 전송했습니다"

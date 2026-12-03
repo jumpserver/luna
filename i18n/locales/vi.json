@@ -10,6 +10,8 @@
     "Task": "ID tác vụ: {id}"
   },
   "Monitor": {
+    "Pause": "Tạm dừng",
+    "Resume": "Khôi phục",
     "Unavailable": "Phiên đã kết thúc hoặc không thể giám sát.",
     "PauseSent": "Đã gửi tác vụ tạm dừng",
     "ResumeSent": "Đã gửi tác vụ tiếp tục"

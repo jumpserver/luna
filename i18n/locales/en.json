@@ -10,6 +10,8 @@
     "Task": "Task ID: {id}"
   },
   "Monitor": {
+    "Pause": "Pause",
+    "Resume": "Recovery",
     "Unavailable": "This session has ended or cannot be monitored.",
     "PauseSent": "Pause task has been sent",
     "ResumeSent": "Resume task has been sent"
