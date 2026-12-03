@@ -48,7 +48,7 @@ const details = computed(() => [
           color="neutral"
           variant="soft"
           :icon="session.is_locked ? 'i-lucide-play' : 'i-lucide-pause'"
-          :label="t(session.is_locked ? 'FileTransfer.Resume' : 'FileTransfer.Pause')"
+          :label="session.is_locked ? t('Monitor.Resume') : t('Monitor.Pause')"
           :loading="toggling"
           :disabled="loading || !!error || session.is_finished"
           @click="togglePause"

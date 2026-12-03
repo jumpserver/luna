@@ -10,6 +10,8 @@
     "Task": "任务编号：{id}"
   },
   "Monitor": {
+    "Pause": "暂停",
+    "Resume": "恢复",
     "Unavailable": "会话已结束或不支持监控。",
     "PauseSent": "暂停任务已发送",
     "ResumeSent": "恢复任务已发送"

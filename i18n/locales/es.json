@@ -10,6 +10,8 @@
     "Task": "ID de la tarea: {id}"
   },
   "Monitor": {
+    "Pause": "Pausar",
+    "Resume": "Restaurar",
     "Unavailable": "La sesión ha finalizado o no se puede supervisar.",
     "PauseSent": "Se ha enviado la tarea de pausa",
     "ResumeSent": "Se ha enviado la tarea de reanudación"
