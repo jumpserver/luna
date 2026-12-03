@@ -262,7 +262,28 @@ export class WebVideoRecording {
     this.emitState(message);
   }
 
-  private control(command: string, paused = false) {
+  setSource(contents: WebContents) {
+    const operation = this.capturePending.then(async () => {
+      if (this.stopped || contents.isDestroyed()) throw new WebProxyError("WebProxy.PageClosed");
+      const previous = this.options.webContents;
+      const throttling = contents.getBackgroundThrottling();
+      contents.setBackgroundThrottling(false);
+      try {
+        await this.control("source", false, contents.getMediaSourceId(this.window.webContents));
+      } catch (error) {
+        if (!contents.isDestroyed()) contents.setBackgroundThrottling(throttling);
+        this.fail(error);
+        throw error;
+      }
+      if (!previous.isDestroyed()) previous.setBackgroundThrottling(this.sourceBackgroundThrottling);
+      this.options.webContents = contents;
+      this.sourceBackgroundThrottling = throttling;
+    });
+    this.capturePending = operation;
+    return operation;
+  }
+
+  private control(command: string, paused = false, sourceId?: string) {
     return new Promise<void>((resolve, reject) => {
       if (this.window.isDestroyed()) return reject(new WebProxyError("Website video encoder closed"));
       if (this.failure) return reject(this.failure);
@@ -286,7 +307,7 @@ export class WebVideoRecording {
           reject(error);
         }
       });
-      this.window.webContents.send(this.channel, { id, command, paused });
+      this.window.webContents.send(this.channel, { id, command, paused, sourceId });
     });
   }
 

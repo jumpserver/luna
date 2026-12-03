@@ -16,6 +16,7 @@ import { WebProxyInteraction, buildInteractionGuardScript, INTERACTION_WORLD } f
 import { observeWebProxyPageErrors } from "./page-errors";
 import { WebProxyScript, installWebProxyNavigationGuard, webProxyNavigationPolicy } from "./script";
 import { WebProxyRecording } from "./recording";
+import { createWebsiteTabs } from "./tabs";
 const parseUrl = (value) => {
   try {
     return new URL(value);
@@ -128,20 +129,28 @@ export function createWebProxyManager({
   }
 
   function emitWebProxyState(managed, overrides = {}, navigationUrl?: string) {
+    if (webProxyViews.get(managed.label) !== managed || managed.view.webContents.isDestroyed()) return;
+    const contents = (managed.tabs?.current || managed.view).webContents;
     const state = {
       label: managed.label,
+      pages: managed.tabs?.snapshot(),
+      activePageId: contents.id,
       initialPageReady: managed.initialPageReady,
-      loading: managed.view.webContents.isLoading(),
-      error: managed.autofillFailure || managed.connectionFailure,
+      loading: contents.isLoading(),
+      error: managed.autofillFailure || managed.connectionFailure || managed.tabs?.error,
       autofillPending: managed.autofillPending,
       autofillStartedAt: managed.autofillStartedAt,
       autofillPreviewFrozen: managed.autofillPreviewFrozen,
       interactivePending: Boolean(managed.interactiveStarted && managed.autofillPending),
       interactiveCanComplete: Boolean(managed.interactiveStarted && managed.autofillPending),
       ...overrides,
-      url: navigationUrl || (managed.initialPageReady && managed.view.webContents.getURL()) || managed.targetUrl,
-      title: allowManualNavigation ? managed.view.webContents.getTitle() : ""
+      url: navigationUrl || (managed.initialPageReady && contents.getURL()) || managed.targetUrl,
+      title: contents.getTitle()
     };
+    if (contents !== managed.view.webContents) {
+      state.loading = contents.isLoading();
+      state.url = contents.getURL() || "about:blank";
+    }
     if (state.error) state.loading = false;
     emitDesktopEvent("web-proxy-state", state, managed.hostLabel);
   }
@@ -197,9 +206,10 @@ export function createWebProxyManager({
     const previewing = managed.autofillPending && !managed.autofillPreviewFrozen;
     const active = managed.active && !lockedHosts.has(managed.hostWebContentsId);
     const visible = active && managed.initialPageReady && (!managed.autofillVisibilityBlocked || previewing);
-    managed.view.setVisible(visible);
+    if (managed.tabs) managed.tabs.setVisible(visible);
+    else managed.view.setVisible(visible);
     managed.inputShield?.setVisible(visible && previewing);
-    if (visible) (previewing ? managed.inputShield : managed.view)?.webContents.focus();
+    if (visible && previewing) managed.inputShield?.webContents.focus();
   }
 
   function setHostLocked(hostId: number, locked: boolean) {
@@ -518,7 +528,9 @@ export function createWebProxyManager({
 
   async function captureWebProxyFrame(managed) {
     if (managed.view.webContents.isDestroyed()) throw new WebProxyError("WebProxy.ViewClosed");
-    const image = await managed.view.webContents.capturePage(undefined, { stayHidden: true });
+    const image = await (managed.tabs?.current || managed.view).webContents.capturePage(undefined, {
+      stayHidden: true
+    });
     if (image.isEmpty()) throw new WebProxyError("WebProxy.ScreenshotEmpty");
     const jpeg = image.toJPEG(70);
     const bitmap = image.resize({ width: 160, height: 90, quality: "good" }).toBitmap();
@@ -604,6 +616,8 @@ export function createWebProxyManager({
       proxyHeartbeatTimer: null,
       proxyHeartbeatPending: false,
       safeMode,
+      colorScheme: args.colorScheme,
+      tabs: null,
       canNavigate,
       credentialSession: null,
       autofillScript: null,
@@ -625,6 +639,7 @@ export function createWebProxyManager({
       autofillVisibilityBlocked: true,
       active: false,
       recording: null,
+      recordingReady: null,
       webSessionPromise: null,
       webSessionError: null,
       pageErrorObserver: undefined as ReturnType<typeof observeWebProxyPageErrors> | undefined
@@ -632,7 +647,7 @@ export function createWebProxyManager({
     webProxyViews.set(label, managed);
     const isCurrentView = () => webProxyViews.get(label) === managed && !managed.webContents.isDestroyed();
     updatePageErrorObserver(managed);
-    view.webContents.on("login", (authEvent, details, authInfo, callback) => {
+    const proxyLogin = (authEvent, details, authInfo, callback) => {
       if (!authInfo.isProxy) return;
       authEvent.preventDefault();
       const auth = managed.proxyAuth;
@@ -648,7 +663,8 @@ export function createWebProxyManager({
       } else {
         callback();
       }
-    });
+    };
+    view.webContents.on("login", proxyLogin);
     electronLog.info(`web proxy open ${label} ${target.origin}`);
     view.setVisible(false);
     inputShield.setVisible(false);
@@ -697,21 +713,35 @@ export function createWebProxyManager({
       if (managed.autofillPending) finishWebProxyAutofill(managed, "error", message);
       else emitWebProxyState(managed, { navigationError: message });
     };
-    view.webContents.setWindowOpenHandler(({ url }) => {
-      // Separate popup login windows need their own guarded session ownership.
-      if (managed.safeMode || managed.autofillPending) return { action: "deny" };
-      try {
-        const next = parseWebProxyUrl(url, ["http:", "https:"], "Website URL");
-        if (!canNavigate(next)) {
-          blockedNavigation("WebProxy.AddressNotAllowed");
-          return { action: "deny" };
-        }
-        // did-fail-load reports the public Chromium code for this navigation.
-        void view.webContents.loadURL(next.toString()).catch(() => {});
-      } catch {
-        // Invalid external URLs remain blocked by the deny response below.
+    managed.tabs = createWebsiteTabs({
+      root: view,
+      host: win,
+      canOpen: () =>
+        isCurrentView() &&
+        !managed.autofillPending &&
+        !managed.autofillVisibilityBlocked &&
+        !lockedHosts.has(managed.hostWebContentsId) &&
+        managed.active &&
+        (!requireRecording || Boolean(managed.recording)),
+      canNavigate,
+      blocked: blockedNavigation,
+      prepare: (contents) => {
+        contents.on("login", proxyLogin);
+        setImmediate(() => {
+          if (!contents.isDestroyed()) void setWebProxyColorScheme(contents, managed.colorScheme).catch(() => {});
+        });
+      },
+      changed: () => emitWebProxyState(managed),
+      switchSource: async (contents) => {
+        const recording = managed.recording || (await managed.recordingReady);
+        await recording?.setSource?.(contents);
+      },
+      failed: () => {
+        managed.connectionFailure = "WebProxy.RecordingInterrupted";
+        managed.autofillVisibilityBlocked = true;
+        syncWebProxyVisibility(managed);
+        emitWebProxyState(managed);
       }
-      return { action: "deny" };
     });
     installWebProxyNavigationGuard(view.webContents, blockedNavigation, canNavigate);
     view.webContents.on("before-mouse-event", (inputEvent, mouse) => {
@@ -856,7 +886,7 @@ export function createWebProxyManager({
           finishWebProxyAutofill(managed, "unavailable", "WebProxy.AssetAutofillDisabled");
         }
         if (requireRecording) {
-          managed.recording = await startRecording({
+          managed.recordingReady = startRecording({
             label,
             sessionId: session.sessionId,
             targetUrl: target.toString(),
@@ -872,6 +902,7 @@ export function createWebProxyManager({
             capture: () => captureWebProxyFrame(managed),
             emit: (state) => emitWebProxyRecordingState(managed, state)
           });
+          managed.recording = await managed.recordingReady;
           managed.recording.setPaused("inactive", !managed.active, "WebProxy.AwaitingWindow");
           managed.recording.setPaused(
             "autofill",
@@ -926,6 +957,7 @@ export function createWebProxyManager({
     managed.autofillScript?.cancel();
     await managed.interaction?.dispose();
     clearWebProxyAutofillWait(managed);
+    managed.tabs?.setVisible(false);
     managed.view.setVisible(false);
     removeWebProxyInputShield(managed);
     managed.credentialSession?.dispose?.();
@@ -943,6 +975,7 @@ export function createWebProxyManager({
         );
       }
       managed.recording?.dispose();
+      managed.tabs?.dispose();
       if (!managed.webContents.isDestroyed()) managed.webContents.close();
       await releaseWebProxyAuthentication(managed);
     })();
@@ -977,7 +1010,17 @@ export function createWebProxyManager({
     if (command === "create_web_proxy_view") return createWebProxyView(event, win, args, assertCurrent);
     if (command === "set_web_proxy_view_color_scheme") {
       const managed = webProxyView(event, args.label);
-      return setWebProxyColorScheme(managed.view.webContents, args.colorScheme);
+      validateColorScheme(args.colorScheme);
+      managed.colorScheme = args.colorScheme;
+      const updates = [];
+      managed.tabs.forEach((contents) => updates.push(setWebProxyColorScheme(contents, args.colorScheme)));
+      return Promise.all(updates);
+    }
+    if (command === "select_web_proxy_page" || command === "close_web_proxy_page") {
+      const managed = webProxyView(event, args.label);
+      if (managed.autofillVisibilityBlocked || lockedHosts.has(managed.hostWebContentsId))
+        throw new WebProxyError("WebProxy.NavigationBlockedDuringLogin");
+      return command === "select_web_proxy_page" ? managed.tabs.select(args.pageId) : managed.tabs.close(args.pageId);
     }
     if (command === "set_web_proxy_view_active") {
       const managed = webProxyView(event, args.label);
@@ -1004,7 +1047,7 @@ export function createWebProxyManager({
       managed.interaction?.invalidate();
       // Grow the shield before the target, so resizing cannot expose an input edge.
       managed.inputShield?.setBounds(bounds);
-      managed.view.setBounds(bounds);
+      managed.tabs.setBounds(bounds);
       return null;
     }
     if (command === "navigate_web_proxy_view") {
@@ -1018,17 +1061,17 @@ export function createWebProxyManager({
       managed.autofillFailure = "";
       managed.connectionFailure = "";
       emitWebProxyState(managed, { loading: true, error: "", navigationError: "" }, target.toString());
-      return managed.view.webContents.loadURL(target.toString());
+      return managed.tabs.current.webContents.loadURL(target.toString());
     }
     if (command === "reload_web_proxy_view") {
       const managed = webProxyView(event, args.label);
       if (managed.autofillVisibilityBlocked) throw new WebProxyError("WebProxy.ReloadBlockedDuringLogin");
-      return managed.view.webContents.reload();
+      return managed.tabs.current.webContents.reload();
     }
     if (command === "history_web_proxy_view") {
       const managed = webProxyView(event, args.label);
       if (managed.autofillVisibilityBlocked) throw new WebProxyError("WebProxy.NavigationBlockedDuringLogin");
-      const history = managed.view.webContents.navigationHistory;
+      const history = managed.tabs.current.webContents.navigationHistory;
       if (args.direction === "back" && history.canGoBack()) history.goBack();
       else if (args.direction === "forward" && history.canGoForward()) history.goForward();
       else if (!["back", "forward"].includes(args.direction)) throw new WebProxyError("invalid history direction");
@@ -1070,7 +1113,7 @@ export function createWebProxyManager({
             )
           );
         }
-        const recording = await startRecording({
+        managed.recordingReady = startRecording({
           label: managed.label,
           sessionId: webSession.sessionId,
           targetUrl: target.toString(),
@@ -1078,7 +1121,7 @@ export function createWebProxyManager({
           proxyAuth: managed.proxyAuth,
           width: Math.round(Number(args.width)),
           height: Math.round(Number(args.height)),
-          webContents: managed.view.webContents,
+          webContents: managed.tabs.current.webContents,
           getPauseReasons: () => [
             ...(!managed.active ? ["inactive"] : []),
             ...(managed.autofillVisibilityBlocked ? ["autofill"] : [])
@@ -1086,6 +1129,7 @@ export function createWebProxyManager({
           capture: () => captureWebProxyFrame(managed),
           emit: (state) => emitWebProxyRecordingState(managed, state)
         });
+        const recording = await managed.recordingReady;
         if (webProxyViews.get(managed.label) !== managed) {
           recording.setPaused("closed", true, "WebProxy.TabClosed");
           try {
@@ -1168,8 +1212,11 @@ export function createWebProxyManager({
             webProxyErrorMessage(error, "WebProxy.KokoRecordingFinishFailed")
           )
         )
-        .finally(() => releaseWebProxyAuthentication(managed));
-      if (!managed.webContents.isDestroyed()) managed.webContents.close();
+        .finally(() => {
+          managed.tabs?.dispose();
+          if (!managed.webContents.isDestroyed()) managed.webContents.close();
+          return releaseWebProxyAuthentication(managed);
+        });
     }
   }
   return { invoke, disposeHost, setHostLocked, setPageErrorLogger, flushPageErrors, views: webProxyViews };

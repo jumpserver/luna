@@ -325,9 +325,9 @@ export function webProxyNavigationPolicy(targetUrl, allowedUrls: unknown = []) {
   };
 }
 
-export function installWebProxyNavigationGuard(contents, blocked, canNavigate?) {
+export function installWebProxyNavigationGuard(contents, blocked, canNavigate?, allowBlank = false) {
   const guard = (event) => {
-    if (!event.isMainFrame) return;
+    if (!event.isMainFrame || (allowBlank && event.url === "about:blank")) return;
     try {
       normalizedWebOrigin(event.url);
       if (canNavigate && !canNavigate(event.url)) {

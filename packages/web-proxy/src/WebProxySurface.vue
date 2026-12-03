@@ -6,6 +6,8 @@ import { formatWebProxyMessage, webProxyIpcErrorCode, webProxyMessages } from ".
 
 interface WebProxyState {
   label: string;
+  pages?: { id: number; title: string; url: string; closable: boolean }[];
+  activePageId?: number;
   url: string;
   title: string;
   loading: boolean;
@@ -40,6 +42,8 @@ const desktopWebProxy = props.bridge;
 const toolbarRef = ref<HTMLElement>();
 const contentRef = ref<HTMLElement>();
 const addressValue = ref("");
+const pages = ref<NonNullable<WebProxyState["pages"]>>([]);
+const activePageId = ref<number>();
 const loading = ref(true);
 const initialPageReady = ref(false);
 const error = ref("");
@@ -248,6 +252,8 @@ async function syncView() {
 
 function handleState(state: WebProxyState) {
   if (state.label !== viewLabel) return;
+  pages.value = state.pages || [];
+  activePageId.value = state.activePageId;
   if (state.url) addressValue.value = state.url;
   loading.value = state.loading;
   initialPageReady.value = state.initialPageReady;
@@ -269,6 +275,16 @@ function handleState(state: WebProxyState) {
     if (!state.error) preview.value = "";
   }
   if (state.initialPageReady && !state.loading && !state.error && !state.autofillPending) emit("connected");
+}
+
+async function pageAction(id: number, close = false) {
+  try {
+    if (close) await desktopWebProxy.closePage(viewLabel, id);
+    else await desktopWebProxy.selectPage(viewLabel, id);
+    await nextTick(syncView);
+  } catch (cause) {
+    navigationError.value = webProxyIpcErrorCode(cause, "WebProxy.OpenPageFailed");
+  }
 }
 
 function history(direction: "back" | "forward") {
@@ -691,6 +707,47 @@ defineExpose({ focus, close: closeView });
           :aria-label="t('WebProxy.SessionStatus', { status: statusSummary })"
         />
       </UTooltip>
+    </div>
+
+    <div
+      v-if="pages.length > 1"
+      data-testid="web-proxy-pages"
+      role="group"
+      class="shrink-0 overflow-x-auto border-b border-default bg-default"
+      :aria-label="t('WebProxy.Pages')"
+    >
+      <div class="flex max-w-full" :style="{ width: `${pages.length * 220}px`, minWidth: `${pages.length * 100}px` }">
+        <div
+          v-for="page in pages"
+          :key="page.id"
+          class="flex min-w-0 flex-1 items-center border-r border-default"
+          :class="page.id === activePageId ? 'bg-elevated' : ''"
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="min-w-0 flex-1 rounded-none px-2 py-2"
+            :title="page.title || page.url || t('WebProxy.NewPage')"
+            :aria-pressed="page.id === activePageId"
+            :disabled="autofillPending"
+            @click="pageAction(page.id)"
+          >
+            <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
+          </UButton>
+          <UButton
+            v-if="page.closable"
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="mr-1 shrink-0"
+            :aria-label="t('WebProxy.ClosePage')"
+            :disabled="autofillPending"
+            @click="pageAction(page.id, true)"
+          />
+        </div>
+      </div>
     </div>
 
     <UAlert

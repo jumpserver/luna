@@ -129,6 +129,10 @@
     "ScriptElementChanged": "执行前元素已变化，请重新连接",
     "ScriptVerificationRequired": "请完成验证，然后继续脚本",
     "ScriptVerificationTimeout": "步骤人工验证超时",
-    "ScriptStepRunning": "正在执行登录脚本步骤"
+    "ScriptStepRunning": "正在执行登录脚本步骤",
+    "Pages": "网站页面",
+    "NewPage": "新页面",
+    "ClosePage": "关闭页面",
+    "PopupLimitReached": "网站页面过多（最多 16 个）"
   }
 }
