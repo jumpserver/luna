@@ -271,7 +271,8 @@ async function encodeGuacamole(data, executable, outputPath, resolution, power, 
         ) {
           throw new Error("Invalid replay byte range");
         }
-        return data.subarray(start, end);
+        // Electron IPC serializes the backing buffer, so give each chunk its own.
+        return Uint8Array.from(data.subarray(start, end));
       }
       if (command === "ready") {
         if (
