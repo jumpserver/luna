@@ -120,6 +120,23 @@ it.each([
   expect(state.session.value?.is_locked).toBe(true);
 });
 
+it("ignores pending and subsequent lock actions after the monitor disconnects", async () => {
+  const state = useSessionMonitor("session");
+  await mocks.mounted.mock.calls[0]![0]();
+  const task = Promise.withResolvers<{ ok: string[] }>();
+  mocks.request.mockReturnValueOnce(task.promise);
+  const pending = state.togglePause();
+  state.error.value = "Monitor.Unavailable";
+  task.resolve({ ok: ["session"] });
+  await pending;
+  expect(state.session.value?.is_locked).toBe(false);
+  expect(mocks.toast).not.toHaveBeenCalled();
+
+  mocks.request.mockClear();
+  await state.togglePause();
+  expect(mocks.request).not.toHaveBeenCalled();
+});
+
 it("resolves HTTP ports and unbracketed IPv6 hosts", () => {
   expect(monitorEndpointUrl({ host: "remote.example", http_port: 8080 }, "http://web.example:3000")).toBe(
     "http://remote.example:8080"

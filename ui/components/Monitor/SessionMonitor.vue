@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { connectorSessionKey } from "@jumpserver/connectors-core";
+import { useEventListener } from "@vueuse/core";
 import { KokoConnectView } from "#koko";
 import LionProvider from "~/components/lion/LionProvider.vue";
 import { useSessionMonitor } from "~/composables/useSessionMonitor";
@@ -10,6 +11,17 @@ const { t } = useI18n();
 const { session, sessionContext, component, endpointUrl, loading, error, supportedLock, toggling, togglePause } =
   useSessionMonitor(props.sessionId, props.ticketId, props.orgId);
 provide(connectorSessionKey, sessionContext);
+
+const razorFrame = useTemplateRef<HTMLIFrameElement>("razorFrame");
+function connectRazorFrame() {
+  const frame = razorFrame.value;
+  frame?.contentWindow?.postMessage({ name: "PING", id: props.sessionId }, new URL(frame.src).origin);
+}
+useEventListener("message", (event: MessageEvent) => {
+  const frame = razorFrame.value;
+  if (!frame || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
+  if (event.data?.name === "CLOSE" && event.data.id === props.sessionId) error.value = t("Monitor.Unavailable");
+});
 
 const details = computed(() => [
   [t("Common.User"), session.value?.user],
@@ -56,9 +68,11 @@ const details = computed(() => [
       <KokoConnectView v-else-if="component === 'koko' && sessionContext" />
       <iframe
         v-else-if="component === 'razor'"
+        ref="razorFrame"
         :src="`${endpointUrl}/razor/monitor/${encodeURIComponent(sessionId)}/`"
         :title="t('RightPanel.MonitorInfo')"
         class="h-full w-full border-0"
+        @load="connectRazorFrame"
       />
     </div>
   </div>
