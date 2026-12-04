@@ -4,18 +4,24 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { BrowserWindow } from "electron";
+import { BrowserWindow, View } from "electron";
 import { createWebProxyManager } from "../../packages/web-proxy/src/manager.ts";
 
 export async function runPopupChecks() {
-  const requests: string[] = [];
+  const requests: { path: string; method?: string }[] = [];
   const server = createServer((request, response) => {
-    requests.push(request.url!);
-    if (request.url === "/redirect") {
+    const path = new URL(request.url!, "http://localhost").pathname;
+    requests.push({ path, method: request.method });
+    if (path === "/down" || path === "/background-error") return request.socket.destroy();
+    if (path.startsWith("/_jumpserver/")) {
+      response.writeHead(204);
+      return response.end();
+    }
+    if (path === "/redirect") {
       response.writeHead(302, { location: "http://127.0.0.1:1/blocked" });
       return response.end();
     }
-    if (request.url === "/download") {
+    if (path === "/download") {
       response.writeHead(200, {
         "content-type": "application/octet-stream",
         "content-disposition": "attachment; filename=popup.bin"
@@ -23,7 +29,7 @@ export async function runPopupChecks() {
       return response.end("popup download");
     }
     response.setHeader("content-type", "text/html");
-    response.end(`<title>${request.url}</title><body>${request.url}<script>
+    response.end(`<title>${path}</title><body>${path}<script>
       document.cookie = 'popup-cookie=shared; path=/';
       window.marker = 'parent-alive';
       window.messages = [];
@@ -32,7 +38,7 @@ export async function runPopupChecks() {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
-  // An allowed site that refuses connections.
+  // A separate allowed origin whose requests the test proxy disconnects.
   const closed = createServer();
   await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
   const unreachable = `http://127.0.0.1:${(closed.address() as any).port}`;
@@ -46,15 +52,21 @@ export async function runPopupChecks() {
   // Delays the recording switch to a page, to interleave it with page events.
   const slowSources = new Map<number, number>();
   let fallbackReady: Promise<void>;
+  let startRecording: () => Promise<unknown>;
   const manager = createWebProxyManager({
-    direct: true,
+    allowManualNavigation: true,
+    startRecording: () => startRecording(),
     labelForWindow: () => "popup-test",
     emit: (name, state) => {
       if (name === "web-proxy-state") states.push(state);
     },
     createSession: async () => {
       sessions++;
-      return { autofillAvailable: false };
+      return {
+        sessionId: "popup-test",
+        proxyAuth: { username: "test", password: "test" },
+        autofillAvailable: false
+      };
     }
   });
   const label = "web-proxy-popups";
@@ -68,32 +80,46 @@ export async function runPopupChecks() {
   };
   try {
     await host.loadURL("data:text/html,<body>Host</body>");
+    const recordingArgs = { targetUrl: `${base}/parent`, proxyUrl: base, width: 640, height: 360 };
     await invoke("create_web_proxy_view", {
-      targetUrl: `${base}/parent`,
+      ...recordingArgs,
       allowedUrls: [base, unreachable],
-      safeMode: true,
-      width: 640,
-      height: 360
+      safeMode: true
     });
     const managed = manager.views.get(label)!;
     await until(() => managed.initialPageReady);
     await invoke("set_web_proxy_view_active", { active: true });
     const root = managed.webContents;
     const originalBounds = managed.view.getBounds();
+    const overlay = new View();
+    host.contentView.addChildView(overlay);
+    let recorderStopped = false;
+    let finishRecording: Promise<void>;
     const recorder = {
+      pauseReasons: new Set(),
+      setPaused() {},
+      state: () => ({ status: "recording" }),
       setSource: async (contents) => {
+        assert.equal(recorderStopped, false, "a stopped recorder must not receive another source");
         sources.push(contents.id);
         const wait = slowSources.get(contents.id);
         if (wait) await delay(wait);
         if (contents === root) await fallbackReady;
       },
-      finish: async () => {},
+      finish: async () => {
+        recorderStopped = true;
+        await finishRecording;
+        return { status: "finished" };
+      },
       dispose() {}
     };
-    let recordingReady;
-    managed.recordingReady = new Promise((resolve) => {
-      recordingReady = resolve;
-    });
+    let recordingReady: (recorder) => void;
+    startRecording = () =>
+      new Promise((resolve) => {
+        recordingReady = resolve;
+      });
+    const starting = invoke("start_web_proxy_recording", recordingArgs);
+    await until(() => Boolean(managed.recordingReady));
     const open = async (script, count) => {
       await Promise.race([
         root.executeJavaScript(script, true),
@@ -109,9 +135,14 @@ export async function runPopupChecks() {
     await until(() => managed.tabs.snapshot().length === 2);
     await delay(50);
     assert.equal(managed.tabs.current, managed.view, "a popup stays hidden until recording startup completes");
-    managed.recording = recorder;
     recordingReady(recorder);
+    await starting;
+    assert.equal(managed.recordingReady, null);
     const child = await opening;
+    assert.ok(
+      host.contentView.children.indexOf(managed.tabs.current) < host.contentView.children.indexOf(overlay),
+      "the popup should appear below existing client overlays"
+    );
     assert.equal(await root.executeJavaScript("marker"), "parent-alive");
     assert.equal(root.getURL(), `${base}/parent`);
     assert.equal(child.session, root.session);
@@ -151,12 +182,24 @@ export async function runPopupChecks() {
     assert.equal(await blank.executeJavaScript("opener.marker"), "parent-alive");
     assert.equal(blank.getTitle(), "Written popup");
     const count = managed.tabs.snapshot().length;
+    const beforeBlock = states.length;
     await blank.executeJavaScript("void open('http://127.0.0.1:1/blocked')", true);
-    await delay(80);
+    await until(() =>
+      states.slice(beforeBlock).some((state) => state.navigationError === "WebProxy.AddressNotAllowed")
+    );
     assert.equal(managed.tabs.snapshot().length, count);
+    await invoke("select_web_proxy_page", { pageId: root.id });
+    assert.equal(states.at(-1).navigationError, "");
+    await invoke("select_web_proxy_page", { pageId: blank.id });
+    assert.equal(states.at(-1).navigationError, "WebProxy.AddressNotAllowed");
     await blank.executeJavaScript(`void (location.href = '${base}/redirect')`);
-    await until(() => states.some((state) => state.navigationError === "WebProxy.AddressNotAllowed"));
-    assert.ok(!requests.includes("/blocked"));
+    await until(() => requests.some(({ path }) => path === "/redirect"));
+    assert.ok(!requests.some(({ path }) => path === "/blocked"));
+    const beforeAddress = states.length;
+    await invoke("navigate_web_proxy_view", { targetUrl: `${base}/from-address-bar` });
+    assert.equal(states[beforeAddress].url, `${base}/from-address-bar`);
+    assert.equal(states[beforeAddress].loading, true);
+    assert.equal(managed.targetUrl, recordingArgs.targetUrl);
     await blank.executeJavaScript("void (window.nested = open('/nested'))", true);
     await until(() => managed.tabs.snapshot().length === 3 && managed.tabs.current.webContents !== blank);
     const nested = managed.tabs.current.webContents;
@@ -175,6 +218,7 @@ export async function runPopupChecks() {
       2
     );
     assert.equal(form.getURL(), `${base}/form`);
+    assert.ok(requests.some(({ path, method }) => path === "/form" && method === "POST"));
     await invoke("close_web_proxy_page", { pageId: form.id });
     // A popup that fails to load reports a navigation error on its page; the
     // session is not failed and the opener page stays usable.
@@ -183,10 +227,32 @@ export async function runPopupChecks() {
     const beforeDown = states.length;
     const down = await open(`void open('${unreachable}/down')`, 2);
     await until(() =>
-      emittedSince(beforeDown, (state) => /^WebProxy\.PageLoadFailed/.test(state.navigationError || ""))
+      emittedSince(beforeDown, (state) => state.navigationError?.startsWith("WebProxy.PageLoadFailed"))
     );
     assert.ok(states.slice(beforeDown).every((state) => !state.error));
     assert.equal(managed.connectionFailure, "");
+    const beforeBackgroundBlock = states.length;
+    await root.executeJavaScript("void open('http://127.0.0.1:1/blocked')", true);
+    assert.ok(!emittedSince(beforeBackgroundBlock, (state) => state.navigationError === "WebProxy.AddressNotAllowed"));
+    // Background navigation must neither clear the popup's warning nor
+    // replace it with an error from the opener.
+    await invoke("set_web_proxy_view_active", { active: false });
+    const beforeBackground = states.length;
+    await root.loadURL(`${base}/background`);
+    assert.equal(managed.tabs.current.webContents, down);
+    assert.ok(!emittedSince(beforeBackground, (state) => state.navigationError === ""));
+    const rootFailed = new Promise<void>((resolve) => root.once("did-fail-load", () => resolve()));
+    await assert.rejects(root.loadURL(`${unreachable}/background-error`));
+    await rootFailed;
+    assert.ok(!emittedSince(beforeBackground, (state) => state.navigationError !== undefined));
+    const beforeRootSelection = states.length;
+    await invoke("select_web_proxy_page", { pageId: root.id });
+    assert.ok(
+      emittedSince(beforeRootSelection, (state) => state.navigationError?.startsWith("WebProxy.PageLoadFailed"))
+    );
+    await invoke("select_web_proxy_page", { pageId: down.id });
+    await root.loadURL(recordingArgs.targetUrl);
+    await invoke("set_web_proxy_view_active", { active: true });
     const beforeSelect = states.length;
     await invoke("select_web_proxy_page", { pageId: root.id });
     await until(() => emittedSince(beforeSelect, (state) => state.navigationError === ""));
@@ -281,9 +347,39 @@ export async function runPopupChecks() {
     await root.executeJavaScript("void open('/over-limit')", true);
     await delay(80);
     assert.equal(managed.tabs.snapshot().length, 16);
-    assert.ok(!requests.includes("/over-limit"));
+    assert.ok(!requests.some(({ path }) => path === "/over-limit"));
     assert.equal(sessions, 1, "popups must not create additional audited/login sessions");
     assert.ok(sources.includes(child.id) && sources.includes(root.id));
+
+    let finishUpload: () => void;
+    finishRecording = new Promise<void>((resolve) => {
+      finishUpload = resolve;
+    });
+    const stopping = invoke("stop_web_proxy_recording");
+    try {
+      await until(() => recorderStopped);
+      await invoke("select_web_proxy_page", { pageId: root.id });
+      assert.equal(managed.tabs.current, managed.view);
+    } finally {
+      finishUpload();
+      await stopping;
+    }
+    await invoke("select_web_proxy_page", { pageId: form2.id });
+    assert.equal(managed.connectionFailure, "");
+    startRecording = async () => {
+      throw new Error("recording startup rejected");
+    };
+    await assert.rejects(invoke("start_web_proxy_recording", recordingArgs), /RecordingStartFailed/);
+    assert.equal(managed.recordingReady, null);
+    await invoke("select_web_proxy_page", { pageId: root.id });
+    assert.equal(managed.connectionFailure, "");
+
+    (root as any).destroy();
+    await until(() => root.isDestroyed());
+    assert.ok(managed.tabs.snapshot().every(({ id }) => id !== root.id));
+    assert.equal(states.at(-1).error, "WebProxy.ViewClosed");
+    assert.equal(managed.view.getVisible(), false);
+    await invoke("set_web_proxy_view_color_scheme", { colorScheme: "light" });
     await invoke("close_web_proxy_view");
     await until(() => form2.isDestroyed() && root.isDestroyed());
     console.log(

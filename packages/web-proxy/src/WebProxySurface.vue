@@ -278,6 +278,7 @@ function handleState(state: WebProxyState) {
 }
 
 async function pageAction(id: number, close = false) {
+  if (navigationDisabled.value) return;
   try {
     if (close) await desktopWebProxy.closePage(viewLabel, id);
     else await desktopWebProxy.selectPage(viewLabel, id);
@@ -730,7 +731,7 @@ defineExpose({ focus, close: closeView });
             class="min-w-0 flex-1 rounded-none px-2 py-2"
             :title="page.title || page.url || t('WebProxy.NewPage')"
             :aria-pressed="page.id === activePageId"
-            :disabled="autofillPending"
+            :disabled="navigationDisabled"
             @click="pageAction(page.id)"
           >
             <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
@@ -743,7 +744,7 @@ defineExpose({ focus, close: closeView });
             size="xs"
             class="mr-1 shrink-0"
             :aria-label="t('WebProxy.ClosePage')"
-            :disabled="autofillPending"
+            :disabled="navigationDisabled"
             @click="pageAction(page.id, true)"
           />
         </div>
@@ -751,7 +752,7 @@ defineExpose({ focus, close: closeView });
     </div>
 
     <UAlert
-      v-if="navigationError"
+      v-if="navigationError && !error"
       role="alert"
       color="warning"
       variant="subtle"

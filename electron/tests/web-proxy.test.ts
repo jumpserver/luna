@@ -889,7 +889,7 @@ async function setupAutofill() {
   // Electron or connecting to an asset. Keep the production functions as the SUT.
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
   const source = main.slice(
-    main.indexOf("function emitWebProxyState("),
+    main.indexOf("function activeContents("),
     main.indexOf("async function captureWebProxyFrame(")
   );
   const events: Array<{ name: string; state: any }> = [];
@@ -913,6 +913,7 @@ async function setupAutofill() {
     label: "web-proxy-test",
     targetUrl: "https://example.test/login",
     initialPageReady: true,
+    webContents,
     view: { webContents, setVisible: mock.fn() },
     inputShield: shield,
     host: { contentView: { removeChildView: mock.fn() } },

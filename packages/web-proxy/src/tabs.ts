@@ -1,4 +1,5 @@
 import { WebContentsView } from "electron";
+import { WebProxyError } from "./control";
 import { installWebProxyNavigationGuard } from "./script";
 
 // One browser session owns all popup contexts. Chromium creates the contexts so
@@ -24,12 +25,14 @@ export function createWebsiteTabs({
   let disposed = false;
   let pending = Promise.resolve();
   const snapshot = () =>
-    [...pages].map(([id, page]) => ({
-      id,
-      title: page.contents.getTitle(),
-      url: page.contents.getURL(),
-      closable: page.view !== root
-    }));
+    [...pages]
+      .filter(([, page]) => !page.contents.isDestroyed())
+      .map(([id, page]) => ({
+        id,
+        title: page.contents.getTitle(),
+        url: page.contents.getURL(),
+        closable: page.view !== root
+      }));
   const publish = () => {
     if (!disposed) changed();
   };
@@ -39,11 +42,9 @@ export function createWebsiteTabs({
     const contents = current.webContents;
     if (show && contents && !contents.isDestroyed()) contents.focus();
   }
-  function setPageError(id, message) {
-    const page = pages.get(id);
-    if (!page) return;
-    page.error = message;
-    publish();
+  function setError(contents, message) {
+    const page = pages.get(contents.id);
+    if (page) page.error = message;
   }
   function enqueue(action) {
     const operation = pending.then(() => {
@@ -57,7 +58,9 @@ export function createWebsiteTabs({
   async function restoreSource() {
     const view = current;
     if (view === recordingSource) return;
-    await switchSource(view.webContents);
+    const contents = view.webContents;
+    if (!contents || contents.isDestroyed()) throw new WebProxyError("WebProxy.PageClosed");
+    await switchSource(contents);
     if (disposed) return;
     // Current can change again while capture opens. Only show the page
     // whose recording source has been acknowledged.
@@ -119,16 +122,17 @@ export function createWebsiteTabs({
   session.on("will-download", closeDownloadPopup);
   function install(view) {
     const contents = view.webContents;
+    const reportBlocked = (message) => blocked(contents, message);
     contents.setWindowOpenHandler(({ url }) => {
       if (disposed || !canOpen()) return { action: "deny" };
       // ponytail: bound popup resources to 16 pages per session; make this a
       // server policy if deployments need larger browser workspaces.
       if (pages.size >= 16) {
-        blocked("WebProxy.PopupLimitReached");
+        reportBlocked("WebProxy.PopupLimitReached");
         return { action: "deny" };
       }
       if (url !== "about:blank" && !canNavigate(url)) {
-        blocked("WebProxy.AddressNotAllowed");
+        reportBlocked("WebProxy.AddressNotAllowed");
         return { action: "deny" };
       }
       return {
@@ -151,7 +155,9 @@ export function createWebsiteTabs({
           const child = new WebContentsView({ webContents: childContents });
           child.setVisible(false);
           child.setBounds(root.getBounds());
-          host.contentView.addChildView(child);
+          // Keep the popup below the native input shield and client overlays.
+          const index = host.contentView.children.indexOf(root);
+          host.contentView.addChildView(child, index >= 0 ? index + 1 : undefined);
           pages.set(childContents.id, { view: child, contents: childContents, error: "" });
           prepare(childContents);
           install(child);
@@ -169,7 +175,7 @@ export function createWebsiteTabs({
       if (visible && current !== view && canOpen()) void select(contents.id).catch(() => {});
     });
     if (view === root) return;
-    installWebProxyNavigationGuard(contents, blocked, (url) => url === "about:blank" || canNavigate(url), true);
+    installWebProxyNavigationGuard(contents, reportBlocked, (url) => url === "about:blank" || canNavigate(url), true);
     // The opener page's handlers apply the session's input and safe mode rules.
     const forward = (name) => (event, input) => {
       if (!rootContents.isDestroyed()) rootContents.emit(name, event, input);
@@ -190,16 +196,19 @@ export function createWebsiteTabs({
       contents.on(event, publish);
     }
     contents.on("did-start-navigation", (event) => {
-      const page = pages.get(contents.id);
-      if (event.isMainFrame && page) page.error = "";
+      if (event.isMainFrame && !event.isSameDocument) setError(contents, "");
     });
     contents.on("did-fail-load", (_event, code, description, _url, mainFrame) => {
       if (!mainFrame || code === -3) return;
       // Keep URLs out of the message, as the opener page's load failures do.
       const failure = /^ERR_[A-Z0-9_]{1,64}$/.test(description) ? description : "";
-      setPageError(contents.id, failure ? `WebProxy.PageLoadFailed: ${failure}` : "WebProxy.PageLoadFailed");
+      setError(contents, failure ? `WebProxy.PageLoadFailed: ${failure}` : "WebProxy.PageLoadFailed");
+      publish();
     });
-    contents.on("render-process-gone", () => setPageError(contents.id, "WebProxy.PageClosed"));
+    contents.on("render-process-gone", () => {
+      setError(contents, "WebProxy.PageClosed");
+      publish();
+    });
     contents.once("destroyed", () => {
       if (disposed || !pages.has(contents.id)) return;
       pages.delete(contents.id);
@@ -222,6 +231,7 @@ export function createWebsiteTabs({
       return (contents && pages.get(contents.id)?.error) || "";
     },
     snapshot,
+    setError,
     select,
     close,
     setVisible(value) {
@@ -232,7 +242,9 @@ export function createWebsiteTabs({
       for (const { view } of pages.values()) view.setBounds(bounds);
     },
     forEach(callback) {
-      for (const { contents } of pages.values()) callback(contents);
+      for (const { contents } of pages.values()) {
+        if (!contents.isDestroyed()) callback(contents);
+      }
     },
     dispose() {
       disposed = true;
