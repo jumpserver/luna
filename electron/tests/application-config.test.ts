@@ -14,6 +14,23 @@ import { systemFontInternals } from "../src/apps/system-fonts.ts";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
+test("SVNC selects the native viewer and respects a custom installation path", async () => {
+  const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
+  for (const platform of ["windows", "macos", "linux"]) {
+    const id = platform + ".jumpvnc";
+    const pluginRoot = path.join(projectRoot, "plugins", platform);
+    const state = JSON.parse(await readFile(path.join(pluginRoot, "plugins-state.defaults.json"), "utf8"));
+    const entry = { id, category: "remotedesktop", builtin: true, pluginDir: path.join(pluginRoot, id) };
+    const item = await service.buildItem(entry, state);
+    assert.equal(state.selections["remotedesktop:svnc"], id);
+    assert.deepEqual(item.protocol, ["svnc"]);
+    assert.equal(item.name, "jumpvnc");
+    const custom = path.join(projectRoot, "viewer");
+    state.plugins = { [id]: { path: custom } };
+    assert.equal((await service.buildItem(entry, state)).path, custom);
+  }
+});
+
 test("DBX selects the Oracle dialect only for an explicit OceanBase Oracle tenant on the MySQL wire", async () => {
   for (const platform of ["windows", "macos", "linux"]) {
     const { default: launch } = await import(`../../plugins/${platform}/${platform}.dbx/scripts/launch.mjs`);

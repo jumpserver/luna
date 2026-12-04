@@ -61,6 +61,42 @@ describe("personal credential connection form", () => {
     }
   });
 
+  it("selects the desktop password account when switching from SSH to SVNC", async () => {
+    const scope = effectScope();
+    const state = scope.run(() => useConnectionFormState())!;
+    const account = {
+      has_secret: true,
+      has_username: true,
+      actions: [],
+      date_expired: "",
+      username: "agent",
+      id: "key",
+      alias: "Agent",
+      name: "Agent",
+      secret_type: "ssh_key"
+    };
+    const target = {
+      ...asset,
+      permedProtocols: [
+        { name: "ssh", port: 22, public: true },
+        { name: "svnc", port: 5922, public: true }
+      ],
+      permedAccounts: [
+        account,
+        { ...account, id: "desktop", name: "Desktop", alias: "Desktop", secret_type: "password" }
+      ]
+    };
+    try {
+      state.initDraft(target, "ssh");
+      expect(state.draft.value.accountId).toBe("key");
+      state.draft.value.protocol = "svnc";
+      await nextTick();
+      expect(state.draft.value.accountId).toBe("desktop");
+    } finally {
+      scope.stop();
+    }
+  });
+
   it.each(["ssh", "sftp"])("loads personal accounts while a hosted account is selected for %s", async (protocol) => {
     const credential = { id: "saved-key", username: "root", secret_type: "ssh_key", version: 3 };
     const load = vi.fn().mockResolvedValue([credential]);

@@ -1,0 +1,12 @@
+{
+  "id": "macos.jumpvnc",
+  "name": "jumpvnc",
+  "display_name": "JumpVNC Viewer",
+  "version": "1.0.0",
+  "author": "JumpServer",
+  "category": "remotedesktop",
+  "protocols": [
+    "svnc"
+  ],
+  "builtin": true
+}

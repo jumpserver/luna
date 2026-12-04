@@ -1,0 +1,19 @@
+{
+  "platform": "macos",
+  "match_first": [
+    "svnc"
+  ],
+  "is_default": true,
+  "is_set": true,
+  "is_internal": false,
+  "executable": {
+    "type": "user_path",
+    "default": "/Applications/JumpVNC.app/Contents/MacOS/JumpVNC",
+    "required": false
+  },
+  "launch": {
+    "type": "args",
+    "template": "--jumpserver"
+  },
+  "display_name": "JumpVNC Viewer"
+}

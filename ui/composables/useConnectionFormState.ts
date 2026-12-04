@@ -13,6 +13,7 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 import { sortPermedProtocols, sortProtocolNames } from "~/utils";
 import {
   findMatchingPersonalCredential,
+  getConnectionAccounts,
   getVisibleConnectionProtocols,
   isAutoPushAccount,
   resolvePersonalCredentialSecretType,
@@ -195,8 +196,8 @@ export function useConnectionFormState() {
     const preferred = userInfoStore.getConnectionPreferenceForAsset(asset.id) || undefined;
     const source = { ...(saved || {}), ...(preferred || {}) } as ConnectionPreferenceInfo | ConnectionInfo;
     const protocols = getVisibleConnectionProtocols(asset.permedProtocols);
-    const accounts = asset.permedAccounts || [];
     const protocol = resolvePreferredProtocol(source, protocols, explicitProtocol);
+    const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
     const savedCredentialMatchesProtocol =
       !!saved?.personalCredentialId && saved.protocol?.toLowerCase() === protocol.toLowerCase();
     const nextPersonalCredentialScope = getPersonalCredentialScope(asset, protocol);
@@ -344,7 +345,19 @@ export function useConnectionFormState() {
   watch(
     [() => activeAsset.value?.id, () => draft.value.protocol, () => userInfoStore.currentUser?.org?.id],
     ([, protocol]) => {
-      if (activeAsset.value) void loadPersonalCredentials(activeAsset.value, String(protocol || ""));
+      const asset = activeAsset.value;
+      if (!asset) return;
+      if (protocol === "svnc") {
+        const selected = asset.permedAccounts?.find(
+          (account) => account.id === draft.value.accountId || account.name === draft.value.account
+        );
+        const available = getConnectionAccounts(asset.permedAccounts, protocol);
+        if (selected && !available.includes(selected)) {
+          draft.value.account = resolvePreferredAccount(undefined, available);
+          draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
+        }
+      }
+      void loadPersonalCredentials(asset, String(protocol || ""));
     }
   );
 
