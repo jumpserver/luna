@@ -795,6 +795,18 @@ defineExpose({
           @click="active ? emit('cancel') : editor?.run()"
         />
       </UTooltip>
+      <UTooltip v-if="!active" :text="`${t('Chen.GoV1RunAll')} (Ctrl/⌘ + Shift + Enter)`">
+        <UButton
+          icon="i-lucide-fast-forward"
+          :aria-label="t('Chen.GoV1RunAll')"
+          size="sm"
+          color="primary"
+          variant="soft"
+          class="mr-1"
+          :disabled="!canRun || !query.sql.trim()"
+          @click="editor?.runAll()"
+        />
+      </UTooltip>
       <GoTransactionControls
         :transaction="query.console?.transaction"
         :disabled="!canRun"
