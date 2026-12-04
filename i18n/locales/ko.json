@@ -2319,6 +2319,7 @@
     "Apply": "적용",
     "AddRow": "행 추가",
     "DeleteRow": "행 삭제",
+    "DuplicateRow": "행 복제",
     "UpdateRows": "행 수정",
     "RefreshBeforeSavingAgain": "다시 저장하기 전에 새로고침하세요",
     "LoadingTableMetadata": "테이블 메타데이터 불러오는 중...",

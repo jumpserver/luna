@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GoEditMetadata, GoRows } from "./api";
-import { createEditDraft, stageDeleteRows } from "./dataEditing";
+import { createEditDraft, stageDeleteRows, stageDuplicateRows } from "./dataEditing";
 
 const rows: GoRows = {
   id: "result_1",
@@ -21,7 +21,28 @@ const metadata = (mode: GoEditMetadata["mode"]): GoEditMetadata => ({
   mode,
   schema: "",
   table: "items",
-  columns: [],
+  columns: [
+    {
+      index: 0,
+      name: "id",
+      data_type: "INT",
+      editable: false,
+      insertable: false,
+      nullable: false,
+      primary_key: true,
+      generated: true
+    },
+    {
+      index: 1,
+      name: "name",
+      data_type: "VARCHAR",
+      editable: true,
+      insertable: true,
+      nullable: true,
+      primary_key: false,
+      generated: false
+    }
+  ],
   row_refs: ["r1", "r2"],
   version: "result_1"
 });
@@ -41,5 +62,28 @@ describe("stageDeleteRows", () => {
     draft.refreshRequired = true;
     expect(stageDeleteRows(draft, rows, [0])).toBe(false);
     expect(draft.changes).toEqual({});
+  });
+});
+
+describe("stageDuplicateRows", () => {
+  it("copies insertable values and leaves the generated key to the database", () => {
+    const draft = createEditDraft();
+    draft.metadata = metadata("query");
+    expect(stageDuplicateRows(draft, rows, [1], () => "new_1")).toBe(true);
+    expect(draft.inserts).toEqual([{ id: "new_1", values: { 1: "b" } }]);
+  });
+
+  it("refuses without insertable columns, a selected existing row or after CSV import", () => {
+    const draft = createEditDraft();
+    draft.metadata = {
+      ...metadata("query"),
+      columns: metadata("query").columns.map((c) => ({ ...c, insertable: false }))
+    };
+    expect(stageDuplicateRows(draft, rows, [0], () => "x")).toBe(false);
+    draft.metadata = metadata("table");
+    expect(stageDuplicateRows(draft, rows, [5], () => "x")).toBe(false);
+    draft.source = "csv";
+    expect(stageDuplicateRows(draft, rows, [0], () => "x")).toBe(false);
+    expect(draft.inserts).toEqual([]);
   });
 });

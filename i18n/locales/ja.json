@@ -2319,6 +2319,7 @@
     "Apply": "適用",
     "AddRow": "行を追加",
     "DeleteRow": "行を削除",
+    "DuplicateRow": "行を複製",
     "UpdateRows": "行を更新",
     "RefreshBeforeSavingAgain": "再度保存する前に再読み込みしてください",
     "LoadingTableMetadata": "テーブルのメタデータを読み込み中...",

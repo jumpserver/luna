@@ -111,6 +111,25 @@ export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: numbe
   draft.plan = null;
   return true;
 }
+// Copies existing rows as new insertions with every insertable value, so the
+// user edits only what must differ. Generated and identity columns, such as an
+// auto-increment key, are not insertable and are left to the database.
+export function stageDuplicateRows(draft: GoEditDraft, rows: GoRows, indexes: number[], newId: () => string) {
+  const columns = draft.metadata?.columns.filter((column) => column.insertable) || [];
+  if (!columns.length || draft.refreshRequired || draft.source === "csv") return false;
+  const sources = indexes.filter((index) => index < rows.rows.length).map((index) => rows.rows[index]!);
+  if (!sources.length || editChanges(draft).length + sources.length > GO_EDIT_LIMIT) return false;
+  for (const row of sources) {
+    const values: Record<string, string | null> = {};
+    for (const column of columns) {
+      const value = row[column.index];
+      values[column.index] = value == null ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
+    }
+    draft.inserts.push({ id: newId(), values });
+  }
+  draft.plan = null;
+  return true;
+}
 export function clearEditDraft(draft: GoEditDraft) {
   draft.changes = {};
   draft.inserts = [];

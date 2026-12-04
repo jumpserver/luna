@@ -20,6 +20,7 @@ import {
   GO_EDIT_LIMIT,
   GO_EDIT_MAX_BYTES,
   stageDeleteRows,
+  stageDuplicateRows,
   stageEditCell
 } from "./dataEditing";
 import GoResultGrid from "./GoResultGrid.client.vue";
@@ -72,11 +73,13 @@ const locked = computed(
 );
 const supported = computed(() => !props.query.readOnly && draft.value.metadata?.supported === true);
 const canChange = computed(() => supported.value && !locked.value && !metadataBusy.value);
-const canInsert = computed(
+// The server marks columns insertable only for a table browse or a result
+// that carries every column of the table (SELECT *).
+const insertSupported = computed(() => !!draft.value.metadata?.columns.some((column) => column.insertable));
+const canInsert = computed(() => canChange.value && insertSupported.value);
+const canDuplicate = computed(
   () =>
-    canChange.value &&
-    draft.value.metadata?.mode === "table" &&
-    draft.value.metadata.columns.some((column) => column.insertable)
+    canInsert.value && draft.value.source !== "csv" && selected.value.some((row) => row < props.query.rows!.rows.length)
 );
 const rows = computed(() => editDraftRows(draft.value, props.query.rows!));
 const changedCells = computed(() =>
@@ -133,6 +136,12 @@ const rowActions = computed<DropdownMenuItem[]>(() =>
             !selected.value.length ||
             (draft.value.source === "csv" && selected.value.some((row) => row < props.query.rows!.rows.length)),
           onSelect: deleteRows
+        },
+        {
+          label: t("Chen.DuplicateRow"),
+          icon: "i-lucide-copy-plus",
+          disabled: !canDuplicate.value,
+          onSelect: duplicateRows
         }
       ]
     : []
@@ -261,6 +270,12 @@ function addRow() {
   if (!canInsert.value || count.value >= GO_EDIT_LIMIT) return;
   draft.value.inserts.push({ id: newChenRequestId(), values: {} });
   draft.value.plan = null;
+}
+function duplicateRows() {
+  if (!canDuplicate.value || !props.query.rows) return;
+  if (!stageDuplicateRows(draft.value, props.query.rows, selected.value, newChenRequestId))
+    error.value = t("Chen.GoWriteLimit");
+  selected.value = [];
 }
 function deleteRows() {
   if (!canChange.value || !props.query.rows) return;
@@ -465,7 +480,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
         <slot name="source" />
         <template v-if="supported">
           <UButton
-            v-if="draft.metadata?.mode === 'table'"
+            v-if="insertSupported"
             icon="i-lucide-plus"
             size="xs"
             color="neutral"
@@ -474,6 +489,17 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             :label="t('Chen.AddRow')"
             :disabled="!canInsert || count >= GO_EDIT_LIMIT"
             @click="addRow"
+          />
+          <UButton
+            v-if="insertSupported"
+            icon="i-lucide-copy-plus"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            :class="workspaceButtonClass"
+            :label="t('Chen.DuplicateRow')"
+            :disabled="!canDuplicate"
+            @click="duplicateRows"
           />
           <UButton
             icon="i-lucide-trash-2"
