@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { BrowserWindow } from "electron";
 import { createWebProxyManager } from "../../packages/web-proxy/src/manager.ts";
@@ -12,6 +15,13 @@ export async function runPopupChecks() {
       response.writeHead(302, { location: "http://127.0.0.1:1/blocked" });
       return response.end();
     }
+    if (request.url === "/download") {
+      response.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-disposition": "attachment; filename=popup.bin"
+      });
+      return response.end("popup download");
+    }
     response.setHeader("content-type", "text/html");
     response.end(`<title>${request.url}</title><body>${request.url}<script>
       document.cookie = 'popup-cookie=shared; path=/';
@@ -22,11 +32,19 @@ export async function runPopupChecks() {
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const base = `http://127.0.0.1:${(server.address() as any).port}`;
+  // An allowed site that refuses connections.
+  const closed = createServer();
+  await new Promise<void>((resolve) => closed.listen(0, "127.0.0.1", resolve));
+  const unreachable = `http://127.0.0.1:${(closed.address() as any).port}`;
+  await new Promise<void>((resolve) => closed.close(() => resolve()));
+  const downloadPath = join(tmpdir(), `luna-popup-download-${process.pid}.bin`);
   const host = new BrowserWindow({ show: true, webPreferences: { sandbox: true } });
   const event = { sender: host.webContents };
   const states: any[] = [];
   let sessions = 0;
   const sources: number[] = [];
+  // Delays the recording switch to a page, to interleave it with page events.
+  const slowSources = new Map<number, number>();
   const manager = createWebProxyManager({
     direct: true,
     labelForWindow: () => "popup-test",
@@ -51,7 +69,7 @@ export async function runPopupChecks() {
     await host.loadURL("data:text/html,<body>Host</body>");
     await invoke("create_web_proxy_view", {
       targetUrl: `${base}/parent`,
-      allowedUrls: [base],
+      allowedUrls: [base, unreachable],
       safeMode: true,
       width: 640,
       height: 360
@@ -64,6 +82,8 @@ export async function runPopupChecks() {
     const recorder = {
       setSource: async (contents) => {
         sources.push(contents.id);
+        const wait = slowSources.get(contents.id);
+        if (wait) await delay(wait);
       },
       finish: async () => {},
       dispose() {}
@@ -153,12 +173,87 @@ export async function runPopupChecks() {
       2
     );
     assert.equal(form.getURL(), `${base}/form`);
+    await invoke("close_web_proxy_page", { pageId: form.id });
+    // A popup that fails to load reports a navigation error on its page; the
+    // session is not failed and the opener page stays usable.
+    // State updates without navigationError keep the alert the page last showed.
+    const emittedSince = (mark, check) => states.slice(mark).some(check);
+    const beforeDown = states.length;
+    const down = await open(`void open('${unreachable}/down')`, 2);
+    await until(() =>
+      emittedSince(beforeDown, (state) => /^WebProxy\.PageLoadFailed/.test(state.navigationError || ""))
+    );
+    assert.ok(states.slice(beforeDown).every((state) => !state.error));
+    assert.equal(managed.connectionFailure, "");
+    const beforeSelect = states.length;
+    await invoke("select_web_proxy_page", { pageId: root.id });
+    await until(() => emittedSince(beforeSelect, (state) => state.navigationError === ""));
+    assert.equal(managed.view.getVisible(), true);
+    await invoke("close_web_proxy_page", { pageId: down.id });
+    // A popup that turns into a download closes itself, as in Chromium.
+    let downloadState = "";
+    root.session.once("will-download", (_event, item) => {
+      item.setSavePath(downloadPath);
+      item.once("done", (_doneEvent, state) => {
+        downloadState = state;
+      });
+    });
+    await root.executeJavaScript("void open('/download')", true);
+    await until(() => downloadState === "completed");
+    await until(() => managed.tabs.snapshot().length === 1 && managed.tabs.current === managed.view);
+    // A page destroyed without window.close() falls back to the opener once the
+    // recording has moved to it, instead of failing the session.
+    const doomed = await open("void open('/doomed')", 2);
+    (doomed as any).destroy();
+    await until(() => managed.tabs.snapshot().length === 1 && managed.view.getVisible());
+    assert.equal(managed.tabs.current, managed.view);
+    assert.equal(managed.connectionFailure, "");
+    assert.equal(sources.at(-1), root.id);
+    const openPage = async (path, count) => {
+      await root.executeJavaScript(`void open('${path}')`, true);
+      await until(
+        () => managed.tabs.snapshot().length === count && managed.tabs.current.webContents.getURL() === `${base}${path}`
+      );
+      await until(() => !managed.tabs.current.webContents.isLoading());
+      return managed.tabs.current.webContents;
+    };
+    // The current page is destroyed while a switch to another page is in
+    // flight: the recording follows the page that ends up displayed.
+    const first = await openPage("/first", 2);
+    const second = await openPage("/second", 3);
+    await invoke("select_web_proxy_page", { pageId: first.id });
+    slowSources.set(second.id, 200);
+    const switching = invoke("select_web_proxy_page", { pageId: second.id });
+    await delay(50);
+    (first as any).destroy();
+    await switching;
+    await until(() => managed.tabs.current.getVisible());
+    assert.equal(managed.tabs.current.webContents, second);
+    assert.equal(sources.at(-1), second.id);
+    // The target page is destroyed while the recording moves to it: the
+    // recording returns to the page that is still displayed.
+    const third = await openPage("/third", 3);
+    const back = invoke("select_web_proxy_page", { pageId: second.id });
+    await delay(50);
+    (second as any).destroy();
+    await back;
+    await until(() => managed.tabs.snapshot().length === 2);
+    assert.equal(managed.tabs.current.webContents, third);
+    assert.equal(managed.tabs.current.getVisible(), true);
+    assert.equal(sources.at(-1), third.id);
+    assert.equal(managed.connectionFailure, "");
+    slowSources.clear();
+    await invoke("close_web_proxy_page", { pageId: third.id });
+    const form2 = await open(
+      `const f = document.createElement('form'); f.action='/form'; f.method='POST'; f.target='_blank'; document.body.append(f); f.submit();`,
+      2
+    );
     manager.setHostLocked(host.webContents.id, true);
     assert.equal(managed.tabs.current.getVisible(), false);
     await assert.rejects(invoke("select_web_proxy_page", { pageId: root.id }), /NavigationBlocked/);
     manager.setHostLocked(host.webContents.id, false);
     managed.autofillPending = true;
-    await form.executeJavaScript("void open('/must-not-open')", true);
+    await form2.executeJavaScript("void open('/must-not-open')", true);
     await delay(80);
     assert.equal(managed.tabs.snapshot().length, 2);
     managed.autofillPending = false;
@@ -171,11 +266,12 @@ export async function runPopupChecks() {
     assert.equal(sessions, 1, "popups must not create additional audited/login sessions");
     assert.ok(sources.includes(child.id) && sources.includes(root.id));
     await invoke("close_web_proxy_view");
-    await until(() => form.isDestroyed() && root.isDestroyed());
+    await until(() => form2.isDestroyed() && root.isDestroyed());
     console.log(
-      "Website popup checks passed: opener, cookies, postMessage, named targets, blank writes, links/forms, source switching, navigation policy, locking and cleanup"
+      "Website popup checks passed: opener, cookies, postMessage, named targets, blank writes, links/forms, failed popups, download popups, destroyed popups, source switching, navigation policy, locking and cleanup"
     );
   } finally {
+    await rm(downloadPath, { force: true });
     manager.disposeHost(host.webContents.id);
     host.destroy();
     server.closeAllConnections();

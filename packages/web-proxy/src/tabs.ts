@@ -14,24 +14,36 @@ export function createWebsiteTabs({
   switchSource,
   failed
 }) {
-  const pages = new Map([[root.webContents.id, { view: root, error: "" }]]);
+  // Keep each page's WebContents: a view's webContents reads undefined once destroyed.
+  const rootContents = root.webContents;
+  const pages = new Map([[rootContents.id, { view: root, contents: rootContents, error: "" }]]);
+  const session = rootContents.session;
   let current = root;
   let visible = false;
+  // Keeps every page hidden while the recording moves off a page that is gone.
+  let rebinding = false;
   let disposed = false;
   let pending = Promise.resolve();
   const snapshot = () =>
     [...pages].map(([id, page]) => ({
       id,
-      title: page.view.webContents.getTitle(),
-      url: page.view.webContents.getURL(),
+      title: page.contents.getTitle(),
+      url: page.contents.getURL(),
       closable: page.view !== root
     }));
   const publish = () => {
     if (!disposed) changed();
   };
   function sync() {
-    for (const { view } of pages.values()) view.setVisible(visible && view === current);
-    if (visible && !current.webContents.isDestroyed()) current.webContents.focus();
+    for (const { view } of pages.values()) view.setVisible(visible && !rebinding && view === current);
+    const contents = current.webContents;
+    if (visible && !rebinding && contents && !contents.isDestroyed()) contents.focus();
+  }
+  function setPageError(id, message) {
+    const page = pages.get(id);
+    if (!page) return;
+    page.error = message;
+    publish();
   }
   function enqueue(action) {
     const operation = pending.then(() => {
@@ -43,10 +55,17 @@ export function createWebsiteTabs({
     return operation;
   }
   async function activate(view) {
-    if (view === current) return;
+    const contents = view.webContents;
+    if (view === current || !contents || contents.isDestroyed()) return;
     // Keep the old page displayed and alive until its recording source is replaced.
-    await switchSource(view.webContents);
-    if (disposed || view.webContents.isDestroyed()) return;
+    await switchSource(contents);
+    if (disposed) return;
+    if (contents.isDestroyed()) {
+      // The page went away while the recording moved to it: record the
+      // displayed page again rather than a page that no longer exists.
+      await switchSource(current.webContents);
+      return;
+    }
     current = view;
     sync();
     publish();
@@ -63,12 +82,30 @@ export function createWebsiteTabs({
       const page = pages.get(id);
       if (!page || page.view === root) return;
       if (current === page.view) await activate(root);
-      pages.delete(id);
+      // The destroyed handler already removed a page that went away meanwhile.
+      if (!pages.delete(id)) return;
       if (!host.isDestroyed()) host.contentView.removeChildView(page.view);
-      page.view.webContents.close({ waitForBeforeUnload: false });
+      if (!page.contents.isDestroyed()) page.contents.close({ waitForBeforeUnload: false });
       publish();
     });
   }
+  // Chromium closes a popup whose navigation became a download. Do the same, so
+  // the download does not leave an empty page selected. Wait until the download
+  // has a save location, so the popup outlives a save dialog; closing it after
+  // that does not interrupt the download.
+  const closeDownloadPopup = (_event, item, contents) => {
+    if (!contents || contents === rootContents || contents.isDestroyed()) return;
+    if (!pages.has(contents.id) || contents.getURL()) return;
+    let closing = false;
+    const closePopup = () => {
+      if (closing) return;
+      closing = true;
+      void close(contents.id).catch(() => {});
+    };
+    item.once("updated", closePopup);
+    item.once("done", closePopup);
+  };
+  session.on("will-download", closeDownloadPopup);
   function install(view) {
     const contents = view.webContents;
     contents.setWindowOpenHandler(({ url }) => {
@@ -88,7 +125,7 @@ export function createWebsiteTabs({
         outlivesOpener: true,
         overrideBrowserWindowOptions: {
           webPreferences: {
-            session: root.webContents.session,
+            session,
             sandbox: true,
             contextIsolation: true,
             nodeIntegration: false,
@@ -99,20 +136,21 @@ export function createWebsiteTabs({
         },
         createWindow: (options) => {
           // Adopt Chromium's guest, which carries the opener and POST data.
-          const child = new WebContentsView({ webContents: options.webContents });
+          const childContents = options.webContents;
+          const child = new WebContentsView({ webContents: childContents });
           child.setVisible(false);
           child.setBounds(root.getBounds());
           host.contentView.addChildView(child);
-          pages.set(child.webContents.id, { view: child, error: "" });
-          prepare(child.webContents);
+          pages.set(childContents.id, { view: child, contents: childContents, error: "" });
+          prepare(childContents);
           install(child);
           // Activate after Chromium finishes creating the popup.
           setImmediate(() => {
-            if (disposed || child.webContents.isDestroyed()) return;
+            if (disposed || childContents.isDestroyed()) return;
             publish();
-            void select(child.webContents.id).catch(() => {});
+            void select(childContents.id).catch(() => {});
           });
-          return child.webContents;
+          return childContents;
         }
       };
     });
@@ -121,11 +159,17 @@ export function createWebsiteTabs({
     });
     if (view === root) return;
     installWebProxyNavigationGuard(contents, blocked, (url) => url === "about:blank" || canNavigate(url), true);
-    contents.on("before-input-event", (event, input) => root.webContents.emit("before-input-event", event, input));
-    contents.on("before-mouse-event", (event, input) => root.webContents.emit("before-mouse-event", event, input));
-    contents.on("context-menu", (event) => root.webContents.emit("context-menu", event));
+    // The opener page's handlers apply the session's input and safe mode rules.
+    const forward = (name) => (event, input) => {
+      if (!rootContents.isDestroyed()) rootContents.emit(name, event, input);
+    };
+    contents.on("before-input-event", forward("before-input-event"));
+    contents.on("before-mouse-event", forward("before-mouse-event"));
+    contents.on("context-menu", forward("context-menu"));
     contents.on("will-prevent-unload", (event) => event.preventDefault());
     contents.on("content-bounds-updated", (event) => event.preventDefault());
+    // window.close() arrives as this event, which Electron's typings do not list.
+    // The destroyed handler below also covers a page that is destroyed directly.
     contents.on("close", (event) => {
       if (disposed || !pages.has(contents.id)) return;
       event.preventDefault();
@@ -135,28 +179,36 @@ export function createWebsiteTabs({
       contents.on(event, publish);
     }
     contents.on("did-start-navigation", (event) => {
-      if (event.isMainFrame) pages.get(contents.id).error = "";
+      const page = pages.get(contents.id);
+      if (event.isMainFrame && page) page.error = "";
     });
     contents.on("did-fail-load", (_event, code, description, _url, mainFrame) => {
-      if (mainFrame && code !== -3) {
-        pages.get(contents.id).error = `WebProxy.PageLoadFailed: ${description}`;
-        publish();
-      }
+      if (!mainFrame || code === -3) return;
+      // Keep URLs out of the message, as the opener page's load failures do.
+      const failure = /^ERR_[A-Z0-9_]{1,64}$/.test(description) ? description : "";
+      setPageError(contents.id, failure ? `WebProxy.PageLoadFailed: ${failure}` : "WebProxy.PageLoadFailed");
     });
-    contents.on("render-process-gone", () => {
-      pages.get(contents.id).error = "WebProxy.PageClosed";
-      publish();
-    });
+    contents.on("render-process-gone", () => setPageError(contents.id, "WebProxy.PageClosed"));
     contents.once("destroyed", () => {
       if (disposed || !pages.has(contents.id)) return;
-      // An unexpected source loss must end audited interaction rather than
-      // leaving a usable page whose recording is still bound to a dead source.
       pages.delete(contents.id);
-      if (current === view) {
-        current = root;
-        failed(new Error("WebProxy.PageClosed"));
-      }
       if (!host.isDestroyed()) host.contentView.removeChildView(view);
+      if (current === view) {
+        // Fall back to the opener page, but keep every page hidden until the
+        // recording has moved to the page that will be shown, so no interaction
+        // happens while recording a dead source. A page switch already queued
+        // may change that page, so rebind to whichever page is current then.
+        // If the recording cannot move, failed() ends audited interaction.
+        current = root;
+        rebinding = true;
+        sync();
+        void enqueue(async () => {
+          await switchSource(current.webContents);
+          rebinding = false;
+          sync();
+          publish();
+        }).catch(() => {});
+      }
       publish();
     });
   }
@@ -166,7 +218,8 @@ export function createWebsiteTabs({
       return current;
     },
     get error() {
-      return pages.get(current.webContents.id)?.error || "";
+      const contents = current.webContents;
+      return (contents && pages.get(contents.id)?.error) || "";
     },
     snapshot,
     select,
@@ -179,15 +232,16 @@ export function createWebsiteTabs({
       for (const { view } of pages.values()) view.setBounds(bounds);
     },
     forEach(callback) {
-      for (const { view } of pages.values()) callback(view.webContents);
+      for (const { contents } of pages.values()) callback(contents);
     },
     dispose() {
       disposed = true;
       current = root;
-      for (const { view } of pages.values()) {
+      session.removeListener("will-download", closeDownloadPopup);
+      for (const { view, contents } of pages.values()) {
         if (view === root) continue;
         if (!host.isDestroyed()) host.contentView.removeChildView(view);
-        if (!view.webContents.isDestroyed()) view.webContents.close({ waitForBeforeUnload: false });
+        if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false });
       }
       pages.clear();
     }

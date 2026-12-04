@@ -68,7 +68,12 @@ async function setupNavigation(
     });
   const contents = createContents();
   if (loadFirstPage) contents.loadURL.mock.mockImplementationOnce(loadFirstPage);
-  const session = { setProxy: async () => {}, setCertificateVerifyProc: mock.fn() };
+  const session = {
+    setProxy: async () => {},
+    setCertificateVerifyProc: mock.fn(),
+    on: mock.fn(),
+    removeListener: mock.fn()
+  };
   Object.assign(contents, { session });
   const state = mock.fn();
   const finishAutofill = mock.fn((managed, status, message) => {

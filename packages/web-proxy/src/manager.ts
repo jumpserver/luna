@@ -137,7 +137,7 @@ export function createWebProxyManager({
       activePageId: contents.id,
       initialPageReady: managed.initialPageReady,
       loading: contents.isLoading(),
-      error: managed.autofillFailure || managed.connectionFailure || managed.tabs?.error,
+      error: managed.autofillFailure || managed.connectionFailure,
       autofillPending: managed.autofillPending,
       autofillStartedAt: managed.autofillStartedAt,
       autofillPreviewFrozen: managed.autofillPreviewFrozen,
@@ -713,6 +713,9 @@ export function createWebProxyManager({
       if (managed.autofillPending) finishWebProxyAutofill(managed, "error", message);
       else emitWebProxyState(managed, { navigationError: message });
     };
+    // A popup page's own load failure is shown as a navigation error, not a
+    // session error: the opener and the other pages stay usable.
+    let shownPageError = "";
     managed.tabs = createWebsiteTabs({
       root: view,
       host: win,
@@ -731,7 +734,12 @@ export function createWebProxyManager({
           if (!contents.isDestroyed()) void setWebProxyColorScheme(contents, managed.colorScheme).catch(() => {});
         });
       },
-      changed: () => emitWebProxyState(managed),
+      changed: () => {
+        const pageError = managed.tabs?.error || "";
+        if (pageError === shownPageError) return emitWebProxyState(managed);
+        shownPageError = pageError;
+        emitWebProxyState(managed, { navigationError: pageError });
+      },
       switchSource: async (contents) => {
         const recording = managed.recording || (await managed.recordingReady);
         await recording?.setSource?.(contents);
