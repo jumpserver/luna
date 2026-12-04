@@ -1870,8 +1870,7 @@ async function handleInvoke(event, request) {
   if (command.includes("web_proxy")) {
     if (
       command === "start_web_proxy_recording" ||
-      (command === "create_web_proxy_view" &&
-        (args.successSelector || args.interactiveSelector || args.allowedUrls?.length))
+      (command === "create_web_proxy_view" && (args.successSelector || args.interactiveSelector))
     ) {
       const settings = await authService.apiRequest({ method: "GET", path: "/api/v1/settings/public/" }, binding);
       if (settings?.XPACK_LICENSE_IS_VALID !== true) throw new Error("WebProxy.EnterpriseLicenseRequired");
