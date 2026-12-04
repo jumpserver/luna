@@ -15,5 +15,5 @@
     "type": "args",
     "template": "--jumpserver"
   },
-  "display_name": "JumpVNC Viewer"
+  "display_name": "JumpVNC"
 }

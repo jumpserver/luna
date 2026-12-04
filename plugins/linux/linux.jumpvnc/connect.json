@@ -8,12 +8,12 @@
   "is_internal": false,
   "executable": {
     "type": "user_path",
-    "default": "/opt/jumpvnc-viewer/jumpvnc-viewer",
+    "default": "/opt/jumpvnc/jumpvnc",
     "required": false
   },
   "launch": {
     "type": "args",
     "template": "--jumpserver"
   },
-  "display_name": "JumpVNC Viewer"
+  "display_name": "JumpVNC"
 }
