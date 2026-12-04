@@ -25,6 +25,7 @@ test("SVNC selects the native viewer and respects a custom installation path", a
     assert.equal(state.selections["remotedesktop:svnc"], id);
     assert.deepEqual(item.protocol, ["svnc"]);
     assert.equal(item.name, "jumpvnc");
+    assert.equal(item.display_name, "JumpVNC");
     const custom = path.join(projectRoot, "viewer");
     state.plugins = { [id]: { path: custom } };
     assert.equal((await service.buildItem(entry, state)).path, custom);

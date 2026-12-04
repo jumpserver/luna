@@ -273,10 +273,10 @@ export class ApplicationConfigService {
     const override = String(state.plugins?.[entry.id]?.path || "").trim();
     if (override) return override;
     if (entry.builtin && entry.id === "windows.jumpvnc" && process.env.LOCALAPPDATA) {
-      return path.win32.join(process.env.LOCALAPPDATA, "Programs", "JumpVNC", "JumpVNC.exe");
+      return path.win32.join(process.env.LOCALAPPDATA, "Programs", "JumpVNC", "jumpvnc.exe");
     }
     if (entry.builtin && entry.id === "linux.jumpvnc") {
-      const userInstall = path.join(homedir(), ".local", "jumpvnc-viewer.app", "jumpvnc-viewer");
+      const userInstall = path.join(homedir(), ".local", "jumpvnc.app", "jumpvnc");
       if (await exists(userInstall, "file")) return userInstall;
     }
     return String(platformConnect?.executable?.default || "");
