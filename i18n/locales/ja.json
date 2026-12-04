@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "このデータベースセッションにログはありません。",
     "SaveSql": "SQL を保存",
     "ShareSqlWithEveryone": "全員と共有",
+    "ReplaceSql": "置き換え",
+    "ReplaceSqlConfirm": "{name} という名前の保存済み SQL がすでにあります。エディターの SQL で内容を置き換えますか？",
     "SelectSql": "SQL を選択",
     "NoSavedSql": "保存済みの SQL はありません。",
     "Content": "内容",

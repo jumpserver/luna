@@ -131,12 +131,14 @@ const sqlSnippets = useChenSqlSnippets(() => props.session.dialect);
 const saveSnippetOpen = ref(false);
 const selectSnippetOpen = ref(false);
 const snippetError = ref("");
+const snippetConflict = ref("");
 let snippetGeneration = 0;
 function resetSnippets() {
   snippetGeneration += 1;
   saveSnippetOpen.value = false;
   selectSnippetOpen.value = false;
   snippetError.value = "";
+  snippetConflict.value = "";
   sqlSnippets.reset();
 }
 watch(
@@ -175,9 +177,10 @@ function openSnippets() {
 function openSaveSnippet() {
   if (!canSaveSnippet.value || sqlSnippets.saving.value) return;
   snippetError.value = "";
+  snippetConflict.value = "";
   saveSnippetOpen.value = true;
 }
-async function saveSnippet(name: string, shared = false) {
+async function saveSnippet(name: string, shared = false, replace = false) {
   if (!saveSnippetOpen.value || !canSaveSnippet.value || sqlSnippets.saving.value) return;
   const sql = editor.value?.snapshot().documentSql ?? props.query.sql;
   if (!name.trim() || !sql.trim()) {
@@ -191,8 +194,12 @@ async function saveSnippet(name: string, shared = false) {
   const generation = snippetGeneration;
   snippetError.value = "";
   try {
-    await sqlSnippets.save(name.trim(), sql, shared);
-    if (generation !== snippetGeneration) return;
+    const result = await sqlSnippets.save(name.trim(), sql, shared, replace);
+    if (generation !== snippetGeneration || !result) return;
+    if (result === "exists") {
+      snippetConflict.value = name.trim();
+      return;
+    }
     saveSnippetOpen.value = false;
     toast.add({ title: t("Chen.SaveSucceeded"), color: "success" });
   } catch (cause) {
@@ -1026,6 +1033,7 @@ defineExpose({
       v-model:open="saveSnippetOpen"
       :saving="sqlSnippets.saving.value"
       :error="snippetError"
+      :conflict="snippetConflict"
       @confirm="saveSnippet"
     />
     <SqlSnippetSelectDialog

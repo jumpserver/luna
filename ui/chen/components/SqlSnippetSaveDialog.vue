@@ -6,11 +6,13 @@ const props = defineProps<{
   saving: boolean;
   hint?: string;
   error?: string;
+  // Name of an existing snippet of this user that the current name collides with.
+  conflict?: string;
 }>();
 
 const emit = defineEmits<{
   "update:open": [open: boolean];
-  confirm: [name: string, shared: boolean];
+  confirm: [name: string, shared: boolean, replace: boolean];
 }>();
 
 const { t } = useI18n();
@@ -22,8 +24,11 @@ const visible = computed({
   set: (open: boolean) => emit("update:open", open)
 });
 
+// Only replace the snippet the user was warned about, not one under a name typed afterwards.
+const replacing = computed(() => Boolean(props.conflict) && props.conflict === name.value.trim());
+
 function submit() {
-  if (!props.saving) emit("confirm", name.value, shared.value);
+  if (!props.saving) emit("confirm", name.value, shared.value, replacing.value);
 }
 
 function close() {
@@ -36,6 +41,9 @@ function close() {
     <template #body>
       <p v-if="hint" class="mb-3 text-sm text-muted">{{ hint }}</p>
       <p v-if="error" role="alert" class="mb-3 text-sm text-error">{{ error }}</p>
+      <p v-if="replacing" role="alert" class="mb-3 text-sm text-warning">
+        {{ t("Chen.ReplaceSqlConfirm", { name: conflict }) }}
+      </p>
       <UFormField :label="t('Chen.Name')">
         <UInput
           v-model="name"
@@ -52,7 +60,9 @@ function close() {
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton color="neutral" variant="soft" :disabled="saving" @click="close">{{ t("Common.Cancel") }}</UButton>
-        <UButton :loading="saving" :disabled="saving" @click="submit">{{ t("Common.Confirm") }}</UButton>
+        <UButton :color="replacing ? 'warning' : 'primary'" :loading="saving" :disabled="saving" @click="submit">
+          {{ replacing ? t("Chen.ReplaceSql") : t("Common.Confirm") }}
+        </UButton>
       </div>
     </template>
   </ChenWorkspaceModal>

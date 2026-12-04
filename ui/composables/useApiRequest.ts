@@ -104,6 +104,8 @@ export interface SqlSnippetListParams extends Record<string, unknown> {
   limit: number;
   offset: number;
   order: string;
+  name?: string;
+  only_mine?: boolean;
 }
 
 export interface CommandSnippetPayload extends SqlSnippetPayload {
@@ -844,6 +846,10 @@ export function createSqlSnippet(payload: SqlSnippetPayload): Promise<unknown> {
     path: "/api/v1/ops/adhocs/",
     body: payload
   });
+}
+
+export function updateSqlSnippet(id: string, payload: Required<SqlSnippetPayload>): Promise<unknown> {
+  return updateCommandSnippet(id, payload);
 }
 
 export function deleteSqlSnippet(id: string): Promise<unknown> {
