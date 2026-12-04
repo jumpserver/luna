@@ -151,7 +151,23 @@ export async function runRecordingChecks() {
     await recording.capturePending;
     popup.setVisible(false);
     view.setVisible(true);
-    assert.equal(popup.webContents.getBackgroundThrottling(), true);
+    const closingPopup = popup.webContents;
+    assert.equal(closingPopup.getBackgroundThrottling(), true);
+    // Invalidate the source ID before Chromium can open the new capture.
+    const encoder = recording.window.webContents;
+    const send = encoder.send;
+    encoder.send = (channel, ...args) => {
+      if (args[0]?.command === "source") (closingPopup as any).destroy();
+      send.call(encoder, channel, ...args);
+    };
+    try {
+      await recording.setSource(closingPopup);
+    } finally {
+      if (!encoder.isDestroyed()) encoder.send = send;
+    }
+    assert.equal(closingPopup.isDestroyed(), true);
+    assert.equal(recording.window.isDestroyed(), false);
+    assert.equal(view.webContents.getBackgroundThrottling(), false);
     view.setBounds({ x: 0, y: 0, width: 320, height: 240 });
     const resizedAt = (Date.now() - startedAt) / 1000 + 0.7;
     host.contentView.removeChildView(views[2]);
@@ -258,7 +274,7 @@ export async function runRecordingChecks() {
     views.forEach((view) => {
       if (!view.webContents.isDestroyed()) view.webContents.close();
     });
-    popup.webContents.close();
+    popup.webContents?.close();
     host.destroy();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

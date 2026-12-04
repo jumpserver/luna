@@ -45,6 +45,7 @@ export async function runPopupChecks() {
   const sources: number[] = [];
   // Delays the recording switch to a page, to interleave it with page events.
   const slowSources = new Map<number, number>();
+  let fallbackReady: Promise<void>;
   const manager = createWebProxyManager({
     direct: true,
     labelForWindow: () => "popup-test",
@@ -84,6 +85,7 @@ export async function runPopupChecks() {
         sources.push(contents.id);
         const wait = slowSources.get(contents.id);
         if (wait) await delay(wait);
+        if (contents === root) await fallbackReady;
       },
       finish: async () => {},
       dispose() {}
@@ -177,7 +179,7 @@ export async function runPopupChecks() {
     // A popup that fails to load reports a navigation error on its page; the
     // session is not failed and the opener page stays usable.
     // State updates without navigationError keep the alert the page last showed.
-    const emittedSince = (mark, check) => states.slice(mark).some(check);
+    const emittedSince = (mark, check) => states.slice(mark).some((state) => check(state));
     const beforeDown = states.length;
     const down = await open(`void open('${unreachable}/down')`, 2);
     await until(() =>
@@ -224,18 +226,35 @@ export async function runPopupChecks() {
     await invoke("select_web_proxy_page", { pageId: first.id });
     slowSources.set(second.id, 200);
     const switching = invoke("select_web_proxy_page", { pageId: second.id });
-    await delay(50);
+    await until(() => sources.at(-1) === second.id);
     (first as any).destroy();
     await switching;
-    await until(() => managed.tabs.current.getVisible());
     assert.equal(managed.tabs.current.webContents, second);
     assert.equal(sources.at(-1), second.id);
-    // The target page is destroyed while the recording moves to it: the
-    // recording returns to the page that is still displayed.
-    const third = await openPage("/third", 3);
-    const back = invoke("select_web_proxy_page", { pageId: second.id });
-    await delay(50);
+    // A second destruction before recovery settles must keep the opener hidden
+    // until its own recording switch completes.
+    let resumeFallback: () => void;
+    fallbackReady = new Promise<void>((resolve) => {
+      resumeFallback = resolve;
+    });
     (second as any).destroy();
+    try {
+      await until(() => sources.at(-1) === root.id);
+      assert.equal(managed.view.getVisible(), false, "the opener must stay hidden until recording is ready");
+    } finally {
+      resumeFallback();
+    }
+    await until(() => managed.view.getVisible());
+    assert.equal(managed.connectionFailure, "");
+
+    // If the next target is destroyed during a switch, recording returns to
+    // the page that was displayed.
+    const target = await openPage("/target", 2);
+    const third = await openPage("/third", 3);
+    slowSources.set(target.id, 200);
+    const back = invoke("select_web_proxy_page", { pageId: target.id });
+    await until(() => sources.at(-1) === target.id);
+    (target as any).destroy();
     await back;
     await until(() => managed.tabs.snapshot().length === 2);
     assert.equal(managed.tabs.current.webContents, third);

@@ -129,7 +129,14 @@ ipcRenderer.on(channel, async (_event, { id, command, paused, sourceId }) => {
       });
       draw();
     } else if (command === "source") {
-      await openSource(sourceId);
+      try {
+        await openSource(sourceId);
+      } catch {
+        // The previous stream is still intact. Let the main process check
+        // whether the requested tab disappeared before stopping the encoder.
+        await ipcRenderer.invoke(channel, "source-unavailable", id);
+        return;
+      }
       draw();
     } else if (command === "stop") await stop();
     else throw new Error("Invalid recorder control");

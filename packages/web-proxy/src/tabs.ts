@@ -19,9 +19,8 @@ export function createWebsiteTabs({
   const pages = new Map([[rootContents.id, { view: root, contents: rootContents, error: "" }]]);
   const session = rootContents.session;
   let current = root;
+  let recordingSource = root;
   let visible = false;
-  // Keeps every page hidden while the recording moves off a page that is gone.
-  let rebinding = false;
   let disposed = false;
   let pending = Promise.resolve();
   const snapshot = () =>
@@ -35,9 +34,10 @@ export function createWebsiteTabs({
     if (!disposed) changed();
   };
   function sync() {
-    for (const { view } of pages.values()) view.setVisible(visible && !rebinding && view === current);
+    const show = visible && current === recordingSource;
+    for (const { view } of pages.values()) view.setVisible(show && view === current);
     const contents = current.webContents;
-    if (visible && !rebinding && contents && !contents.isDestroyed()) contents.focus();
+    if (show && contents && !contents.isDestroyed()) contents.focus();
   }
   function setPageError(id, message) {
     const page = pages.get(id);
@@ -54,16 +54,27 @@ export function createWebsiteTabs({
     });
     return operation;
   }
+  async function restoreSource() {
+    const view = current;
+    if (view === recordingSource) return;
+    await switchSource(view.webContents);
+    if (disposed) return;
+    // Current can change again while capture opens. Only show the page
+    // whose recording source has been acknowledged.
+    recordingSource = view;
+    sync();
+    publish();
+  }
   async function activate(view) {
     const contents = view.webContents;
     if (view === current || !contents || contents.isDestroyed()) return;
     // Keep the old page displayed and alive until its recording source is replaced.
     await switchSource(contents);
     if (disposed) return;
+    recordingSource = view;
     if (contents.isDestroyed()) {
-      // The page went away while the recording moved to it: record the
-      // displayed page again rather than a page that no longer exists.
-      await switchSource(current.webContents);
+      sync();
+      await restoreSource();
       return;
     }
     current = view;
@@ -194,20 +205,9 @@ export function createWebsiteTabs({
       pages.delete(contents.id);
       if (!host.isDestroyed()) host.contentView.removeChildView(view);
       if (current === view) {
-        // Fall back to the opener page, but keep every page hidden until the
-        // recording has moved to the page that will be shown, so no interaction
-        // happens while recording a dead source. A page switch already queued
-        // may change that page, so rebind to whichever page is current then.
-        // If the recording cannot move, failed() ends audited interaction.
         current = root;
-        rebinding = true;
         sync();
-        void enqueue(async () => {
-          await switchSource(current.webContents);
-          rebinding = false;
-          sync();
-          publish();
-        }).catch(() => {});
+        void enqueue(restoreSource).catch(() => {});
       }
       publish();
     });
