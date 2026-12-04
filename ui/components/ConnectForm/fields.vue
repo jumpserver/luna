@@ -10,7 +10,7 @@ import {
   parseLocalApplicationConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
-import { isManualCredentialReady } from "~/utils/connection";
+import { getConnectionAccounts, isManualCredentialReady } from "~/utils/connection";
 import { resolveOnlineSessionAccount } from "./onlineSession";
 
 const props = withDefaults(
@@ -61,13 +61,13 @@ const submitLabel = computed(() => {
   if (!showOnlineNum.value) return props.submitLabel;
   return `${props.submitLabel} (${t("EditModal.CurrentOnline", { count: onlineNum.value ?? "-" })})`;
 });
+const accounts = computed(() => getConnectionAccounts(props.asset.permedAccounts, draft.value.protocol));
 const credentialReady = computed(() => {
   const isManual = draft.value.account === "@INPUT" || draft.value.account === t("Account.ManualInput");
   if (isManual) return isManualCredentialReady(draft.value);
-  const accounts = props.asset.permedAccounts || [];
   const hosted =
-    accounts.find((item) => draft.value.accountId && item.id === draft.value.accountId) ||
-    accounts.find((item) => item.name === draft.value.account && !item.alias.startsWith("@"));
+    accounts.value.find((item) => draft.value.accountId && item.id === draft.value.accountId) ||
+    accounts.value.find((item) => item.name === draft.value.account && !item.alias.startsWith("@"));
   if (hosted?.has_secret !== false) return true;
   if (draft.value.personalCredentialId && !draft.value.savePersonalCredential) return true;
   if (draft.value.personalCredentialId && draft.value.personalCredentialVersion === undefined) return false;
@@ -80,12 +80,7 @@ const methodDisabled = computed(() =>
   )
 );
 const credentialsDisabled = computed(
-  () =>
-    props.disabled ||
-    props.submitting ||
-    !draft.value.protocol ||
-    !props.asset.permedAccounts?.length ||
-    !credentialReady.value
+  () => props.disabled || props.submitting || !draft.value.protocol || !accounts.value.length || !credentialReady.value
 );
 const selectedMethod = computed(() => {
   const selected = parseLocalApplicationConnectMethod(draft.value.connectMethod).connectMethod;
@@ -247,7 +242,7 @@ watchDebounced(
     const account = resolveOnlineSessionAccount({
       enabled: query.enabled,
       protocol: query.protocol,
-      accounts: props.asset.permedAccounts || [],
+      accounts: accounts.value,
       selectedAccount: query.account,
       manualUsername: query.manualUsername,
       personalCredentialUsername: query.personalCredentialUsername,
@@ -305,7 +300,7 @@ watchDebounced(
       :personal-credentials-loading="props.personalCredentialsLoading"
       :personal-credentials-loaded="props.personalCredentialsLoaded"
       :personal-credentials-load-failed="props.personalCredentialsLoadFailed"
-      :accounts="props.asset.permedAccounts || []"
+      :accounts="accounts"
       :protocols="props.asset.permedProtocols || []"
       :asset-type="props.assetType"
       :has-x-pack="hasXPack"

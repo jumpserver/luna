@@ -8,7 +8,12 @@ import type {
 import { isConnectMethodAvailable } from "~/composables/useConnectMethods";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { sortPermedProtocols } from "~/utils";
-import { isManualCredentialReady, needsInputSecret, supportsPersonalCredential } from "~/utils/connection";
+import {
+  getConnectionAccounts,
+  isManualCredentialReady,
+  needsInputSecret,
+  supportsPersonalCredential
+} from "~/utils/connection";
 
 export interface ConnectionFormInfo {
   protocol: string;
@@ -52,7 +57,7 @@ export function useAssetConnection() {
       .map((protocol) => protocol.name);
     const protocols = asset.permedProtocols !== undefined ? assetProtocols : connectionInfo.availableProtocols || [];
     const protocol = protocols.includes(connectionInfo.protocol) ? connectionInfo.protocol : protocols[0] || "";
-    const accounts = asset.permedAccounts || [];
+    const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
 
     let accountMode = connectionInfo.accountMode;
     let account = connectionInfo.account;

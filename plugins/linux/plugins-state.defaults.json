@@ -1,6 +1,7 @@
 {
   "version": 1,
   "selections": {
+    "remotedesktop:svnc": "linux.jumpvnc",
     "terminal:ssh": "linux.terminal",
     "terminal:telnet": "linux.terminal",
     "remotedesktop:vnc": "linux.tigervnc",

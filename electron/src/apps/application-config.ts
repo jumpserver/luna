@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { Unzip, UnzipInflate } from "fflate";
@@ -268,9 +269,17 @@ export class ApplicationConfigService {
     return { manifest, platformConnect };
   }
 
-  resolvePath(entry, platformConnect, state) {
+  async resolvePath(entry, platformConnect, state) {
     const override = String(state.plugins?.[entry.id]?.path || "").trim();
-    return override || String(platformConnect?.executable?.default || "");
+    if (override) return override;
+    if (entry.builtin && entry.id === "windows.jumpvnc" && process.env.LOCALAPPDATA) {
+      return path.win32.join(process.env.LOCALAPPDATA, "Programs", "JumpVNC", "JumpVNC.exe");
+    }
+    if (entry.builtin && entry.id === "linux.jumpvnc") {
+      const userInstall = path.join(homedir(), ".local", "jumpvnc-viewer.app", "jumpvnc-viewer");
+      if (await exists(userInstall, "file")) return userInstall;
+    }
+    return String(platformConnect?.executable?.default || "");
   }
 
   async pathExists(platformConnect, executablePath) {
@@ -284,7 +293,7 @@ export class ApplicationConfigService {
     const { manifest, platformConnect } = await this.pluginData(entry);
     if (!platformConnect) return null;
     const protocols = Array.isArray(manifest.protocols) ? manifest.protocols : [];
-    const executablePath = this.resolvePath(entry, platformConnect, state);
+    const executablePath = await this.resolvePath(entry, platformConnect, state);
     const selected = protocols.filter((protocol) => state.selections?.[`${entry.category}:${protocol}`] === entry.id);
     const enabled = protocols.filter((protocol) => {
       const key = `${entry.category}:${protocol}`;
@@ -353,7 +362,7 @@ export class ApplicationConfigService {
     const plugins = [];
     for (const entry of await this.entries()) {
       const { manifest, platformConnect } = await this.pluginData(entry);
-      const executablePath = platformConnect ? this.resolvePath(entry, platformConnect, state) : "";
+      const executablePath = platformConnect ? await this.resolvePath(entry, platformConnect, state) : "";
       plugins.push({
         id: entry.id,
         name: manifest.name || "",
@@ -430,7 +439,7 @@ export class ApplicationConfigService {
       return this.getConfig();
     }
 
-    const executablePath = this.resolvePath(entry, platformConnect, state);
+    const executablePath = await this.resolvePath(entry, platformConnect, state);
     if (enabled && !(await this.pathExists(platformConnect, executablePath))) {
       throw new Error(`executable not found: ${executablePath || "(empty path)"}`);
     }
