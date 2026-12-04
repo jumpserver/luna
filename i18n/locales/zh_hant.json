@@ -2931,6 +2931,7 @@
     "GoWriteRefreshRequired": "当前快照不可再保存。核对数据后丢弃草稿并刷新；外层事务请先明确提交或回滚。",
     "GoWriteCellHint": "数值按文本传输以保留精度。空字符串、NULL 和 DEFAULT 含义不同；DEFAULT 仅用于新增行中省略此列。",
     "GoWriteStage": "暂存修改",
+    "GoFillSkipped": "已修改 {changed} 个单元格；{skipped} 个未修改（只读或非数字）",
     "GoWritePreviewHint": "核对本次 SQL 和操作数量。确认后仍会执行命令拦截、告警及工单复核。",
     "GoWriteTransactionHint": "自动提交模式会在独立事务中保存；已有事务只暂存数据库更改，不会替你提交。失败或连接中断不自动重试。",
     "GoWriteBrowse": "编辑表数据",

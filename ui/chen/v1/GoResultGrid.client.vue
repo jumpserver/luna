@@ -13,6 +13,7 @@ import type {
 } from "ag-grid-community";
 import type { PropType } from "vue";
 import type { ChenGoApi, GoCopiedSQL, GoCopySelection, GoRows } from "./api";
+import type { ResultFillCell } from "./resultFill";
 import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenGridCell } from "~/chen/utils/dataGridSelection";
 import { AllCommunityModule, isColumn, ModuleRegistry } from "ag-grid-community";
@@ -32,6 +33,7 @@ import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { writeClipboardText } from "~/utils/clipboard";
 import GoResultCellEditor from "./GoResultCellEditor.vue";
 import GoResultValue from "./GoResultValue.client.vue";
+import { isNumericResultType, parseResultClipboard, resultFillCells, resultNumericValue } from "./resultFill";
 import {
   compareResultValues,
   resultClipboardTsv,
@@ -53,6 +55,7 @@ const props = defineProps<{
   viewId?: string;
   initialView?: QueryWorkspaceTab["gridView"];
   canCopy: boolean;
+  canPaste?: boolean;
   readResultPage?: ChenGoApi["rows"];
   rowActions?: DropdownMenuItem[];
   displayMode?: "table" | "query";
@@ -84,6 +87,8 @@ const { t, locale } = useI18n();
 const toast = useToast();
 const gridApi = shallowRef<GridApi | null>(null);
 const selection = ref(emptyChenGridSelection());
+// Cells waiting for the value typed into the active cell of a multi-cell selection.
+let typedFill: ResultFillCell[] | null = null;
 const filter = ref(props.initialView?.filter || "");
 const searchOpen = ref(false);
 const resultCopyBusy = ref(false);
@@ -452,7 +457,14 @@ const columns = computed<ColDef[]>(() => [
       valueSetter: (params) => {
         const target = editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
-          emit("change", target.row, target.column, params.newValue);
+          const fill = typedFill?.some(
+            (cell) => cell.rowIndex === params.node?.rowIndex && cell.colId === params.column.getColId()
+          )
+            ? typedFill
+            : null;
+          typedFill = null;
+          if (fill) fillCells(fill.map((cell) => ({ ...cell, value: params.newValue ?? "" })));
+          else emit("change", target.row, target.column, params.newValue);
         }
         // The application owns draft values. Never mutate AG Grid row data or
         // the cached query result; the staged draft supplies the next rowData.
@@ -748,6 +760,19 @@ function keydown(event: KeyboardEvent) {
     return;
   }
   const modifier = event.metaKey || event.ctrlKey;
+  if (multiCellSelection() && !modifier && !event.altKey) {
+    // Several cells selected: Delete clears them all, and the value typed into
+    // the active cell goes to all of them when the edit is committed.
+    if (event.key === "Delete" || event.key === "Backspace") {
+      event.preventDefault();
+      event.stopPropagation();
+      if (props.active !== false) fillCells(selectionFillCells([[""]]));
+      return;
+    }
+    const current = selection.value.current;
+    const row = current && gridApi.value?.getDisplayedRowAtIndex(current.rowIndex)?.data;
+    if (event.key.length === 1 && current && editableTarget(row, current.colId)) typedFill = selectionFillCells([[""]]);
+  }
   if (modifier && event.key.toLowerCase() === "c") {
     event.preventDefault();
     event.stopPropagation();
@@ -852,6 +877,44 @@ function ready(event: GridReadyEvent) {
   gridApi.value = event.api;
   if (props.initialView?.columns.length)
     event.api.applyColumnState({ state: props.initialView.columns, applyOrder: true });
+}
+function multiCellSelection() {
+  const area = bounds.value;
+  return !!area && (area.maxRow > area.minRow || area.maxCol > area.minCol);
+}
+function selectionFillCells(values: string[][]) {
+  const area = bounds.value;
+  return area && gridApi.value ? resultFillCells(area, gridApi.value.getDisplayedRowCount(), values) : [];
+}
+// Stage each editable cell; numbers pasted in Spanish format are converted, and
+// cells that are read-only or get text in a numeric column are left unchanged.
+function fillCells(cells: ResultFillCell[]) {
+  let changed = 0;
+  let skipped = 0;
+  for (const cell of cells) {
+    const row = gridApi.value?.getDisplayedRowAtIndex(cell.rowIndex)?.data;
+    const target = editableTarget(row, cell.colId);
+    const type = props.rows.columns[Number(cell.colId.slice("column_".length))]?.data_type || "";
+    const value = cell.value !== "" && isNumericResultType(type) ? resultNumericValue(cell.value) : cell.value;
+    if (!target || value === null) {
+      skipped++;
+      continue;
+    }
+    emit("change", target.row, target.column, value);
+    changed++;
+  }
+  if (skipped) toast.add({ title: t("Chen.GoFillSkipped", { changed, skipped }), color: "warning" });
+}
+function paste(event: ClipboardEvent) {
+  if (!(event.target instanceof HTMLElement) || !event.target.closest(".ag-cell")) return;
+  if (event.target.closest(".ag-cell-inline-editing") || gridApi.value?.getEditingCells?.().length) return;
+  const text = event.clipboardData?.getData("text/plain");
+  if (!props.canPaste || props.active === false || !text) return;
+  const cells = selectionFillCells(parseResultClipboard(text));
+  if (!cells.length) return;
+  event.preventDefault();
+  event.stopPropagation();
+  fillCells(cells);
 }
 function modelUpdated() {
   shownRows.value = gridApi.value?.getDisplayedRowCount() || 0;
@@ -1119,6 +1182,7 @@ onBeforeUnmount(() => {
       class="ag-theme-balham go-result-grid relative isolate min-h-0 min-w-0 flex-1"
       :class="{ 'result-striped': gridPreferences.stripedRows, 'result-borders': gridPreferences.showCellBorders }"
       @keydown.capture="keydown"
+      @paste.capture="paste"
       @mousedown.capture="captureCellMouseDown"
       @contextmenu.capture="preventGridContextMenu"
     >
@@ -1147,6 +1211,7 @@ onBeforeUnmount(() => {
         @model-updated="modelUpdated"
         @column-pinned="pinChanged"
         @column-visible="visibilityChanged"
+        @cell-editing-stopped="typedFill = null"
       />
       <div
         v-if="shownRows === 0"

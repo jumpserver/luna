@@ -431,6 +431,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       :active="visible !== false"
       :nullable-columns="draft.metadata?.columns.filter((column) => column.nullable).map((column) => column.index)"
       :can-copy="session.permissions.can_copy"
+      :can-paste="session.permissions.can_paste"
       :copy-sql="copySQL"
       :sql-copy-disabled="sqlCopyDisabled"
       :editable-columns="
