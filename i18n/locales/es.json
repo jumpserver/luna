@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "No hay registros en esta sesión de base de datos.",
     "SaveSql": "Guardar SQL",
     "ShareSqlWithEveryone": "Compartir con todos",
+    "ReplaceSql": "Reemplazar",
+    "ReplaceSqlConfirm": "Ya tienes una consulta guardada llamada {name}. ¿Reemplazar su contenido por el SQL del editor?",
     "SelectSql": "Seleccionar SQL",
     "NoSavedSql": "No hay SQL guardado.",
     "Content": "Contenido",

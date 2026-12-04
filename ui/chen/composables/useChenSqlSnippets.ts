@@ -1,24 +1,30 @@
 import type { SqlSnippetListParams, SqlSnippetPayload } from "~/composables/useApiRequest";
 
 import { getCurrentScope, onScopeDispose, ref, watch } from "vue";
-import { createSqlSnippet, deleteSqlSnippet, getSqlSnippets } from "~/composables/useApiRequest";
+import { createSqlSnippet, deleteSqlSnippet, getSqlSnippets, updateSqlSnippet } from "~/composables/useApiRequest";
 
 export interface ChenSqlSnippet {
   id: string;
   name: string;
   args: string;
   module: string;
+  shared: boolean;
 }
+
+// "exists": the user already has a snippet with that name and did not ask to replace it.
+export type ChenSqlSnippetSaveResult = "created" | "replaced" | "exists";
 
 interface ChenSqlSnippetRequests {
   list: (query: SqlSnippetListParams) => Promise<unknown>;
   create: (payload: SqlSnippetPayload) => Promise<unknown>;
+  update: (id: string, payload: Required<SqlSnippetPayload>) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
 }
 
 const defaultRequests: ChenSqlSnippetRequests = {
   list: getSqlSnippets,
   create: createSqlSnippet,
+  update: updateSqlSnippet,
   remove: deleteSqlSnippet
 };
 
@@ -51,7 +57,8 @@ export function normalizeChenSqlSnippets(value: unknown, dbType: string): ChenSq
         id,
         name: String(raw?.name || id),
         args: String(raw?.args || ""),
-        module
+        module,
+        shared: snippetModuleValue(raw?.scope) === "public"
       }
     ];
   });
@@ -112,14 +119,36 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     }
   }
 
+  // The core keeps names unique per creator, so saving under a name the user
+  // already has fails. Look it up first and only overwrite when asked to.
+  async function findOwn(name: string, module: string) {
+    const data = await requests.list({ module, name, only_mine: true, limit: 1, offset: 0, order: "-date_updated" });
+    return normalizeChenSqlSnippets(data, module).find((snippet) => snippet.name === name);
+  }
+
   // Saved SQL is private unless the user chooses to share it: the core
-  // creates ad hoc scripts as public by default.
-  async function save(name: string, args: string, shared = false) {
+  // creates ad hoc scripts as public by default. Replacing keeps a shared
+  // snippet shared.
+  async function save(
+    name: string,
+    args: string,
+    shared = false,
+    replace = false
+  ): Promise<ChenSqlSnippetSaveResult | undefined> {
     if (saving.value) return;
     const started = generation;
+    const module = getDbType();
     saving.value = true;
     try {
-      return await requests.create({ name, args, module: getDbType(), scope: shared ? "public" : "private" });
+      const existing = await findOwn(name, module);
+      if (existing && !replace) return "exists";
+      if (existing) {
+        const scope = shared || existing.shared ? "public" : "private";
+        await requests.update(existing.id, { name, args, module, scope });
+        return "replaced";
+      }
+      await requests.create({ name, args, module, scope: shared ? "public" : "private" });
+      return "created";
     } finally {
       if (started === generation) saving.value = false;
     }

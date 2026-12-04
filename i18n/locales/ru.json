@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "В этом сеансе базы данных нет записей журнала.",
     "SaveSql": "Сохранить SQL",
     "ShareSqlWithEveryone": "Поделиться со всеми",
+    "ReplaceSql": "Заменить",
+    "ReplaceSqlConfirm": "У вас уже есть сохранённый SQL с именем {name}. Заменить его содержимое SQL из редактора?",
     "SelectSql": "Выбрать SQL",
     "NoSavedSql": "Нет сохранённых SQL.",
     "Content": "Содержимое",

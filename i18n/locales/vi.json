@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "Không có nhật ký trong phiên cơ sở dữ liệu này.",
     "SaveSql": "Lưu SQL",
     "ShareSqlWithEveryone": "Chia sẻ với mọi người",
+    "ReplaceSql": "Thay thế",
+    "ReplaceSqlConfirm": "Bạn đã có một SQL đã lưu tên {name}. Thay nội dung của nó bằng SQL trong trình soạn thảo?",
     "SelectSql": "Chọn SQL",
     "NoSavedSql": "Chưa có SQL đã lưu.",
     "Content": "Nội dung",

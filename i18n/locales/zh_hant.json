@@ -2459,6 +2459,8 @@
     "NoSessionLogs": "此數據庫會話暫無日誌。",
     "SaveSql": "保存 SQL",
     "ShareSqlWithEveryone": "與所有人共享",
+    "ReplaceSql": "取代",
+    "ReplaceSqlConfirm": "你已有名為 {name} 的已儲存 SQL。是否以編輯器中的 SQL 取代其內容？",
     "SelectSql": "選擇 SQL",
     "NoSavedSql": "暫無已保存的 SQL。",
     "Content": "內容",
