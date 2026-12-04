@@ -558,6 +558,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     <UModal
       :open="!!cell"
       :title="t('Chen.GoWriteEditCell')"
+      :ui="{ content: 'sm:max-w-3xl' }"
       @update:open="
         (value) => {
           if (!value) cell = null;
@@ -584,8 +585,12 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             v-model="cellValue"
             class="w-full font-ui-mono"
             :rows="8"
+            autoresize
+            :maxrows="24"
             :disabled="cellMode !== 'value'"
             :aria-label="t('Chen.Value')"
+            @keydown.ctrl.enter.prevent="saveCell"
+            @keydown.meta.enter.prevent="saveCell"
           />
           <p class="text-xs text-muted">{{ t("Chen.GoWriteCellHint") }}</p>
         </div>
