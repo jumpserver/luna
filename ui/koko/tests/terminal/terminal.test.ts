@@ -223,11 +223,16 @@ function startContextMenuInput(overrides: {
   validateClipboardText?: () => boolean;
   isZmodemActive?: () => boolean;
   routeUserInput?: (data: string, paste: boolean) => boolean;
+  isMacOS?: () => boolean;
 }) {
   const container = new EventTarget();
   const onContextMenu = vi.fn();
   const send = overrides.socket?.send ?? vi.fn();
-  const getSelection = overrides.getSelection ?? (() => "");
+  let selectionCleared = false;
+  const getSelection = () => (selectionCleared ? "" : (overrides.getSelection?.() ?? ""));
+  const clearSelection = vi.fn(() => {
+    selectionCleared = true;
+  });
   const abortZmodem = vi.fn();
   let onData!: (data: string) => void;
   let onSelectionChange!: () => void;
@@ -241,6 +246,7 @@ function startContextMenuInput(overrides: {
         keyHandler = handler;
       }),
       blur: vi.fn(),
+      clearSelection,
       focus: vi.fn(),
       getSelection: vi.fn(getSelection),
       hasSelection: vi.fn(() => Boolean(getSelection())),
@@ -274,7 +280,8 @@ function startContextMenuInput(overrides: {
     sendToHost: vi.fn(),
     sendMittEvent: vi.fn(),
     validateClipboardText: vi.fn(overrides.validateClipboardText ?? (() => true)),
-    routeUserInput: overrides.routeUserInput
+    routeUserInput: overrides.routeUserInput,
+    isMacOS: overrides.isMacOS
   });
   input.start();
   return {
@@ -287,7 +294,8 @@ function startContextMenuInput(overrides: {
     onSelectionChange,
     onKey: (key: string) => onKey({ key }),
     keyHandler: (event: KeyboardEvent) => keyHandler(event),
-    abortZmodem
+    abortZmodem,
+    clearSelection
   };
 }
 
@@ -485,35 +493,81 @@ it("does not copy when clipboard ACL denies copy", async () => {
   input.stop();
 });
 
-it("sends Ctrl+C as an interrupt even when text is selected", () => {
+it("copies and clears selection on Ctrl+C on non-macOS, then interrupts when no selection remains", async () => {
   vi.mocked(writeText).mockClear();
   const remapped = startContextMenuInput({
     getTerminalConfig: () => ({ ctrlCAsCtrlZ: "1" }),
     getSelection: () => "selected text",
-    socket: { send: vi.fn() }
+    socket: { send: vi.fn() },
+    isMacOS: () => false
   });
-  const event = keyEvent({ ctrlKey: true });
-  expect(remapped.keyHandler(event)).toBe(false);
-  expect(event.preventDefault).toHaveBeenCalled();
+  const copyEvent = keyEvent({ ctrlKey: true });
+  expect(remapped.keyHandler(copyEvent)).toBe(false);
+  expect(copyEvent.preventDefault).toHaveBeenCalled();
+  await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith("selected text"));
+  expect(remapped.clearSelection).toHaveBeenCalledOnce();
+  expect(remapped.send).not.toHaveBeenCalled();
+
+  // Holding Ctrl+C after copying must not immediately trigger an interrupt.
+  expect(remapped.keyHandler(keyEvent({ ctrlKey: true, repeat: true }))).toBe(false);
+  expect(remapped.send).not.toHaveBeenCalled();
   expect(remapped.keyHandler(keyEvent({ type: "keyup", ctrlKey: true }))).toBe(false);
+
+  // Next Ctrl+C with no selection sends the interrupt (respecting ctrlCAsCtrlZ).
+  const interruptEvent = keyEvent({ ctrlKey: true });
+  expect(remapped.keyHandler(interruptEvent)).toBe(false);
+  expect(interruptEvent.preventDefault).toHaveBeenCalled();
   expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1a"));
   expect(remapped.keyHandler(keyEvent({ ctrlKey: true, altKey: true }))).toBe(true);
-  expect(writeText).not.toHaveBeenCalled();
   remapped.input.stop();
+
+  // Denied copy ACL still prevents accidental interrupt and clears selection for a follow-up interrupt.
+  vi.mocked(writeText).mockClear();
+  const denied = startContextMenuInput({
+    getTerminalConfig: () => ({}),
+    getSelection: () => "secret",
+    socket: { send: vi.fn() },
+    validateClipboardText: () => false,
+    isMacOS: () => false
+  });
+  expect(denied.keyHandler(keyEvent({ ctrlKey: true }))).toBe(false);
+  expect(writeText).not.toHaveBeenCalled();
+  expect(denied.clearSelection).toHaveBeenCalledOnce();
+  expect(denied.send).not.toHaveBeenCalled();
+  expect(denied.keyHandler(keyEvent({ ctrlKey: true }))).toBe(false);
+  expect(denied.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x03"));
+  denied.input.stop();
 
   const zmodem = startContextMenuInput({
     getTerminalConfig: () => ({}),
-    getSelection: () => "selected text",
     socket: { send: vi.fn() },
-    isZmodemActive: () => true
+    isZmodemActive: () => true,
+    isMacOS: () => false
   });
   const zmodemEvent = keyEvent({ ctrlKey: true });
   expect(zmodem.keyHandler(zmodemEvent)).toBe(false);
   expect(zmodemEvent.preventDefault).toHaveBeenCalled();
   expect(zmodem.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x03"));
   expect(zmodem.abortZmodem).toHaveBeenCalledOnce();
-  expect(writeText).not.toHaveBeenCalled();
   zmodem.input.stop();
+});
+
+it("keeps Ctrl+C as an interrupt on macOS even when text is selected", () => {
+  vi.mocked(writeText).mockClear();
+  const remapped = startContextMenuInput({
+    getTerminalConfig: () => ({ ctrlCAsCtrlZ: "1" }),
+    getSelection: () => "selected text",
+    socket: { send: vi.fn() },
+    isMacOS: () => true
+  });
+  const event = keyEvent({ ctrlKey: true });
+  expect(remapped.keyHandler(event)).toBe(false);
+  expect(event.preventDefault).toHaveBeenCalled();
+  expect(remapped.keyHandler(keyEvent({ type: "keyup", ctrlKey: true }))).toBe(false);
+  expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1a"));
+  expect(remapped.clearSelection).not.toHaveBeenCalled();
+  expect(writeText).not.toHaveBeenCalled();
+  remapped.input.stop();
 });
 
 it("copies with Cmd+C and Ctrl+Shift+C without sending the chord", async () => {

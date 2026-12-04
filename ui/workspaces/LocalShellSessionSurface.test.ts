@@ -1,12 +1,16 @@
 import type { WorkspaceClipboardSurfaceTarget } from "~/composables/useWorkspaceClipboardPaste";
+import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
 import ts from "typescript";
 import { expect, it, vi } from "vitest";
 import { shallowRef } from "vue";
 import source from "./LocalShellSessionSurface.vue?raw";
 
-async function setupSurface() {
+async function setupSurface(options: { selection?: string; isMacOS?: boolean } = {}) {
   let input!: (data: string) => void;
   let capture!: () => WorkspaceClipboardSurfaceTarget;
+  let keyHandler!: (event: KeyboardEvent) => boolean;
+  let selection = options.selection ?? "";
+  const writeText = vi.fn(async () => undefined);
   const terminal = {
     cols: 80,
     rows: 24,
@@ -14,6 +18,14 @@ async function setupSurface() {
     open() {},
     focus() {},
     onResize() {},
+    attachCustomKeyEventHandler(handler: typeof keyHandler) {
+      keyHandler = handler;
+    },
+    getSelection: vi.fn(() => selection),
+    hasSelection: vi.fn(() => Boolean(selection)),
+    clearSelection: vi.fn(() => {
+      selection = "";
+    }),
     onData(handler: typeof input) {
       input = handler;
     },
@@ -47,6 +59,13 @@ async function setupSurface() {
     getDefaultTerminalConfig: () => ({}),
     appTerminalTheme: () => ({}),
     syncXtermBackground: vi.fn(),
+    createTerminalCopyInterruptHandler: (opts: Parameters<typeof createTerminalCopyInterruptHandler>[0]) =>
+      createTerminalCopyInterruptHandler({
+        ...opts,
+        isMacOS: options.isMacOS === undefined ? opts.isMacOS : () => options.isMacOS!
+      }),
+    KeyboardKey,
+    writeText,
     defineProps: () => ({ tab: { id: "local-pane" } }),
     defineExpose: vi.fn(),
     useWorkspaceTabs: () => ({ markSessionConnected: vi.fn() }),
@@ -68,7 +87,7 @@ async function setupSurface() {
   )(() => services, ...Object.values(services));
   surface.containerRef.value = { getBoundingClientRect: () => ({ width: 800, height: 600 }) };
   await surface.start();
-  return { target: capture(), input, terminal, write };
+  return { target: capture(), input, terminal, write, writeText, keyHandler };
 }
 
 it.each([false, true])("waits for the history paste's own IPC write (reject: %s)", async (reject) => {
@@ -94,4 +113,30 @@ it.each([false, true])("waits for the history paste's own IPC write (reject: %s)
     await paste;
     expect(completed).toHaveBeenCalledExactlyOnceWith("pasted");
   }
+});
+
+it("copies selection on Ctrl+C on non-macOS and sends interrupt when empty", async () => {
+  const { keyHandler, terminal, write, writeText } = await setupSurface({
+    selection: "copied output",
+    isMacOS: false
+  });
+  const makeCtrlC = () =>
+    ({
+      type: "keydown",
+      key: "c",
+      altKey: false,
+      ctrlKey: true,
+      metaKey: false,
+      shiftKey: false,
+      repeat: false,
+      preventDefault: vi.fn()
+    }) as unknown as KeyboardEvent;
+
+  expect(keyHandler(makeCtrlC())).toBe(false);
+  expect(writeText).toHaveBeenCalledExactlyOnceWith("copied output");
+  expect(terminal.clearSelection).toHaveBeenCalledOnce();
+  expect(write).not.toHaveBeenCalled();
+
+  expect(keyHandler(makeCtrlC())).toBe(false);
+  expect(write).toHaveBeenCalledExactlyOnceWith("local-pane", "\x03");
 });
