@@ -3116,6 +3116,7 @@
     "GoWriteRefreshRequired": "This snapshot cannot be saved again. Verify data, discard drafts and refresh. Explicitly resolve any outer transaction first.",
     "GoWriteCellHint": "Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
     "GoWriteStage": "Stage change",
+    "GoFillSkipped": "{changed} cells changed; {skipped} left unchanged (read-only or not a number)",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
     "GoWriteBrowse": "Edit table data",
