@@ -23,6 +23,8 @@ function setupSurface(safeMode = false, observe = false, dom?: Document) {
     setBounds: vi.fn(async () => {}),
     setColorScheme: vi.fn(async () => {}),
     close: vi.fn(async () => {}),
+    selectPage: vi.fn(async () => {}),
+    closePage: vi.fn(async () => {}),
     navigate: vi.fn(),
     history: vi.fn(),
     reload: vi.fn()
@@ -105,7 +107,7 @@ function setupSurface(safeMode = false, observe = false, dom?: Document) {
   const surface = effects.run(() =>
     new Function(
       ...Object.keys(scope),
-      `${outputText}\nreturn { statusSummary, contentStatusMessage, recordingStatus, interactivePending, interactiveCanComplete, verificationCollapsed, collapseVerification, resumeVerification, verificationCompletionError, completeVerification, verificationFrame, verificationRenderedRevision, verificationCursor, verificationWaitingMessage, autofillStatus, verificationInputRef, verificationPointer, verificationText, startRecording, closeView, syncView, viewCreated, contentRef, viewLabel, handleState, preview, error, navigationError, navigationDisabled, safeMode, addressValue, navigate, history, reload, reconnect };`
+      `${outputText}\nreturn { statusSummary, contentStatusMessage, recordingStatus, interactivePending, interactiveCanComplete, verificationCollapsed, collapseVerification, resumeVerification, verificationCompletionError, completeVerification, verificationFrame, verificationRenderedRevision, verificationCursor, verificationWaitingMessage, autofillStatus, verificationInputRef, verificationPointer, verificationText, startRecording, closeView, syncView, viewCreated, contentRef, viewLabel, handleState, preview, error, navigationError, navigationDisabled, safeMode, addressValue, navigate, history, reload, pageAction, reconnect };`
     )(...Object.values(scope))
   );
   surface.viewCreated.value = true;
@@ -411,6 +413,10 @@ it("keeps a safe preview through timeout and only marks the session connected af
   expect(surface.contentStatusMessage.value).toBe("timeout");
   expect(markSessionConnected).not.toHaveBeenCalled();
   expect(desktopWebProxy.setBounds).not.toHaveBeenCalled();
+  await surface.pageAction(1);
+  await surface.pageAction(1, true);
+  expect(desktopWebProxy.selectPage).not.toHaveBeenCalled();
+  expect(desktopWebProxy.closePage).not.toHaveBeenCalled();
 
   surface.handleState({ ...state, autofillPending: false });
   expect(surface.preview.value).toBe("");

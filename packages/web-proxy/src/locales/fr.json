@@ -129,6 +129,10 @@
     "ScriptElementChanged": "L’élément a changé avant l’exécution. Reconnectez-vous",
     "ScriptVerificationRequired": "Effectuez la vérification pour poursuivre le script",
     "ScriptVerificationTimeout": "Délai de vérification manuelle dépassé à l’étape",
-    "ScriptStepRunning": "Exécution de l’étape du script de connexion"
+    "ScriptStepRunning": "Exécution de l’étape du script de connexion",
+    "Pages": "Pages du site",
+    "NewPage": "Nouvelle page",
+    "ClosePage": "Fermer la page",
+    "PopupLimitReached": "Trop de pages du site (16 maximum)"
   }
 }

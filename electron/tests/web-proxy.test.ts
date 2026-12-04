@@ -44,7 +44,9 @@ async function setupNavigation(
   loadFirstPage?: (url: string) => Promise<void>
 ) {
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
+  const tabs = await readFile(new URL("../../packages/web-proxy/src/tabs.ts", import.meta.url), "utf8");
   const source = [
+    tabs.slice(tabs.indexOf("export function createWebsiteTabs")).replace("export function", "function"),
     main.slice(main.indexOf("function parseWebProxyUrl("), main.indexOf("async function captureWebProxyPreview(")),
     main.slice(main.indexOf("async function createWebProxyView("), main.indexOf("async function closeWebProxyView("))
   ].join("\n");
@@ -66,7 +68,12 @@ async function setupNavigation(
     });
   const contents = createContents();
   if (loadFirstPage) contents.loadURL.mock.mockImplementationOnce(loadFirstPage);
-  const session = { setProxy: async () => {}, setCertificateVerifyProc: mock.fn() };
+  const session = {
+    setProxy: async () => {},
+    setCertificateVerifyProc: mock.fn(),
+    on: mock.fn(),
+    removeListener: mock.fn()
+  };
   Object.assign(contents, { session });
   const state = mock.fn();
   const finishAutofill = mock.fn((managed, status, message) => {
@@ -139,6 +146,7 @@ async function setupNavigation(
   await managed.webSessionPromise;
   managed.autofillVisibilityBlocked = false;
   managed.autofillPending = false;
+  managed.active = true;
   return {
     created,
     contents,
@@ -289,7 +297,7 @@ test("managed address follows redirects and failed loads while their URLs stay o
   contents.emit("page-title-updated");
   const current = state.mock.calls.at(-1)!.arguments[1];
   assert.equal(current.url, redirect);
-  assert.equal(current.title, "");
+  assert.equal(current.title, "private title");
   const failedUrl = "https://identity.test/next?code=test-ticket";
   contents.emit("did-fail-load", {}, -2, `failure at ${failedUrl}`, failedUrl, true);
   const failed = state.mock.calls.at(-1)!.arguments[1];
@@ -441,8 +449,8 @@ test("configured asset allowlist blocks links, redirects and popups while preser
   popup({ url: "https://outside.test" });
   assert.equal(contents.loadURL.mock.callCount(), 1);
   assert.match(state.mock.calls.at(-1).arguments[1].navigationError, /WebProxy.AddressNotAllowed/);
-  popup({ url: "https://sso.test/login" });
-  assert.equal(contents.loadURL.mock.callCount(), 2);
+  assert.equal(popup({ url: "https://sso.test/login" }).action, "allow");
+  assert.equal(contents.loadURL.mock.callCount(), 1);
 });
 
 test("login script open commands respect the same asset navigation allowlist", async () => {
@@ -462,7 +470,7 @@ test("login script open commands respect the same asset navigation allowlist", a
   assert.equal(contents.loadURL.mock.callCount(), 0);
 });
 
-test("safe mode blocks manual navigation and popups while allowing cross-origin links and redirects", async () => {
+test("safe mode blocks manual navigation while allowing guarded popups, links and redirects", async () => {
   const { contents, preferences, invoke } = await setupNavigation(true);
   assert.equal(preferences.devTools, false);
   await assert.rejects(
@@ -470,7 +478,7 @@ test("safe mode blocks manual navigation and popups while allowing cross-origin 
     /WebProxy.ManualNavigationUnsupported/
   );
   for (const url of ["https://example.test/dashboard", "https://other.test/"]) {
-    assert.deepEqual(contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url }), { action: "deny" });
+    assert.equal(contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url }).action, "allow");
   }
   assert.equal(contents.loadURL.mock.callCount(), 1); // Only the initial asset URL loaded.
   for (const name of ["will-navigate", "will-redirect"]) {
@@ -531,7 +539,7 @@ test("manual navigation remains disabled outside safe mode while page navigation
       await assert.rejects(invoke("navigate_web_proxy_view", { targetUrl }), /WebProxy.ManualNavigationUnsupported/);
     }
     contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url: "https://other.test/popup" });
-    assert.equal(contents.loadURL.mock.callCount(), 2);
+    assert.equal(contents.loadURL.mock.callCount(), 1);
     for (const name of ["will-navigate", "will-redirect"]) {
       const preventDefault = mock.fn();
       contents.emit(name, { url: "https://other.test/", isMainFrame: true, preventDefault });
@@ -617,8 +625,8 @@ test("capture startup retries only source timeouts and requests a fresh source I
   const source = stripTypeScriptTypes(
     `${preload.slice(
       preload.indexOf("async function start()"),
-      preload.indexOf("  const track = stream.getVideoTracks()[0];")
-    )}return stream; }`
+      preload.indexOf('  canvas = document.createElement("canvas");')
+    )}return sourceStream; }`
   );
   const timeout = new DOMException("Timeout starting video source", "AbortError");
   for (const [name, errors] of [
@@ -633,21 +641,25 @@ test("capture startup retries only source timeouts and requests a fresh source I
       const ids: string[] = [];
       const stream = {};
       let requests = 0;
-      const started = runInNewContext(`let stream; ${source}; start();`, {
-        channel: "test",
-        ipcRenderer: { invoke: async () => ({ sourceId: `source-${++requests}`, width: 640, height: 360 }) },
-        navigator: {
-          mediaDevices: {
-            getUserMedia: async ({ video }) => {
-              ids.push(video.mandatory.chromeMediaSourceId);
-              const error = errors[ids.length - 1];
-              if (error) throw error;
-              return stream;
+      const started = runInNewContext(
+        `let sourceStream, video, captureWidth, captureHeight; ${stripTypeScriptTypes(preload.slice(preload.indexOf("async function openSource("), preload.indexOf("function draw()")))} ${source}; start();`,
+        {
+          channel: "test",
+          ipcRenderer: { invoke: async () => ({ sourceId: `source-${++requests}`, width: 640, height: 360 }) },
+          document: { body: { append() {} }, createElement: () => ({ play: async () => {}, remove() {} }) },
+          navigator: {
+            mediaDevices: {
+              getUserMedia: async ({ video }) => {
+                ids.push(video.mandatory.chromeMediaSourceId);
+                const error = errors[ids.length - 1];
+                if (error) throw error;
+                return stream;
+              }
             }
-          }
-        },
-        setTimeout: (callback) => queueMicrotask(callback)
-      });
+          },
+          setTimeout: (callback) => queueMicrotask(callback)
+        }
+      );
       const error = errors.at(-1);
       if (error) await assert.rejects(started, (cause) => cause === error);
       else assert.equal(await started, stream);
@@ -877,7 +889,7 @@ async function setupAutofill() {
   // Electron or connecting to an asset. Keep the production functions as the SUT.
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
   const source = main.slice(
-    main.indexOf("function emitWebProxyState("),
+    main.indexOf("function activeContents("),
     main.indexOf("async function captureWebProxyFrame(")
   );
   const events: Array<{ name: string; state: any }> = [];
@@ -901,6 +913,7 @@ async function setupAutofill() {
     label: "web-proxy-test",
     targetUrl: "https://example.test/login",
     initialPageReady: true,
+    webContents,
     view: { webContents, setVisible: mock.fn() },
     inputShield: shield,
     host: { contentView: { removeChildView: mock.fn() } },

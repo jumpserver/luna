@@ -83,6 +83,7 @@ async function start() {
       return session;
     },
     emit: (name, payload) => {
+      if (closing || win.isDestroyed()) return;
       if (!win.webContents.isDestroyed()) win.webContents.send("web-proxy:event", { name, payload });
     }
   });

@@ -71,4 +71,4 @@ Windows 签名复用 `scripts/windows-sign.ts` 和 `scripts/sign-ci.ps1`，仅�
 3. 发布 Core 和 Lina 的配套变更。Core 默认安装 `weblite`，不再安装 Chrome applet 或 Chrome/ChromeDriver；迁移 `0012_retire_builtin_chrome` 停用已有内置 Chrome，保留其配置和发布记录。
 4. 同时部署新版 Tinker、新版 WebLite 和含 `stdin: true` 的 Applet 清单，选择新连接方式验证。旧 WebLite 不识别通用参数，不能只更新 Tinker 和清单。这里的本地构建不会执行数据库迁移、发布资源或升级 Windows 发布机。
 
-首版沿用共享浏览器能力：支持主页面及同一窗口内的 SSO 跳转；旧 Chrome 的 `select_frame`、独立弹窗登录没有迁入，遇到不支持的脚本会明确失败。直连模式不自动建立资产网关隧道，需要发布机网络可达。Windows RemoteApp 的焦点、并发、实际 RDP 录像和发布机安装仍需在 Windows 环境联调。
+共享浏览器支持登录完成后的 `window.open`、`target="_blank"` 链接和表单，作为同一窗口内的子标签页打开。父页面保持运行，子页保留 Chromium 的 `opener`、`postMessage` 和同会话 Cookie；子页沿用资产白名单、安全模式、代理和证书策略。每个会话最多 16 个页面，结束会话会关闭全部子页。WebLite 沿用 RDP 录像；桌面 Website 录像在同一视频时间线中记录当前选中的页面，后台子页保持运行但不单独录制。登录代填期间仍禁止弹窗；旧 Chrome 的 `select_frame`、独立弹窗登录没有迁入，遇到不支持的脚本会明确失败。直连模式不自动建立资产网关隧道，需要发布机网络可达。Windows RemoteApp 的焦点、并发、实际 RDP 录像和发布机安装仍需在 Windows 环境联调。

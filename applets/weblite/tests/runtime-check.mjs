@@ -15,7 +15,7 @@ const password = mode.endsWith("-empty-password") ? "" : "runtime-secret";
 const standaloneErrors = mode === "standalone-errors";
 const standalone = mode === "standalone" || mode === "https-standalone" || standaloneErrors;
 const secure = mode.startsWith("https");
-const addressOnly = mode === "address" || mode === "anonymous";
+const addressOnly = mode === "address" || mode === "anonymous" || mode === "popups";
 const missingSuccess = mode === "missing-success";
 let tls;
 if (secure) {
@@ -94,7 +94,7 @@ if (!standalone) {
       : {}),
     login: {
       config:
-        mode === "address"
+        mode === "address" || mode === "popups"
           ? { autofill: "no" }
           : mode === "script" || mode === "script-empty-password"
             ? {
@@ -202,6 +202,40 @@ try {
     shell.evaluate(() => window.webApplet.invoke("start_web_proxy_recording", {})),
     /WebProxy\.AppletRecordingDisabled/
   );
+  if (mode === "popups") {
+    const strip = shell.getByTestId("web-proxy-pages");
+    assert.equal(await strip.count(), 0, "single page needs no tab strip");
+    await page.evaluate(() => {
+      window.popup = window.open("/popup");
+    });
+    await strip.waitFor();
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 2, "Popup tab missing");
+    const popup = await waitFor(() => pages().find((p) => p.url().endsWith("/popup")), "Popup not loaded");
+    assert.equal(await popup.evaluate(() => !!opener), true);
+    for (const width of [1000, 380]) {
+      await strip.evaluate((element, width) => {
+        element.style.maxWidth = `${width}px`;
+      }, width);
+      await delay(200);
+      const widths = await strip
+        .locator("button[aria-pressed]")
+        .evaluateAll((buttons) => buttons.map((b) => b.parentElement.getBoundingClientRect().width));
+      assert.ok(Math.abs(widths[0] - widths[1]) < 2, "tabs must shrink evenly");
+      assert.ok(widths.every((w) => w >= 99 && w <= 221));
+    }
+    await page.evaluate(() => {
+      for (let i = 0; i < 8; i++) window.open(`/popup-${i}`);
+    });
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 10, "Popup tabs missing");
+    assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth), "many tabs must overflow horizontally");
+    await strip.locator("button[aria-pressed]").first().click();
+    await waitFor(async () => (await address.inputValue()) === target, "Parent tab did not restore its address");
+    await popup.evaluate(() => window.close());
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 9, "Script-closed tab remains");
+    console.info(
+      "WebLite popup UI: parent/opener, one/two/shrinking/overflow states, switching and script close passed"
+    );
+  }
   if (mode === "address") {
     await page.goto(new URL("/redirect", target).href);
     const callbackUrl = new URL(callbackPath, target).href;

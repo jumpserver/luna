@@ -41,7 +41,7 @@ export class WebVideoRecording {
     this.resolveInitialized = resolve;
     this.rejectInitialized = reject;
   });
-  private controls = new Map<number, { resolve: () => void; reject: (error: Error) => void }>();
+  private controls = new Map<number, { resolve: (acknowledged: boolean) => void; reject: (error: Error) => void }>();
   private nextControl = 0;
   private stopped = false;
   private disposed = false;
@@ -194,8 +194,8 @@ export class WebVideoRecording {
         this.frameCount = result.chunk_count;
         return;
       }
-      if (command === "ack") {
-        this.controls.get(data)?.resolve();
+      if (command === "ack" || command === "source-unavailable") {
+        this.controls.get(data)?.resolve(command === "ack");
         return;
       }
       if (command === "error") {
@@ -256,14 +256,42 @@ export class WebVideoRecording {
     else this.pauseReasons.delete(reason);
     if (before !== this.pauseReasons.size > 0) {
       const disabled = this.pauseReasons.size > 0;
-      this.capturePending = this.capturePending.then(() => this.control("pause", disabled));
+      this.capturePending = this.capturePending.then(async () => {
+        await this.control("pause", disabled);
+      });
       void this.capturePending.catch((error) => this.fail(error));
     }
     this.emitState(message);
   }
 
-  private control(command: string, paused = false) {
-    return new Promise<void>((resolve, reject) => {
+  setSource(contents: WebContents) {
+    const operation = this.capturePending.then(async () => {
+      if (this.stopped) throw new WebProxyError("WebProxy.PageClosed");
+      const previous = this.options.webContents;
+      if (contents.isDestroyed() || contents === previous) return;
+      const throttling = contents.getBackgroundThrottling();
+      contents.setBackgroundThrottling(false);
+      try {
+        const opened = await this.control("source", false, contents.getMediaSourceId(this.window.webContents));
+        if (!opened) {
+          if (contents.isDestroyed()) return;
+          throw new WebProxyError("WebProxy.RecordingFailed");
+        }
+      } catch (error) {
+        if (!contents.isDestroyed()) contents.setBackgroundThrottling(throttling);
+        this.fail(error);
+        throw error;
+      }
+      if (!previous.isDestroyed()) previous.setBackgroundThrottling(this.sourceBackgroundThrottling);
+      this.options.webContents = contents;
+      this.sourceBackgroundThrottling = throttling;
+    });
+    this.capturePending = operation;
+    return operation;
+  }
+
+  private control(command: string, paused = false, sourceId?: string) {
+    return new Promise<boolean>((resolve, reject) => {
       if (this.window.isDestroyed()) return reject(new WebProxyError("Website video encoder closed"));
       if (this.failure) return reject(this.failure);
       const id = ++this.nextControl;
@@ -275,10 +303,10 @@ export class WebVideoRecording {
         command === "stop" ? 60_000 : 10_000
       );
       this.controls.set(id, {
-        resolve: () => {
+        resolve: (acknowledged) => {
           clearTimeout(timer);
           this.controls.delete(id);
-          resolve();
+          resolve(acknowledged);
         },
         reject: (error) => {
           clearTimeout(timer);
@@ -286,7 +314,7 @@ export class WebVideoRecording {
           reject(error);
         }
       });
-      this.window.webContents.send(this.channel, { id, command, paused });
+      this.window.webContents.send(this.channel, { id, command, paused, sourceId });
     });
   }
 
