@@ -2665,6 +2665,7 @@
     "GoV1Connecting": "正在認證並連線資料庫…",
     "GoV1ConnectionFailed": "資料庫連線失敗",
     "GoV1FindTable": "查詢表或檢視",
+    "GoV1FindTableOrDatabase": "查詢資料庫、表或檢視",
     "GoV1FindTableHint": "輸入資料表或檢視表名稱的一部分即可搜尋",
     "GoV1NoRelations": "沒有匹配的表或檢視",
     "GoV1Database": "資料庫",
