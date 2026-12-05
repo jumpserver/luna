@@ -21,6 +21,10 @@ import {
   agentChatTextId,
   closeAgentChatText
 } from "#koko/composables/agent/agentChatStream";
+import type { DesktopAction } from "~/lion/workspaces/desktopComputerUse";
+import type { WorkspaceDesktopTarget } from "./workspaceDesktopTools";
+import { desktopTarget, sameDesktopConnection, desktopTools } from "./workspaceDesktopTools";
+import { uploadDesktopScreen } from "#koko/composables/agent/agentClient";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
 import { AGENT_MCP_BINDING_META_KEY, AGENT_PROTOCOL_VERSION, isRecord } from "#koko/composables/agent/types";
 import { useAgentSession } from "#koko/composables/agent/useAgentSession";
@@ -49,7 +53,7 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 import { isDesktopRuntime } from "~/utils/runtime";
 
 export const DEFAULT_WORKSPACE_ASSISTANT_SCOPE = "global";
-const WORKSPACE_TOOL_REVISION = 3;
+const WORKSPACE_TOOL_REVISION = 4;
 const CONNECTION_PLAN_TTL_MS = 5 * 60_000;
 const CONNECTION_PLAN_LIMIT = 8;
 const COMPLETED_INVOCATION_LIMIT = 256;
@@ -136,6 +140,16 @@ interface WorkspaceToolRuntime extends WorkspaceAssistantRuntime {
   launcher: ReturnType<typeof useConnectionLauncher>;
   tabs: ReturnType<typeof useWorkspaceTabs>;
   userInfoStore: ReturnType<typeof useUserInfoStore>;
+  desktop:
+    | (WorkspaceDesktopTarget & {
+        inputRevision: number;
+        panelId: string;
+        runId: string;
+        registrations: Record<string, string>;
+        frameId: string;
+        busy: boolean;
+      })
+    | null;
   plans: Map<string, WorkspaceConnectionPlan>;
   invocations: Map<string, WorkspaceInvocation>;
   invocationOrder: string[];
@@ -377,7 +391,14 @@ const readOnlyNonIdempotentAnnotations = {
 
 export function workspaceAssistantManifest(
   resourceSessionId: string,
-  context: { scopeId: string; organizationId: string; uiRevision: number; tabId?: string; localShell?: boolean }
+  context: {
+    scopeId: string;
+    organizationId: string;
+    uiRevision: number;
+    tabId?: string;
+    localShell?: boolean;
+    desktop?: boolean;
+  }
 ): AgentMcpManifest {
   return {
     profile: "workspace",
@@ -390,12 +411,14 @@ export function workspaceAssistantManifest(
       organization_id: context.organizationId,
       ui_revision: context.uiRevision,
       ...(context.tabId ? { tab_id: context.tabId } : {}),
-      ...(context.localShell ? { local_shell_available: true } : {})
+      ...(context.localShell ? { local_shell_available: true } : {}),
+      ...(context.desktop ? { desktop_available: true } : {})
     },
     tools: [
       ...workspaceOperationTools,
       ...workspaceTerminalTools,
       ...(context.localShell ? localShellOperationTools : []),
+      ...(context.desktop ? desktopTools : []),
       {
         name: "get_asset_connection_options",
         description:
@@ -735,11 +758,91 @@ function assertWorkspacePreparationCurrent(
   }
 }
 
+async function executeDesktopTool(
+  session: WorkspaceAssistantSession,
+  runtime: WorkspaceToolRuntime,
+  name: "desktop_read_screen" | "desktop_act",
+  args: Record<string, unknown>,
+  signal: AbortSignal,
+  call: { toolCallId: string; runId: string; panelId: string },
+  assertCurrent: () => void
+) {
+  const target = runtime.desktop;
+  if (!target) throw new WorkspaceAssistantError("desktop_unavailable", "No desktop was bound to this request");
+  const assertDesktop = () => {
+    assertCurrent();
+    const pane = runtime.tabs.getTabById(session.tabId)?.panes.find((item) => item.id === target.paneId);
+    if (
+      !session.taskActive ||
+      !runtime.userInfoStore.loggedIn ||
+      session.runTarget !== "auto" ||
+      !session.agent.state.available ||
+      target.panelId !== call.panelId ||
+      session.agent.state.agentSessionId !== call.panelId ||
+      session.agent.state.registrationIds[name] !== target.registrations[name] ||
+      target.runId !== call.runId ||
+      !call.runId ||
+      session.agent.state.activeRunId !== call.runId ||
+      !call.toolCallId ||
+      runtime.desktop !== target ||
+      !sameDesktopConnection(target, desktopTarget(pane, session.organizationId))
+    )
+      throw new WorkspaceAssistantError("desktop_changed", "The bound desktop connection or assistant run changed");
+    if (target.inputRevision !== target.controller.getInputRevision())
+      throw new WorkspaceAssistantError(
+        "desktop_interrupted",
+        "Desktop control was interrupted. A new user request is required."
+      );
+  };
+  assertDesktop();
+  if (target.busy)
+    throw new WorkspaceAssistantError("desktop_busy", "Wait for the pending desktop operation to finish");
+  if (name === "desktop_act" && (!target.frameId || args.frame_id !== target.frameId))
+    throw new WorkspaceAssistantError("stale_frame", "Read the current screen and use its frame_id before acting");
+  target.frameId = "";
+  target.busy = true;
+  let actionCompleted = false;
+  try {
+    const frame =
+      name === "desktop_act"
+        ? await target.controller.act(String(args.frame_id), args.action as DesktopAction, signal)
+        : await target.controller.capture(signal);
+    actionCompleted = name === "desktop_act";
+    assertDesktop();
+    const frameRef = await uploadDesktopScreen(
+      {
+        ...call,
+        organizationId: session.organizationId,
+        site: runtime.userInfoStore.currentSite,
+        accountId: runtime.userInfoStore.currentAccountId
+      },
+      frame.image,
+      signal,
+      assertDesktop
+    );
+    assertDesktop();
+    target.frameId = frame.frameId;
+    return { frame_ref: frameRef, frame_id: frame.frameId, width: frame.width, height: frame.height };
+  } catch (cause) {
+    if (signal.aborted || (cause instanceof WorkspaceAssistantError && !actionCompleted)) throw cause;
+    const detail = cause instanceof Error ? cause.message.slice(0, 256) : "Desktop capture unavailable";
+    throw new WorkspaceAssistantError(
+      "desktop_failed",
+      actionCompleted
+        ? `The desktop action was sent, but its screenshot is unavailable. Read the screen before retrying. ${detail}`
+        : detail
+    );
+  } finally {
+    target.busy = false;
+  }
+}
+
 async function executeWorkspaceTool(
   session: WorkspaceAssistantSession,
   name: string,
   args: Record<string, unknown>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  call: { toolCallId: string; runId: string; panelId: string }
 ): Promise<Record<string, unknown>> {
   const runtime = runtimes.get(session);
   if (!runtime) throw new WorkspaceAssistantError("session_closed", "Workspace Assistant session is closed");
@@ -759,10 +862,13 @@ async function executeWorkspaceTool(
     organizationId: session.organizationId,
     uiRevision: automation.uiRevision.value,
     tabId: session.tabId,
-    localShell
+    localShell,
+    desktop: Boolean(runtime.desktop)
   }).tools.find((tool) => tool.name === name);
   if (!definition) throw new WorkspaceAssistantError("unknown_tool", "Unknown workspace tool");
   validateWorkspaceToolArguments(definition, args);
+  if (name === "desktop_read_screen" || name === "desktop_act")
+    return executeDesktopTool(session, runtime, name, args, signal, call, assertCurrent);
   const terminalManager = terminalManagers.get(session);
   if (name === "list_terminal_targets")
     return {
@@ -1273,7 +1379,16 @@ async function handleLocalToolFrame(
     if (revision !== WORKSPACE_TOOL_REVISION) {
       throw new WorkspaceAssistantError("stale_revision", "Workspace tool definition revision is stale");
     }
-    const fingerprint = stableJson({ tool: name, arguments: args });
+    const call = {
+      toolCallId: boundedString(binding.tool_call_id, 128),
+      runId: boundedString(binding.run_id, 128),
+      panelId: session.agent.state.agentSessionId
+    };
+    const fingerprint = stableJson({
+      ...(name === "desktop_read_screen" || name === "desktop_act" ? { call } : {}),
+      tool: name,
+      arguments: args
+    });
     let invocation = runtime.invocations.get(invocationId);
     if (invocation && invocation.fingerprint !== fingerprint) {
       throw new WorkspaceAssistantError(
@@ -1286,7 +1401,7 @@ async function handleLocalToolFrame(
       runtime.activeCalls.set(requestId, controller);
       invocation = {
         fingerprint,
-        promise: executeWorkspaceTool(session, name, args, controller.signal)
+        promise: executeWorkspaceTool(session, name, args, controller.signal, call)
       };
       runtime.invocations.set(invocationId, invocation);
       rememberInvocation(runtime, invocationId);
@@ -1386,7 +1501,18 @@ function handleWorkspaceAssistantMessage(scopeId: string, value: unknown) {
   }
   const inputLock = partData(value, "data-input-lock");
   if (inputLock) session.inputLocked = Boolean(inputLock.locked);
-  const readOnlyApprovalId = workspaceAssistantReadOnlyApprovalId(partData(value, "data-approval"));
+  const runtime = runtimes.get(session);
+  const approval = partData(value, "data-approval");
+  if (
+    approval &&
+    (approval.tool === "desktop_act" || approval.tool === "desktop_read_screen") &&
+    runtime?.desktop &&
+    runtime.desktop.runId === approval.runId
+  ) {
+    approval.desktopLabel = runtime.desktop.label;
+    session.runtimeState = approval.resolved ? "running" : "waiting_approval";
+  }
+  const readOnlyApprovalId = workspaceAssistantReadOnlyApprovalId(approval);
   if (readOnlyApprovalId) {
     void session.agent.actions.resolveApproval(readOnlyApprovalId, "approve").catch((cause) => {
       session.errorCode = "approval_failed";
@@ -1396,11 +1522,14 @@ function handleWorkspaceAssistantMessage(scopeId: string, value: unknown) {
   const progress = partData(value, "data-progress");
   const runtimeState = String(progress?.state || "");
   const { eventType, runFinished } = agentChatEventLifecycle(value);
+  if (eventType === "run.started" && runtime?.desktop && !runtime.desktop.runId && session.taskActive)
+    runtime.desktop.runId = String(value.metadata?.agentRunId || "");
   if (progress) {
     session.runtimeState = runtimeState;
     if (runtimeState && !runFinished) session.taskActive = true;
   }
   if (runFinished) {
+    if (runtime) runtime.desktop = null;
     session.taskActive = false;
     session.inputLocked = false;
     if (eventType !== "run.completed") {
@@ -1528,6 +1657,7 @@ function createWorkspaceAssistantSession(scopeId: string, dependencies: Workspac
   }) as WorkspaceAssistantSession;
   runtimes.set(session, {
     ...dependencies,
+    desktop: null,
     plans: new Map(),
     invocations: new Map(),
     invocationOrder: [],
@@ -1568,9 +1698,13 @@ function createWorkspaceAssistantSession(scopeId: string, dependencies: Workspac
   const localShell = Boolean(
     tabId && dependencies.tabs.getTabById(tabId)?.panes.some((pane) => pane.protocol === "local-shell")
   );
+  const activePane = dependencies.tabs
+    .getTabById(tabId)
+    ?.panes.find((pane) => pane.id === dependencies.tabs.activePaneId.value);
+  const desktop = Boolean(desktopTarget(activePane, organizationId));
   void agent.actions
     .attachManifest(
-      workspaceAssistantManifest(resourceSessionId, { scopeId, organizationId, uiRevision, tabId, localShell })
+      workspaceAssistantManifest(resourceSessionId, { scopeId, organizationId, uiRevision, tabId, localShell, desktop })
     )
     .catch((cause) => {
       session.errorCode = "agent_unavailable";
@@ -1587,6 +1721,13 @@ export function ensureWorkspaceAssistantSession(scopeId: string, dependencies: W
   const session = createWorkspaceAssistantSession(normalizedScopeId, dependencies, tabId);
   sessions.set(normalizedScopeId, session);
   return session;
+}
+
+export function isWorkspaceDesktopInterrupted(scopeId: string) {
+  const session = sessions.get(scopeId);
+  if (!session?.taskActive || !session.runContext?.desktop_target) return false;
+  const target = runtimes.get(session)?.desktop;
+  return Boolean(target && target.inputRevision !== target.controller.getInputRevision());
 }
 
 export function isWorkspaceAssistantBusy(scopeId = DEFAULT_WORKSPACE_ASSISTANT_SCOPE) {
@@ -1630,10 +1771,34 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
         "The selected terminal was closed or reconnected. Select a current target."
       );
     session.runTarget = session.target;
+    const pane = runtime.tabs
+      .getTabById(session.tabId)
+      ?.panes.find((item) => item.id === runtime.tabs.activePaneId.value);
+    const desktop = session.target === "auto" ? desktopTarget(pane, session.organizationId) : null;
+    runtime.desktop = desktop
+      ? {
+          ...desktop,
+          inputRevision: desktop.controller.getInputRevision(),
+          panelId: session.agent.state.agentSessionId,
+          runId: "",
+          registrations: { ...session.agent.state.registrationIds },
+          frameId: "",
+          busy: false
+        }
+      : null;
     session.runContext = {
       ...workspaceMessageContext(runtime, session.tabId),
       terminal_target_mode: session.target === "auto" ? "auto" : session.target === "workspace" ? "workspace" : "fixed",
-      default_terminal_target: defaultTarget
+      default_terminal_target: defaultTarget,
+      ...(runtime.desktop
+        ? {
+            desktop_target: {
+              pane_id: runtime.desktop.paneId,
+              session_id: runtime.desktop.sessionId,
+              label: runtime.desktop.label
+            }
+          }
+        : {})
     };
     await session.agent.actions.updateContext({
       session_kind: "workspace",
@@ -1669,7 +1834,11 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
 export function interruptWorkspaceAssistant(scopeId = DEFAULT_WORKSPACE_ASSISTANT_SCOPE) {
   const session = sessions.get(scopeId);
   if (!session) return;
-  runtimes.get(session)?.automation.clearAssetSelectionRequest();
+  const runtime = runtimes.get(session);
+  if (runtime) {
+    runtime.desktop = null;
+    runtime.automation.clearAssetSelectionRequest();
+  }
   terminalManagers.get(session)?.cancel();
   void session.agent.actions.cancel().catch((cause) => {
     session.errorCode = "interrupt_failed";

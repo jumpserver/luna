@@ -2152,3 +2152,18 @@ it("forwards an MCP error response as a completed tool result", async () => {
   await expect(controller.actions.receiveKokoFrame(errorResponse)).resolves.toBe(false);
   controller.actions.dispose();
 });
+
+it("presents a stable workspace model error without exposing provider input or diagnostics", () => {
+  const message = agentEventToUiMessage(
+    {
+      type: "run.failed",
+      seq: 1,
+      run_id: "run",
+      payload: { error_code: "desktop_model_image_rejected", reason: "PRIVATE INPUT", detail: "PRIVATE DETAILS" }
+    },
+    "workspace",
+    {}
+  );
+  expect(message?.parts).toEqual([{ type: "data-error", data: { code: "desktop_model_image_rejected" } }]);
+  expect(JSON.stringify(message)).not.toContain("PRIVATE");
+});
