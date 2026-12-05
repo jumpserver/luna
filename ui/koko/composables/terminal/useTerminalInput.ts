@@ -6,7 +6,7 @@ import type { ITerminalSettings } from "#koko/types/settings";
 import { FORMATTER_MESSAGE_TYPE, HOST_MESSAGE_TYPE } from "@jumpserver/connectors-core";
 
 import { readText, writeText } from "clipboard-polyfill";
-import { isTerminalCopyChord, isTerminalInterruptChord, KeyboardKey } from "#koko/constants/keyboard";
+import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
 import { formatMessage, getXTerminalLineContent, preprocessInput } from "#koko/utils/terminalUtils";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { TerminalMittEvent } from "./protocol";
@@ -36,6 +36,7 @@ export function useKokoTerminalInput(options: {
   onExternalData?: () => void;
   onKeyEvent?: (event: KeyboardEvent) => boolean | undefined;
   routeUserInput?: (data: string, paste: boolean) => boolean;
+  isMacOS?: () => boolean;
 }) {
   const cleanup: Array<() => void> = [];
 
@@ -253,6 +254,15 @@ export function useKokoTerminalInput(options: {
       options.selectionText.value = terminal.getSelection() || "";
       if (!dragging) copySettledSelection();
     });
+    const handleCopyInterrupt = createTerminalCopyInterruptHandler({
+      hasSelection: () => terminal.hasSelection(),
+      clearSelection: () => terminal.clearSelection(),
+      copySelection: () => {
+        void copySelection();
+      },
+      sendInterrupt: () => sendInput("\x03", true),
+      isMacOS: options.isMacOS
+    });
     terminal.attachCustomKeyEventHandler((event) => {
       if (options.matchesSearchShortcut?.(event)) {
         if (event.type === "keydown") {
@@ -264,20 +274,8 @@ export function useKokoTerminalInput(options: {
       const customResult = options.onKeyEvent?.(event);
       if (customResult !== undefined) return customResult;
       if (event.key === KeyboardKey.Enter && event.isComposing) return false;
-      if (isTerminalCopyChord(event)) {
-        if (event.type === "keydown" && terminal.hasSelection()) {
-          event.preventDefault();
-          void copySelection();
-        }
-        return false;
-      }
-      if (isTerminalInterruptChord(event)) {
-        if (event.type === "keydown") {
-          event.preventDefault();
-          sendInput("\x03", true);
-        }
-        return false;
-      }
+      const handledCopyInterrupt = handleCopyInterrupt(event);
+      if (handledCopyInterrupt !== undefined) return handledCopyInterrupt;
       return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
     });
   }

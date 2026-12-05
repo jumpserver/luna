@@ -26,7 +26,7 @@ import {
   unregisterKokoTerminalDataSender,
   unregisterKokoTerminalSession
 } from "#koko/composables/useTerminalSessionRegistry";
-import { isTerminalCopyChord, isTerminalInterruptChord, KeyboardKey } from "#koko/constants/keyboard";
+import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
 import { useKokoHostAdapter } from "#koko/host";
 import {
   createUnrestrictedClipboardAccess,
@@ -221,27 +221,23 @@ function installClipboardControls(
 
   el.addEventListener("paste", onPaste, true);
   el.addEventListener("copy", onCopy, true);
+  const handleCopyInterrupt = createTerminalCopyInterruptHandler({
+    hasSelection: () => terminal.hasSelection(),
+    clearSelection: () => terminal.clearSelection(),
+    copySelection: () => {
+      const text = terminal.getSelection();
+      if (text && canUseClipboardText("copy", text, terminalTabId)) {
+        void writeText(text).catch((error) => {
+          console.error("Failed to write terminal selection to clipboard:", error);
+        });
+      }
+    },
+    sendInterrupt: () => sendInterrupt("\x03")
+  });
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.key === KeyboardKey.Enter && event.isComposing) return false;
-    if (isTerminalCopyChord(event)) {
-      if (event.type === "keydown" && terminal.hasSelection()) {
-        event.preventDefault();
-        const text = terminal.getSelection();
-        if (text && canUseClipboardText("copy", text, terminalTabId)) {
-          void writeText(text).catch((error) => {
-            console.error("Failed to write terminal selection to clipboard:", error);
-          });
-        }
-      }
-      return false;
-    }
-    if (isTerminalInterruptChord(event)) {
-      if (event.type === "keydown") {
-        event.preventDefault();
-        sendInterrupt("\x03");
-      }
-      return false;
-    }
+    const handledCopyInterrupt = handleCopyInterrupt(event);
+    if (handledCopyInterrupt !== undefined) return handledCopyInterrupt;
     return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
   });
 
