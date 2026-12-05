@@ -28,7 +28,7 @@ const adminMethod = computed(() =>
 );
 const isAdminGuiSession = computed(() => {
   if (["lion", "tinker", "razor", "panda"].includes(adminComponent.value)) return true;
-  return ["rdp", "vnc"].includes(adminProtocol.value.toLowerCase());
+  return ["rdp", "vnc", "svnc"].includes(adminProtocol.value.toLowerCase());
 });
 const isAdminSftpSession = computed(
   () => adminMethod.value.includes("sftp") || adminProtocol.value.toLowerCase() === "sftp"

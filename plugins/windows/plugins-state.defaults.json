@@ -1,6 +1,7 @@
 {
   "version": 1,
   "selections": {
+    "remotedesktop:svnc": "windows.jumpvnc",
     "terminal:ssh": "windows.putty",
     "terminal:telnet": "windows.putty",
     "remotedesktop:rdp": "windows.mstsc",

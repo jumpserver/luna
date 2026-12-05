@@ -2,6 +2,11 @@
   "version": 1,
   "plugins": [
     {
+      "id": "windows.jumpvnc",
+      "name": "jumpvnc",
+      "category": "remotedesktop"
+    },
+    {
       "id": "windows.another-redis",
       "name": "another_redis",
       "category": "databases"

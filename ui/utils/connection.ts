@@ -5,6 +5,11 @@ export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | nul
     (protocol) => typeof protocol?.name === "string" && protocol.name.trim() && protocol.public !== false
   );
 
+export const getConnectionAccounts = (accounts: PermedAccount[] = [], protocol: string) =>
+  protocol.toLowerCase() === "svnc"
+    ? accounts.filter((account) => account.alias.startsWith("@") || account.secret_type === "password")
+    : accounts;
+
 export const resolvePersonalCredentialSecretType = (protocol: string, fallback = "password") => {
   const normalizedProtocol = protocol.trim().toLowerCase();
   if (normalizedProtocol === "k8s" || normalizedProtocol === "kubernetes") return "token";
@@ -88,7 +93,7 @@ export const isSavedConnectionAvailable = (asset: AssetItem) => {
   if (!saved || !(asset.permedProtocols || []).some((protocol) => protocol.name === saved.protocol)) return false;
 
   const mode = saved.accountMode || "hosted";
-  const accounts = asset.permedAccounts || [];
+  const accounts = getConnectionAccounts(asset.permedAccounts, saved.protocol);
   if (mode === "manual") return accounts.some((account) => account.alias === "@INPUT");
   if (mode === "dynamic") return accounts.some((account) => account.alias === "@USER");
   if (mode === "anonymous") return accounts.some((account) => account.alias === "@ANON");
