@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "이 데이터베이스 세션에 로그가 없습니다.",
     "SaveSql": "SQL 저장",
     "ShareSqlWithEveryone": "모두와 공유",
+    "ReplaceSql": "바꾸기",
+    "ReplaceSqlConfirm": "{name} 이름의 저장된 SQL이 이미 있습니다. 편집기의 SQL로 내용을 바꾸시겠습니까?",
     "SelectSql": "SQL 선택",
     "NoSavedSql": "저장된 SQL이 없습니다.",
     "Content": "내용",

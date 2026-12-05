@@ -2461,6 +2461,8 @@
     "NoSessionLogs": "Nenhum registro nesta sessão do banco de dados.",
     "SaveSql": "Salvar SQL",
     "ShareSqlWithEveryone": "Compartilhar com todos",
+    "ReplaceSql": "Substituir",
+    "ReplaceSqlConfirm": "Você já tem um SQL salvo chamado {name}. Substituir o conteúdo pelo SQL do editor?",
     "SelectSql": "Selecionar SQL",
     "NoSavedSql": "Nenhum SQL salvo.",
     "Content": "Conteúdo",
