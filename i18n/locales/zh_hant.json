@@ -2316,6 +2316,7 @@
     "Apply": "應用",
     "AddRow": "新增行",
     "DeleteRow": "刪除行",
+    "DuplicateRow": "複製行",
     "UpdateRows": "更新行",
     "RefreshBeforeSavingAgain": "刷新後才能再次保存",
     "LoadingTableMetadata": "正在加載表元數據...",

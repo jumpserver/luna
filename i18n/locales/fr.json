@@ -2502,6 +2502,7 @@
     "Apply": "Appliquer",
     "AddRow": "Ajouter une ligne",
     "DeleteRow": "Supprimer une ligne",
+    "DuplicateRow": "Dupliquer la ligne",
     "UpdateRows": "Mettre à jour les lignes",
     "RefreshBeforeSavingAgain": "Actualisez avant d’enregistrer à nouveau",
     "LoadingTableMetadata": "Chargement des métadonnées de la table…",
