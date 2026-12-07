@@ -106,6 +106,8 @@ const searchScope = ref<QueryContext>({ database: "", schema: "" });
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchController: AbortController | undefined;
 const controllers = new Set<AbortController>();
+let unmounted = false;
+let loadingAllDatabases = false;
 const searching = computed(() => !!search.value.trim());
 // Databases whose name matches the search, shown above the matching objects:
 // the search API only looks inside one database, and the database list is paged.
@@ -219,15 +221,16 @@ function relation(object: GoCatalogObject): Node {
     detail: object.comment
   });
 }
-async function load(current: Node, append = false) {
-  if (!props.ready || current.loading || !expandable(current)) return;
-  if (current.type === "schema") return;
-  if (current.type === "database" && databaseNamespace.value) return;
+async function load(current: Node, append = false): Promise<boolean> {
+  if (!props.ready || current.loading || !expandable(current)) return false;
+  if (current.type === "schema") return false;
+  if (current.type === "database" && databaseNamespace.value) return false;
   const generation = ++current.generation;
   const controller = new AbortController();
   controllers.add(controller);
   current.loading = true;
   current.error = "";
+  let completed = false;
   try {
     let page: GoCatalogPage<unknown>;
     let items: Node[];
@@ -237,7 +240,7 @@ async function load(current: Node, append = false) {
         append ? current.cursor : undefined,
         controller.signal
       );
-      if (generation !== current.generation || controller.signal.aborted) return;
+      if (generation !== current.generation || controller.signal.aborted) return false;
       page = databases;
       connectionContext.value = { database: databases.database || "", schema: databases.schema || "" };
       emit("defaultContext", { ...connectionContext.value });
@@ -273,7 +276,7 @@ async function load(current: Node, append = false) {
       page = objects;
       items = objects.items.map(relation);
     }
-    if (generation !== current.generation || controller.signal.aborted) return;
+    if (generation !== current.generation || controller.signal.aborted) return false;
     const defaultDatabase = connectionContext.value.database;
     if (current.type === "connection" && defaultDatabase && !items.some((item) => item.database === defaultDatabase))
       items.unshift(
@@ -285,12 +288,17 @@ async function load(current: Node, append = false) {
     current.loaded = true;
     if (current.type === "connection") selectDefaultDatabase();
     syncSelection();
+    completed = true;
   } catch (cause) {
     if (!controller.signal.aborted && generation === current.generation) current.error = chenErrorText(cause, t);
   } finally {
     controllers.delete(controller);
     if (generation === current.generation) current.loading = false;
   }
+  if (completed && !unmounted && current === root.value && searching.value && current.more && !current.error) {
+    void loadAllDatabases();
+  }
+  return completed;
 }
 function expandable(current: Node) {
   return current.type !== "object" && (current.type !== "recent" || current.children.length > 0);
@@ -301,14 +309,25 @@ async function toggle(current: Node) {
   if (current.expanded) await resumeExpanded(current);
 }
 async function loadAllDatabases() {
-  while (props.ready && root.value.more && !root.value.loading && !root.value.error) {
-    await load(root.value, true);
+  if (loadingAllDatabases) return;
+  loadingAllDatabases = true;
+  try {
+    while (props.ready && searching.value && !root.value.loading && !root.value.error) {
+      if (unmounted) break;
+      const append = root.value.loaded;
+      if (append && !root.value.more) break;
+      if (!(await load(root.value, append))) break;
+    }
+  } finally {
+    loadingAllDatabases = false;
   }
 }
 async function openDatabase(current: Node) {
   browsingSelection = current.id;
+  root.value.expanded = true;
   current.expanded = true;
   await toggleSearch();
+  await nextTick();
   tree.value?.querySelector<HTMLElement>("[data-tree-node][data-active]")?.scrollIntoView({ block: "center" });
   await resumeExpanded(current);
 }
@@ -558,7 +577,8 @@ async function keydown(event: KeyboardEvent, current: Node) {
   if (event.key === "Home") void focusNode(0);
   if (event.key === "End") void focusNode(focusable.value.length - 1);
   if (event.key === "Enter") {
-    if (current.object || current.type === "schema") activate(current);
+    if (searching.value && current.type === "database") void openDatabase(current);
+    else if (current.object || current.type === "schema") activate(current);
     else void toggle(current);
   }
   if (event.key === " ") selected.value = current.id;
@@ -669,11 +689,14 @@ watch(
         for (const child of current.children) cancel(child);
       }
       cancel(root.value);
-    } else if (searching.value) void runSearch();
-    else void resumeExpanded(root.value);
+    } else if (searching.value) {
+      void loadAllDatabases();
+      void runSearch();
+    } else void resumeExpanded(root.value);
   }
 );
 onBeforeUnmount(() => {
+  unmounted = true;
   clearTimeout(searchTimer);
   searchController?.abort();
   for (const controller of controllers) controller.abort();

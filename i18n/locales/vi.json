@@ -2463,6 +2463,7 @@
     "ShareSqlWithEveryone": "Chia sẻ với mọi người",
     "ReplaceSql": "Thay thế",
     "ReplaceSqlConfirm": "Bạn đã có một SQL đã lưu tên {name}. Thay nội dung của nó bằng SQL trong trình soạn thảo?",
+    "SaveSqlNameConflict": "Bạn đã có tập lệnh đã lưu tên {name} thuộc loại khác. Hãy dùng tên khác.",
     "SelectSql": "Chọn SQL",
     "NoSavedSql": "Chưa có SQL đã lưu.",
     "Content": "Nội dung",

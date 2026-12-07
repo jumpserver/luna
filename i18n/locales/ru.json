@@ -2463,6 +2463,7 @@
     "ShareSqlWithEveryone": "Поделиться со всеми",
     "ReplaceSql": "Заменить",
     "ReplaceSqlConfirm": "У вас уже есть сохранённый SQL с именем {name}. Заменить его содержимое SQL из редактора?",
+    "SaveSqlNameConflict": "У вас уже есть сохранённый скрипт с именем {name} другого типа. Используйте другое имя.",
     "SelectSql": "Выбрать SQL",
     "NoSavedSql": "Нет сохранённых SQL.",
     "Content": "Содержимое",

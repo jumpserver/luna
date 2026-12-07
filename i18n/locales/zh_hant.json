@@ -2461,6 +2461,7 @@
     "ShareSqlWithEveryone": "與所有人共享",
     "ReplaceSql": "取代",
     "ReplaceSqlConfirm": "你已有名為 {name} 的已儲存 SQL。是否以編輯器中的 SQL 取代其內容？",
+    "SaveSqlNameConflict": "你已有名為 {name} 的其他類型已儲存腳本，請使用其他名稱。",
     "SelectSql": "選擇 SQL",
     "NoSavedSql": "暫無已保存的 SQL。",
     "Content": "內容",

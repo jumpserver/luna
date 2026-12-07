@@ -2463,6 +2463,7 @@
     "ShareSqlWithEveryone": "全員と共有",
     "ReplaceSql": "置き換え",
     "ReplaceSqlConfirm": "{name} という名前の保存済み SQL がすでにあります。エディターの SQL で内容を置き換えますか？",
+    "SaveSqlNameConflict": "{name} という名前の別タイプの保存済みスクリプトがすでにあります。別の名前を使用してください。",
     "SelectSql": "SQL を選択",
     "NoSavedSql": "保存済みの SQL はありません。",
     "Content": "内容",

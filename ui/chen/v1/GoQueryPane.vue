@@ -182,22 +182,28 @@ function openSaveSnippet() {
 }
 async function saveSnippet(name: string, shared = false, replace = false) {
   if (!saveSnippetOpen.value || !canSaveSnippet.value || sqlSnippets.saving.value) return;
+  const trimmedName = name.trim();
   const sql = editor.value?.snapshot().documentSql ?? props.query.sql;
-  if (!name.trim() || !sql.trim()) {
+  snippetError.value = "";
+  snippetConflict.value = "";
+  if (!trimmedName || !sql.trim()) {
     snippetError.value = t("Chen.GoSnippetRequired");
     return;
   }
-  if ([...name.trim()].length > 128 || [...sql].length > 65536) {
+  if ([...trimmedName].length > 128 || [...sql].length > 65536) {
     snippetError.value = t("Chen.GoSnippetLimit");
     return;
   }
   const generation = snippetGeneration;
-  snippetError.value = "";
   try {
-    const result = await sqlSnippets.save(name.trim(), sql, shared, replace);
+    const result = await sqlSnippets.save(trimmedName, sql, shared, replace);
     if (generation !== snippetGeneration || !result) return;
     if (result === "exists") {
-      snippetConflict.value = name.trim();
+      snippetConflict.value = trimmedName;
+      return;
+    }
+    if (result === "conflict") {
+      snippetError.value = t("Chen.SaveSqlNameConflict", { name: trimmedName });
       return;
     }
     saveSnippetOpen.value = false;

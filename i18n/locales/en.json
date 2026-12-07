@@ -2644,6 +2644,7 @@
     "ShareSqlWithEveryone": "Share with everyone",
     "ReplaceSql": "Replace",
     "ReplaceSqlConfirm": "You already have a saved SQL named {name}. Replace its content with the SQL in the editor?",
+    "SaveSqlNameConflict": "You already have a saved script named {name} for another type. Use a different name.",
     "SelectSql": "Select SQL",
     "NoSavedSql": "No saved SQL.",
     "Content": "Content",

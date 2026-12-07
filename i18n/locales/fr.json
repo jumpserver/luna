@@ -2646,6 +2646,7 @@
     "ShareSqlWithEveryone": "Partager avec tout le monde",
     "ReplaceSql": "Remplacer",
     "ReplaceSqlConfirm": "Vous avez déjà un SQL enregistré nommé {name}. Remplacer son contenu par le SQL de l'éditeur ?",
+    "SaveSqlNameConflict": "Vous avez déjà un script enregistré nommé {name} d'un autre type. Utilisez un autre nom.",
     "SelectSql": "Sélectionner du SQL",
     "NoSavedSql": "Aucun SQL enregistré.",
     "Content": "Contenu",
