@@ -1,5 +1,6 @@
 import { WebContentsView } from "electron";
 import { WebProxyError } from "./control";
+import { INTERACTION_WORLD } from "./interaction";
 import { installWebProxyNavigationGuard } from "./script";
 
 // One browser session owns all popup contexts. Chromium creates the contexts so
@@ -17,7 +18,7 @@ export function createWebsiteTabs({
 }) {
   // Keep each page's WebContents: a view's webContents reads undefined once destroyed.
   const rootContents = root.webContents;
-  const pages = new Map([[rootContents.id, { view: root, contents: rootContents, error: "" }]]);
+  const pages = new Map([[rootContents.id, { view: root, contents: rootContents, error: "", favicon: "" }]]);
   const session = rootContents.session;
   let current = root;
   let recordingSource = root;
@@ -31,6 +32,7 @@ export function createWebsiteTabs({
         id,
         title: page.contents.getTitle(),
         url: page.contents.getURL(),
+        favicon: page.favicon,
         closable: page.view !== root
       }));
   const publish = () => {
@@ -122,6 +124,38 @@ export function createWebsiteTabs({
   session.on("will-download", closeDownloadPopup);
   function install(view) {
     const contents = view.webContents;
+    const id = contents.id;
+    const page = pages.get(id);
+    let iconRevision = 0;
+    contents.on("did-navigate", () => {
+      iconRevision++;
+      if (page.favicon) {
+        page.favicon = "";
+        publish();
+      }
+    });
+    contents.on("page-favicon-updated", async (_event, urls: string[]) => {
+      const revision = ++iconRevision;
+      const url = urls.find((src) => src.length <= 128 * 1024 && (src.startsWith("data:image/") || canNavigate(src)));
+      // Load inside the page's proxy session. Only a small raster image crosses into the client UI.
+      let favicon = "";
+      if (url) {
+        const code = `(async () => {
+          const image = new Image();
+          image.crossOrigin = "anonymous";
+          image.src = ${JSON.stringify(url)};
+          await image.decode();
+          const canvas = document.createElement("canvas");
+          canvas.width = canvas.height = 32;
+          canvas.getContext("2d").drawImage(image, 0, 0, 32, 32);
+          return canvas.toDataURL();
+        })()`;
+        favicon = await contents.executeJavaScriptInIsolatedWorld(INTERACTION_WORLD, [{ code }]).catch(() => "");
+      }
+      if (revision !== iconRevision || !pages.has(id) || page.favicon === favicon) return;
+      page.favicon = favicon;
+      publish();
+    });
     const reportBlocked = (message) => blocked(contents, message);
     contents.setWindowOpenHandler(({ url }) => {
       if (disposed || !canOpen()) return { action: "deny" };
@@ -158,7 +192,7 @@ export function createWebsiteTabs({
           // Keep the popup below the native input shield and client overlays.
           const index = host.contentView.children.indexOf(root);
           host.contentView.addChildView(child, index >= 0 ? index + 1 : undefined);
-          pages.set(childContents.id, { view: child, contents: childContents, error: "" });
+          pages.set(childContents.id, { view: child, contents: childContents, error: "", favicon: "" });
           prepare(childContents);
           install(child);
           // Activate after Chromium finishes creating the popup.

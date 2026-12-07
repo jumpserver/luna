@@ -28,8 +28,13 @@ export async function runPopupChecks() {
       });
       return response.end("popup download");
     }
+    if (path === "/icon.svg") {
+      response.setHeader("content-type", "image/svg+xml");
+      return response.end('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle r="12"/></svg>');
+    }
+    const icon = ["/parent", "/child"].includes(path) ? '<link rel="icon" href="/icon.svg">' : "";
     response.setHeader("content-type", "text/html");
-    response.end(`<title>${path}</title><body>${path}<script>
+    response.end(`<title>${path}</title>${icon}<body>${path}<script>
       document.cookie = 'popup-cookie=shared; path=/';
       window.marker = 'parent-alive';
       window.messages = [];
@@ -139,6 +144,7 @@ export async function runPopupChecks() {
     await starting;
     assert.equal(managed.recordingReady, null);
     const child = await opening;
+    await until(() => states.at(-1).pages.every((page) => page.favicon.startsWith("data:image/png;base64,")));
     assert.ok(
       host.contentView.children.indexOf(managed.tabs.current) < host.contentView.children.indexOf(overlay),
       "the popup should appear below existing client overlays"
@@ -169,6 +175,8 @@ export async function runPopupChecks() {
     assert.equal(managed.tabs.current, managed.view);
     await root.executeJavaScript("void open('/reused', 'console')", true);
     await until(() => child.getURL() === `${base}/reused`);
+    await until(() => !managed.tabs.snapshot().find((page) => page.id === child.id).favicon);
+    assert.ok(managed.tabs.snapshot()[0].favicon);
     assert.equal(managed.tabs.snapshot().length, 2, "named targets must reuse their context");
     await invoke("select_web_proxy_page", { pageId: child.id });
     await child.executeJavaScript("window.close()", true);
