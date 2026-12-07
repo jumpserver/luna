@@ -18,7 +18,7 @@ Private Luna workspace package. Browser and Electron renderer consumers import i
 `dist/guacamole.js` is generated from these committed sources and the local module patches. The `dist/` directory is ignored by Git and is not committed. Do not edit the generated file directly.
 
 - `source-manifest.json` pins the source order, SHA-256 and Git blob ID of each original source and license, and the local patch paths and target modules. Local patches are maintained in Git without manually recorded patch or generated-output hashes.
-- `patches/Client.patch`, `Display.patch`, `SessionRecording.patch`, and `Tunnel.patch` contain the local changes against the corresponding original modules. `StaticHTTPTunnel` is part of `Tunnel.js`.
+- `patches/Client.patch`, `Display.patch`, `SessionRecording.patch`, `StringWriter.patch`, `Tunnel.patch`, and `UTF8Parser.patch` contain the local changes against the corresponding original modules. `StaticHTTPTunnel` is part of `Tunnel.js`.
 - `scripts/build.mjs` verifies the official inputs, applies the patches using exact positions and context, joins the modules in the recorded order, and appends the default ESM export. It calculates and reports the final runtime SHA-256 without writing it back to the manifest. It rejects missing/unlisted sources or patches, upstream checksum mismatches and stale patches, without fuzzy application.
 
 Before patching, joining the original files with one LF separator reproduces the official unminified `all.js` digest above. Preserve each original file's exact bytes, including whether it ends with LF. Patches use standard unified-diff file headers, hunks and `\ No newline at end of file` markers; Git metadata, binary diffs, renames and multiple files per patch are not supported. Generate a new single-file unified diff when changing a patch instead of adjusting hunk counts manually.
@@ -37,9 +37,10 @@ The build needs only Node.js and its standard library: no Maven, Java, npm build
 
 ## Local changes
 
-Changes are marked with `JumpServer` comments and limited to the module export, `Client`, `Display`, `StaticHTTPTunnel`, and `SessionRecording`:
+Changes are marked with `JumpServer` comments and limited to the module export, `Client`, `Display`, `StaticHTTPTunnel`, `SessionRecording`, `StringWriter`, and `UTF8Parser`:
 
 - Export the namespace as the default ES module export.
+- Preserve supplementary Unicode characters in both directions of Guacamole text streams, including clipboard data split across blobs.
 - Release decoded image bitmaps after drawing or cancellation, and unblock display frames when image decoding fails. Legacy Image rendering also clears image handlers and sources after drawing or cancellation, including cancellation of fallback Blob URLs.
 - Release temporary snapshot canvases immediately after PNG encoding, without resizing or resetting the live layer. The exported state and snapshot restoration format remain unchanged.
 - Preserve synchronous local `connect(data)`, closing the tunnel after parsing.
