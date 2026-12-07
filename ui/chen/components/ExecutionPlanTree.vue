@@ -3,6 +3,7 @@ import type { ChenExecutionPlan, ChenPlanNode, PlanDatabase } from "~/chen/types
 
 import ExecutionPlanNodeRow from "~/chen/components/ExecutionPlanNodeRow.vue";
 import {
+  chenPlanFactLabelKey,
   chenPlanFormatEstimated,
   chenPlanFormatRaw,
   chenPlanNodeDetail,
@@ -150,9 +151,14 @@ function setView(next: PlanView) {
   showDetails.value = false;
 }
 
+function factLabel(key: string) {
+  const translationKey = chenPlanFactLabelKey(key);
+  return translationKey ? t(translationKey) : key;
+}
+
 function keyDetail(node: ChenPlanNode) {
   return chenPlanNodeKeyFacts(node)
-    .map((fact) => `${fact.key}: ${fact.value}`)
+    .map((fact) => `${factLabel(fact.key)}: ${fact.value}`)
     .join(" · ");
 }
 function preventCopy(event: ClipboardEvent) {
@@ -416,7 +422,7 @@ function preventCopy(event: ClipboardEvent) {
           <p v-if="selectedDetail" class="mb-1 font-ui-mono text-muted">{{ selectedDetail }}</p>
           <div v-if="selectedFacts.length" class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
             <div v-for="fact in selectedFacts" :key="fact.key" class="min-w-0">
-              <span class="text-muted">{{ fact.key }}:</span>
+              <span class="text-muted">{{ factLabel(fact.key) }}:</span>
               <span class="ml-1 break-all font-ui-mono text-highlighted">{{ fact.value }}</span>
             </div>
           </div>
