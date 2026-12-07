@@ -140,8 +140,8 @@ function createHarness(analyzeImpl: (...args: any[]) => Promise<any>) {
   const origGetComputedStyle = globalThis.getComputedStyle;
   const origMutationObserver = globalThis.MutationObserver;
   const origDocument = globalThis.document;
-  const origRAF = globalThis.requestAnimationFrame;
-  const origCAF = globalThis.cancelAnimationFrame;
+  const origRequestAnimationFrame = globalThis.requestAnimationFrame;
+  const origCancelAnimationFrame = globalThis.cancelAnimationFrame;
 
   globalThis.getComputedStyle = (() => ({ getPropertyValue: () => "monospace" })) as any;
   globalThis.MutationObserver = class {
@@ -202,8 +202,8 @@ function createHarness(analyzeImpl: (...args: any[]) => Promise<any>) {
     globalThis.getComputedStyle = origGetComputedStyle;
     globalThis.MutationObserver = origMutationObserver;
     if (!origDocument) delete (globalThis as any).document;
-    globalThis.requestAnimationFrame = origRAF;
-    globalThis.cancelAnimationFrame = origCAF;
+    globalThis.requestAnimationFrame = origRequestAnimationFrame;
+    globalThis.cancelAnimationFrame = origCancelAnimationFrame;
   };
 
   return {
