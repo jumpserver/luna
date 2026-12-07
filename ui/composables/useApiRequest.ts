@@ -100,7 +100,7 @@ export interface SqlSnippetPayload {
 }
 
 export interface SqlSnippetListParams extends Record<string, unknown> {
-  module: string;
+  module?: string;
   limit: number;
   offset: number;
   order: string;

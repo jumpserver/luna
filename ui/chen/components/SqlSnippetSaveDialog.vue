@@ -25,7 +25,7 @@ const visible = computed({
 });
 
 // Only replace the snippet the user was warned about, not one under a name typed afterwards.
-const replacing = computed(() => Boolean(props.conflict) && props.conflict === name.value.trim());
+const replacing = computed(() => Boolean(props.conflict) && !props.error && props.conflict === name.value.trim());
 
 function submit() {
   if (!props.saving) emit("confirm", name.value, shared.value, replacing.value);

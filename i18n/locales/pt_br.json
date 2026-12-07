@@ -2463,6 +2463,7 @@
     "ShareSqlWithEveryone": "Compartilhar com todos",
     "ReplaceSql": "Substituir",
     "ReplaceSqlConfirm": "Você já tem um SQL salvo chamado {name}. Substituir o conteúdo pelo SQL do editor?",
+    "SaveSqlNameConflict": "Você já tem um script salvo chamado {name} de outro tipo. Use outro nome.",
     "SelectSql": "Selecionar SQL",
     "NoSavedSql": "Nenhum SQL salvo.",
     "Content": "Conteúdo",

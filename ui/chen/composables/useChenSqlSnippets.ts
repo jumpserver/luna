@@ -11,8 +11,9 @@ export interface ChenSqlSnippet {
   shared: boolean;
 }
 
-// "exists": the user already has a snippet with that name and did not ask to replace it.
-export type ChenSqlSnippetSaveResult = "created" | "replaced" | "exists";
+// "exists": the user already has a snippet with that name in the same module and did not ask to replace it.
+// "conflict": the user already has a snippet with that name in another module, so it must not be overwritten.
+export type ChenSqlSnippetSaveResult = "created" | "replaced" | "exists" | "conflict";
 
 interface ChenSqlSnippetRequests {
   list: (query: SqlSnippetListParams) => Promise<unknown>;
@@ -46,21 +47,23 @@ function snippetCount(value: unknown, fallback: number) {
   return Number.isInteger(count) && count >= 0 ? count : fallback;
 }
 
+function toChenSqlSnippet(raw: any): ChenSqlSnippet | null {
+  const id = String(raw?.id || "");
+  if (!id) return null;
+
+  return {
+    id,
+    name: String(raw?.name || id),
+    args: String(raw?.args || ""),
+    module: snippetModuleValue(raw?.module),
+    shared: snippetModuleValue(raw?.scope) === "public"
+  };
+}
+
 export function normalizeChenSqlSnippets(value: unknown, dbType: string): ChenSqlSnippet[] {
   return rawSnippetList(value).flatMap((raw): ChenSqlSnippet[] => {
-    const id = String(raw?.id || "");
-    const module = snippetModuleValue(raw?.module);
-    if (!id || module !== dbType) return [];
-
-    return [
-      {
-        id,
-        name: String(raw?.name || id),
-        args: String(raw?.args || ""),
-        module,
-        shared: snippetModuleValue(raw?.scope) === "public"
-      }
-    ];
+    const snippet = toChenSqlSnippet(raw);
+    return snippet && snippet.module === dbType ? [snippet] : [];
   });
 }
 
@@ -119,11 +122,12 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     }
   }
 
-  // The core keeps names unique per creator, so saving under a name the user
-  // already has fails. Look it up first and only overwrite when asked to.
-  async function findOwn(name: string, module: string) {
-    const data = await requests.list({ module, name, only_mine: true, limit: 1, offset: 0, order: "-date_updated" });
-    return normalizeChenSqlSnippets(data, module).find((snippet) => snippet.name === name);
+  // The core keeps (name, creator) unique across all modules, so look up the
+  // user's own snippet by name without restricting to the current module.
+  async function findOwn(name: string) {
+    const data = await requests.list({ name, only_mine: true, limit: pageSize, offset: 0, order: "-date_updated" });
+    const match = rawSnippetList(data).find((raw) => String(raw?.id || "") && String(raw?.name || "") === name);
+    return match ? toChenSqlSnippet(match) : undefined;
   }
 
   // Saved SQL is private unless the user chooses to share it: the core
@@ -140,7 +144,8 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     const module = getDbType();
     saving.value = true;
     try {
-      const existing = await findOwn(name, module);
+      const existing = await findOwn(name);
+      if (existing && existing.module !== module) return "conflict";
       if (existing && !replace) return "exists";
       if (existing) {
         const scope = shared || existing.shared ? "public" : "private";
