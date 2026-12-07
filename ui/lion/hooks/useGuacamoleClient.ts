@@ -125,6 +125,7 @@ const withErrorDetails = (message: string, details: Record<string, unknown> = {}
 };
 
 export interface GuacamoleFile {
+  size?: number;
   mimetype?: string;
   streamName?: string;
   type: "DIRECTORY" | "NORMAL";
@@ -935,6 +936,7 @@ export function useGuacamoleClient(
             name: fileName,
             type: file.type,
             is_dir: file.type === "DIRECTORY",
+            size: file.size,
             mimetype: file.mimetype,
             streamName: file.streamName,
             parent: row
@@ -1250,8 +1252,13 @@ export function useGuacamoleClient(
             // Deduce type from mimetype
             const type = mimetype === Guacamole.Object.STREAM_INDEX_MIMETYPE ? FileType.DIRECTORY : FileType.NORMAL;
 
+            // Older guacd versions omit the optional SFTP size parameter.
+            const sizeParam = /;\s*size=(\d+)(?:\s*;|$)/i.exec(mimetype);
+            const size = sizeParam ? Number(sizeParam[1]) : undefined;
+
             // Add file entry
             files[filename] = {
+              size: Number.isSafeInteger(size) ? size : undefined,
               mimetype,
               streamName: name,
               type,

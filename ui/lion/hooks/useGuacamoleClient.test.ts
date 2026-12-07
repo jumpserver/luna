@@ -51,3 +51,51 @@ describe.skipIf(typeof document === "undefined")("Lion desktop keyboard focus", 
     }
   });
 });
+
+describe.skipIf(typeof document === "undefined")("Lion SFTP directory listing", () => {
+  it("distinguishes empty files from missing or invalid sizes", async () => {
+    vi.stubGlobal("useToast", () => ({}));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({}));
+    const scope = effectScope();
+    try {
+      const { useGuacamoleClient } = await import("./useGuacamoleClient");
+      const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+      const client = new Guacamole.Client(new Guacamole.Tunnel());
+      const fs = new Guacamole.Object(client, 0);
+      const stream = new Guacamole.InputStream(client, 1);
+      const indexType = Guacamole.Object.STREAM_INDEX_MIMETYPE;
+      vi.spyOn(fs, "requestInputStream").mockImplementation((_path, ready) => {
+        ready!(stream, indexType);
+        stream.onblob!(
+          btoa(
+            JSON.stringify({
+              "/empty": "application/octet-stream; size=0",
+              "/data": "application/octet-stream; size=1048576",
+              "/legacy": "application/octet-stream",
+              "/folder": indexType,
+              "/invalid": "application/octet-stream; size=-1"
+            })
+          )
+        );
+        stream.onend!();
+      });
+      const files = await session.RefreshFileSystem(fs, {
+        name: "/",
+        streamName: "/",
+        mimetype: indexType,
+        type: "DIRECTORY"
+      });
+      expect(files).toMatchObject({
+        empty: { size: 0 },
+        data: { size: 1048576 },
+        legacy: { size: undefined },
+        invalid: { size: undefined },
+        folder: { type: "DIRECTORY" }
+      });
+    } finally {
+      scope.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+});
