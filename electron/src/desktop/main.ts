@@ -157,11 +157,13 @@ const shortcutEnvironment = { mac: process.platform === "darwin", desktop: true 
 const localShellSessions = new Map();
 const clipboardHistory = new ClipboardHistoryService(() => clipboard.readText());
 const apiStreams = new Map();
+let authService;
 let debugLogService: DebugLogService;
 const webProxyManager = createWebProxyManager({
   emit: emitDesktopEvent,
   labelForWindow,
   log: electronLog,
+  language: () => authService?.currentLanguage || app.getLocale(),
   startRecording: (options) => WebVideoRecording.start(options, path.join(electronDir, "web-recording-preload.js"))
 });
 function logWebProxyPageErrors(label: string, errors: WebProxyPageErrorSummary[]) {
@@ -197,7 +199,6 @@ let idleLockTimer: ReturnType<typeof setInterval> | undefined;
 let trayRecentConnections = [];
 let trayQuickConnectEnabled = false;
 let applicationConfig;
-let authService;
 let siteCertificates: SiteCertificateService;
 let localApplicationLauncher;
 let offlineRecordings;

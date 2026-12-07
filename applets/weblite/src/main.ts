@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
 import { rm } from "node:fs/promises";
-import { createReadStream, mkdtempSync } from "node:fs";
+import { appendFileSync, createReadStream, mkdirSync, mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isatty } from "node:tty";
@@ -37,6 +37,39 @@ async function reportFailure(stage: string, error: any) {
 
 process.on("uncaughtException", (error) => void reportFailure("主进程运行", error));
 process.on("unhandledRejection", (error) => void reportFailure("主进程异步任务", error));
+
+function webProxyLog() {
+  const dir = process.env.WEBLITE_DEBUG_DIR;
+  const stdout = process.argv.includes("--enable-logging");
+  const stderr = process.argv.includes("--enable-logging=stderr");
+  if (!dir && !stdout && !stderr) return console;
+
+  // Each RemoteApp process has a disposable profile. Keep its diagnostic log
+  // outside that profile and persist each stage before entering native code.
+  let file: string | undefined;
+  if (dir) {
+    try {
+      if (!path.isAbsolute(dir)) throw new Error();
+      mkdirSync(dir, { recursive: true, mode: 0o700 });
+      file = path.join(dir, `weblite-${Date.now()}-${process.pid}.log`);
+    } catch {
+      console.warn("WebLite debug directory unavailable");
+    }
+  }
+  function checkpoint(message: string) {
+    const line = `${new Date().toISOString()} ${message}`;
+    if (stderr) console.error(line);
+    else if (stdout) console.info(line);
+    if (!file) return;
+    try {
+      appendFileSync(file, `${line}\n`, { mode: 0o600 });
+    } catch {
+      file = undefined;
+      console.warn("WebLite debug log unavailable");
+    }
+  }
+  return { info: console.info, warn: console.warn, error: console.error, checkpoint };
+}
 
 async function start() {
   // Electron may become ready while Tinker is still writing the launch pipe.
@@ -75,6 +108,8 @@ async function start() {
   let created = false;
   const manager = createWebProxyManager({
     labelForWindow: () => "applet",
+    log: webProxyLog(),
+    language: () => launch.language?.trim() || app.getLocale(),
     direct: true,
     allowManualNavigation: launch.standalone,
     createSession: async () => {

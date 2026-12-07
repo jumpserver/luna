@@ -133,6 +133,8 @@
     "Pages": "Pages du site",
     "NewPage": "Nouvelle page",
     "ClosePage": "Fermer la page",
-    "PopupLimitReached": "Trop de pages du site (16 maximum)"
+    "PopupLimitReached": "Trop de pages du site (16 maximum)",
+    "AutofillNativeFailure": "Une opération du navigateur a échoué pendant le remplissage automatique. Si le problème persiste, transmettez les détails ci-dessous à votre administrateur.",
+    "AutofillPreviewFailure": "L’aperçu de la page de connexion est indisponible. Le remplissage automatique continuera une fois la page masquée."
   }
 }

@@ -25,3 +25,12 @@ export function formatWebProxyMessage(message: string, t: Translate): string {
     ? t("WebProxy.ErrorWithDetail", { message: translated, detail: formatWebProxyMessage(match[2], t) })
     : translated;
 }
+
+export function autofillAlertMessage(language: string, kind: "preview" | "error") {
+  const locale = language.trim().toLowerCase().split(/[-_]/)[0];
+  const messages = webProxyMessages[locale === "zh" || locale === "fr" ? locale : "en"].WebProxy;
+  const t = (key: `WebProxy.${keyof typeof messages}`) =>
+    messages[key.slice("WebProxy.".length) as keyof typeof messages];
+  if (kind === "preview") return t("WebProxy.AutofillPreviewFailure");
+  return t("WebProxy.AutofillNativeFailure");
+}

@@ -1,5 +1,6 @@
-import { WebContentsView, session as electronSession } from "electron";
+import { app, dialog, WebContentsView, session as electronSession } from "electron";
 import type { WebProxyPageErrorSummary } from "./page-errors";
+import { autofillAlertMessage } from "./i18n";
 import { WebProxyError, webProxyErrorMessage } from "./control";
 import {
   basicAutofillError,
@@ -30,7 +31,8 @@ type PageErrorLogger = (label: string, errors: WebProxyPageErrorSummary[]) => vo
 interface ManagerOptions {
   emit: (name: string, payload: any, hostLabel?: string) => void;
   labelForWindow: (window: any) => string;
-  log?: Pick<Console, "info" | "warn" | "error">;
+  log?: Pick<Console, "info" | "warn" | "error"> & { checkpoint?: (message: string) => void };
+  language?: () => string;
   requireRecording?: boolean;
   direct?: boolean;
   allowManualNavigation?: boolean;
@@ -41,6 +43,7 @@ export function createWebProxyManager({
   emit: emitDesktopEvent,
   labelForWindow,
   log: electronLog = console,
+  language = () => app.getLocale(),
   requireRecording = false,
   direct = false,
   allowManualNavigation = false,
@@ -133,6 +136,31 @@ export function createWebProxyManager({
     if (contents && !contents.isDestroyed()) return contents;
   }
 
+  function alertAutofill(managed, stage: string, kind: "preview" | "error" = "error") {
+    // RemoteApp hosts can serve different users on consecutive launches.
+    // Only an explicitly opted-in process may display its own live failures.
+    if (!app.commandLine.hasSwitch("web-autofill-alerts")) return;
+    if (webProxyViews.get(managed.label) !== managed || managed.host.isDestroyed()) return;
+    if (managed.autofillAlerts?.has(kind)) return;
+    // Mark it before opening the modal. Focus and teardown can re-enter these handlers.
+    (managed.autofillAlerts ??= new Set()).add(kind);
+    try {
+      dialog.showMessageBoxSync(managed.host, {
+        type: kind === "preview" ? "warning" : "error",
+        message: autofillAlertMessage(language(), kind),
+        // Only internal operation names are safe. Native errors can contain scripts or credentials.
+        detail: stage
+      });
+    } catch {
+      electronLog.warn(`web proxy autofill dialog failed ${managed.label}`);
+    }
+  }
+
+  function traceAutofill(managed, stage: string) {
+    managed.autofillStage = stage;
+    electronLog.checkpoint?.(`web proxy autofill ${managed.label} ${stage}`);
+  }
+
   function emitWebProxyState(managed, overrides = {}, navigationUrl?: string) {
     if (webProxyViews.get(managed.label) !== managed) return;
     const contents = activeContents(managed);
@@ -184,25 +212,39 @@ export function createWebProxyManager({
       !managed.autofillPending ||
       managed.autofillPreviewFrozen ||
       !managed.active ||
-      managed.view.webContents.isDestroyed()
+      managed.webContents.isDestroyed()
     )
       return;
     if (managed.autofillPreviewPending) return managed.autofillPreviewPending;
     // Capture the visible, input-shielded page before releasing any credentials.
     managed.autofillPreviewPending = (async () => {
+      let stage = "capturePage";
       try {
-        let image = await managed.view.webContents.capturePage(undefined, { stayHidden: true });
+        traceAutofill(managed, stage);
+        let image = await managed.webContents.capturePage(undefined, { stayHidden: true });
         if (
           !managed.autofillPending ||
           managed.autofillPreviewFrozen ||
           webProxyViews.get(managed.label) !== managed ||
+          managed.webContents.isDestroyed() ||
           image.isEmpty()
         )
           return;
-        if (image.getSize().width > 1280) image = image.resize({ width: 1280 });
-        emitWebProxyState(managed, { preview: `data:image/jpeg;base64,${image.toJPEG(65).toString("base64")}` });
+        if (image.getSize().width > 1280) {
+          stage = "resize";
+          traceAutofill(managed, stage);
+          image = image.resize({ width: 1280 });
+        }
+        stage = "toJPEG";
+        traceAutofill(managed, stage);
+        const jpeg = image.toJPEG(65);
+        traceAutofill(managed, "preview encoded");
+        emitWebProxyState(managed, { preview: `data:image/jpeg;base64,${jpeg.toString("base64")}` });
       } catch {
-        // A navigation can invalidate a capture. Keep the last safe preview.
+        traceAutofill(managed, "preview failed");
+        // Navigation or closing the tab can legitimately invalidate an in-flight capture.
+        if (managed.autofillPending && !managed.webContents.isDestroyed() && !managed.webContents.isLoading())
+          alertAutofill(managed, stage, "preview");
       }
     })();
     try {
@@ -230,10 +272,31 @@ export function createWebProxyManager({
     const previewing = managed.autofillPending && !managed.autofillPreviewFrozen;
     const active = managed.active && !lockedHosts.has(managed.hostWebContentsId);
     const visible = active && managed.initialPageReady && (!managed.autofillVisibilityBlocked || previewing);
-    if (managed.tabs) managed.tabs.setVisible(visible);
-    else managed.view.setVisible(visible);
-    managed.inputShield?.setVisible(visible && previewing);
-    if (visible && previewing) managed.inputShield?.webContents.focus();
+    const shield = managed.inputShield;
+    try {
+      if (previewing && (!shield?.webContents || shield.webContents.isDestroyed())) {
+        alertAutofill(managed, "WebContentsView.inputShield");
+        throw new WebProxyError("WebProxy.SecureLoginShieldFailed");
+      }
+      if (shield) traceAutofill(managed, visible ? "show view" : "hide view");
+      if (managed.tabs) managed.tabs.setVisible(visible);
+      else managed.view.setVisible(visible);
+      if (shield) {
+        traceAutofill(managed, visible && previewing ? "show shield" : "hide shield");
+        shield.setVisible(visible && previewing);
+        if (visible && previewing) {
+          traceAutofill(managed, "focus shield");
+          shield.webContents.focus();
+        }
+      }
+      return true;
+    } catch {
+      if (shield || managed.autofillPending) alertAutofill(managed, managed.autofillStage || "setVisible");
+      traceAutofill(managed, "visibility failed");
+      electronLog.warn(`web proxy visibility failed ${managed.label}`);
+      if (managed.autofillPending) finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
+      return false;
+    }
   }
 
   function setHostLocked(hostId: number, locked: boolean) {
@@ -246,13 +309,48 @@ export function createWebProxyManager({
   }
 
   function removeWebProxyInputShield(managed) {
-    if (!managed.inputShield) return;
-    managed.host.contentView.removeChildView(managed.inputShield);
-    managed.inputShield.webContents.close();
-    managed.inputShield = null;
+    const shield = managed.inputShield;
+    if (!shield) return true;
+    try {
+      const contents = shield.webContents;
+      if (!managed.host.isDestroyed()) {
+        traceAutofill(managed, "removeChildView");
+        managed.host.contentView.removeChildView(shield);
+      }
+      managed.inputShield = null;
+      if (contents && !contents.isDestroyed()) {
+        traceAutofill(managed, "close shield");
+        contents.close();
+      }
+      traceAutofill(managed, "shield removed");
+      return true;
+    } catch {
+      alertAutofill(managed, managed.autofillStage);
+      traceAutofill(managed, "shield removal failed");
+      electronLog.warn(`web proxy shield removal failed ${managed.label}`);
+      return false;
+    }
+  }
+
+  function freezeAutofillPreview(managed) {
+    // The shield can disappear while capturePage is pending.
+    const shield = managed.inputShield?.webContents;
+    if (!shield || shield.isDestroyed() || managed.host.isDestroyed()) {
+      alertAutofill(managed, "WebContentsView.inputShield");
+      finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
+      return false;
+    }
+    managed.autofillPreviewFrozen = true;
+    if (!syncWebProxyVisibility(managed)) return false;
+    if (!removeWebProxyInputShield(managed)) {
+      finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
+      return false;
+    }
+    return managed.autofillPending && !managed.webContents.isDestroyed();
   }
 
   function emitWebProxyAutofillState(managed, status, message) {
+    traceAutofill(managed, `status=${status}`);
     emitDesktopEvent("web-proxy-autofill-state", { label: managed.label, status, message }, managed.hostLabel);
   }
 
@@ -302,11 +400,18 @@ export function createWebProxyManager({
       status === "error" && managed.autofillPreviewFrozen,
       status === "error" ? "WebProxy.AutofillLoginFailed" : "WebProxy.AutofillCompletedResumeRecording"
     );
-    if (status === "error" && !managed.webContents.isDestroyed()) managed.webContents.stop();
+    if (status === "error" && !managed.webContents.isDestroyed()) {
+      try {
+        managed.webContents.stop();
+      } catch {
+        traceAutofill(managed, "stop failed");
+        electronLog.warn(`web proxy stop failed ${managed.label}`);
+      }
+    }
     emitWebProxyAutofillState(managed, status, message);
     emitWebProxyState(managed);
-    syncWebProxyVisibility(managed);
-    removeWebProxyInputShield(managed);
+    traceAutofill(managed, "restore visibility");
+    if (syncWebProxyVisibility(managed) && removeWebProxyInputShield(managed)) traceAutofill(managed, "finished");
   }
 
   async function completeWebProxyVerification(managed) {
@@ -332,7 +437,7 @@ export function createWebProxyManager({
       managed.autofillScript ||
       (!managed.autofillSuccessSelector && !managed.interaction) ||
       managed.autofillSuccessProbePending ||
-      managed.view.webContents.isDestroyed()
+      managed.webContents.isDestroyed()
     ) {
       return;
     }
@@ -369,20 +474,25 @@ export function createWebProxyManager({
     }
   }
 
+  function failAutofillOperation(managed, error: unknown, fallback: string) {
+    // Expected form and network errors already have an inline message.
+    if (!(error instanceof WebProxyError) || ["X25519", "HKDF", "AES-GCM"].includes(managed.autofillStage))
+      alertAutofill(managed, managed.autofillStage);
+    finishWebProxyAutofill(managed, "error", webProxyErrorMessage(error, fallback));
+  }
+
   async function tryWebProxyAutofill(managed) {
     const session = managed.credentialSession;
-    if (!session || !managed.autofillPending || managed.autofillInProgress || managed.view.webContents.isDestroyed())
-      return;
+    if (!session || !managed.autofillPending || managed.autofillInProgress || managed.webContents.isDestroyed()) return;
     if (session.mode === "script") {
       managed.autofillInProgress = true;
       await captureWebProxyPreview(managed);
-      if (!managed.autofillPending || managed.view.webContents.isDestroyed()) return;
-      managed.autofillPreviewFrozen = true;
-      syncWebProxyVisibility(managed);
-      removeWebProxyInputShield(managed);
+      if (!managed.autofillPending || managed.webContents.isDestroyed()) return;
+      if (!freezeAutofillPreview(managed)) return;
       setWebProxyRecordingPaused(managed, "autofill", true, "WebProxy.RecordingPausedForScript");
       emitWebProxyState(managed);
-      const runner = new WebProxyScript(managed.view.webContents, session, {
+      const runner = new WebProxyScript(managed.webContents, session, {
+        trace: (stage) => traceAutofill(managed, stage),
         active: () => managed.active && managed.autofillPending,
         canNavigate: managed.canNavigate,
         state: (status, message) => emitWebProxyAutofillState(managed, status, message),
@@ -390,7 +500,7 @@ export function createWebProxyManager({
         interaction: (interaction, ready) => {
           managed.interaction = interaction;
           managed.interactiveStarted = ready;
-          if (managed.autofillPending && !managed.view.webContents.isDestroyed()) emitWebProxyState(managed);
+          if (managed.autofillPending && !managed.webContents.isDestroyed()) emitWebProxyState(managed);
         }
       });
       managed.autofillScript = runner;
@@ -405,8 +515,7 @@ export function createWebProxyManager({
           status === "success" ? "WebProxy.LoginSuccessDetected" : "WebProxy.LoginScriptCompleted"
         );
       } catch (error) {
-        if (managed.autofillPending)
-          finishWebProxyAutofill(managed, "error", webProxyErrorMessage(error, "WebProxy.LoginScriptFailed"));
+        if (managed.autofillPending) failAutofillOperation(managed, error, "WebProxy.LoginScriptFailed");
       }
       return;
     }
@@ -420,8 +529,9 @@ export function createWebProxyManager({
 
     const probeId = ++managed.autofillProbeId;
     const isCurrent = () =>
-      managed.autofillPending && probeId === managed.autofillProbeId && !managed.view.webContents.isDestroyed();
+      managed.autofillPending && probeId === managed.autofillProbeId && !managed.webContents.isDestroyed();
     try {
+      traceAutofill(managed, "probe login");
       const alreadyLoggedIn = await managed.view.webContents.executeJavaScript(
         buildLoginSuccessProbeScript(session.selectors.success, true),
         true
@@ -439,6 +549,7 @@ export function createWebProxyManager({
     emitWebProxyAutofillState(managed, "ready", "WebProxy.AwaitingLoginForm");
     let ready = false;
     try {
+      traceAutofill(managed, "probe form");
       ready = await managed.view.webContents.executeJavaScript(buildAutofillProbeScript(session.selectors), true);
     } catch {
       return;
@@ -455,9 +566,7 @@ export function createWebProxyManager({
     if (!isCurrent()) return;
     // ponytail: submission uses the last safe frame; showing live submission would
     // require a trusted native compositor that redacts credentials in every frame.
-    managed.autofillPreviewFrozen = true;
-    syncWebProxyVisibility(managed);
-    removeWebProxyInputShield(managed);
+    if (!freezeAutofillPreview(managed)) return;
     emitWebProxyState(managed);
     setWebProxyRecordingPaused(managed, "autofill", true, "WebProxy.RecordingPausedForAutofill");
     emitWebProxyAutofillState(
@@ -475,22 +584,30 @@ export function createWebProxyManager({
       if (session.selectors.interactive && session.selectors.submit) {
         // Retain the original credential nodes before the site's submit handler can
         // rename or replace them. User input is still blocked by the hidden view.
-        await managed.view.webContents.executeJavaScriptInIsolatedWorld(INTERACTION_WORLD, [
+        traceAutofill(managed, "install input guard");
+        await managed.webContents.executeJavaScriptInIsolatedWorld(INTERACTION_WORLD, [
           {
             code: buildInteractionGuardScript(session.selectors, session.origin, false)
           }
         ]);
         if (!isCurrent()) return;
       }
-      credentials = await releaseCredentials(session, managed.view.webContents.getURL());
+      credentials = await releaseCredentials(session, managed.webContents.getURL(), (stage) =>
+        traceAutofill(managed, stage)
+      );
       if (!isCurrent()) return;
       const script = buildAutofillScript(session.selectors, credentials);
       credentials.username = "";
       credentials.password = "";
-      const filled = await managed.view.webContents.executeJavaScript(script, true).catch((error) => {
-        throw basicAutofillError(error);
+      traceAutofill(managed, "execute autofill");
+      const filled = await managed.webContents.executeJavaScript(script, true).catch((error) => {
+        const failure = basicAutofillError(error);
+        if (isCurrent() && failure.message === "WebProxy.AutofillLoginFailed")
+          alertAutofill(managed, "execute autofill");
+        throw failure;
       });
       if (!isCurrent()) return;
+      traceAutofill(managed, "autofill returned");
       if (!filled) throw new WebProxyError("WebProxy.LoginElementsChanged");
       if (!session.selectors.submit) {
         finishWebProxyAutofill(managed, "filled", "WebProxy.CredentialsFilledManualSubmit");
@@ -540,8 +657,7 @@ export function createWebProxyManager({
       managed.autofillProbeTimer = setInterval(() => void checkWebProxyLoginSuccess(managed), 250);
       void checkWebProxyLoginSuccess(managed);
     } catch (error) {
-      if (isCurrent())
-        finishWebProxyAutofill(managed, "error", webProxyErrorMessage(error, "WebProxy.AutofillLoginFailed"));
+      if (isCurrent()) failAutofillOperation(managed, error, "WebProxy.AutofillLoginFailed");
     } finally {
       if (credentials) {
         credentials.username = "";
@@ -648,6 +764,7 @@ export function createWebProxyManager({
       credentialSession: null,
       autofillScript: null,
       autofillPending: true,
+      autofillStage: "",
       autofillStartedAt: Date.now(),
       autofillDeadline: null,
       autofillPreviewPending: null,
@@ -692,25 +809,50 @@ export function createWebProxyManager({
       }
     };
     view.webContents.on("login", proxyLogin);
-    electronLog.info(`web proxy open ${label} ${target.origin}`);
-    view.setVisible(false);
-    inputShield.setVisible(false);
-    win.contentView.addChildView(view);
-    win.contentView.addChildView(inputShield);
-    view.setBounds({
-      x: Math.max(0, Math.round(Number(args.x) || 0)),
-      y: Math.max(0, Math.round(Number(args.y) || 0)),
-      width: Math.max(1, Math.round(Number(args.width) || 1)),
-      height: Math.max(1, Math.round(Number(args.height) || 1))
-    });
-    inputShield.setBounds(view.getBounds());
+    electronLog.info(`web proxy open ${label}`);
+    try {
+      traceAutofill(managed, "initialize views");
+      view.setVisible(false);
+      inputShield.setVisible(false);
+      traceAutofill(managed, "attach views");
+      win.contentView.addChildView(view);
+      win.contentView.addChildView(inputShield);
+      view.setBounds({
+        x: Math.max(0, Math.round(Number(args.x) || 0)),
+        y: Math.max(0, Math.round(Number(args.y) || 0)),
+        width: Math.max(1, Math.round(Number(args.width) || 1)),
+        height: Math.max(1, Math.round(Number(args.height) || 1))
+      });
+      inputShield.setBounds(view.getBounds());
+    } catch {
+      alertAutofill(managed, managed.autofillStage);
+      webProxyViews.delete(label);
+      managed.pageErrorObserver?.stop();
+      for (const child of [inputShield, view]) {
+        try {
+          if (!win.isDestroyed()) win.contentView.removeChildView(child);
+        } catch {
+          // The view may not have been attached yet.
+        }
+        try {
+          child.webContents?.close();
+        } catch {
+          electronLog.warn(`web proxy view cleanup failed ${label}`);
+        }
+      }
+      throw new WebProxyError("WebProxy.SecureLoginShieldFailed");
+    }
     // Native asset views share the host's application shortcuts, including client locking.
     for (const contents of [view.webContents, inputShield.webContents]) {
       contents.on("before-input-event", (event, input) => win.webContents.emit("before-input-event", event, input));
     }
     // Keep the shield transparent; progress and actions live in the Nuxt toolbar.
+    traceAutofill(managed, "load shield");
     void inputShield.webContents.loadURL("data:text/html,<html style='background:transparent'></html>").catch(() => {
-      if (isCurrentView()) finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
+      if (isCurrentView() && managed.inputShield === inputShield && managed.autofillPending) {
+        alertAutofill(managed, "load shield");
+        finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
+      }
     });
     view.webContents.on("before-input-event", (event, input) => {
       if (input.type === "keyDown" && !input.isAutoRepeat) {
@@ -731,11 +873,17 @@ export function createWebProxyManager({
       if (managed.autofillVisibilityBlocked && !managed.interaction) event.preventDefault();
     });
     view.webContents.on("focus", () => {
-      if (managed.autofillVisibilityBlocked && managed.active) {
-        (managed.inputShield?.webContents || managed.host.webContents).focus();
+      if (!managed.autofillVisibilityBlocked || !managed.active) return;
+      try {
+        const target = managed.inputShield?.webContents || managed.host.webContents;
+        if (!target.isDestroyed()) target.focus();
+      } catch {
+        if (managed.autofillPending) alertAutofill(managed, "WebContents.focus");
+        traceAutofill(managed, "focus failed");
+        electronLog.warn(`web proxy focus failed ${label}`);
+        if (managed.autofillPending) finishWebProxyAutofill(managed, "error", "WebProxy.SecureLoginShieldFailed");
       }
     });
-    syncWebProxyVisibility(managed);
     const rootIsActive = () => activeContents(managed) === managed.webContents;
     const blockedNavigation = (contents, message) => {
       if (managed.autofillPending) finishWebProxyAutofill(managed, "error", message);
@@ -884,10 +1032,15 @@ export function createWebProxyManager({
       if (isMainFrame && code !== -3) reportLoadFailure(description, validatedUrl);
     });
     view.webContents.on("render-process-gone", (_event, details) => {
+      const stage = `renderer exited reason=${details.reason} exitCode=${details.exitCode}`;
+      traceAutofill(managed, stage);
+      if (managed.autofillPending) alertAutofill(managed, stage);
+      electronLog.warn(`web proxy renderer exited ${label} reason=${details.reason} exitCode=${details.exitCode}`);
       const failure = `WebProxy.PageProcessExited: ${details.reason} (exitCode: ${details.exitCode})`;
       failConnection(failure);
     });
     startWebProxyAutofillWait(managed);
+    traceAutofill(managed, "create session");
     managed.webSessionPromise = (
       createSession
         ? createSession()
@@ -971,6 +1124,7 @@ export function createWebProxyManager({
         }
         // Prepare the login session before loading; the first response may
         // immediately redirect to the SSO page used by the script.
+        traceAutofill(managed, "load page");
         void view.webContents.loadURL(target.toString()).catch((error) => {
           if (!isCurrentView() || reportedLoadFailure) return;
           // Electron includes the complete destination URL in the rejection message.
@@ -1010,8 +1164,12 @@ export function createWebProxyManager({
     managed.autofillScript?.cancel();
     await managed.interaction?.dispose();
     clearWebProxyAutofillWait(managed);
-    managed.tabs?.setVisible(false);
-    managed.view.setVisible(false);
+    try {
+      managed.tabs?.setVisible(false);
+      managed.view.setVisible(false);
+    } catch {
+      electronLog.warn(`web proxy hide on close failed ${label}`);
+    }
     removeWebProxyInputShield(managed);
     managed.credentialSession?.dispose?.();
     managed.credentialSession = null;
@@ -1271,8 +1429,7 @@ export function createWebProxyManager({
       managed.autofillPending = false;
       managed.autofillProbeId += 1;
       clearWebProxyAutofillWait(managed);
-      if (managed.inputShield && !managed.inputShield.webContents.isDestroyed())
-        managed.inputShield.webContents.close();
+      removeWebProxyInputShield(managed);
       void Promise.resolve(managed.recordingStopping || managed.recording?.finish())
         .catch((error) =>
           electronLog.warn(

@@ -221,11 +221,15 @@ export async function heartbeatWebProxySession(proxyUrl, sessionId, proxyAuth) {
   if (!response.ok) throw new WebProxyError(`${action}: HTTP ${response.status}`);
 }
 
-export async function releaseCredentials(session, currentUrl) {
+export async function releaseCredentials(session, currentUrl, trace?: (stage: string) => void) {
   const currentOrigin = normalizedWebOrigin(currentUrl);
   if (!session.credentialOrigins.includes(currentOrigin))
     throw new WebProxyError("当前页面与脚本指定的凭据填写域不匹配");
-  if (session.release) return session.release();
+  if (session.release) {
+    trace?.("release local credentials");
+    return session.release();
+  }
+  trace?.("request credentials");
   const url = new URL(`${encodeURIComponent(session.id)}/credentials`, session.endpoint);
   const accessToken = session.accessToken;
   session.accessToken = "";
@@ -250,10 +254,13 @@ export async function releaseCredentials(session, currentUrl) {
   let key: Buffer;
   let plaintext;
   try {
+    trace?.("X25519");
     const serverKey = createPublicKey({ key: session.serverPublicKey, type: "spki", format: "der" });
     sharedSecret = diffieHellman({ privateKey: session.privateKey, publicKey: serverKey });
+    trace?.("HKDF");
     key = Buffer.from(hkdfSync("sha256", sharedSecret, Buffer.alloc(0), CREDENTIAL_KDF_INFO, 32));
     const tagOffset = ciphertext.length - 16;
+    trace?.("AES-GCM");
     const decipher = createDecipheriv("aes-256-gcm", key, nonce, { authTagLength: 16 });
     decipher.setAAD(Buffer.from(`${session.id}\n${session.origin}`));
     decipher.setAuthTag(ciphertext.subarray(tagOffset));
@@ -265,6 +272,7 @@ export async function releaseCredentials(session, currentUrl) {
     key?.fill(0);
   }
   try {
+    trace?.("decrypted");
     const credentials = JSON.parse(plaintext.toString("utf8"));
     if (typeof credentials.username !== "string" || typeof credentials.password !== "string") {
       throw new WebProxyError("invalid credential fields");
