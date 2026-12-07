@@ -487,7 +487,8 @@ export function useGuacamoleClient(
       if (!force && focused !== sinkEl && focused !== document.body && focused !== null) return;
       restoreOnFocus = true;
       sinkEl.disabled = false;
-      sink.focus();
+      // InputSink.focus() defers focus past a key pressed immediately after the click.
+      sinkEl.focus({ preventScroll: true });
     }
     const handleFocusIn = (event: FocusEvent) => {
       if (event.target === document.body) return;
