@@ -2219,7 +2219,20 @@
     "factIndexCondition": "인덱스 조건",
     "factFilter": "필터",
     "factOutput": "출력",
-    "factStartupCost": "시작 비용"
+    "factStartupCost": "시작 비용",
+    "summary": "요약",
+    "database": "데이터베이스",
+    "version": "버전",
+    "nodes": "노드",
+    "rawFormat": "원본 형식",
+    "rawTruncated": "원본 실행 계획이 잘렸습니다",
+    "step": "단계",
+    "operation": "작업",
+    "object": "객체",
+    "keyDetail": "주요 속성",
+    "noDetails": "추가 노드 세부 정보가 없습니다",
+    "costMeaning": "비용 의미",
+    "mixedCostMeaning": "비용 의미는 노드마다 다릅니다"
   },
   "Chen": {
     "GoBrowseLastHint": "먼저 행 수를 집계하세요. 총 행 수를 모르거나 마지막 페이지가 서버 제한을 초과하면 사용할 수 없습니다.",

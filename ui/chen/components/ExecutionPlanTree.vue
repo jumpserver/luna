@@ -21,45 +21,12 @@ const props = defineProps<{
 }>();
 
 type PlanView = "tree" | "summary" | "raw";
-const { t, locale } = useI18n();
+const { t } = useI18n();
 const view = ref<PlanView>("tree");
 const views = computed<PlanView[]>(() => (props.compact ? ["summary", "tree", "raw"] : ["tree", "summary", "raw"]));
 const selectedId = ref<string | null>(null);
 const showDetails = ref(false);
 const collapsedIds = ref<Set<string>>(new Set());
-const labels = computed(() =>
-  locale.value.startsWith("zh")
-    ? {
-        summary: "概要表",
-        database: "数据库",
-        version: "版本",
-        nodes: "节点",
-        format: "原始格式",
-        truncated: "原始计划已截断",
-        step: "层级 / 步骤",
-        operation: "操作",
-        object: "对象",
-        keyDetail: "关键属性",
-        noDetails: "没有其他节点详情",
-        costMeaning: "成本含义",
-        mixedCostMeaning: "各节点的成本含义不同"
-      }
-    : {
-        summary: "Summary",
-        database: "Database",
-        version: "Version",
-        nodes: "Nodes",
-        format: "Raw format",
-        truncated: "Raw plan truncated",
-        step: "Step",
-        operation: "Operation",
-        object: "Object",
-        keyDetail: "Key detail",
-        noDetails: "No additional node details",
-        costMeaning: "Cost meaning",
-        mixedCostMeaning: "Cost meaning varies by node"
-      }
-);
 const databaseNames: Record<PlanDatabase, string> = {
   postgresql: "PostgreSQL",
   mysql: "MySQL",
@@ -180,22 +147,22 @@ function preventCopy(event: ClipboardEvent) {
           <UBadge color="neutral" variant="soft" size="sm">{{ t("ExecutionPlan.modeEstimated") }}</UBadge>
           <span class="text-muted">{{ statusLabel }}</span>
           <span class="text-muted">
-            {{ labels.database }}
+            {{ t("ExecutionPlan.database") }}
             <span class="font-medium text-highlighted">{{ plan.database ? databaseNames[plan.database] : "—" }}</span>
           </span>
           <span class="text-muted">
-            {{ labels.version }}
+            {{ t("ExecutionPlan.version") }}
             <span class="text-highlighted">{{ plan.serverVersion || "—" }}</span>
           </span>
           <span class="text-muted">
-            {{ labels.nodes }}
+            {{ t("ExecutionPlan.nodes") }}
             <span class="tabular-nums text-highlighted">{{ steps.length }}</span>
           </span>
           <span class="text-muted">
-            {{ labels.format }}
+            {{ t("ExecutionPlan.rawFormat") }}
             <span class="font-ui-mono text-highlighted">{{ plan.rawFormat || "—" }}</span>
           </span>
-          <span v-if="plan.rawTruncated" class="text-warning">{{ labels.truncated }}</span>
+          <span v-if="plan.rawTruncated" class="text-warning">{{ t("ExecutionPlan.rawTruncated") }}</span>
         </div>
         <div
           v-if="!compact && costMeanings.length"
@@ -203,8 +170,10 @@ function preventCopy(event: ClipboardEvent) {
           :title="costMeaningTitle"
         >
           <UIcon name="i-lucide-info" class="size-3.5 shrink-0" />
-          <span class="shrink-0">{{ labels.costMeaning }}:</span>
-          <span class="truncate">{{ costMeanings.length === 1 ? costMeanings[0] : labels.mixedCostMeaning }}</span>
+          <span class="shrink-0">{{ t("ExecutionPlan.costMeaning") }}:</span>
+          <span class="truncate">
+            {{ costMeanings.length === 1 ? costMeanings[0] : t("ExecutionPlan.mixedCostMeaning") }}
+          </span>
         </div>
         <div class="flex flex-wrap items-center gap-2" data-plan-toolbar>
           <span v-if="compact" class="mr-1 font-medium text-highlighted">{{ t("ExecutionPlan.title") }}</span>
@@ -220,7 +189,7 @@ function preventCopy(event: ClipboardEvent) {
               "
               @click="setView(item)"
             >
-              {{ item === "summary" ? labels.summary : t(`ExecutionPlan.${item}`) }}
+              {{ t(`ExecutionPlan.${item}`) }}
             </UButton>
           </div>
           <div class="ml-auto flex items-center gap-1">
@@ -240,16 +209,16 @@ function preventCopy(event: ClipboardEvent) {
                   @copy.capture="preventCopy"
                   @cut.capture="preventCopy"
                 >
-                  <dt class="text-muted">{{ labels.database }}</dt>
+                  <dt class="text-muted">{{ t("ExecutionPlan.database") }}</dt>
                   <dd>{{ plan.database ? databaseNames[plan.database] : "—" }}</dd>
-                  <dt class="text-muted">{{ labels.version }}</dt>
+                  <dt class="text-muted">{{ t("ExecutionPlan.version") }}</dt>
                   <dd>{{ plan.serverVersion || "—" }}</dd>
-                  <dt class="text-muted">{{ labels.nodes }}</dt>
+                  <dt class="text-muted">{{ t("ExecutionPlan.nodes") }}</dt>
                   <dd>{{ steps.length }}</dd>
-                  <dt class="text-muted">{{ labels.format }}</dt>
+                  <dt class="text-muted">{{ t("ExecutionPlan.rawFormat") }}</dt>
                   <dd>{{ plan.rawFormat || "—" }}</dd>
                   <template v-if="costMeanings.length">
-                    <dt class="text-muted">{{ labels.costMeaning }}</dt>
+                    <dt class="text-muted">{{ t("ExecutionPlan.costMeaning") }}</dt>
                     <dd class="whitespace-pre-line">{{ costMeaningTitle }}</dd>
                   </template>
                 </dl>
@@ -322,16 +291,16 @@ function preventCopy(event: ClipboardEvent) {
           <table class="w-full min-w-[760px] border-separate border-spacing-0 text-left text-xs">
             <thead class="sticky top-0 z-10 bg-default text-muted">
               <tr>
-                <th class="border-b border-default px-3 py-2 font-medium">{{ labels.step }}</th>
-                <th class="border-b border-default px-3 py-2 font-medium">{{ labels.operation }}</th>
-                <th class="border-b border-default px-3 py-2 font-medium">{{ labels.object }}</th>
+                <th class="border-b border-default px-3 py-2 font-medium">{{ t("ExecutionPlan.step") }}</th>
+                <th class="border-b border-default px-3 py-2 font-medium">{{ t("ExecutionPlan.operation") }}</th>
+                <th class="border-b border-default px-3 py-2 font-medium">{{ t("ExecutionPlan.object") }}</th>
                 <th class="border-b border-default px-3 py-2 text-right font-medium">
                   {{ t("ExecutionPlan.estimatedRows") }}
                 </th>
                 <th class="border-b border-default px-3 py-2 text-right font-medium">
                   {{ t("ExecutionPlan.estimatedCost") }}
                 </th>
-                <th class="border-b border-default px-3 py-2 font-medium">{{ labels.keyDetail }}</th>
+                <th class="border-b border-default px-3 py-2 font-medium">{{ t("ExecutionPlan.keyDetail") }}</th>
               </tr>
             </thead>
             <tbody>
@@ -346,7 +315,7 @@ function preventCopy(event: ClipboardEvent) {
                   <button
                     type="button"
                     class="text-left text-highlighted"
-                    :aria-label="`${labels.step} ${step.step}: ${step.node.nativeOperator}`"
+                    :aria-label="`${t('ExecutionPlan.step')} ${step.step}: ${step.node.nativeOperator}`"
                     @click.stop="selectNode(step.node.id)"
                   >
                     {{ step.step }}
@@ -420,7 +389,7 @@ function preventCopy(event: ClipboardEvent) {
               <span class="ml-1 break-all font-ui-mono text-highlighted">{{ fact.value }}</span>
             </div>
           </div>
-          <p v-else-if="!selectedDetail" class="text-muted">{{ labels.noDetails }}</p>
+          <p v-else-if="!selectedDetail" class="text-muted">{{ t("ExecutionPlan.noDetails") }}</p>
         </div>
       </template>
     </div>
