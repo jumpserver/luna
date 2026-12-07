@@ -6,7 +6,7 @@ import { formatWebProxyMessage, webProxyIpcErrorCode, webProxyMessages } from ".
 
 interface WebProxyState {
   label: string;
-  pages?: { id: number; title: string; url: string; closable: boolean }[];
+  pages?: { id: number; title: string; url: string; favicon?: string; closable: boolean }[];
   activePageId?: number;
   url: string;
   title: string;
@@ -721,19 +721,25 @@ defineExpose({ focus, close: closeView });
         <div
           v-for="page in pages"
           :key="page.id"
-          class="flex min-w-0 flex-1 items-center border-r border-default"
-          :class="page.id === activePageId ? 'bg-elevated' : ''"
+          class="flex min-w-0 flex-1 items-center border-r border-default transition-colors"
+          :class="
+            page.id === activePageId
+              ? 'bg-elevated inset-shadow-[0_-2px_0] inset-shadow-primary/50'
+              : !navigationDisabled && 'hover:bg-(--app-hover-soft)'
+          "
         >
           <UButton
             color="neutral"
             variant="ghost"
             size="xs"
-            class="min-w-0 flex-1 rounded-none px-2 py-2"
+            class="min-w-0 flex-1 cursor-default gap-1.5 rounded-none px-2 py-2 hover:bg-transparent active:bg-transparent"
             :title="page.title || page.url || t('WebProxy.NewPage')"
             :aria-pressed="page.id === activePageId"
             :disabled="navigationDisabled"
             @click="pageAction(page.id)"
           >
+            <img v-if="page.favicon" :src="page.favicon" alt="" class="size-4 shrink-0" draggable="false" />
+            <UIcon v-else name="i-lucide-globe" class="size-4 shrink-0 text-muted" aria-hidden="true" />
             <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
           </UButton>
           <UButton
@@ -742,7 +748,7 @@ defineExpose({ focus, close: closeView });
             color="neutral"
             variant="ghost"
             size="xs"
-            class="mr-1 shrink-0"
+            class="mr-1 shrink-0 cursor-default opacity-60 hover:bg-transparent hover:opacity-100 active:bg-transparent"
             :aria-label="t('WebProxy.ClosePage')"
             :disabled="navigationDisabled"
             @click="pageAction(page.id, true)"
