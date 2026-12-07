@@ -77,6 +77,7 @@ export class WebProxyScript {
     private session,
     private hooks: {
       active: () => boolean;
+      trace?: (stage: string) => void;
       canNavigate?: (url: string) => boolean;
       state: (status: string, message: string) => void;
       interaction: (interaction: WebProxyInteraction | null, ready: boolean) => void;
@@ -159,7 +160,7 @@ export class WebProxyScript {
     const documentId = await this.waitFor(step, () => this.runCode(probeScript(step)));
     const sensitive = /\{USERNAME\}|\{SECRET\}/.test(step.value);
     if (sensitive && !this.credentials) {
-      this.credentials = await releaseCredentials(this.session, this.contents.getURL());
+      this.credentials = await releaseCredentials(this.session, this.contents.getURL(), this.hooks.trace);
       this.assertRunning();
     }
     // Recheck after a potentially slow network release. Never deliver a value to
@@ -171,6 +172,7 @@ export class WebProxyScript {
     );
     const navigation = this.navigation;
     try {
+      this.hooks.trace?.(step.command === "type" ? "script type" : "script click");
       const done = await this.runCode(actionScript(step, documentId, value));
       if (!done) throw new WebProxyError(`WebProxy.ScriptElementChanged: ${step.step}`);
     } catch (error) {

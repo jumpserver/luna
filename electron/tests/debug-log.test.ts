@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -161,4 +162,35 @@ test("info logs stay silent until the active debug log service is enabled", asyn
     captured.some((entry) => String(entry[1]).includes("visible")),
     true
   );
+});
+
+test("native checkpoints survive a lost log queue and are neither duplicated nor restored after clear", async (context) => {
+  const logsDir = await withLogsDir(context);
+  const open = async () => {
+    const service = new DebugLogService({ logsDir, console: fakeConsole().console });
+    await service.initialize();
+    activateDebugLogService(service);
+    return service;
+  };
+  const service = await open();
+  electronLog.checkpoint("disabled");
+  assert.equal(service.read(), "");
+  service.setEnabled(true);
+  electronLog.checkpoint("capturePage");
+  const marker = readFileSync(`${service.filePath}.checkpoint`, "utf8");
+  assert.match(marker, /capturePage/);
+  await service.flush();
+  // Simulate termination before the async append reached the main log.
+  await writeFile(service.filePath, "");
+  const restarted = await open();
+  assert.equal(restarted.read(), marker);
+  restarted.setEnabled(true);
+  electronLog.checkpoint("resize");
+  await restarted.flush();
+  const next = await open();
+  assert.equal(next.read(), restarted.read());
+  next.setEnabled(true);
+  electronLog.checkpoint("close shield");
+  await next.clear();
+  assert.equal((await open()).read(), "");
 });

@@ -133,6 +133,8 @@
     "Pages": "Website pages",
     "NewPage": "New page",
     "ClosePage": "Close page",
-    "PopupLimitReached": "Too many website pages (maximum 16)"
+    "PopupLimitReached": "Too many website pages (maximum 16)",
+    "AutofillNativeFailure": "A browser operation failed during autofill. If the problem persists, send the details below to your administrator.",
+    "AutofillPreviewFailure": "The login preview is unavailable. Autofill will continue with the page hidden."
   }
 }

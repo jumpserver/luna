@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -70,7 +70,13 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const protocol = secure ? "https" : "http";
 const target = `${protocol}://127.0.0.1:${server.address().port}/${standalone ? "standalone" : "login"}?from=applet&name=%E6%B5%8B%E8%AF%95#entry`;
 const executable = process.env.WEBLITE_EXECUTABLE || (await import("electron")).default;
-const child = spawn(executable, ["--remote-debugging-port=0", ...(process.env.WEBLITE_EXECUTABLE ? [] : [applet])], {
+const debugDir = ["basic", "script", "anonymous"].includes(mode)
+  ? await mkdtemp(path.join(os.tmpdir(), "weblite-log-"))
+  : "";
+const flags = ["--remote-debugging-port=0"];
+if (mode === "basic") flags.push("--enable-logging=stderr");
+const child = spawn(executable, [...flags, ...(process.env.WEBLITE_EXECUTABLE ? [] : [applet])], {
+  env: { ...process.env, WEBLITE_DEBUG_DIR: debugDir },
   stdio: [standalone ? "ignore" : "pipe", "pipe", "pipe"]
 });
 let stderr = "";
@@ -271,6 +277,21 @@ try {
   await shell.evaluate(() => window.close());
   await waitFor(() => child.exitCode !== null, "Applet did not exit after its window closed");
   assert.equal(child.exitCode, 0);
+  if (debugDir) {
+    const files = await readdir(debugDir);
+    assert.equal(files.length, 1);
+    const log = await readFile(path.join(debugDir, files[0]), "utf8");
+    assert.match(log, /initialize views.*create session.*load page/s);
+    if (mode === "basic") assert.match(stderr, /web proxy autofill [^\n]+ release local credentials/);
+    assert.doesNotMatch(log, /tester|runtime-secret|127\.0\.0\.1|from=applet|id=username|data:image|X25519|AES-GCM/);
+    if (mode === "anonymous") {
+      assert.doesNotMatch(log, /capturePage|release local credentials/);
+    } else {
+      assert.match(log, /capturePage.*hide view.*removeChildView.*close shield.*release local credentials/s);
+      assert.match(log, mode === "script" ? /script type.*script click/s : /execute autofill.*autofill returned/s);
+      assert.match(log, /status=success.*finished/s);
+    }
+  }
   assert.ok(
     requests.every((path) => !path.includes("_jumpserver")),
     "Applet contacted a Koko control endpoint"
@@ -284,6 +305,7 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) child.kill("SIGKILL");
+  if (debugDir) await rm(debugDir, { recursive: true, force: true });
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 }

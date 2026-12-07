@@ -133,6 +133,8 @@
     "Pages": "网站页面",
     "NewPage": "新页面",
     "ClosePage": "关闭页面",
-    "PopupLimitReached": "网站页面过多（最多 16 个）"
+    "PopupLimitReached": "网站页面过多（最多 16 个）",
+    "AutofillNativeFailure": "代填时浏览器操作失败。如果问题反复出现，请将下方信息提供给管理员。",
+    "AutofillPreviewFailure": "无法生成登录页预览。代填将在页面隐藏后继续。"
   }
 }
