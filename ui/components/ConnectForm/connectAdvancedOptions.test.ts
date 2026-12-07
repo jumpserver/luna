@@ -133,6 +133,7 @@ function mountFields(
     }),
     {
       useSettingManager: () => ({ modernIsland: Vue.ref(false), rdpResolution: Vue.ref(local) }),
+      useUserInfoStore: () => ({ currentSite: "", orgId: "" }),
       useConnectMethods: () => ({ getMethodsForProtocol: async () => [{ value: "mstsc", component: "razor" }] }),
       parseLocalApplicationConnectMethod: (value: string) => ({ connectMethod: value }),
       getPublicSettings: async () => ({ XPACK_LICENSE_IS_VALID: license }),

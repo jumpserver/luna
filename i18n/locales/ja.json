@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "プロトコル",
     "ConnectMethod": "接続方法",
     "OptionalAccount": "アカウント",
-    "CurrentOnline": "現在オンライン: {count}"
+    "CurrentOnline": "現在オンライン: {count}",
+    "RequestAssetAccess": "資産へのアクセスを申請"
   },
   "Layout": {
     "Grid": "グリッド表示",

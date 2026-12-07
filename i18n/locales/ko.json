@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "프로토콜",
     "ConnectMethod": "연결 방식",
     "OptionalAccount": "계정",
-    "CurrentOnline": "현재 온라인: {count}"
+    "CurrentOnline": "현재 온라인: {count}",
+    "RequestAssetAccess": "자산 접근 권한 요청"
   },
   "Layout": {
     "Grid": "그리드 보기",

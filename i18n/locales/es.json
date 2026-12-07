@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "Protocolo",
     "ConnectMethod": "Método de conexión",
     "OptionalAccount": "Cuenta",
-    "CurrentOnline": "En línea actualmente: {count}"
+    "CurrentOnline": "En línea actualmente: {count}",
+    "RequestAssetAccess": "Solicitar acceso al activo"
   },
   "Layout": {
     "Grid": "Vista de cuadrícula",

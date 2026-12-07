@@ -1,5 +1,14 @@
 import type { AssetItem, PermedAccount, PermedProtocol, PersonalAssetCredential } from "~/types";
 
+export function getJumpVncRequestUrl(site: string, assetId: string, orgId: string) {
+  if (!assetId || !orgId || !URL.canParse(site)) return "";
+  const base = new URL(site);
+  if (!["http:", "https:"].includes(base.protocol)) return "";
+  const query = new URLSearchParams({ asset: assetId, protocol: "svnc", oid: orgId });
+  const path = base.pathname.replace(/\/+$/, "");
+  return `${base.origin}${path}/ui/#/tickets/tickets/request-host-perm/create?${query}`;
+}
+
 export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | null) =>
   (protocols || []).filter(
     (protocol) => typeof protocol?.name === "string" && protocol.name.trim() && protocol.public !== false

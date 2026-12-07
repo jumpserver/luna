@@ -2,12 +2,22 @@ import type { AssetItem, PermedAccount } from "~/types";
 import { describe, expect, it } from "vitest";
 import {
   getConnectionAccounts,
+  getJumpVncRequestUrl,
   hasReusableSavedConnection,
   isManualCredentialReady,
   isSavedConnectionAvailable,
   needsInputSecret,
   supportsPersonalCredential
 } from "./connection";
+
+it("opens the scoped asset request under the active site and preserves the asset organization", () => {
+  const url = new URL(getJumpVncRequestUrl("https://jump.test/dept/", "asset-id", "org-id"));
+  expect(url.pathname).toBe("/dept/ui/");
+  expect(url.hash).toBe("#/tickets/tickets/request-host-perm/create?asset=asset-id&protocol=svnc&oid=org-id");
+  expect(getJumpVncRequestUrl("jms-app://local", "asset-id", "org-id")).toBe("");
+  expect(getJumpVncRequestUrl("invalid site", "asset-id", "org-id")).toBe("");
+  expect(getJumpVncRequestUrl("https://jump.test", "asset-id", "")).toBe("");
+});
 
 const account: PermedAccount = {
   id: "account-id",

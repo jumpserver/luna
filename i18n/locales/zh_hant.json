@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "協議",
     "ConnectMethod": "連線方式",
     "OptionalAccount": "帳號",
-    "CurrentOnline": "目前在線: {count}"
+    "CurrentOnline": "目前在線: {count}",
+    "RequestAssetAccess": "申請資產授權"
   },
   "Layout": {
     "Grid": "卡片檢視",

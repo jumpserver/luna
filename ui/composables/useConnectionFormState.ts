@@ -367,6 +367,7 @@ export function useConnectionFormState() {
     const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.currentUser?.org?.id || "");
     return {
       ...asset,
+      org_id: detail.org_id || asset.org_id,
       permedAccounts: detail.permed_accounts ?? asset.permedAccounts ?? [],
       permedProtocols: detail.permed_protocols ?? asset.permedProtocols ?? []
     };

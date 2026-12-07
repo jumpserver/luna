@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "协议",
     "ConnectMethod": "连接方式",
     "OptionalAccount": "账号",
-    "CurrentOnline": "当前在线: {count}"
+    "CurrentOnline": "当前在线: {count}",
+    "RequestAssetAccess": "申请资产授权"
   },
   "Layout": {
     "Grid": "卡片视图",

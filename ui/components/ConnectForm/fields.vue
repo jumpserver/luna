@@ -10,7 +10,9 @@ import {
   parseLocalApplicationConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
-import { getConnectionAccounts, isManualCredentialReady } from "~/utils/connection";
+import { useUserInfoStore } from "~/store/modules/userInfo";
+import { getConnectionAccounts, getJumpVncRequestUrl, isManualCredentialReady } from "~/utils/connection";
+import { getWebSitePrefix, isDesktopRuntime } from "~/utils/runtime";
 import { resolveOnlineSessionAccount } from "./onlineSession";
 
 const props = withDefaults(
@@ -50,6 +52,13 @@ const methodsLoaded = ref(false);
 const settingsLoaded = ref(false);
 const viewAssetOnlineSessionInfo = ref(false);
 const hasXPack = shallowRef(false);
+const ticketsEnabled = ref(false);
+const userInfo = useUserInfoStore();
+const assetRequestUrl = computed(() => {
+  if (!import.meta.client || !ticketsEnabled.value || draft.value.protocol !== "svnc") return "";
+  const site = isDesktopRuntime() ? userInfo.currentSite : window.location.origin + getWebSitePrefix();
+  return getJumpVncRequestUrl(site, props.asset.id, props.asset.org_id || userInfo.orgId);
+});
 const appletClientEnabled = shallowRef<boolean>();
 const connectionTokenReusable = shallowRef(false);
 const onlineNum = ref<number | null>(null);
@@ -203,6 +212,7 @@ onMounted(async () => {
     const settings = await getPublicSettings();
     viewAssetOnlineSessionInfo.value = settings.VIEW_ASSET_ONLINE_SESSION_INFO === true;
     hasXPack.value = settings.XPACK_LICENSE_IS_VALID === true;
+    ticketsEnabled.value = hasXPack.value && settings.TICKETS_ENABLED === true;
     appletClientEnabled.value = hasXPack.value && settings.TERMINAL_RAZOR_ENABLED === true;
     connectionTokenReusable.value = settings.CONNECTION_TOKEN_REUSABLE === true;
   } catch {
@@ -344,6 +354,18 @@ watchDebounced(
           @click="downloadRdp"
         />
       </div>
+      <UButton
+        v-if="assetRequestUrl"
+        :to="assetRequestUrl"
+        external
+        target="_blank"
+        rel="noopener noreferrer"
+        color="neutral"
+        variant="link"
+        size="sm"
+        :label="t('EditModal.RequestAssetAccess')"
+        @keydown.enter.stop
+      />
     </ConnectForm>
   </div>
 </template>

@@ -1153,7 +1153,8 @@
     "OptionalProtocol": "Протокол",
     "ConnectMethod": "Способ подключения",
     "OptionalAccount": "Учетная запись",
-    "CurrentOnline": "Сейчас в сети: {count}"
+    "CurrentOnline": "Сейчас в сети: {count}",
+    "RequestAssetAccess": "Запросить доступ к активу"
   },
   "Layout": {
     "Grid": "Сетка",
