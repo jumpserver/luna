@@ -2219,7 +2219,20 @@
     "factIndexCondition": "Condición del índice",
     "factFilter": "Filtro",
     "factOutput": "Salida",
-    "factStartupCost": "Coste inicial"
+    "factStartupCost": "Coste inicial",
+    "summary": "Resumen",
+    "database": "Base de datos",
+    "version": "Versión",
+    "nodes": "Nodos",
+    "rawFormat": "Formato sin procesar",
+    "rawTruncated": "Plan sin procesar truncado",
+    "step": "Paso",
+    "operation": "Operación",
+    "object": "Objeto",
+    "keyDetail": "Detalle clave",
+    "noDetails": "No hay más detalles del nodo",
+    "costMeaning": "Significado del coste",
+    "mixedCostMeaning": "El significado del coste varía según el nodo"
   },
   "Chen": {
     "GoBrowseLastHint": "Cuente primero las filas. No disponible si se desconoce el total o la última página supera el límite del servidor.",

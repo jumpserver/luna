@@ -2219,7 +2219,20 @@
     "factIndexCondition": "Điều kiện chỉ mục",
     "factFilter": "Bộ lọc",
     "factOutput": "Đầu ra",
-    "factStartupCost": "Chi phí khởi động"
+    "factStartupCost": "Chi phí khởi động",
+    "summary": "Tóm tắt",
+    "database": "Cơ sở dữ liệu",
+    "version": "Phiên bản",
+    "nodes": "Nút",
+    "rawFormat": "Định dạng gốc",
+    "rawTruncated": "Kế hoạch gốc đã bị cắt bớt",
+    "step": "Bước",
+    "operation": "Thao tác",
+    "object": "Đối tượng",
+    "keyDetail": "Chi tiết chính",
+    "noDetails": "Không có chi tiết nút bổ sung",
+    "costMeaning": "Ý nghĩa chi phí",
+    "mixedCostMeaning": "Ý nghĩa chi phí khác nhau tùy theo nút"
   },
   "Chen": {
     "GoBrowseLastHint": "Hãy đếm số dòng trước. Không khả dụng khi chưa biết tổng số dòng hoặc trang cuối vượt giới hạn máy chủ.",

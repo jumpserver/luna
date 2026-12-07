@@ -2402,7 +2402,20 @@
     "factIndexCondition": "Index condition",
     "factFilter": "Filter",
     "factOutput": "Output",
-    "factStartupCost": "Startup cost"
+    "factStartupCost": "Startup cost",
+    "summary": "Summary",
+    "database": "Database",
+    "version": "Version",
+    "nodes": "Nodes",
+    "rawFormat": "Raw format",
+    "rawTruncated": "Raw plan truncated",
+    "step": "Step",
+    "operation": "Operation",
+    "object": "Object",
+    "keyDetail": "Key detail",
+    "noDetails": "No additional node details",
+    "costMeaning": "Cost meaning",
+    "mixedCostMeaning": "Cost meaning varies by node"
   },
   "Chen": {
     "GoBrowseLastHint": "Count rows first. Unavailable when the total is unknown or the last page exceeds the server limit.",

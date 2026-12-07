@@ -2219,7 +2219,20 @@
     "factIndexCondition": "索引條件",
     "factFilter": "篩選條件",
     "factOutput": "輸出",
-    "factStartupCost": "啟動成本"
+    "factStartupCost": "啟動成本",
+    "summary": "概要表",
+    "database": "資料庫",
+    "version": "版本",
+    "nodes": "節點",
+    "rawFormat": "原始格式",
+    "rawTruncated": "原始計畫已截斷",
+    "step": "層級 / 步驟",
+    "operation": "操作",
+    "object": "物件",
+    "keyDetail": "關鍵屬性",
+    "noDetails": "沒有其他節點詳情",
+    "costMeaning": "成本含義",
+    "mixedCostMeaning": "各節點的成本含義不同"
   },
   "Chen": {
     "GoBrowseLastHint": "請先統計總列數；總數未知或末頁超過伺服器範圍時無法使用。",

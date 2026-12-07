@@ -2402,7 +2402,20 @@
     "factIndexCondition": "Condition d’index",
     "factFilter": "Filtre",
     "factOutput": "Sortie",
-    "factStartupCost": "Coût de démarrage"
+    "factStartupCost": "Coût de démarrage",
+    "summary": "Résumé",
+    "database": "Base de données",
+    "version": "Version",
+    "nodes": "Nœuds",
+    "rawFormat": "Format brut",
+    "rawTruncated": "Plan brut tronqué",
+    "step": "Étape",
+    "operation": "Opération",
+    "object": "Objet",
+    "keyDetail": "Détail clé",
+    "noDetails": "Aucun détail supplémentaire pour le nœud",
+    "costMeaning": "Signification du coût",
+    "mixedCostMeaning": "La signification du coût varie selon le nœud"
   },
   "Chen": {
     "GoBrowseLastHint": "Comptez d’abord les lignes. Indisponible si le total est inconnu ou si la dernière page dépasse la limite du serveur.",

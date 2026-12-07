@@ -2219,7 +2219,20 @@
     "factIndexCondition": "インデックス条件",
     "factFilter": "フィルター",
     "factOutput": "出力",
-    "factStartupCost": "起動コスト"
+    "factStartupCost": "起動コスト",
+    "summary": "概要",
+    "database": "データベース",
+    "version": "バージョン",
+    "nodes": "ノード",
+    "rawFormat": "生の形式",
+    "rawTruncated": "生のプランは切り詰められています",
+    "step": "ステップ",
+    "operation": "操作",
+    "object": "オブジェクト",
+    "keyDetail": "主要属性",
+    "noDetails": "追加のノード詳細はありません",
+    "costMeaning": "コストの意味",
+    "mixedCostMeaning": "コストの意味はノードごとに異なります"
   },
   "Chen": {
     "GoBrowseLastHint": "先に行数を集計してください。総数が不明な場合や最終ページがサーバーの上限を超える場合は利用できません。",
