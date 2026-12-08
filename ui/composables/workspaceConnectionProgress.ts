@@ -180,6 +180,12 @@ export function createWorkspaceConnectionProgress(host: {
     if (found.paneIndex === 0) host.syncTabFromPrimaryPane(found.tab);
   };
 
+  const markInitialReviewDeclined = (paneId: string) => {
+    const pane = host.findPane(paneId)?.pane;
+    if (!pane || pane.payload || pane.status !== "connecting") return;
+    markSessionFailed({ tabId: pane.id, assetId: pane.assetId, protocol: pane.protocol, account: pane.account });
+  };
+
   const resumeConnectionSetup = (paneId: string) => {
     const match = host.findPane(paneId);
     if (!match) return;
@@ -242,6 +248,7 @@ export function createWorkspaceConnectionProgress(host: {
     markSessionConnecting,
     markSessionDisconnected,
     markSessionFailed,
+    markInitialReviewDeclined,
     markSessionTokenCreated,
     resumeConnectionSetup,
     startSessionConnection
