@@ -4,6 +4,35 @@ function configureApplication(id) {
   if (id === "com.oracle.workbench.MySQLWorkbench") return { args: [], autofill: autofillClassic };
 }
 
+function passwordStorageButton(window, session, save, ui) {
+  const { attribute, children, find, named, role, value } = ui;
+  const byId = (id) => (item) => value(item, "AXDOMIdentifier") === id;
+  const message = find(window, byId("dialogMessage"));
+  if (!message) return;
+  const host = session.host.includes(":") ? `[${session.host}]` : session.host;
+  const prompt = `Save password for '${session.username}@${host}:${session.port}'?`;
+  if (!find(message, (item) => value(item, "AXValue") === prompt || named(item, [prompt]))) return;
+
+  // Chromium may flatten the dialog itself. Locate its title and action row next to
+  // the message's content row, not an arbitrary Yes/No elsewhere in the window.
+  let content = message;
+  for (let depth = 0; depth < 8; depth++) {
+    const parent = attribute(content, "AXParent");
+    if (!parent || role(parent, "AXWindow")) return;
+    const rows = children(parent);
+    const i = rows.findIndex((row) => $.CFEqual(row, content));
+    if (i > 0 && rows[i + 1] && find(rows[i - 1], byId("closeButton"))) {
+      const controls = ["accept", "refuse", "alternative"].map((id) => find(rows[i + 1], byId(id)));
+      if (controls.every((item) => item && role(item, "AXButton"))) {
+        const choices = ["Yes", "No", "Never"].map((label) => controls.find((item) => named(item, [label])));
+        if (choices.every(Boolean)) return choices[save ? 0 : 1];
+      }
+    }
+    if (role(parent, "AXWebArea")) return;
+    content = parent;
+  }
+}
+
 function autofill({ app, ax }, session, ui) {
   const { value, find, waitFor, windows, role, secureField, named, press, fill, clickPoint, click } = ui;
 
@@ -47,22 +76,41 @@ function autofill({ app, ax }, session, ui) {
     waitFor(() => clickPoint(tile))
   );
 
-  const opened = waitFor(() => {
-    const password = find(window, secureField);
-    if (password) return { password };
+  const connected = () => {
     const workspace = byId(window, "workspaceSelector");
-    if (
+    return (
       workspace &&
       find(workspace, (item) => value(item, "AXValue") === name) &&
       find(window, (item) => role(item, "AXStaticText") && ["Connected", "已连接"].includes(value(item, "AXValue")))
-    )
-      return {};
-  });
-  if (!opened.password) return;
+    );
+  };
+  const password = waitFor(() => find(window, secureField) || (connected() && true));
+  if (password === true) return;
   const ok = byId(window, "ok");
   if (!ok) throw new Error("Unexpected UI state");
-  fill(opened.password, session.password);
+  fill(password, session.password);
   press(ok);
+
+  answerPasswordStoragePrompt(window, app, session, ui, connected);
+}
+
+function answerPasswordStoragePrompt(window, app, session, ui, connected) {
+  // Only the user's local preference can opt in to storing a JumpServer credential.
+  const pref = $.CFPreferencesCopyAppValue($("WorkbenchSaveJumpServerPasswords"), $("com.jumpserver.client"));
+  const save = ObjC.unwrap(pref) === true;
+  const timeout = "optional-save-prompt";
+  try {
+    ui.waitFor(() => {
+      if (!app.active) return true;
+      const control = passwordStorageButton(window, session, save, ui);
+      if (!control) return connected();
+      if (app.active) ui.press(control);
+      return true;
+    }, 10, timeout);
+  } catch (error) {
+    if (error.message === timeout) return; // Some Workbench configurations never prompt.
+    throw error;
+  }
 }
 
 function autofillClassic({ app, ax }, session, ui) {
