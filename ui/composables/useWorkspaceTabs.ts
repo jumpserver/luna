@@ -1470,6 +1470,7 @@ export const useWorkspaceTabs = () => {
     markSessionDisconnected: connectionProgress.markSessionDisconnected,
     setSessionConnectMethod,
     markSessionFailed: connectionProgress.markSessionFailed,
+    markInitialReviewDeclined: connectionProgress.markInitialReviewDeclined,
     resumeConnectionSetup: connectionProgress.resumeConnectionSetup,
     openLocalShell,
     openScriptEditor,

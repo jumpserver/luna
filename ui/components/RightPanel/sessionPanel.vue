@@ -53,7 +53,7 @@ const lionSession = computed(() => getLionWorkspaceSession(activeSession.value?.
 const kokoPane = computed(() => connectionStore.pane(activeSession.value?.id || ""));
 
 const isConnectedSession = computed(() => activeSession.value?.status === "connected");
-const isDisconnectedSession = computed(() => activeSession.value?.status === "disconnected");
+const isFinishedSession = computed(() => ["disconnected", "failed"].includes(activeSession.value?.status || ""));
 const isLinuxSSHSession = computed(() => {
   const session = activeSession.value;
   if (!session || session.protocol.toLowerCase() !== "ssh") return false;
@@ -366,16 +366,16 @@ const canShare = computed(() => {
         </div>
         <div v-else key="idle" class="grid flex-1 place-items-center border-t border-default px-4 text-center">
           <UEmpty
-            :icon="isDisconnectedSession ? 'i-lucide-unplug' : 'i-lucide-loader-circle'"
+            :icon="isFinishedSession ? 'i-lucide-unplug' : 'i-lucide-loader-circle'"
             size="sm"
             variant="naked"
-            :title="
-              isDisconnectedSession ? t('RightPanel.SessionStatusDisconnected') : t('RightPanel.SessionWaitingTitle')
-            "
+            :title="isFinishedSession ? statusLabel : t('RightPanel.SessionWaitingTitle')"
             :description="
-              isDisconnectedSession
-                ? t('RightPanel.SessionDisconnectedDescription')
-                : t('RightPanel.SessionWaitingDescription')
+              activeSession.status === 'failed'
+                ? undefined
+                : activeSession.status === 'disconnected'
+                  ? t('RightPanel.SessionDisconnectedDescription')
+                  : t('RightPanel.SessionWaitingDescription')
             "
           />
         </div>
