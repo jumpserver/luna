@@ -1501,7 +1501,7 @@ export class DesktopAuthService {
   async unlockSession(binding: ClientSessionBinding | null | undefined, { password }, validateAccess?: () => void) {
     validateAccess?.();
     this.requireLockedSession(binding);
-    if (typeof password !== "string" || !password || password.length > 128) {
+    if (typeof password !== "string" || !password) {
       throw new Error("Client lock password is required");
     }
     const state = binding as ClientSessionBindingState;
