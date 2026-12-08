@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import vm from "node:vm";
+
+const source = await readFile(new URL("./autofill.js", import.meta.url), "utf8");
+const session = { username: "token-id", host: "gateway.test", port: "5525" };
+const prompt = "Save password for 'token-id@gateway.test:5525'?";
+
+function node(role, attrs = {}, children = []) {
+  const item = { AXRole: role, ...attrs, children };
+  for (const child of children) child.AXParent = item;
+  return item;
+}
+
+const group = (...children) => node("AXGroup", {}, children);
+const button = (id, label) => node("AXButton", { AXDOMIdentifier: id, AXTitle: label });
+const find = (root, match) => {
+  if (match(root)) return root;
+  for (const child of root.children) {
+    const result = find(child, match);
+    if (result) return result;
+  }
+};
+
+function fixture({ text = prompt, preference, footer, active = true, connection = session, connected = false } = {}) {
+  const title = group(button("closeButton", "Close"));
+  const message = node("AXGroup", { AXDOMIdentifier: "dialogMessage" }, [node("AXStaticText", { AXValue: text })]);
+  const actions = footer ?? group(button("alternative", "No"), button("accept", "Yes"), button("refuse", "Never"));
+  const unrelated = button("other", "Yes");
+  const window = node("AXWindow", {}, [node("AXWebArea", {}, [unrelated, title, group(message), actions])]);
+  const $ = Object.assign((s) => s, {
+    CFEqual: (a, b) => a === b,
+    CFPreferencesCopyAppValue: (key, domain) => {
+      assert.equal(key, "WorkbenchSaveJumpServerPasswords");
+      assert.equal(domain, "com.jumpserver.client");
+      return preference;
+    }
+  });
+  const context = { $, ObjC: { unwrap: (v) => v } };
+  const answer = vm.runInNewContext(`${source}\nanswerPasswordStoragePrompt`, context);
+  const pressed = [];
+  const ui = {
+    role: (item, role) => item.AXRole === role,
+    named: (item, labels) => labels.includes(item.AXTitle),
+    attribute: (item, key) => item[key],
+    value: (item, key) => item[key],
+    children: (item) => item.children,
+    find,
+    press: (item) => pressed.push(item),
+    waitFor(probe, seconds, status) {
+      assert.equal(seconds, 10);
+      if (!probe()) throw new Error(status);
+    }
+  };
+  return { pressed, ui, message, run: () => answer(window, { active }, connection, ui, () => connected) };
+}
+
+test("Workbench declines storage by default; only an explicit local boolean opts in", () => {
+  for (const [preference, label] of [
+    [undefined, "No"],
+    [false, "No"],
+    ["true", "No"],
+    [true, "Yes"]
+  ]) {
+    const f = fixture({ preference, connection: { ...session, WorkbenchSaveJumpServerPasswords: true } });
+    f.run();
+    assert.deepEqual(f.pressed.map((item) => item.AXTitle), [label]);
+  }
+});
+
+test("matches the caption even when Workbench changes the order and meaning of action IDs", () => {
+  const footer = group(button("refuse", "No"), button("alternative", "Never"), button("accept", "Yes"));
+  const f = fixture({
+    footer,
+    connection: { ...session, host: "2001:db8::1" },
+    text: "Save password for 'token-id@[2001:db8::1]:5525'?"
+  });
+  f.run();
+  assert.equal(f.pressed[0], footer.children[0]);
+});
+
+test("other endpoints, confirmations and incomplete dialogs remain untouched", () => {
+  for (const options of [
+    { text: prompt.replace("token-id", "other-user") },
+    { text: prompt.replace("gateway.test", "gateway.test.evil") },
+    { text: prompt.replace("5525", "3306") },
+    { text: "Delete this connection?" },
+    { footer: group(button("ok", "Yes"), button("cancel", "No")) },
+    { active: false }
+  ]) {
+    const f = fixture({ preference: true, ...options });
+    f.run();
+    assert.deepEqual(f.pressed, []);
+  }
+});
+
+test("waits for a delayed prompt and answers it only once", () => {
+  const f = fixture({ preference: true });
+  f.ui.waitFor = (probe) => {
+    f.message.AXDOMIdentifier = undefined;
+    assert.equal(probe(), false);
+    f.message.AXDOMIdentifier = "dialogMessage";
+    assert.equal(probe(), true);
+  };
+  f.run();
+  assert.deepEqual(f.pressed.map((item) => item.AXTitle), ["Yes"]);
+});
+
+test("a missing prompt is optional; a failed accessibility action is not", () => {
+  for (const connected of [false, true]) {
+    const f = fixture({ connected });
+    f.message.AXDOMIdentifier = undefined;
+    f.run();
+    assert.deepEqual(f.pressed, []);
+  }
+  const f = fixture();
+  f.ui.press = () => {
+    throw new Error("AXPress failed");
+  };
+  assert.throws(f.run, /AXPress failed/);
+});
