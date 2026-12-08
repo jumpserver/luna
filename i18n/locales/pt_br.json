@@ -10,6 +10,8 @@
     "Task": "ID da tarefa: {id}"
   },
   "Monitor": {
+    "Pause": "Pausar",
+    "Resume": "Restaurar",
     "Unavailable": "A sessão terminou ou não pode ser monitorada.",
     "PauseSent": "A tarefa de pausa foi enviada",
     "ResumeSent": "A tarefa de retomada foi enviada"
@@ -24,6 +26,7 @@
     "Play": "Reproduzir",
     "Pause": "Pausar",
     "Restart": "Reiniciar",
+    "Markers": "Marcadores",
     "HistoryCommands": "Histórico de comandos",
     "Playlist": "Lista de reprodução",
     "SearchCommands": "Pesquisar comandos...",
@@ -2216,7 +2219,20 @@
     "factIndexCondition": "Condição do índice",
     "factFilter": "Filtro",
     "factOutput": "Saída",
-    "factStartupCost": "Custo inicial"
+    "factStartupCost": "Custo inicial",
+    "summary": "Resumo",
+    "database": "Banco de dados",
+    "version": "Versão",
+    "nodes": "Nós",
+    "rawFormat": "Formato bruto",
+    "rawTruncated": "Plano bruto truncado",
+    "step": "Etapa",
+    "operation": "Operação",
+    "object": "Objeto",
+    "keyDetail": "Detalhe principal",
+    "noDetails": "Não há detalhes adicionais do nó",
+    "costMeaning": "Significado do custo",
+    "mixedCostMeaning": "O significado do custo varia por nó"
   },
   "Chen": {
     "ProgramRelated": "Objetos relacionados",
@@ -2609,6 +2625,10 @@
     "CloseLogConsole": "Fechar console de registros",
     "NoSessionLogs": "Nenhum registro nesta sessão do banco de dados.",
     "SaveSql": "Salvar SQL",
+    "ShareSqlWithEveryone": "Compartilhar com todos",
+    "ReplaceSql": "Substituir",
+    "ReplaceSqlConfirm": "Você já tem um SQL salvo chamado {name}. Substituir o conteúdo pelo SQL do editor?",
+    "SaveSqlNameConflict": "Você já tem um script salvo chamado {name} de outro tipo. Use outro nome.",
     "SelectSql": "Selecionar SQL",
     "NoSavedSql": "Nenhum SQL salvo.",
     "Content": "Conteúdo",
@@ -2815,6 +2835,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Digite parte do nome de uma tabela ou visão para pesquisar.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

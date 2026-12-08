@@ -134,12 +134,14 @@ const sqlSnippets = useChenSqlSnippets(() => props.session.dialect);
 const saveSnippetOpen = ref(false);
 const selectSnippetOpen = ref(false);
 const snippetError = ref("");
+const snippetConflict = ref("");
 let snippetGeneration = 0;
 function resetSnippets() {
   snippetGeneration += 1;
   saveSnippetOpen.value = false;
   selectSnippetOpen.value = false;
   snippetError.value = "";
+  snippetConflict.value = "";
   sqlSnippets.reset();
 }
 watch(
@@ -178,24 +180,35 @@ function openSnippets() {
 function openSaveSnippet() {
   if (!canSaveSnippet.value || sqlSnippets.saving.value) return;
   snippetError.value = "";
+  snippetConflict.value = "";
   saveSnippetOpen.value = true;
 }
-async function saveSnippet(name: string) {
+async function saveSnippet(name: string, shared = false, replace = false) {
   if (!saveSnippetOpen.value || !canSaveSnippet.value || sqlSnippets.saving.value) return;
+  const trimmedName = name.trim();
   const sql = editor.value?.snapshot().documentSql ?? props.query.sql;
-  if (!name.trim() || !sql.trim()) {
+  snippetError.value = "";
+  snippetConflict.value = "";
+  if (!trimmedName || !sql.trim()) {
     snippetError.value = t("Chen.GoSnippetRequired");
     return;
   }
-  if ([...name.trim()].length > 128 || [...sql].length > 65536) {
+  if ([...trimmedName].length > 128 || [...sql].length > 65536) {
     snippetError.value = t("Chen.GoSnippetLimit");
     return;
   }
   const generation = snippetGeneration;
-  snippetError.value = "";
   try {
-    await sqlSnippets.save(name.trim(), sql);
-    if (generation !== snippetGeneration) return;
+    const result = await sqlSnippets.save(trimmedName, sql, shared, replace);
+    if (generation !== snippetGeneration || !result) return;
+    if (result === "exists") {
+      snippetConflict.value = trimmedName;
+      return;
+    }
+    if (result === "conflict") {
+      snippetError.value = t("Chen.SaveSqlNameConflict", { name: trimmedName });
+      return;
+    }
     saveSnippetOpen.value = false;
     toast.add({ title: t("Chen.SaveSucceeded"), color: "success" });
   } catch (cause) {
@@ -837,6 +850,18 @@ defineExpose({
           @click="active ? emit('cancel') : editor?.run()"
         />
       </UTooltip>
+      <UTooltip v-if="!active" :text="`${t('Chen.GoV1RunAll')} (Ctrl/⌘ + Shift + Enter)`">
+        <UButton
+          icon="i-lucide-fast-forward"
+          :aria-label="t('Chen.GoV1RunAll')"
+          size="sm"
+          color="primary"
+          variant="soft"
+          class="mr-1"
+          :disabled="!canRun || !query.sql.trim()"
+          @click="editor?.runAll()"
+        />
+      </UTooltip>
       <GoTransactionControls
         :transaction="query.console?.transaction"
         :disabled="!canRun"
@@ -1107,6 +1132,7 @@ defineExpose({
       v-model:open="saveSnippetOpen"
       :saving="sqlSnippets.saving.value"
       :error="snippetError"
+      :conflict="snippetConflict"
       @confirm="saveSnippet"
     />
     <SqlSnippetSelectDialog

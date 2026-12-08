@@ -10,6 +10,8 @@
     "Task": "タスク ID：{id}"
   },
   "Monitor": {
+    "Pause": "停止",
+    "Resume": "回復",
     "Unavailable": "このセッションは終了したか、監視できません。",
     "PauseSent": "一時停止タスクを送信しました",
     "ResumeSent": "再開タスクを送信しました"
@@ -24,6 +26,7 @@
     "Play": "再生",
     "Pause": "一時停止",
     "Restart": "最初から再生",
+    "Markers": "録画マーカー",
     "HistoryCommands": "コマンド履歴",
     "Playlist": "プレイリスト",
     "SearchCommands": "コマンドを検索...",
@@ -2216,7 +2219,20 @@
     "factIndexCondition": "インデックス条件",
     "factFilter": "フィルター",
     "factOutput": "出力",
-    "factStartupCost": "起動コスト"
+    "factStartupCost": "起動コスト",
+    "summary": "概要",
+    "database": "データベース",
+    "version": "バージョン",
+    "nodes": "ノード",
+    "rawFormat": "生の形式",
+    "rawTruncated": "生のプランは切り詰められています",
+    "step": "ステップ",
+    "operation": "操作",
+    "object": "オブジェクト",
+    "keyDetail": "主要属性",
+    "noDetails": "追加のノード詳細はありません",
+    "costMeaning": "コストの意味",
+    "mixedCostMeaning": "コストの意味はノードごとに異なります"
   },
   "Chen": {
     "ProgramRelated": "関連オブジェクト",
@@ -2609,6 +2625,10 @@
     "CloseLogConsole": "ログコンソールを閉じる",
     "NoSessionLogs": "このデータベースセッションにログはありません。",
     "SaveSql": "SQL を保存",
+    "ShareSqlWithEveryone": "全員と共有",
+    "ReplaceSql": "置き換え",
+    "ReplaceSqlConfirm": "{name} という名前の保存済み SQL がすでにあります。エディターの SQL で内容を置き換えますか？",
+    "SaveSqlNameConflict": "{name} という名前の別タイプの保存済みスクリプトがすでにあります。別の名前を使用してください。",
     "SelectSql": "SQL を選択",
     "NoSavedSql": "保存済みの SQL はありません。",
     "Content": "内容",
@@ -2815,6 +2835,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "テーブル名またはビュー名の一部を入力して検索します。",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

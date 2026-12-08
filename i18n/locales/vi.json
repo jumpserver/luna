@@ -10,6 +10,8 @@
     "Task": "ID tác vụ: {id}"
   },
   "Monitor": {
+    "Pause": "Tạm dừng",
+    "Resume": "Khôi phục",
     "Unavailable": "Phiên đã kết thúc hoặc không thể giám sát.",
     "PauseSent": "Đã gửi tác vụ tạm dừng",
     "ResumeSent": "Đã gửi tác vụ tiếp tục"
@@ -24,6 +26,7 @@
     "Play": "Phát",
     "Pause": "Tạm dừng",
     "Restart": "Phát lại từ đầu",
+    "Markers": "Dấu mốc bản ghi",
     "HistoryCommands": "Lịch sử lệnh",
     "Playlist": "Danh sách phát",
     "SearchCommands": "Tìm kiếm lệnh...",
@@ -2216,7 +2219,20 @@
     "factIndexCondition": "Điều kiện chỉ mục",
     "factFilter": "Bộ lọc",
     "factOutput": "Đầu ra",
-    "factStartupCost": "Chi phí khởi động"
+    "factStartupCost": "Chi phí khởi động",
+    "summary": "Tóm tắt",
+    "database": "Cơ sở dữ liệu",
+    "version": "Phiên bản",
+    "nodes": "Nút",
+    "rawFormat": "Định dạng gốc",
+    "rawTruncated": "Kế hoạch gốc đã bị cắt bớt",
+    "step": "Bước",
+    "operation": "Thao tác",
+    "object": "Đối tượng",
+    "keyDetail": "Chi tiết chính",
+    "noDetails": "Không có chi tiết nút bổ sung",
+    "costMeaning": "Ý nghĩa chi phí",
+    "mixedCostMeaning": "Ý nghĩa chi phí khác nhau tùy theo nút"
   },
   "Chen": {
     "ProgramRelated": "Đối tượng liên quan",
@@ -2609,6 +2625,10 @@
     "CloseLogConsole": "Đóng bảng nhật ký",
     "NoSessionLogs": "Không có nhật ký trong phiên cơ sở dữ liệu này.",
     "SaveSql": "Lưu SQL",
+    "ShareSqlWithEveryone": "Chia sẻ với mọi người",
+    "ReplaceSql": "Thay thế",
+    "ReplaceSqlConfirm": "Bạn đã có một SQL đã lưu tên {name}. Thay nội dung của nó bằng SQL trong trình soạn thảo?",
+    "SaveSqlNameConflict": "Bạn đã có tập lệnh đã lưu tên {name} thuộc loại khác. Hãy dùng tên khác.",
     "SelectSql": "Chọn SQL",
     "NoSavedSql": "Chưa có SQL đã lưu.",
     "Content": "Nội dung",
@@ -2815,6 +2835,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Nhập một phần tên bảng hoặc khung nhìn để tìm kiếm.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

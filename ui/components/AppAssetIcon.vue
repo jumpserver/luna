@@ -5,14 +5,21 @@ const props = defineProps<{
 }>();
 
 const imageFailed = ref(false);
-const filename = computed(() => props.src.split("/").pop());
+const filename = computed(() =>
+  props.src
+    .split(/[?#]/)[0]
+    ?.split("/")
+    .pop()
+    ?.replace(/\.[a-f\d]{12}(?=\.)/, "")
+);
 const iconName = computed(() => (props.src && !imageFailed.value ? "" : props.fallback || "i-lucide-terminal"));
 watch(
   () => props.src,
   () => (imageFailed.value = false)
 );
-// Share original brand silhouettes and theme-aware colors across trees and tabs.
+// Masks need CORS for remote images; only bundled icons use theme-colored silhouettes.
 const maskColor = computed(() => {
+  if (!props.src.startsWith("/") || !props.src.includes("/icons/")) return "";
   if (filename.value === "mysql.svg") return "text-info";
   if (filename.value === "mariadb.svg") return "text-warning";
   if (filename.value === "oracle.svg" || filename.value === "sqlserver.svg") return "text-error";

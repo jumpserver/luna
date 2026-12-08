@@ -132,7 +132,16 @@ const searchScope = ref<QueryContext>({ database: "", schema: "" });
 let searchTimer: ReturnType<typeof setTimeout> | undefined;
 let searchController: AbortController | undefined;
 const controllers = new Set<AbortController>();
+let unmounted = false;
+let loadingAllDatabases = false;
 const searching = computed(() => !!search.value.trim());
+// Databases whose name matches the search, shown above the matching objects:
+// the search API only looks inside one database, and the database list is paged.
+const databaseMatches = computed(() => {
+  const q = search.value.trim().toLowerCase();
+  if (!q) return [];
+  return root.value.children.filter((child) => child.type === "database" && child.label.toLowerCase().includes(q));
+});
 let browsingSelection = "";
 let browsingScroll = 0;
 async function toggleSearch() {
@@ -209,8 +218,10 @@ const rows = computed(() => {
     else if (current.more) result.push({ node: current, depth, type: "more" });
     else if (current.loaded && !current.children.length) result.push({ node: current, depth, type: "empty" });
   }
-  if (searching.value) children(searchNode.value, 0);
-  else {
+  if (searching.value) {
+    for (const database of databaseMatches.value) result.push({ node: database, depth: 0, type: "node" });
+    children(searchNode.value, 0);
+  } else {
     walk(recent.value, 0);
     walk(root.value, 0);
   }
@@ -273,15 +284,15 @@ function entry(object: GoCatalogEntry): Node {
     detail: isProgram(object) ? object.signature || object.ref.table : object.comment
   });
 }
-async function load(current: Node, append = false) {
-  if (!props.ready || current.loading || !expandable(current)) return;
-  if (current.type === "schema") return;
-
+async function load(current: Node, append = false): Promise<boolean> {
+  if (!props.ready || current.loading || !expandable(current)) return false;
+  if (current.type === "schema") return false;
   const generation = ++current.generation;
   const controller = new AbortController();
   controllers.add(controller);
   current.loading = true;
   current.error = "";
+  let completed = false;
   try {
     let page: GoCatalogPage<unknown>;
     let items: Node[];
@@ -291,14 +302,14 @@ async function load(current: Node, append = false) {
         append ? current.cursor : undefined,
         controller.signal
       );
-      if (generation !== current.generation || controller.signal.aborted) return;
+      if (generation !== current.generation || controller.signal.aborted) return false;
       page = databases;
       connectionContext.value = { database: databases.database || "", schema: databases.schema || "" };
       emit("defaultContext", { ...connectionContext.value });
       items = databases.items.map((database) => databaseNode(database.name));
     } else if (current.type === "database") {
       if (!append) await negotiate(current.database, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) return false;
       if (databaseNamespace.value) {
         items = groups(current.database, current.database);
         page = { items: [], has_more: false };
@@ -348,7 +359,7 @@ async function load(current: Node, append = false) {
       page = objects;
       items = objects.items.map(entry);
     }
-    if (generation !== current.generation || controller.signal.aborted) return;
+    if (generation !== current.generation || controller.signal.aborted) return false;
     const defaultDatabase = connectionContext.value.database;
     if (current.type === "connection" && defaultDatabase && !items.some((item) => item.database === defaultDatabase))
       items.unshift(
@@ -364,12 +375,17 @@ async function load(current: Node, append = false) {
     current.loaded = true;
     if (current.type === "connection") selectDefaultDatabase();
     syncSelection();
+    completed = true;
   } catch (cause) {
     if (!controller.signal.aborted && generation === current.generation) current.error = chenErrorText(cause, t);
   } finally {
     controllers.delete(controller);
     if (generation === current.generation) current.loading = false;
   }
+  if (completed && !unmounted && current === root.value && searching.value && current.more && !current.error) {
+    void loadAllDatabases();
+  }
+  return completed;
 }
 function expandable(current: Node) {
   return current.type !== "object" && (current.type !== "recent" || current.children.length > 0);
@@ -379,7 +395,34 @@ async function toggle(current: Node) {
   current.expanded = !current.expanded;
   if (current.expanded) await resumeExpanded(current);
 }
+async function loadAllDatabases() {
+  if (loadingAllDatabases) return;
+  loadingAllDatabases = true;
+  try {
+    while (props.ready && searching.value && !root.value.loading && !root.value.error) {
+      if (unmounted) break;
+      const append = root.value.loaded;
+      if (append && !root.value.more) break;
+      if (!(await load(root.value, append))) break;
+    }
+  } finally {
+    loadingAllDatabases = false;
+  }
+}
+async function openDatabase(current: Node) {
+  browsingSelection = current.id;
+  root.value.expanded = true;
+  current.expanded = true;
+  await toggleSearch();
+  await nextTick();
+  tree.value?.querySelector<HTMLElement>("[data-tree-node][data-active]")?.scrollIntoView({ block: "center" });
+  await resumeExpanded(current);
+}
 function select(current: Node, event: MouseEvent) {
+  if (searching.value && current.type === "database") {
+    void openDatabase(current);
+    return;
+  }
   selected.value = current.id;
   if (searchOpen.value && !searchScope.value.database && current.database) searchScope.value = context(current);
   // A native double click produces two clicks. Expand once, never run a query here.
@@ -692,7 +735,8 @@ async function keydown(event: KeyboardEvent, current: Node) {
   if (event.key === "Home") void focusNode(0);
   if (event.key === "End") void focusNode(focusable.value.length - 1);
   if (event.key === "Enter") {
-    if (current.object || current.type === "schema") activate(current);
+    if (searching.value && current.type === "database") void openDatabase(current);
+    else if (current.object || current.type === "schema") activate(current);
     else void toggle(current);
   }
   if (event.key === " ") selected.value = current.id;
@@ -771,6 +815,7 @@ watch([search, searchKind], () => {
   searchNode.value.more = false;
   searchNode.value.loading = false;
   searchNode.value.error = "";
+  if (searching.value) void loadAllDatabases();
   if (searching.value && props.ready && searchScope.value.database) {
     searchNode.value.loading = true;
     searchTimer = setTimeout(runSearch, 250);
@@ -818,8 +863,10 @@ watch(
         for (const child of current.children) cancel(child);
       }
       cancel(root.value);
-    } else if (searching.value) void runSearch();
-    else void resumeExpanded(root.value);
+    } else if (searching.value) {
+      void loadAllDatabases();
+      void runSearch();
+    } else void resumeExpanded(root.value);
   }
 );
 watch(
@@ -832,6 +879,7 @@ watch(
   }
 );
 onBeforeUnmount(() => {
+  unmounted = true;
   contextController?.abort();
   clearTimeout(searchTimer);
   searchController?.abort();
@@ -950,13 +998,15 @@ onBeforeUnmount(() => {
       <SideBarSearchInput
         ref="searchInput"
         v-model="search"
-        :placeholder="t('Chen.ProgramFind')"
+        :placeholder="t(searchKinds.length > 2 ? 'Chen.ProgramFind' : 'Chen.GoV1FindTableOrDatabase')"
         :clear-label="t('Chen.GoV1ClearSearch')"
-        :disabled="!searchScope.database"
         @keydown.down="focusSearchResults"
       />
     </div>
-    <p v-if="searchOpen && !searchScope.database" class="shrink-0 px-4 py-3 text-center text-xs text-muted">
+    <p
+      v-if="searchOpen && !searchScope.database && !databaseMatches.length"
+      class="shrink-0 px-4 py-3 text-center text-xs text-muted"
+    >
       {{ t("Chen.SelectDatabaseAction") }}
     </p>
     <p
@@ -1008,7 +1058,7 @@ onBeforeUnmount(() => {
             @keydown.self="keydown($event, row.node)"
           >
             <button
-              v-if="expandable(row.node)"
+              v-if="expandable(row.node) && !(searching && row.node.type === 'database')"
               type="button"
               tabindex="-1"
               class="flex size-5 shrink-0 items-center justify-center"

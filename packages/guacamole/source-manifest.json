@@ -202,8 +202,16 @@
       "path": "patches/SessionRecording.patch"
     },
     {
+      "source": "modules/StringWriter.js",
+      "path": "patches/StringWriter.patch"
+    },
+    {
       "source": "modules/Tunnel.js",
       "path": "patches/Tunnel.patch"
+    },
+    {
+      "source": "modules/UTF8Parser.js",
+      "path": "patches/UTF8Parser.patch"
     }
   ],
   "licenses": [

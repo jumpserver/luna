@@ -10,6 +10,8 @@
     "Task": "任务编号：{id}"
   },
   "Monitor": {
+    "Pause": "暂停",
+    "Resume": "恢复",
     "Unavailable": "会话已结束或不支持监控。",
     "PauseSent": "暂停任务已发送",
     "ResumeSent": "恢复任务已发送"
@@ -24,6 +26,7 @@
     "Play": "播放",
     "Pause": "暂停",
     "Restart": "重新播放",
+    "Markers": "录像标记",
     "HistoryCommands": "历史命令",
     "Playlist": "播放列表",
     "SearchCommands": "搜索命令...",
@@ -2393,7 +2396,20 @@
     "factIndexCondition": "索引条件",
     "factFilter": "筛选条件",
     "factOutput": "输出",
-    "factStartupCost": "启动成本"
+    "factStartupCost": "启动成本",
+    "summary": "概要表",
+    "database": "数据库",
+    "version": "版本",
+    "nodes": "节点",
+    "rawFormat": "原始格式",
+    "rawTruncated": "原始计划已截断",
+    "step": "层级 / 步骤",
+    "operation": "操作",
+    "object": "对象",
+    "keyDetail": "关键属性",
+    "noDetails": "没有其他节点详情",
+    "costMeaning": "成本含义",
+    "mixedCostMeaning": "各节点的成本含义不同"
   },
   "Chen": {
     "ProgramRelated": "关联对象",
@@ -2744,6 +2760,10 @@
     "CloseLogConsole": "关闭日志控制台",
     "NoSessionLogs": "此数据库会话暂无日志。",
     "SaveSql": "保存 SQL",
+    "ShareSqlWithEveryone": "与所有人共享",
+    "ReplaceSql": "替换",
+    "ReplaceSqlConfirm": "你已有名为 {name} 的已保存 SQL。是否用编辑器中的 SQL 替换其内容？",
+    "SaveSqlNameConflict": "你已有名为 {name} 的其他类型已保存脚本，请使用其他名称。",
     "SelectSql": "选择 SQL",
     "NoSavedSql": "暂无已保存的 SQL。",
     "Content": "内容",
@@ -2950,6 +2970,7 @@
     "GoV1Connecting": "正在认证并连接数据库…",
     "GoV1ConnectionFailed": "数据库连接失败",
     "GoV1FindTable": "查找表或视图",
+    "GoV1FindTableOrDatabase": "查找数据库、表或视图",
     "GoV1FindTableHint": "输入表名或视图名的一部分即可搜索",
     "GoV1NoRelations": "没有匹配的表或视图",
     "GoV1Database": "数据库",

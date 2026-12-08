@@ -1,3 +1,5 @@
+import { connectorUrl, getWebSitePrefix } from "@jumpserver/connectors-core/useConnectorEndpoint";
+
 const LION_SEGMENT = "/lion";
 const LION_MARKER = `${LION_SEGMENT}/`;
 const ABSOLUTE_URL_PATTERN = /^(?:[a-z][a-z\d+\-.]*:)?\/\//i;
@@ -36,7 +38,7 @@ const resolveRuntimeBase = () => {
   prefix = trimTrailingSlash(prefix);
 
   return {
-    prefix,
+    prefix: pathname.split("/").includes("luna") ? getWebSitePrefix(pathname) : prefix,
     // Lion 服务由 Koko 承载，API/WS 使用站点根路径，不带 Luna 页面前缀。
     lionBase: "/koko/lion/"
   };
@@ -105,7 +107,11 @@ export function withLionUrl(path: string, baseUrl = BASE_URL): string {
     return path;
   }
 
-  return `${normalizeOrigin(baseUrl)}${withLionPath(path)}`;
+  const target = new URL(baseUrl, window.location.origin);
+  const lionPath = withLionPath(path);
+  return configuredLionBase && configuredLionBase !== "/"
+    ? target.origin + lionPath
+    : connectorUrl(target.href, lionPath);
 }
 
 export function withBaseWsUrl(path: string, baseUrl = BASE_URL): string {
@@ -121,5 +127,5 @@ export function withLionWsUrl(path: string, baseUrl = BASE_URL): string {
     return path;
   }
 
-  return `${toWsOrigin(baseUrl)}${withLionPath(path)}`;
+  return withLionUrl(path, baseUrl).replace(/^http/i, "ws");
 }

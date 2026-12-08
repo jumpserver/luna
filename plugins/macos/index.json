@@ -2,6 +2,11 @@
   "version": 1,
   "plugins": [
     {
+      "id": "macos.jumpvnc",
+      "name": "jumpvnc",
+      "category": "remotedesktop"
+    },
+    {
       "id": "macos.another-redis",
       "name": "another_redis",
       "category": "databases"

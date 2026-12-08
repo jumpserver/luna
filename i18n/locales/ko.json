@@ -10,6 +10,8 @@
     "Task": "작업 ID: {id}"
   },
   "Monitor": {
+    "Pause": "일시 중지",
+    "Resume": "복구",
     "Unavailable": "세션이 종료되었거나 모니터링할 수 없습니다.",
     "PauseSent": "일시 중지 작업을 전송했습니다",
     "ResumeSent": "재개 작업을 전송했습니다"
@@ -24,6 +26,7 @@
     "Play": "재생",
     "Pause": "일시 중지",
     "Restart": "다시 재생",
+    "Markers": "녹화 마커",
     "HistoryCommands": "명령 기록",
     "Playlist": "재생 목록",
     "SearchCommands": "명령 검색...",
@@ -2216,7 +2219,20 @@
     "factIndexCondition": "인덱스 조건",
     "factFilter": "필터",
     "factOutput": "출력",
-    "factStartupCost": "시작 비용"
+    "factStartupCost": "시작 비용",
+    "summary": "요약",
+    "database": "데이터베이스",
+    "version": "버전",
+    "nodes": "노드",
+    "rawFormat": "원본 형식",
+    "rawTruncated": "원본 실행 계획이 잘렸습니다",
+    "step": "단계",
+    "operation": "작업",
+    "object": "객체",
+    "keyDetail": "주요 속성",
+    "noDetails": "추가 노드 세부 정보가 없습니다",
+    "costMeaning": "비용 의미",
+    "mixedCostMeaning": "비용 의미는 노드마다 다릅니다"
   },
   "Chen": {
     "ProgramRelated": "관련 객체",
@@ -2609,6 +2625,10 @@
     "CloseLogConsole": "로그 콘솔 닫기",
     "NoSessionLogs": "이 데이터베이스 세션에 로그가 없습니다.",
     "SaveSql": "SQL 저장",
+    "ShareSqlWithEveryone": "모두와 공유",
+    "ReplaceSql": "바꾸기",
+    "ReplaceSqlConfirm": "{name} 이름의 저장된 SQL이 이미 있습니다. 편집기의 SQL로 내용을 바꾸시겠습니까?",
+    "SaveSqlNameConflict": "다른 유형에 {name} 이름의 저장된 스크립트가 이미 있습니다. 다른 이름을 사용하세요.",
     "SelectSql": "SQL 선택",
     "NoSavedSql": "저장된 SQL이 없습니다.",
     "Content": "내용",
@@ -2815,6 +2835,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "테이블 또는 뷰 이름의 일부를 입력해 검색하세요.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

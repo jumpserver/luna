@@ -345,6 +345,24 @@ describe("API error summaries", () => {
     expect(userInfoStore.setUserLoggedIn).not.toHaveBeenCalled();
   });
 
+  it("lets the web session guard handle an anonymous status response despite a cached login", async () => {
+    userInfoStore.loggedIn = true;
+    const fetch = vi.fn(async () => Response.json({ code: "not_authenticated" }, { status: 401 }));
+    vi.stubGlobal("useEventBus", () => ({ emit: vi.fn() }));
+    vi.stubGlobal("redirectToWebLogin", vi.fn());
+    vi.stubGlobal("isDesktopRuntime", () => false);
+    vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+    vi.stubGlobal("getWebApiHeaders", () => ({}));
+    vi.stubGlobal("fetch", fetch);
+    const path = "/api/v1/authentication/web-session/status/";
+    await expect(apiRequest({ method: "GET", path })).rejects.toMatchObject({
+      status: 401,
+      data: { code: "not_authenticated" }
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(path, expect.anything());
+    expect(userInfoStore.setUserLoggedIn).not.toHaveBeenCalled();
+  });
+
   it("leaves desktop expiry handling to the main process account-scoped event", async () => {
     const emit = vi.fn();
     vi.stubGlobal("isDesktopRuntime", () => true);

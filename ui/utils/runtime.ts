@@ -1,4 +1,9 @@
+import { getWebSitePrefix } from "@jumpserver/connectors-core/useConnectorEndpoint";
+
+export { getWebSitePrefix };
 export type DesktopRuntime = "electron" | "web";
+
+const DESKTOP_APP_SCHEME = "jms-app:";
 
 export const getDesktopRuntime = (): DesktopRuntime => {
   if (!import.meta.client) return "web";
@@ -10,6 +15,18 @@ export const getDesktopRuntime = (): DesktopRuntime => {
 
 export const isDesktopRuntime = () => getDesktopRuntime() !== "web";
 export const isElectronRuntime = () => getDesktopRuntime() === "electron";
+export const isDesktopClient = () => {
+  if (!import.meta.client) return false;
+  if (isDesktopRuntime() || globalThis.location?.protocol === DESKTOP_APP_SCHEME) return true;
+  // The HTTP development renderer only injects preload into the main frame.
+  if (!import.meta.dev || window.parent === window) return false;
+  try {
+    const parent = window.parent as Window & { __JMS_DESKTOP__?: { runtime?: string } };
+    return parent.location.origin === window.location.origin && parent.__JMS_DESKTOP__?.runtime === "electron";
+  } catch {
+    return false;
+  }
+};
 export const isMobileDevice = () => {
   const nav = globalThis.navigator;
   return (
@@ -124,28 +141,24 @@ const joinPrefixedPath = (basePath: string, targetPath: string) => {
   return `${joinedPath.replace(/\/{2,}/g, "/")}${suffix}`;
 };
 
-export const getWebSitePrefix = (pathname = window.location.pathname) => {
-  const globalBase = (window as any).__BASE_PATH__;
-  if (typeof globalBase === "string") return globalBase.replace(/\/+$/, "");
-
-  const segments = pathname.split("/").filter(Boolean);
-  const lunaIndex = segments.indexOf("luna");
-
-  if (lunaIndex <= 0) return "";
-
-  return `/${segments.slice(0, lunaIndex).join("/")}`;
-};
-
 export const withWebSitePrefix = (path: string, pathname = window.location.pathname) => {
   return joinPrefixedPath(getWebSitePrefix(pathname) || "/", path);
 };
 
-export const getWebAppBasePath = (pathname = window.location.pathname) => {
-  const globalLunaBase = (window as any).__LUNA_BASE__;
+export const getWebAppBasePath = (pathname = window.location.pathname, appBase = "/luna/") => {
+  const globalLunaBase = (globalThis.window as (Window & { __LUNA_BASE__?: string }) | undefined)?.__LUNA_BASE__;
   if (typeof globalLunaBase === "string") return normalizeBasePath(globalLunaBase);
 
-  return joinPrefixedPath(getWebSitePrefix(pathname) || "/", "/luna/");
+  return joinPrefixedPath(getWebSitePrefix(pathname) || "/", normalizeBasePath(appBase));
 };
+
+export function getRendererAppBasePath(location: Pick<Location, "protocol" | "pathname">) {
+  if (location.protocol === DESKTOP_APP_SCHEME) return "/";
+  const base = location.pathname.split("/").includes("luna")
+    ? "/luna/"
+    : globalThis.window?.__NUXT__?.config?.app?.baseURL || "/";
+  return getWebAppBasePath(location.pathname, base);
+}
 
 export const isWebAuthPath = (pathname = window.location.pathname) => {
   const normalizedPath = pathname.replace(/\/{2,}/g, "/");

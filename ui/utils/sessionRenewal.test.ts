@@ -11,17 +11,20 @@ const install = (await import("../plugins/session-renewal.client")).default as u
 
 const events = ["keydown", "pointerdown", "pointermove", "wheel"];
 let route: { path: string };
+let webSession: { missingSession?: object };
 let clock: number;
 let dispose: () => void;
 let listeners: Map<string, { callback: EventListener; signal: AbortSignal }>;
 
 beforeEach(() => {
   route = reactive({ path: "/" });
+  webSession = {};
   clock = 0;
   listeners = new Map();
   mocks.store.loggedIn = true;
   mocks.request.mockReset().mockResolvedValue(null);
   vi.stubGlobal("useRoute", () => route);
+  vi.stubGlobal("useWebSessionLock", () => ({ state: { value: webSession } }));
   vi.stubGlobal("document", {
     addEventListener: (type: string, callback: EventListener, options: AddEventListenerOptions) => {
       listeners.set(type, { callback, signal: options.signal! });
@@ -84,6 +87,16 @@ it.each([
   mocks.store.loggedIn = loggedIn;
   for (const type of events) activity(type, trusted);
   expect(mocks.request).not.toHaveBeenCalled();
+});
+
+it("ignores token-only activity even with a persisted logged-in profile", () => {
+  webSession.missingSession = {};
+  route.path = "/koko/connect";
+  activity();
+  expect(mocks.request).not.toHaveBeenCalled();
+  delete webSession.missingSession;
+  activity();
+  expect(mocks.request).toHaveBeenCalledOnce();
 });
 
 it("keeps the shared throttle and in-flight guard for managed activity", async () => {

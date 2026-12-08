@@ -55,6 +55,28 @@ export function resolveEndpointUrl(
   return url.origin;
 }
 
+export const getWebSitePrefix = (pathname = globalThis.window?.location?.pathname || "/") => {
+  const globalBase = (globalThis.window as (Window & { __BASE_PATH__?: string }) | undefined)?.__BASE_PATH__;
+  if (typeof globalBase === "string") return globalBase.replace(/\/+$/, "");
+
+  const segments = pathname.split("/").filter(Boolean);
+  const lunaIndex = segments.indexOf("luna");
+
+  if (lunaIndex <= 0) return "";
+
+  return `/${segments.slice(0, lunaIndex).join("/")}`;
+};
+
+// Only a connector on the page's origin inherits its reverse-proxy mount.
+export function connectorUrl(endpoint: string, path: string) {
+  if (!endpoint) return path;
+  const url = new URL(endpoint);
+  const prefix =
+    url.pathname.replace(/\/+$/, "") || (url.origin === globalThis.window?.location?.origin ? getWebSitePrefix() : "");
+  if (!prefix || path === prefix || path.startsWith(`${prefix}/`)) return url.origin + path;
+  return url.origin + prefix + path;
+}
+
 export function resolveWsUrl(component: JmsComponent, wsRoute: string, ctx: ConnectorSessionContext) {
   if (component === "chen") throw new Error("Chen uses HTTP and SSE");
   const params = buildWsQueryParams({
@@ -63,11 +85,11 @@ export function resolveWsUrl(component: JmsComponent, wsRoute: string, ctx: Conn
     disableautohash: ctx.disableAutoHash,
     ...ctx.wsQuery
   });
-  const wsBase = toWsOrigin(ctx.endpointUrl || (import.meta.client ? window.location.origin : ""));
+  const endpoint = ctx.endpointUrl || (import.meta.client ? window.location.origin : "");
   const type = ctx.wsQuery?.type;
   if ((component === "koko" || component === "lion") && (type === "monitor" || type === "share")) {
     if (type === "share") params.set("component", component);
-    return `${wsBase}/koko/ws/${type}/?${params.toString()}`;
+    return toWsOrigin(connectorUrl(endpoint, `/koko/ws/${type}/?${params.toString()}`));
   }
-  return `${wsBase}${WS_PREFIX[component]}${wsRoute}/?${params.toString()}`;
+  return toWsOrigin(connectorUrl(endpoint, `${WS_PREFIX[component]}${wsRoute}/?${params.toString()}`));
 }

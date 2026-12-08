@@ -2,9 +2,9 @@
 
 Luna 工作区中的独立 Electron 浏览器，用于替换内置 Chrome。Tinker 仍负责 RemoteApp 启动，浏览器直接复用 `packages/web-proxy` 的代填、登录脚本、交互区域、成功 selector 和安全输入控制。客户端也使用同一份实现。Applet 清单及其发布包由 `jumpserver/terminal/applets` 维护；本仓库只构建可部署的 WebLite 应用安装包。
 
-直接运行 `weblite.exe` 且不传入 Tinker 启动管道时，会打开轻量浏览模式。地址栏支持输入 HTTP/HTTPS 地址，并保留后退、前进和刷新；该模式不读取账号凭据、不连接 Koko，也不启用 Web 录像。收到 Tinker 启动参数时，地址栏仍保持只读，并继续执行资产白名单与安全登录约束。
+直接运行 `weblite.exe` 且不传入 Tinker 启动管道时，会打开轻量浏览模式。地址栏支持输入 HTTP/HTTPS 地址，并保留后退、前进和刷新；该模式不读取账号凭据、不连接 Koko，也不启用 Web 录像。收到 Tinker 启动参数时，地址栏只读，显示当前页面的完整 URL，并随登录重定向更新，导航继续执行白名单与安全登录约束。
 
-Applet 清单声明 `exec_type: exe` 和 `stdin: true`，接收通用 `AppletArgs` JSON。WebLite 从 `asset.address` 解析地址并自动打开、显示到地址栏；即使 `autofill` 为 `none`，也不需要手工输入地址。如果启动后显示 JumpServer 官网且地址栏可编辑，说明进入了独立浏览模式，应检查清单的 `stdin: true` 是否生效、Tinker 是否支持通用 JSON 启动管道。MSI 部署的清单固定指向 `%ProgramFiles%/JumpServer/WebLite/weblite.exe`，直接运行 Electron 并保留启动管道和进程生命周期；不再经过额外启动器，升级无需修改可执行文件路径。
+Applet 清单声明 `exec_type: exe` 和 `stdin: true`，接收通用 `AppletArgs` JSON。WebLite 从 `asset.address` 解析并打开完整地址；即使 `autofill` 为 `none`，也不需要手工输入地址。如果启动后显示 JumpServer 官网且地址栏可编辑，说明进入了独立浏览模式，应检查清单的 `stdin: true` 是否生效、Tinker 是否支持通用 JSON 启动管道。MSI 部署的清单固定指向 `%ProgramFiles%/JumpServer/WebLite/weblite.exe`，直接运行 Electron 并保留启动管道和进程生命周期；不再经过额外启动器，升级无需修改可执行文件路径。
 
 Windows 上 Electron 将 `process.stdin` 替换为空流，WebLite 必须直接读取继承的标准输入描述符 `0`。未包含此修复的版本即使收到正确的 Applet 管道，也会误进独立浏览模式并打开官网。
 
@@ -24,7 +24,7 @@ Core 连接令牌 → Tinker 领取并消费令牌
 
 通用 Applet 启动只使用直连模式。WebLite 不连接 Koko、不启动自身 Web 录像，也不创建第二个 Web 审计会话。发布机必须能够访问资产和登录流程中的 SSO 地址。
 
-访问白名单、脚本模式、成功选择器和交互区域选择器属于 XPack 功能，需要有效的企业版许可证。基础代填不受影响。Core 在保存配置和验证连接令牌时检查许可证；无有效许可证时，使用已有高级配置的连接也会被拒绝，不会自动忽略白名单或验证区域。这些限制需要配套更新 Core、Lina 和 Luna。
+社区版和企业版均可配置 Website 资产的访问白名单和基础代填。配置资产的脚本模式、成功选择器和交互区域选择器需要有效的企业版许可证。
 
 Tinker 原样传入 `asset`、`account`、`platform` 等通用连接数据，不识别 Applet 名称、不组装 Web 专属参数。WebLite 优先使用 `asset.spec_info` 的登录配置，未设置代填模式时回退到对应平台协议配置；安全模式来自平台配置，匿名账号 `@ANON` 关闭代填。数据通过管道传入，不进入命令行或环境变量。主进程读取并校验启动管道，渲染进程只获得显示配置。凭据只允许在资产或脚本明确指定的 origin 领取一次，关闭、失败或完成登录时释放引用。每次启动使用独立临时 profile 和内存网站 session，可并发运行。
 
@@ -40,6 +40,16 @@ RDP 录像保持原有行为，会记录交互验证区域。WebLite 中的账�
 
 WebLite 保留旧的 `target_url` / `login` JSON 输入兼容，以便分阶段升级；新 Tinker 只按清单发送通用 `AppletArgs`。旧的代理和录像字段会被忽略，WebLite 始终直连资产，当前 Core/Tinker 不再提供 Web Proxy 地址或 Web 录像部署选项。
 
+## 代填调试日志
+
+WebLite 和桌面客户端共用代填阶段日志。WebLite 默认不写调试文件。排查发布机闪退时，给启动 WebLite 的进程设置环境变量 `WEBLITE_DEBUG_DIR`，值为会话账号可写的本地绝对目录，例如 `C:\WebLiteLogs`。确保新启动的 Tinker 会话继承此变量，并限制目录访问权限。每个进程同步写入独立的 `weblite-<时间戳>-<进程号>.log`，关闭窗口后仍会保留。排查结束后取消变量并清理文件。目录不可写时会输出警告，连接仍可继续。
+
+默认不显示代填诊断弹窗，开启日志也不会暂停登录。需要交互排查时，仅对本次测试进程传入 `--web-autofill-alerts`。WebLite 和桌面客户端只在捕获到当前会话的异常时弹窗。主进程在原生调用中直接退出时可能来不及弹窗。WebLite 不读取或展示上一次运行的诊断信息。多人共用发布机时，请为各账号配置独立且限制访问权限的日志目录，不要在公共启动参数中启用弹窗。
+
+手动启动时也可以用 `--enable-logging` 将阶段输出到控制台。只需提供与本次连接相关的 `web proxy autofill` 行，避免分享原始启动参数或 Chromium 完整日志。最后一个阶段表示进程执行到的位置，不能单独证明崩溃原因。
+
+`capturePage` 在代填前截取登录页预览，随后客户端隐藏真实页面，再领取凭据。预览只用于界面展示，调试文件不包含截图、登录参数或页面内容。匿名访问跳过该预览。WebLite 自身不启动 Web 录像。
+
 ## 构建与验证
 
 在 Luna 仓库根目录：
@@ -54,7 +64,7 @@ pnpm --dir electron test:web-proxy:interaction
 pnpm weblite:package
 ```
 
-`test:runtime` 启动真实 Electron，使用本地测试站验证资产地址自动打开（含查询参数和片段）、Applet 地址栏只读、无账号代填和匿名账号的地址启动、平台配置回退、无 Koko 的基本/脚本登录、同名账号空密码代填、延迟分块启动管道、隐藏成功元素的处理、IPC 隔离和窗口退出，还会验证旧版代理/录像参数不会启用 Koko，渲染进程无法启动 Web 录像。HTTPS 用例使用 OpenSSL 临时生成自签名证书，验证自动登录和独立浏览，需要测试环境提供 `openssl`。交互回归覆盖验证码输入、按钮点击、拖动、失败后再次验证及脚本流程。
+`test:runtime` 启动真实 Electron，使用本地测试站验证资产地址自动打开（含查询参数和片段）、托管地址栏跟随重定向显示完整地址、独立浏览地址栏保留完整地址、无账号代填和匿名账号的地址启动、平台配置回退、无 Koko 的基本/脚本登录、同名账号空密码代填、延迟分块启动管道、隐藏成功元素的处理、IPC 隔离和窗口退出，还会验证旧版代理/录像参数不会启用 Koko，渲染进程无法启动 Web 录像。HTTPS 用例使用 OpenSSL 临时生成自签名证书，验证自动登录和独立浏览，需要测试环境提供 `openssl`。交互回归覆盖验证码输入、按钮点击、拖动、失败后再次验证及脚本流程。
 
 设置环境变量 `WEBLITE_EXECUTABLE` 为打包后的实际 `weblite.exe` 绝对路径，再运行 `test:runtime`，可对独立包执行同一套启动管道回归，避免仅测试内存流而漏掉 Windows / Electron 的标准输入差异。
 
@@ -71,4 +81,4 @@ Windows 签名复用 `scripts/windows-sign.ts` 和 `scripts/sign-ci.ps1`，仅�
 3. 发布 Core 和 Lina 的配套变更。Core 默认安装 `weblite`，不再安装 Chrome applet 或 Chrome/ChromeDriver；迁移 `0012_retire_builtin_chrome` 停用已有内置 Chrome，保留其配置和发布记录。
 4. 同时部署新版 Tinker、新版 WebLite 和含 `stdin: true` 的 Applet 清单，选择新连接方式验证。旧 WebLite 不识别通用参数，不能只更新 Tinker 和清单。这里的本地构建不会执行数据库迁移、发布资源或升级 Windows 发布机。
 
-首版沿用共享浏览器能力：支持主页面及同一窗口内的 SSO 跳转；旧 Chrome 的 `select_frame`、独立弹窗登录没有迁入，遇到不支持的脚本会明确失败。直连模式不自动建立资产网关隧道，需要发布机网络可达。Windows RemoteApp 的焦点、并发、实际 RDP 录像和发布机安装仍需在 Windows 环境联调。
+共享浏览器支持登录完成后的 `window.open`、`target="_blank"` 链接和表单，作为同一窗口内的子标签页打开。父页面保持运行，子页保留 Chromium 的 `opener`、`postMessage` 和同会话 Cookie；子页沿用资产白名单、安全模式、代理和证书策略。每个会话最多 16 个页面，结束会话会关闭全部子页。WebLite 沿用 RDP 录像；桌面 Website 录像在同一视频时间线中记录当前选中的页面，后台子页保持运行但不单独录制。登录代填期间仍禁止弹窗；旧 Chrome 的 `select_frame`、独立弹窗登录没有迁入，遇到不支持的脚本会明确失败。直连模式不自动建立资产网关隧道，需要发布机网络可达。Windows RemoteApp 的焦点、并发、实际 RDP 录像和发布机安装仍需在 Windows 环境联调。

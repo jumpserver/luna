@@ -1,24 +1,31 @@
 import type { SqlSnippetListParams, SqlSnippetPayload } from "~/composables/useApiRequest";
 
 import { getCurrentScope, onScopeDispose, ref, watch } from "vue";
-import { createSqlSnippet, deleteSqlSnippet, getSqlSnippets } from "~/composables/useApiRequest";
+import { createSqlSnippet, deleteSqlSnippet, getSqlSnippets, updateSqlSnippet } from "~/composables/useApiRequest";
 
 export interface ChenSqlSnippet {
   id: string;
   name: string;
   args: string;
   module: string;
+  shared: boolean;
 }
+
+// "exists": the user already has a snippet with that name in the same module and did not ask to replace it.
+// "conflict": the user already has a snippet with that name in another module, so it must not be overwritten.
+export type ChenSqlSnippetSaveResult = "created" | "replaced" | "exists" | "conflict";
 
 interface ChenSqlSnippetRequests {
   list: (query: SqlSnippetListParams) => Promise<unknown>;
   create: (payload: SqlSnippetPayload) => Promise<unknown>;
+  update: (id: string, payload: Required<SqlSnippetPayload>) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
 }
 
 const defaultRequests: ChenSqlSnippetRequests = {
   list: getSqlSnippets,
   create: createSqlSnippet,
+  update: updateSqlSnippet,
   remove: deleteSqlSnippet
 };
 
@@ -40,20 +47,23 @@ function snippetCount(value: unknown, fallback: number) {
   return Number.isInteger(count) && count >= 0 ? count : fallback;
 }
 
+function toChenSqlSnippet(raw: any): ChenSqlSnippet | null {
+  const id = String(raw?.id || "");
+  if (!id) return null;
+
+  return {
+    id,
+    name: String(raw?.name || id),
+    args: String(raw?.args || ""),
+    module: snippetModuleValue(raw?.module),
+    shared: snippetModuleValue(raw?.scope) === "public"
+  };
+}
+
 export function normalizeChenSqlSnippets(value: unknown, dbType: string): ChenSqlSnippet[] {
   return rawSnippetList(value).flatMap((raw): ChenSqlSnippet[] => {
-    const id = String(raw?.id || "");
-    const module = snippetModuleValue(raw?.module);
-    if (!id || module !== dbType) return [];
-
-    return [
-      {
-        id,
-        name: String(raw?.name || id),
-        args: String(raw?.args || ""),
-        module
-      }
-    ];
+    const snippet = toChenSqlSnippet(raw);
+    return snippet && snippet.module === dbType ? [snippet] : [];
   });
 }
 
@@ -112,12 +122,38 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     }
   }
 
-  async function save(name: string, args: string) {
+  // The core keeps (name, creator) unique across all modules, so look up the
+  // user's own snippet by name without restricting to the current module.
+  async function findOwn(name: string) {
+    const data = await requests.list({ name, only_mine: true, limit: pageSize, offset: 0, order: "-date_updated" });
+    const match = rawSnippetList(data).find((raw) => String(raw?.id || "") && String(raw?.name || "") === name);
+    return match ? toChenSqlSnippet(match) : undefined;
+  }
+
+  // Saved SQL is private unless the user chooses to share it: the core
+  // creates ad hoc scripts as public by default. Replacing keeps a shared
+  // snippet shared.
+  async function save(
+    name: string,
+    args: string,
+    shared = false,
+    replace = false
+  ): Promise<ChenSqlSnippetSaveResult | undefined> {
     if (saving.value) return;
     const started = generation;
+    const module = getDbType();
     saving.value = true;
     try {
-      return await requests.create({ name, args, module: getDbType() });
+      const existing = await findOwn(name);
+      if (existing && existing.module !== module) return "conflict";
+      if (existing && !replace) return "exists";
+      if (existing) {
+        const scope = shared || existing.shared ? "public" : "private";
+        await requests.update(existing.id, { name, args, module, scope });
+        return "replaced";
+      }
+      await requests.create({ name, args, module, scope: shared ? "public" : "private" });
+      return "created";
     } finally {
       if (started === generation) saving.value = false;
     }

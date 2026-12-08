@@ -73,6 +73,28 @@ export function chenPlanNodeKeyFacts(node: ChenPlanNode): ChenPlanFact[] {
   return detail ? [{ key: "Detail", value: detail }] : [];
 }
 
+const PLAN_FACT_LABEL_KEYS: Record<string, string> = {
+  "Join Type": "ExecutionPlan.factJoinType",
+  "Sort Key": "ExecutionPlan.factSortKey",
+  Strategy: "ExecutionPlan.factStrategy",
+  "Group Key": "ExecutionPlan.factGroupKey",
+  "Index Name": "ExecutionPlan.factIndexName",
+  "CTE Name": "ExecutionPlan.factCteName",
+  "Subplan Name": "ExecutionPlan.factSubplanName",
+  "Parent Relationship": "ExecutionPlan.factParentRelationship",
+  "Hash Cond": "ExecutionPlan.factHashCondition",
+  "Join Filter": "ExecutionPlan.factJoinFilter",
+  "Merge Cond": "ExecutionPlan.factMergeCondition",
+  "Index Cond": "ExecutionPlan.factIndexCondition",
+  Filter: "ExecutionPlan.factFilter",
+  Output: "ExecutionPlan.factOutput",
+  "Startup Cost": "ExecutionPlan.factStartupCost"
+};
+
+export function chenPlanFactLabelKey(key: string): string | undefined {
+  return PLAN_FACT_LABEL_KEYS[key];
+}
+
 export function chenPlanNodeIcon(nodeType: ChenNormalizedNodeType): string {
   switch (nodeType) {
     case "SCAN":

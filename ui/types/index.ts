@@ -289,6 +289,7 @@ interface AssetTreeChoice {
 }
 
 interface AssetTreeNodeData {
+  icon_url?: string;
   id?: string;
   org_id?: string;
   name?: string;
@@ -406,6 +407,7 @@ export interface PersonalAssetCredential {
 }
 
 export interface RawAssetData {
+  icon_url?: string;
   id: string;
   name?: string;
   address?: string;
@@ -430,6 +432,7 @@ export interface RawAssetData {
 export type AssetDetailField = string | { name?: string; value?: string; label?: string };
 
 export interface AssetDetail {
+  icon_url?: string;
   id?: string;
   name?: string;
   address?: string;
@@ -465,6 +468,7 @@ export interface AssetDetail {
 }
 
 export interface AssetItem {
+  icon_url?: string;
   id: string;
   name: string;
   address: string;

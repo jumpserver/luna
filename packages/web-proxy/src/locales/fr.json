@@ -111,6 +111,7 @@
     "ResumeVerification": "Poursuivre la vérification",
     "Return": "Retour",
     "ConnectionFailed": "Échec de la connexion",
+    "EnterpriseLicenseRequired": "Cette fonctionnalité web nécessite une licence Enterprise Edition valide",
     "SecureLoginPreview": "Aperçu de la page pendant la connexion sécurisée",
     "Reconnect": "Reconnecter",
     "VerificationCollapsed": "La zone de vérification est réduite. Cliquez sur « Poursuivre la vérification » pour reprendre.",
@@ -128,6 +129,12 @@
     "ScriptElementChanged": "L’élément a changé avant l’exécution. Reconnectez-vous",
     "ScriptVerificationRequired": "Effectuez la vérification pour poursuivre le script",
     "ScriptVerificationTimeout": "Délai de vérification manuelle dépassé à l’étape",
-    "ScriptStepRunning": "Exécution de l’étape du script de connexion"
+    "ScriptStepRunning": "Exécution de l’étape du script de connexion",
+    "Pages": "Pages du site",
+    "NewPage": "Nouvelle page",
+    "ClosePage": "Fermer la page",
+    "PopupLimitReached": "Trop de pages du site (16 maximum)",
+    "AutofillNativeFailure": "Une opération du navigateur a échoué pendant le remplissage automatique. Si le problème persiste, transmettez les détails ci-dessous à votre administrateur.",
+    "AutofillPreviewFailure": "L’aperçu de la page de connexion est indisponible. Le remplissage automatique continuera une fois la page masquée."
   }
 }

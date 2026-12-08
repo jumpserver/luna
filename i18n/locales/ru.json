@@ -10,6 +10,8 @@
     "Task": "ID задачи: {id}"
   },
   "Monitor": {
+    "Pause": "Пауза",
+    "Resume": "Восстановление",
     "Unavailable": "Сеанс завершён или недоступен для мониторинга.",
     "PauseSent": "Задача приостановки отправлена",
     "ResumeSent": "Задача возобновления отправлена"
@@ -24,6 +26,7 @@
     "Play": "Воспроизвести",
     "Pause": "Пауза",
     "Restart": "Перезапустить",
+    "Markers": "Метки записи",
     "HistoryCommands": "История команд",
     "Playlist": "Список воспроизведения",
     "SearchCommands": "Поиск команд...",
@@ -2216,7 +2219,20 @@
     "factIndexCondition": "Условие индекса",
     "factFilter": "Фильтр",
     "factOutput": "Выходные данные",
-    "factStartupCost": "Начальная стоимость"
+    "factStartupCost": "Начальная стоимость",
+    "summary": "Сводка",
+    "database": "База данных",
+    "version": "Версия",
+    "nodes": "Узлы",
+    "rawFormat": "Исходный формат",
+    "rawTruncated": "Исходный план усечён",
+    "step": "Шаг",
+    "operation": "Операция",
+    "object": "Объект",
+    "keyDetail": "Ключевая деталь",
+    "noDetails": "Дополнительных сведений об узле нет",
+    "costMeaning": "Значение стоимости",
+    "mixedCostMeaning": "Значение стоимости зависит от узла"
   },
   "Chen": {
     "ProgramRelated": "Связанные объекты",
@@ -2609,6 +2625,10 @@
     "CloseLogConsole": "Закрыть консоль журнала",
     "NoSessionLogs": "В этом сеансе базы данных нет записей журнала.",
     "SaveSql": "Сохранить SQL",
+    "ShareSqlWithEveryone": "Поделиться со всеми",
+    "ReplaceSql": "Заменить",
+    "ReplaceSqlConfirm": "У вас уже есть сохранённый SQL с именем {name}. Заменить его содержимое SQL из редактора?",
+    "SaveSqlNameConflict": "У вас уже есть сохранённый скрипт с именем {name} другого типа. Используйте другое имя.",
     "SelectSql": "Выбрать SQL",
     "NoSavedSql": "Нет сохранённых SQL.",
     "Content": "Содержимое",
@@ -2815,6 +2835,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Введите часть имени таблицы или представления для поиска.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

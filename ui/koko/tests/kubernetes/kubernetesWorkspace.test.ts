@@ -20,9 +20,9 @@ describe("kubernetes workspace click typing", () => {
     expect(kubernetesWorkspace).not.toContain("background-color: transparent !important");
   });
 
-  it("keeps Ctrl+C as an interrupt and copies only on an explicit chord", () => {
-    expect(kubernetesWorkspace).toContain("isTerminalCopyChord(event)");
-    expect(kubernetesWorkspace).not.toContain("event.key.toLowerCase() === KeyboardKey.C && terminal.hasSelection()");
+  it("uses the shared Windows Terminal Ctrl+C copy/interrupt handler", () => {
+    expect(kubernetesWorkspace).toContain("createTerminalCopyInterruptHandler");
+    expect(kubernetesWorkspace).toContain("clearSelection: () => terminal.clearSelection()");
   });
 
   it("marks post-connection protocol and transport failures as dismissible", () => {

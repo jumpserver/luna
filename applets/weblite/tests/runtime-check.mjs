@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { createServer as createSecureServer } from "node:https";
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -15,7 +15,7 @@ const password = mode.endsWith("-empty-password") ? "" : "runtime-secret";
 const standaloneErrors = mode === "standalone-errors";
 const standalone = mode === "standalone" || mode === "https-standalone" || standaloneErrors;
 const secure = mode.startsWith("https");
-const addressOnly = mode === "address" || mode === "anonymous";
+const addressOnly = mode === "address" || mode === "anonymous" || mode === "popups";
 const missingSuccess = mode === "missing-success";
 let tls;
 if (secure) {
@@ -47,8 +47,10 @@ if (secure) {
   await rm(certificateDirectory, { recursive: true, force: true });
 }
 const requests = [];
+const callbackPath = "/signed-in?from=login#done";
 const handler = (req, res) => {
   requests.push(req.url);
+  if (req.url === "/redirect") return res.writeHead(302, { Location: callbackPath }).end();
   if (req.url === "/disconnect") return res.destroy();
   res.setHeader("content-type", "text/html");
   if (standalone || addressOnly)
@@ -68,7 +70,13 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const protocol = secure ? "https" : "http";
 const target = `${protocol}://127.0.0.1:${server.address().port}/${standalone ? "standalone" : "login"}?from=applet&name=%E6%B5%8B%E8%AF%95#entry`;
 const executable = process.env.WEBLITE_EXECUTABLE || (await import("electron")).default;
-const child = spawn(executable, ["--remote-debugging-port=0", ...(process.env.WEBLITE_EXECUTABLE ? [] : [applet])], {
+const debugDir = ["basic", "script", "anonymous"].includes(mode)
+  ? await mkdtemp(path.join(os.tmpdir(), "weblite-log-"))
+  : "";
+const flags = ["--remote-debugging-port=0"];
+if (mode === "basic") flags.push("--enable-logging=stderr");
+const child = spawn(executable, [...flags, ...(process.env.WEBLITE_EXECUTABLE ? [] : [applet])], {
+  env: { ...process.env, WEBLITE_DEBUG_DIR: debugDir },
   stdio: [standalone ? "ignore" : "pipe", "pipe", "pipe"]
 });
 let stderr = "";
@@ -92,7 +100,7 @@ if (!standalone) {
       : {}),
     login: {
       config:
-        mode === "address"
+        mode === "address" || mode === "popups"
           ? { autofill: "no" }
           : mode === "script" || mode === "script-empty-password"
             ? {
@@ -168,7 +176,7 @@ try {
     await address.press("Enter");
   }
   const page = await waitFor(() => pages().find((page) => page.url() === target), "Direct target never loaded");
-  assert.equal(await address.inputValue(), target, "address bar must retain the launch URL, query and fragment");
+  assert.equal(await address.inputValue(), target);
   assert.equal(await address.evaluate((input) => input.readOnly), !standalone);
   if (addressOnly)
     await shell
@@ -200,6 +208,45 @@ try {
     shell.evaluate(() => window.webApplet.invoke("start_web_proxy_recording", {})),
     /WebProxy\.AppletRecordingDisabled/
   );
+  if (mode === "popups") {
+    const strip = shell.getByTestId("web-proxy-pages");
+    assert.equal(await strip.count(), 0, "single page needs no tab strip");
+    await page.evaluate(() => {
+      window.popup = window.open("/popup");
+    });
+    await strip.waitFor();
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 2, "Popup tab missing");
+    const popup = await waitFor(() => pages().find((p) => p.url().endsWith("/popup")), "Popup not loaded");
+    assert.equal(await popup.evaluate(() => !!opener), true);
+    for (const width of [1000, 380]) {
+      await strip.evaluate((element, width) => {
+        element.style.maxWidth = `${width}px`;
+      }, width);
+      await delay(200);
+      const widths = await strip
+        .locator("button[aria-pressed]")
+        .evaluateAll((buttons) => buttons.map((b) => b.parentElement.getBoundingClientRect().width));
+      assert.ok(Math.abs(widths[0] - widths[1]) < 2, "tabs must shrink evenly");
+      assert.ok(widths.every((w) => w >= 99 && w <= 221));
+    }
+    await page.evaluate(() => {
+      for (let i = 0; i < 8; i++) window.open(`/popup-${i}`);
+    });
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 10, "Popup tabs missing");
+    assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth), "many tabs must overflow horizontally");
+    await strip.locator("button[aria-pressed]").first().click();
+    await waitFor(async () => (await address.inputValue()) === target, "Parent tab did not restore its address");
+    await popup.evaluate(() => window.close());
+    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 9, "Script-closed tab remains");
+    console.info(
+      "WebLite popup UI: parent/opener, one/two/shrinking/overflow states, switching and script close passed"
+    );
+  }
+  if (mode === "address") {
+    await page.goto(new URL("/redirect", target).href);
+    const callbackUrl = new URL(callbackPath, target).href;
+    await waitFor(async () => (await address.inputValue()) === callbackUrl, "Address did not follow the redirect");
+  }
   if (standaloneErrors) {
     await address.fill("file:///invalid");
     await address.press("Enter");
@@ -230,6 +277,21 @@ try {
   await shell.evaluate(() => window.close());
   await waitFor(() => child.exitCode !== null, "Applet did not exit after its window closed");
   assert.equal(child.exitCode, 0);
+  if (debugDir) {
+    const files = await readdir(debugDir);
+    assert.equal(files.length, 1);
+    const log = await readFile(path.join(debugDir, files[0]), "utf8");
+    assert.match(log, /initialize views.*create session.*load page/s);
+    if (mode === "basic") assert.match(stderr, /web proxy autofill [^\n]+ release local credentials/);
+    assert.doesNotMatch(log, /tester|runtime-secret|127\.0\.0\.1|from=applet|id=username|data:image|X25519|AES-GCM/);
+    if (mode === "anonymous") {
+      assert.doesNotMatch(log, /capturePage|release local credentials/);
+    } else {
+      assert.match(log, /capturePage.*hide view.*removeChildView.*close shield.*release local credentials/s);
+      assert.match(log, mode === "script" ? /script type.*script click/s : /execute autofill.*autofill returned/s);
+      assert.match(log, /status=success.*finished/s);
+    }
+  }
   assert.ok(
     requests.every((path) => !path.includes("_jumpserver")),
     "Applet contacted a Koko control endpoint"
@@ -243,6 +305,7 @@ try {
 } finally {
   await browser?.close().catch(() => {});
   if (child.exitCode === null) child.kill("SIGKILL");
+  if (debugDir) await rm(debugDir, { recursive: true, force: true });
   server.closeAllConnections();
   await new Promise((resolve) => server.close(resolve));
 }
