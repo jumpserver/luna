@@ -17,7 +17,7 @@ const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 test("SVNC selects the native viewer and respects a custom installation path", async () => {
   const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
   for (const platform of ["windows", "macos", "linux"]) {
-    const id = platform + ".jumpvnc";
+    const id = `${platform}.jumpvnc`;
     const pluginRoot = path.join(projectRoot, "plugins", platform);
     const state = JSON.parse(await readFile(path.join(pluginRoot, "plugins-state.defaults.json"), "utf8"));
     const entry = { id, category: "remotedesktop", builtin: true, pluginDir: path.join(pluginRoot, id) };
