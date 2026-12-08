@@ -198,7 +198,6 @@ onMounted(() => {
                   size="md"
                   :ui="{ base: 'screen-lock-input' }"
                   autocomplete="current-password"
-                  :maxlength="128"
                   :disabled="busy"
                   autofocus
                   class="w-full"

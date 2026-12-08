@@ -458,7 +458,6 @@ onBeforeUnmount(() => {
                     size="md"
                     :ui="{ base: 'screen-lock-input' }"
                     autocomplete="current-password"
-                    :maxlength="128"
                     class="w-full"
                     autofocus
                     :disabled="busy"

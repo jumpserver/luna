@@ -172,7 +172,6 @@ onBeforeUnmount(() => finish(false));
                 type="password"
                 autocomplete="current-password"
                 autofocus
-                :maxlength="128"
                 :disabled="busy"
                 class="w-full"
               />
