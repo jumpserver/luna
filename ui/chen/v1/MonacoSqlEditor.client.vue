@@ -20,6 +20,7 @@ const props = defineProps<{
   canPaste: boolean;
   canCancel?: boolean;
   readOnly?: boolean;
+  mode?: "query" | "definition";
   online?: boolean;
   visible?: boolean;
   sqlKeywordCase?: "lower" | "upper";
@@ -33,6 +34,7 @@ const emit = defineEmits<{
   cancel: [];
   openSnippets: [];
   saveSnippet: [];
+  saveDefinition: [];
 }>();
 const { t } = useI18n();
 const host = shallowRef<HTMLElement | null>(null);
@@ -291,7 +293,7 @@ function invalidateAnalysis() {
   analysis = undefined;
   foldingChanged.fire(foldingProvider);
   updateScope();
-  if (model && props.consoleId && props.online !== false && props.visible !== false) {
+  if (model && props.mode !== "definition" && props.consoleId && props.online !== false && props.visible !== false) {
     analysisTimer = setTimeout(() => {
       void analyzeDocument();
     }, 250);
@@ -488,6 +490,12 @@ function clipboard(event: Event) {
 function keydown(event: KeyboardEvent) {
   const key = event.key.toLowerCase();
   if (!event.isComposing && !event.shiftKey && !event.altKey && props.visible !== false) {
+    if (props.mode === "definition" && (event.ctrlKey || event.metaKey) && key === "s") {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!props.readOnly && props.online !== false) emit("saveDefinition");
+      return;
+    }
     if (event.ctrlKey && !event.metaKey && ["r", "s"].includes(key)) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -593,22 +601,22 @@ onMounted(() => {
     })
   );
   invalidateAnalysis();
-  disposables.push(
-    editor.addAction({
-      id: "chen.run",
-      label: t("Chen.RunSelectedOrCurrent"),
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
-      run
-    })
-  );
-  disposables.push(
-    editor.addAction({
-      id: "chen.runAll",
-      label: t("Chen.GoV1RunAll"),
-      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
-      run: runAll
-    })
-  );
+  if (props.mode !== "definition") {
+    disposables.push(
+      editor.addAction({
+        id: "chen.run",
+        label: t("Chen.RunSelectedOrCurrent"),
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],
+        run
+      }),
+      editor.addAction({
+        id: "chen.runAll",
+        label: t("Chen.GoV1RunAll"),
+        keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter],
+        run: runAll
+      })
+    );
+  }
   disposables.push(
     editor.addAction({
       id: "chen.format",

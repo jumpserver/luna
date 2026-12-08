@@ -658,8 +658,18 @@ export function createChenGoApi(
       }),
     consoleObjectDetail: (consoleId: string, { ref, oid }: GoProgramIdentity, signal?: AbortSignal) =>
       request<GoProgramDetail>(`/consoles/${id(consoleId)}/object-detail`, "POST", { ref, oid }, signal),
-    consoleObjectDefinition: (consoleId: string, { ref, oid }: GoProgramIdentity, signal?: AbortSignal) =>
-      request<GoProgramDefinition>(`/consoles/${id(consoleId)}/object-definition`, "POST", { ref, oid }, signal),
+    consoleObjectDefinition: (
+      consoleId: string,
+      { ref, oid }: GoProgramIdentity,
+      signal?: AbortSignal,
+      page?: { offset: number; version: string }
+    ) =>
+      request<GoProgramDefinition>(
+        `/consoles/${id(consoleId)}/object-definition`,
+        "POST",
+        { ref, oid, ...page },
+        signal
+      ),
     previewProgram: (consoleId: string, body: GoProgramRequest, signal?: AbortSignal) =>
       request<GoProgramPlan>(`/consoles/${id(consoleId)}/object-plans/preview`, "POST", body, signal),
     applyProgram: (

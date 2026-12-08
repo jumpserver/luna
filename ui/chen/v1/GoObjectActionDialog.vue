@@ -23,6 +23,7 @@ const props = defineProps<{
   api: ChenGoApi;
   intent: GoProgramIntent;
   restored?: GoProgramDraft;
+  sourceBaseline?: GoProgramDefinition;
   queries: QueryWorkspaceTab[];
   createConsole: (context: QueryContext) => Promise<QueryWorkspaceTab | undefined>;
   applyPlan: (query: QueryWorkspaceTab, plan: GoProgramPlan, consoleId: string, draft?: GoProgramDraft) => boolean;
@@ -92,13 +93,17 @@ const candidates = computed(() =>
 const availableConsoles = candidates.value.filter((item) => !item.disabled);
 const selected = ref(availableConsoles.length === 1 ? availableConsoles[0]!.value : "");
 const query = computed(() =>
-  props.queries.find((q) => q.id === selected.value && candidates.value.some((item) => item.value === q.id))
+  props.queries.find(
+    (q) =>
+      (boundConsole ? q.console?.id === boundConsole : q.id === selected.value) &&
+      candidates.value.some((item) => item.value === q.id)
+  )
 );
 const busy = ref(false);
 const loading = ref(false);
 const error = ref("");
 const preview = ref<GoProgramPlan>();
-const dirty = ref(!!props.restored?.definition);
+const dirty = ref(!props.sourceBaseline && !!props.restored?.definition);
 const discard = ref(false);
 const confirmCommit = ref(false);
 const ready = computed(
@@ -113,7 +118,7 @@ const request = computed<GoProgramRequest>(() => ({
   ...(props.intent.cursor ? { cursor: props.intent.cursor } : {}),
   ...(anonymousRecord.value && resultColumns.value.length ? { result_columns: resultColumns.value } : {}),
   ...(action === "create" || action === "edit" ? { definition: definition.value } : {}),
-  ...(action === "edit" ? { baseline: original.value?.version } : {}),
+  ...(action === "edit" ? { baseline: props.sourceBaseline?.version ?? original.value?.version } : {}),
   ...(action === "edit" && detail.value?.properties.trigger_order_requires_choice && allowTriggerReorder.value
     ? { confirm_trigger_reorder: true }
     : {}),
@@ -262,7 +267,14 @@ watch(
         if (cancel.signal.aborted) return;
         resolvedOid.value = result.oid;
         original.value = result;
-        if (result.status === "complete" && !dirty.value) definition.value = result.text || "";
+        if (
+          props.sourceBaseline &&
+          (result.version !== props.sourceBaseline.version || result.oid !== props.sourceBaseline.oid)
+        ) {
+          baselineChanged.value = true;
+          error.value = t("Chen.ProgramDefinitionChanged");
+        } else if (result.status === "complete" && !dirty.value && !props.sourceBaseline)
+          definition.value = result.text || "";
         else if (result.status !== "complete") error.value = t(definitionStatusMessage(result.status));
       }
     } catch (cause) {
@@ -275,7 +287,10 @@ watch(
           !props.restored?.currentStatus;
       }
     } finally {
-      if (!cancel.signal.aborted) loading.value = false;
+      if (!cancel.signal.aborted) {
+        loading.value = false;
+        if (props.sourceBaseline && !error.value) await prepare();
+      }
     }
   },
   { immediate: true }
@@ -396,7 +411,9 @@ defineExpose({ dirty });
 <template>
   <UModal
     :open="true"
-    :title="t('Chen.ProgramAction.' + action) + ' · ' + t('Chen.ProgramKind.' + target.kind)"
+    :title="
+      t(sourceBaseline ? 'Common.Save' : 'Chen.ProgramAction.' + action) + ' · ' + t('Chen.ProgramKind.' + target.kind)
+    "
     :ui="{ content: 'max-w-3xl' }"
     @update:open="(open: boolean) => !open && close()"
   >
@@ -411,7 +428,7 @@ defineExpose({ dirty });
         <p class="break-all font-mono">
           {{ [target.database, target.schema, target.table, target.name].filter(Boolean).join(" / ") }}
         </p>
-        <UFormField :label="t('Chen.Console')">
+        <UFormField v-if="!boundConsole" :label="t('Chen.Console')">
           <div class="flex gap-2">
             <USelect
               v-model="selected"
@@ -421,7 +438,6 @@ defineExpose({ dirty });
               :disabled="busy"
             />
             <UButton
-              v-if="!boundConsole"
               icon="i-lucide-plus"
               variant="soft"
               :label="t('Chen.GoV1NewConnection')"
@@ -453,7 +469,10 @@ defineExpose({ dirty });
           <summary>{{ t("Chen.ProgramSavedOriginal") }}</summary>
           <pre class="max-h-40 overflow-auto">{{ restored.original.text }}</pre>
         </details>
-        <details v-if="action === 'edit' && original?.status === 'complete'" :open="!!reloadBaseline || !!restored">
+        <details
+          v-if="!sourceBaseline && action === 'edit' && original?.status === 'complete'"
+          :open="!!reloadBaseline || !!restored"
+        >
           <summary>{{ t("Chen.ProgramOriginal") }}</summary>
           <pre class="max-h-40 overflow-auto">{{ original.text }}</pre>
         </details>
@@ -490,7 +509,7 @@ defineExpose({ dirty });
           :label="t('Chen.ProgramRestoreCreate')"
           @click="recreateOriginal"
         />
-        <UFormField v-if="action === 'create' || action === 'edit'" :label="t('Chen.Definition')">
+        <UFormField v-if="!sourceBaseline && (action === 'create' || action === 'edit')" :label="t('Chen.Definition')">
           <UTextarea
             v-if="
               action === 'create' || original?.status === 'complete' || restored?.currentStatus === 'absent_or_hidden'
@@ -576,7 +595,7 @@ defineExpose({ dirty });
         <p v-if="loading">{{ t("Chen.GoV1Loading") }}</p>
         <p v-if="error" class="whitespace-pre-wrap text-error" role="alert">{{ error }}</p>
         <UButton
-          v-if="baselineChanged"
+          v-if="baselineChanged && !sourceBaseline"
           size="xs"
           variant="soft"
           :disabled="busy || loading"
@@ -627,7 +646,14 @@ defineExpose({ dirty });
       </template>
       <template v-else>
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
-        <UButton variant="soft" :label="t('Chen.GoV1Preview')" :loading="busy" :disabled="!valid" @click="prepare" />
+        <UButton
+          v-if="!sourceBaseline || !preview || endsAt"
+          variant="soft"
+          :label="t('Chen.GoV1Preview')"
+          :loading="busy"
+          :disabled="!valid"
+          @click="prepare"
+        />
         <UButton
           :color="action === 'drop' ? 'error' : 'primary'"
           :label="t('Chen.Apply')"

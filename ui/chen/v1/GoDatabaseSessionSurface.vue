@@ -7,6 +7,7 @@ import type {
   GoProgramSummary,
   GoProgramIntent,
   GoProgramDraft,
+  GoProgramDefinition,
   GoProgramPlan,
   GoConsole,
   GoEditPlan,
@@ -25,6 +26,7 @@ import type {
   GoResultLoadingSettings,
   ObjectWorkspaceSection,
   ObjectWorkspaceTab,
+  ProgramWorkspaceTab,
   QueryContext,
   QueryWorkspaceTab
 } from "./workspace";
@@ -99,6 +101,7 @@ import {
   objectWorkspaceKey,
   openQueryPlan,
   reconcileExport,
+  programDirty,
   recoverableObjectDraft,
   resultLoadingLocked,
   reviewSubmission,
@@ -244,6 +247,7 @@ const tabDefinitions = computed(() =>
   tabs.value.map((tab) => ({
     id: tab.id,
     label: objectTitle(tab),
+    dirty: tab.kind === "program" && programDirty(tab),
     icon:
       tab.kind === "overview"
         ? "i-lucide-list-tree"
@@ -788,12 +792,20 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution) {
     }
   }
   const logState = `${value.status}:${value.audit_status}`;
-  if (
-    loggedExecutions.get(value.id) !== logState &&
-    !executionActive(value) &&
-    (value.object_plan || value.transaction?.outcome)
-  )
-    programRevision.value++;
+  if (loggedExecutions.get(value.id)?.split(":")[0] !== value.status && !executionActive(value)) {
+    const plan = value.object_plan;
+    if (
+      (value.status === "succeeded" &&
+        plan?.outcome === "committed" &&
+        ["create", "edit", "drop", "rename", "setState"].includes(plan.action)) ||
+      value.transaction?.outcome === "committed" ||
+      value.transaction?.outcome === "implicit_commit"
+    ) {
+      programRevision.value++;
+    }
+    const owner = programOwner(query);
+    if (owner) finishProgramExecution(owner, value);
+  }
   const notExecuted = value.error?.code === "implicit_commit_confirmation_required";
   if (loggedExecutions.get(value.id) !== logState) {
     loggedExecutions.set(value.id, logState);
@@ -919,7 +931,16 @@ function syncTrackedExports() {
 }
 // A fast job can finish before its submission response identifies it to the event listener.
 useIntervalFn(syncTrackedExports, 3000);
+function disconnectProgram(query: QueryWorkspaceTab) {
+  const owner = programOwner(query);
+  if (owner) finishProgramTransaction(owner, "unknown");
+}
+function closeWorkspaceQuery(query: QueryWorkspaceTab) {
+  disconnectProgram(query);
+  closeQuerySession(query);
+}
 function loseConsole(query: QueryWorkspaceTab) {
+  disconnectProgram(query);
   interruptQueryPlans(query);
   if (query.console) query.console.state = "lost";
   if (query.execution && executionActive(query.execution)) query.execution = { ...query.execution, status: "unknown" };
@@ -933,6 +954,11 @@ function acceptConsole(query: QueryWorkspaceTab, value: GoConsole) {
     value.transaction.notice.id !== query.console?.transaction?.notice?.id
   ) {
     finishResultTransaction(query, value.transaction.notice.outcome);
+  }
+  const notice = value.transaction?.notice;
+  if (notice && notice.id !== query.console?.transaction?.notice?.id) {
+    const owner = programOwner(query);
+    if (owner) finishProgramTransaction(owner, notice.outcome);
   }
   query.console = value;
   query.context = { database: value.database, schema: value.schema };
@@ -966,7 +992,7 @@ function acceptEvent(event: GoEvent) {
     if (session.value) session.value.state = "closed";
     eventController.abort();
     error.value = chenErrorText((event.data as { reason?: string }).reason, t, "session_closed");
-    for (const query of queries.value) closeQuerySession(query);
+    for (const query of queries.value) closeWorkspaceQuery(query);
     markDisconnected(error.value);
   }
   if (event.type === "reset") {
@@ -983,7 +1009,7 @@ function acceptEvent(event: GoEvent) {
     }
     if (snapshot.session.state === "closed") {
       eventController.abort();
-      for (const query of queries.value) closeQuerySession(query);
+      for (const query of queries.value) closeWorkspaceQuery(query);
       markDisconnected(t("Chen.GoV1SessionClosed"));
     }
   }
@@ -1028,7 +1054,7 @@ async function watchEvents(scope: SessionConnection) {
       if (cause instanceof ChenGoError && [401, 403, 404, 410].includes(cause.status)) {
         error.value = failureText(cause);
         if (session.value) session.value.state = "closed";
-        for (const query of queries.value) closeQuerySession(query);
+        for (const query of queries.value) closeWorkspaceQuery(query);
         markDisconnected(error.value);
         break;
       }
@@ -1339,6 +1365,21 @@ watch(
 
 const programEditor = useTemplateRef<InstanceType<typeof GoObjectActionDialog>>("programEditor");
 const restoredProgram = shallowRef<GoProgramDraft>();
+interface SubmittedProgram {
+  consoleId: string;
+  planId: string;
+  draftAtSubmit: string;
+  submitted: string;
+}
+const submittedPrograms = new WeakMap<ProgramWorkspaceTab, SubmittedProgram>();
+const stagedPrograms = new WeakMap<ProgramWorkspaceTab, SubmittedProgram>();
+const sourceReads = new WeakMap<ProgramWorkspaceTab, { save: SubmittedProgram; rollback: boolean }>();
+const definitionRequests = new WeakMap<ProgramWorkspaceTab, { key: string; promise: Promise<GoProgramDefinition> }>();
+const programSourceBaseline = shallowRef<GoProgramDefinition>();
+const dialogQueries = computed(() => {
+  const bound = programIntent.value?.consoleId || restoredProgram.value?.consoleId;
+  return bound ? queries.value.filter((query) => query.console?.id === bound) : tabs.value.filter(isQueryWorkspaceTab);
+});
 async function restoreProgram(query: QueryWorkspaceTab) {
   const draft = recoverableObjectDraft(query);
   if (!draft || !sessionReady.value || !query.console || programIntent.value) return;
@@ -1381,12 +1422,12 @@ async function restoreProgram(query: QueryWorkspaceTab) {
     }
   }
   if (draft.requiresRecovery && !recovery.currentStatus) return;
-  restoredProgram.value = recovery;
-  programIntent.value = recovery.intent;
+  reopenProgram(recovery);
 }
 function reopenProgram(draft: GoProgramDraft) {
+  programSourceBaseline.value = undefined;
   restoredProgram.value = draft;
-  programIntent.value = draft.intent;
+  programIntent.value = { ...draft.intent, consoleId: draft.consoleId };
 }
 function applyObjectPlan(query: QueryWorkspaceTab, plan: GoProgramPlan, consoleId: string, draft?: GoProgramDraft) {
   if (
@@ -1397,7 +1438,42 @@ function applyObjectPlan(query: QueryWorkspaceTab, plan: GoProgramPlan, consoleI
     resultLoadingLocked(query)
   )
     return false;
-  activeId.value = query.id;
+  const owner = programOwner(query);
+  const boundConsole = programIntent.value?.consoleId || restoredProgram.value?.consoleId;
+  if (boundConsole && boundConsole !== consoleId) return false;
+  if (owner) {
+    if (
+      owner.sessionId !== session.value?.id ||
+      !programIntent.value ||
+      (programIntent.value.consoleId || restoredProgram.value?.consoleId) !== consoleId
+    )
+      return false;
+    if (
+      programSourceBaseline.value &&
+      (!owner.source.baseline ||
+        owner.source.baseline.version !== programSourceBaseline.value.version ||
+        owner.source.baseline.oid !== programSourceBaseline.value.oid ||
+        (owner.object.oid && owner.object.oid !== programSourceBaseline.value.oid) ||
+        owner.source.draft !== restoredProgram.value?.definition)
+    ) {
+      programIntent.value = null;
+      restoredProgram.value = undefined;
+      programSourceBaseline.value = undefined;
+      owner.section = "definition";
+      toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+      return false;
+    }
+    owner.section = "execution";
+    if (plan.action === "edit" && draft) {
+      submittedPrograms.set(owner, {
+        consoleId,
+        planId: plan.plan_id,
+        draftAtSubmit: owner.source.draft,
+        submitted: draft.definition || owner.source.draft
+      });
+    }
+  }
+  activeId.value = owner?.id || query.id;
   query.objectDraft = draft && { ...draft, planId: plan.plan_id };
   query.pending = {
     sql: plan.sql,
@@ -1500,7 +1576,8 @@ function queryVisible(query: QueryWorkspaceTab) {
   return (
     !!owner &&
     (owner === query || owner.pinnedResultId === query.id) &&
-    (tab!.kind !== "object" || tab!.section === "data")
+    (tab!.kind !== "object" || tab!.section === "data") &&
+    (tab!.kind !== "program" || tab!.section === "execution")
   );
 }
 async function enterObjectData(tab: ObjectWorkspaceTab) {
@@ -1538,28 +1615,206 @@ function rememberObject(object: GoCatalogEntry) {
     ...recentObjects.value.filter((item) => objectWorkspaceKey(sessionId, item) !== key)
   ].slice(0, 10);
 }
+function programOwner(query: QueryWorkspaceTab) {
+  return tabs.value.find(
+    (tab): tab is ProgramWorkspaceTab => tab.kind === "program" && tab.ownsConsole && tab.data === query
+  );
+}
+const connectingPrograms = new WeakMap<ProgramWorkspaceTab, Promise<void>>();
+async function ensureProgramConsole(tab: ProgramWorkspaceTab) {
+  if (!tab.ownsConsole || !sessionReady.value || tab.sessionId !== session.value?.id || !isCurrent(tab.data)) return;
+  if (!tab.data.console && !connectingPrograms.has(tab)) {
+    const pending = connectQuery(tab.data).finally(() => connectingPrograms.delete(tab));
+    connectingPrograms.set(tab, pending);
+  }
+  await connectingPrograms.get(tab);
+  if (tab.sessionId !== session.value?.id || !isCurrent(tab.data)) return;
+  if (tab.data.console?.state === "ready" && tab.data.console.database === tab.object.ref.database)
+    return tab.data.console;
+  if (tab.data.console?.state === "ready") tab.data.error = t("Chen.GoV1ConnectionLost");
+}
 function openProgram(object: GoProgramSummary) {
   if (!sessionReady.value || !session.value) return;
-  const id = `program:${objectWorkspaceKey(session.value.id, object)}`;
+  const sessionId = session.value.id;
+  const key = objectWorkspaceKey(sessionId, object);
   let tab = tabs.value.find(
-    (item) =>
-      item.kind === "program" &&
-      objectWorkspaceKey(session.value!.id, item.object) === objectWorkspaceKey(session.value!.id, object)
+    (item): item is ProgramWorkspaceTab =>
+      item.kind === "program" && objectWorkspaceKey(item.sessionId, item.object) === key
   );
   if (!tab) {
-    tab = {
-      id,
+    const title = object.signature || [object.ref.table, object.label].filter(Boolean).join(" · ");
+    const data = newQueryTab(title, { database: object.ref.database, schema: object.ref.schema }, "");
+    tab = reactive<ProgramWorkspaceTab>({
+      id: data.id,
       kind: "program",
-      title: object.signature || [object.ref.table, object.label].filter(Boolean).join(" · "),
-      object
-    };
+      ownsConsole: session.value.dialect === "postgresql" && object.ref.kind === "function",
+      title,
+      sessionId,
+      object,
+      data,
+      section: "definition",
+      source: { baseline: null, draft: "" },
+      revision: 0,
+      readError: ""
+    });
     tabs.value.push(tab);
-  } else if (tab.kind === "program" && object.oid && object.oid !== tab.object.oid) {
-    tab.object = object;
+  } else if (object.oid && object.oid !== tab.object.oid) {
+    if (
+      programDirty(tab) ||
+      tab.data.console?.transaction?.state === "active" ||
+      tab.data.pending ||
+      tab.data.busy ||
+      executionActive(tab.data.execution)
+    ) {
+      toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+    } else {
+      tab.object = object;
+      tab.source = { baseline: null, draft: "" };
+    }
   }
   rememberObject(object);
   activeId.value = tab.id;
   drawer.value = false;
+  if (tab.ownsConsole) void ensureProgramConsole(tab);
+  return tab;
+}
+function matchesProgramDefinition(
+  tab: ProgramWorkspaceTab,
+  value: GoProgramDefinition
+): value is GoProgramDefinition & { text: string; version: string } {
+  return (
+    tab.sessionId === session.value?.id &&
+    value.status === "complete" &&
+    !!value.version &&
+    typeof value.text === "string" &&
+    (!tab.object.oid || value.oid === tab.object.oid) &&
+    objectWorkspaceKey(tab.sessionId, { ...value, label: "" }) === objectWorkspaceKey(tab.sessionId, tab.object)
+  );
+}
+function acceptProgramDefinition(tab: ProgramWorkspaceTab, definition: GoProgramDefinition, discard = false) {
+  if (!matchesProgramDefinition(tab, definition) || sourceReads.has(tab) || (!discard && programDirty(tab))) return;
+  tab.source = { baseline: definition, draft: definition.text };
+}
+async function readProgramDefinition(
+  tab: ProgramWorkspaceTab,
+  consoleId: string,
+  signal?: AbortSignal
+): Promise<GoProgramDefinition> {
+  if (
+    signal?.aborted ||
+    tab.sessionId !== session.value?.id ||
+    !isCurrent(tab.data) ||
+    tab.data.console?.id !== consoleId
+  )
+    throw new DOMException("Object context closed", "AbortError");
+  const key = JSON.stringify([consoleId, tab.object.oid, tab.revision, programRevision.value]);
+  const active = definitionRequests.get(tab);
+  if (active) {
+    if (active.key === key) return active.promise;
+    await active.promise.catch(() => {});
+    return readProgramDefinition(tab, consoleId, signal);
+  }
+  // A hidden pane can stop consuming the result while the owning tab still needs the same readback.
+  const promise = api.consoleObjectDefinition(consoleId, tab.object, eventController.signal).finally(() => {
+    definitionRequests.delete(tab);
+  });
+  definitionRequests.set(tab, { key, promise });
+  return promise;
+}
+async function readAppliedProgram(tab: ProgramWorkspaceTab) {
+  const read = sourceReads.get(tab);
+  if (!read) return;
+  const current = () =>
+    sourceReads.get(tab) === read &&
+    isCurrent(tab.data) &&
+    tab.sessionId === session.value?.id &&
+    tab.data.console?.id === read.save.consoleId &&
+    tab.data.console.state === "ready";
+  if (!current()) return;
+  tab.readError = "";
+  try {
+    const value = await readProgramDefinition(tab, read.save.consoleId);
+    if (!current()) return;
+    if (!matchesProgramDefinition(tab, value)) throw new Error(t("Chen.ProgramDefinitionChanged"));
+    const replace = !read.rollback && tab.source.draft === read.save.draftAtSubmit;
+    tab.source = { baseline: value, draft: replace ? value.text : tab.source.draft };
+    sourceReads.delete(tab);
+  } catch (cause) {
+    if (current())
+      tab.readError = [
+        t(read.rollback ? "Chen.Transaction.RolledBack" : "Chen.GoSavedRefreshFailed"),
+        failureText(cause)
+      ].join(" · ");
+  }
+}
+function finishProgramTransaction(tab: ProgramWorkspaceTab, outcome: string) {
+  const staged = stagedPrograms.get(tab);
+  if (!staged || staged.consoleId !== tab.data.console?.id) return;
+  stagedPrograms.delete(tab);
+  if (outcome === "rolled_back") {
+    if (!programDirty(tab) || tab.source.draft === staged.draftAtSubmit) tab.source.draft = staged.submitted;
+    sourceReads.set(tab, { save: staged, rollback: true });
+    tab.revision++;
+    void readAppliedProgram(tab);
+  } else if (outcome === "unknown") {
+    sourceReads.delete(tab);
+    if (!programDirty(tab)) tab.source.draft = staged.submitted;
+    tab.readError = t("Chen.Transaction.OutcomeUnknown");
+  }
+}
+function finishProgramExecution(tab: ProgramWorkspaceTab, value: GoExecution) {
+  if (value.transaction?.outcome) finishProgramTransaction(tab, value.transaction.outcome);
+  const plan = value.object_plan;
+  const save = submittedPrograms.get(tab);
+  if (!plan || !save || plan.plan_id !== save.planId || value.console_id !== save.consoleId) return;
+  if (value.status !== "succeeded" || !["committed", "staged"].includes(plan.outcome)) return;
+  submittedPrograms.delete(tab);
+  if (plan.outcome === "staged") stagedPrograms.set(tab, save);
+  sourceReads.set(tab, { save, rollback: false });
+  tab.revision++;
+  void readAppliedProgram(tab);
+}
+async function programAction(intent: GoProgramIntent, owner?: ProgramWorkspaceTab) {
+  if (!sessionReady.value || programIntent.value) return;
+  if (intent.action === "create" || session.value?.dialect !== "postgresql" || intent.ref.kind !== "function") {
+    programIntent.value = intent;
+    return;
+  }
+  const signature = intent.ref.input_types?.map((type) => type.name).join(", ");
+  const tab =
+    owner ||
+    openProgram({
+      ref: intent.ref,
+      oid: intent.oid,
+      label: intent.ref.name,
+      signature: signature === undefined ? undefined : `${intent.ref.name}(${signature})`
+    });
+  if (!tab) return;
+  if (intent.action === "edit" && sourceReads.has(tab)) {
+    toast.add({ title: tab.readError || t("Chen.GoV1Loading"), color: "warning" });
+    return;
+  }
+  if (intent.oid && tab.object.oid && intent.oid !== tab.object.oid) {
+    toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+    return;
+  }
+  const console = await ensureProgramConsole(tab);
+  if (!console || activeTab.value !== tab || programIntent.value) return;
+  const bound = {
+    ...intent,
+    ref: tab.object.ref,
+    oid: tab.object.oid || intent.oid || tab.source.baseline?.oid,
+    consoleId: console.id
+  };
+  if (intent.action === "edit" && tab.source.baseline) {
+    programSourceBaseline.value = tab.source.baseline;
+    restoredProgram.value = { intent: bound, consoleId: console.id, definition: tab.source.draft };
+  }
+  programIntent.value = bound;
+}
+async function programExecution(tab: ProgramWorkspaceTab) {
+  tab.section = "execution";
+  await ensureProgramConsole(tab);
 }
 function openRelation(object: GoCatalogRelation, section: ObjectWorkspaceSection = "data") {
   if (!session.value) return;
@@ -1785,7 +2040,7 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
     if (value.export_id && pending.exportFormat) requestExportDownload(query, value.export_id);
     // A close event may precede the HTTP response. Do not revive a running spinner after SSE has ended.
     if (session.value?.state === "closed" || (query.console as GoConsole).state === "closed") {
-      closeQuerySession(query);
+      closeWorkspaceQuery(query);
       return;
     }
     acceptExecution(query, value);
@@ -1999,6 +2254,7 @@ async function cancel(query: QueryWorkspaceTab) {
 
 const closeTitles = {
   connection: "Chen.GoV1ConfirmClose",
+  program: "Chen.GoV1CloseTab",
   table: "Chen.GoV1ConfirmCloseTable",
   query: "Chen.GoV1ConfirmCloseQuery",
   console: "Chen.GoV1ConfirmCloseConsole",
@@ -2067,6 +2323,10 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
         session.value?.can_cancel === false && q.execution?.status === "waiting_review"
       ])
     );
+  const programs = tabs.value.filter(
+    (tab): tab is ProgramWorkspaceTab => tab.kind === "program" && list.includes(tab.data)
+  );
+  const programDrafts = programs.map((tab) => tab.source.draft);
   const before = signature();
   const schema = options.includeSchema ? schemaEdit.value : null;
   const draftDirty = () => !!(options.includeSchema && (schemaEditor.value?.dirty || programEditor.value?.dirty));
@@ -2075,6 +2335,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     !disposed &&
     scope === connection &&
     before === signature() &&
+    programs.every((tab, index) => tab.source.draft === programDrafts[index]) &&
     (!options.includeSchema || (schema === schemaEdit.value && dirtySchema === draftDirty()));
   const states = new Map<string, string>();
   if (!options.keepConnection) {
@@ -2093,6 +2354,11 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   const warnings = { ...closeWarnings(list, states), schema: dirtySchema };
   if (options.keepConnection) warnings.transaction = warnings.transactionUnknown = false;
   if (options.preserveSqlDrafts) warnings.sql = false;
+  if (
+    options.target !== "reconnect" &&
+    programs.some((tab) => programDirty(tab) || (options.preserveSqlDrafts && tab.data.sql !== tab.data.baselineSql))
+  )
+    warnings.sql = true;
   const messages = (Object.keys(closeWarningText) as (keyof typeof closeWarningText)[])
     .filter((key) => warnings[key])
     .map((key) => t(closeWarningText[key]));
@@ -2186,7 +2452,12 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       [query, ...query.pinnedResults].some((item) => item.busy || item.exportBusy) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
-          target: tab.kind === "object" || query.kind === "preview" ? "table" : query.kind
+          target:
+            tab.kind === "program"
+              ? "program"
+              : tab.kind === "object" || query.kind === "preview"
+                ? "table"
+                : query.kind
         }))) ||
       !isCurrent(query)
     )
@@ -2261,6 +2532,13 @@ async function reconnect(query: QueryWorkspaceTab): Promise<void> {
   query.planRuns = [];
   query.executionPlanNumber = undefined;
   query.resultPane = "results";
+  const program = programOwner(query);
+  if (program) {
+    query.context = { database: program.object.ref.database, schema: program.object.ref.schema };
+    finishProgramTransaction(program, "unknown");
+    submittedPrograms.delete(program);
+    sourceReads.delete(program);
+  }
   await connectQuery(query);
   if (tabs.value.some((tab) => tab.kind === "object" && tab.data === query) && isCurrent(query)) {
     if (query.browseObject) await browseTable(query);
@@ -2286,9 +2564,11 @@ async function replaceConnection(nextEndpoint: string, nextCredential: string) {
   retireConnection(connection);
   closeSqlAi();
   tabs.value = tabs.value
-    .filter((tab) => tab.kind !== "overview")
+    .filter((tab) => {
+      if (tab.kind === "program") tab.data.closed = true;
+      return tab.kind !== "overview" && tab.kind !== "program";
+    })
     .map((tab) => {
-      if (tab.kind === "program") return { ...tab, object: { ...tab.object, oid: undefined } };
       const query = workspaceQuery(tab);
       if (!query) return { ...tab };
       query.closed = true;
@@ -2310,6 +2590,7 @@ async function replaceConnection(nextEndpoint: string, nextCredential: string) {
   recentObjects.value = [];
   programIntent.value = null;
   restoredProgram.value = undefined;
+  programSourceBaseline.value = undefined;
   catalogCapabilities.value.clear();
   logs.value = [];
   unreadLogErrors.value = 0;
@@ -2375,7 +2656,7 @@ async function closeSession() {
     if (!isConnectionCurrent(scope)) return;
     if (session.value) session.value.state = "closed";
     scope.controller.abort();
-    for (const query of queries.value) closeQuerySession(query);
+    for (const query of queries.value) closeWorkspaceQuery(query);
     markDisconnected(t("Chen.GoV1SessionClosed"));
   } catch (cause) {
     if (isConnectionCurrent(scope)) error.value = failureText(cause);
@@ -2387,6 +2668,7 @@ function beforeUnload(event: BeforeUnloadEvent) {
   if (
     programEditor.value?.dirty ||
     schemaEditor.value?.dirty ||
+    tabs.value.some((tab) => tab.kind === "program" && programDirty(tab)) ||
     Object.values(closeWarnings(queries.value)).some(Boolean)
   ) {
     event.preventDefault();
@@ -2506,7 +2788,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           :revision="programRevision"
           @capabilities="(database, caps) => catalogCapabilities.set(database, caps)"
           @program="openProgram"
-          @object-action="programIntent = $event"
+          @object-action="programAction($event)"
           :active-object="activeTab?.kind === 'object' || activeTab?.kind === 'program' ? activeTab.object : undefined"
           :active-scope="activeTab ? tabContext(activeTab, defaultContext) : undefined"
           @default-context="defaultContext = $event"
@@ -2662,19 +2944,79 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             @object="openRelation"
             @diagram-object="openRelation($event, 'diagram')"
           />
-          <GoProgramPane
-            v-else-if="item.kind === 'program' && activeId === item.id"
-            :object="item.object"
-            :api="api"
-            :session-id="session.id"
-            :ready="sessionReady && eventConnected && !authenticationUnknown"
-            :revision="programRevision"
-            :can-copy="session.permissions.can_copy"
-            :trigger-catalog="supportsTriggers(item.object.ref.database)"
-            @relation="openRelation($event, 'basic')"
-            @program="openProgram"
-            @object-action="programIntent = $event"
-          />
+          <template v-else-if="item.kind === 'program' && activeId === item.id">
+            <nav v-if="item.ownsConsole" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1">
+              <UButton
+                size="xs"
+                color="neutral"
+                :variant="item.section === 'definition' ? 'soft' : 'ghost'"
+                :label="t('Chen.Definition')"
+                @click="item.section = 'definition'"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                :variant="item.section === 'properties' ? 'soft' : 'ghost'"
+                :label="t('Chen.GoOverviewProperties')"
+                @click="item.section = 'properties'"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                :variant="item.section === 'execution' ? 'soft' : 'ghost'"
+                :label="t('Chen.Console')"
+                @click="programExecution(item)"
+              />
+            </nav>
+            <p v-if="item.section !== 'execution' && item.data.error" class="px-3 py-2 text-xs text-error" role="alert">
+              {{ item.data.error }}
+              <UButton
+                v-if="!item.data.console"
+                size="xs"
+                variant="ghost"
+                :label="t('Chen.GoV1Retry')"
+                :disabled="item.data.busy || !sessionReady"
+                @click="ensureProgramConsole(item)"
+              />
+            </p>
+            <p v-if="item.readError" class="px-3 py-2 text-xs text-warning" role="alert">
+              {{ item.readError }}
+              <UButton
+                v-if="sourceReads.has(item)"
+                size="xs"
+                variant="ghost"
+                :label="t('Chen.GoV1Refresh')"
+                :disabled="!sessionReady || !item.data.console || item.data.console.state !== 'ready'"
+                @click="readAppliedProgram(item)"
+              />
+            </p>
+            <GoProgramPane
+              v-if="item.section !== 'execution'"
+              :section="item.section"
+              :object="item.object"
+              :source="item.source"
+              :read-definition="(id, signal) => readProgramDefinition(item, id, signal)"
+              :console-id="
+                item.data.console?.state === 'ready' && item.data.console.database === item.object.ref.database
+                  ? item.data.console.id
+                  : undefined
+              "
+              :can-paste="session.permissions.can_paste"
+              :dialect="session.dialect"
+              :api="api"
+              :session-id="item.sessionId"
+              :ready="sessionReady && eventConnected && !authenticationUnknown"
+              :revision="programRevision + item.revision"
+              :can-copy="session.permissions.can_copy"
+              :trigger-catalog="supportsTriggers(item.object.ref.database)"
+              @relation="openRelation($event, 'basic')"
+              @program="openProgram"
+              @definition="acceptProgramDefinition(item, $event)"
+              @restore="acceptProgramDefinition(item, $event, true)"
+              @draft="item.source.draft = $event"
+              @object-action="programAction($event, item)"
+            />
+          </template>
           <GoObjectPane
             v-else-if="item.kind === 'object'"
             :object="item.object"
@@ -2685,7 +3027,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               catalogCapabilities.get(item.object.database)?.collections.trigger?.actions.includes('create')
             "
             @program="openProgram"
-            @object-action="programIntent = $event"
+            @object-action="programAction($event)"
             :diagram-ready="eventConnected && !authenticationUnknown"
             :active="activeId === item.id"
             :dialect="session.dialect"
@@ -2701,7 +3043,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           />
           <template v-for="query in [workspaceQuery(item)]" :key="query?.id">
             <GoQueryPane
-              v-if="query"
+              v-if="query && (item.kind !== 'program' || item.section === 'execution')"
               v-show="queryVisible(query)"
               :ref="(value) => setQueryPane(item.id, value)"
               :data-only="item.kind === 'object'"
@@ -2767,13 +3109,15 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       :restored="restoredProgram"
       :session="session"
       :api="api"
-      :queries="queries"
+      :queries="dialogQueries"
+      :source-baseline="programSourceBaseline"
       :create-console="(context) => newQuery(context)"
       :apply-plan="applyObjectPlan"
       @reopen="reopenProgram"
       @close="
         programIntent = null;
         restoredProgram = undefined;
+        programSourceBaseline = undefined;
       "
     />
     <GoSchemaEditor

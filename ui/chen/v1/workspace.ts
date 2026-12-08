@@ -9,6 +9,7 @@ import type {
   GoCatalogRelation,
   GoCatalogEntry,
   GoProgramSummary,
+  GoProgramDefinition,
   GoConsole,
   GoProgramDraft,
   GoTransactionRequest,
@@ -163,8 +164,18 @@ export interface ObjectWorkspaceTab {
 export interface ProgramWorkspaceTab {
   id: string;
   kind: "program";
+  ownsConsole: boolean;
   title: string;
   object: GoProgramSummary;
+  sessionId: string;
+  data: QueryWorkspaceTab;
+  section: "definition" | "properties" | "execution";
+  source: { baseline: GoProgramDefinition | null; draft: string };
+  revision: number;
+  readError: string;
+}
+export function programDirty(tab: ProgramWorkspaceTab) {
+  return tab.source.draft !== (tab.source.baseline?.text ?? "");
 }
 export interface OverviewWorkspaceTab {
   id: string;
@@ -180,6 +191,7 @@ export function isQueryWorkspaceTab(tab: ChenWorkspaceTab): tab is QueryWorkspac
 
 // An object owns at most one execution context, visible to every query lifecycle consumer.
 export function workspaceQuery(tab: ChenWorkspaceTab): QueryWorkspaceTab | null {
+  if (tab.kind === "program") return tab.ownsConsole ? tab.data : null;
   return tab.kind === "object" ? tab.data : isQueryWorkspaceTab(tab) ? tab : null;
 }
 export function workspaceQueries(tabs: ChenWorkspaceTab[]): QueryWorkspaceTab[] {

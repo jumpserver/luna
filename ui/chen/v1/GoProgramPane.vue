@@ -17,10 +17,18 @@ import { ChenGoError, programParameterType } from "./api";
 import { objectKey } from "./catalogIdentity";
 import { definitionStatusMessage, isProgramKind, programActions } from "./programActions";
 import GoTriggerList from "./GoTriggerList.vue";
+import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
+import type { ProgramWorkspaceTab } from "./workspace";
 
 const props = defineProps<{
   api: ChenGoApi;
   sessionId: string;
+  consoleId?: string;
+  readDefinition?: (consoleId: string, signal: AbortSignal) => Promise<GoProgramDefinition>;
+  dialect: string;
+  canPaste: boolean;
+  section: "definition" | "properties";
+  source: ProgramWorkspaceTab["source"];
   object: GoProgramSummary;
   ready: boolean;
   canCopy: boolean;
@@ -31,6 +39,9 @@ const emit = defineEmits<{
   program: [object: GoProgramSummary];
   relation: [object: GoCatalogRelation];
   objectAction: [intent: GoProgramIntent];
+  definition: [value: GoProgramDefinition];
+  restore: [value: GoProgramDefinition];
+  draft: [value: string];
 }>();
 const { t, te } = useI18n();
 const toast = useToast();
@@ -40,11 +51,34 @@ const detailError = ref("");
 const definitionError = ref("");
 const definitionOffsets = ref([0]);
 const oversized = ref(false);
+const reading = ref(false);
 let pendingPage: AbortController | undefined;
 const approvalRequired = ref(false);
 const showTriggers = ref(false);
 const refresh = ref(0);
 const request = computed(() => ({ ref: props.object.ref, oid: props.object.oid }));
+const editsSource = computed(() => props.dialect === "postgresql" && props.object.ref.kind === "function");
+const canEdit = computed(
+  () =>
+    editsSource.value &&
+    props.ready &&
+    !!props.consoleId &&
+    detail.value?.actions.includes("edit") &&
+    definition.value?.status === "complete" &&
+    !!props.source.baseline
+);
+const dirty = computed(() => props.source.baseline !== null && props.source.draft !== props.source.baseline.text);
+const stale = computed(
+  () =>
+    dirty.value &&
+    definition.value?.status === "complete" &&
+    definition.value.version !== props.source.baseline?.version
+);
+const confirmDiscard = ref(false);
+function save() {
+  if (canEdit.value && !reading.value && dirty.value && !stale.value && props.source.draft.trim())
+    emit("objectAction", { ...request.value, action: "edit" });
+}
 const visibleProperties = computed(() =>
   Object.fromEntries(
     Object.entries(detail.value?.properties || {}).filter(
@@ -55,7 +89,7 @@ const visibleProperties = computed(() =>
 const actions = computed(() =>
   programActions(
     detail.value || request.value,
-    (detail.value?.actions || []).filter((action) => action !== "edit" || !oversized.value),
+    (detail.value?.actions || []).filter((action) => action !== "edit" || (!editsSource.value && !oversized.value)),
     props.ready,
     t,
     (intent) => emit("objectAction", intent)
@@ -81,18 +115,17 @@ async function turnDefinitionPage(next: boolean) {
   const source = definition.value;
   const history = definitionOffsets.value;
   const offset = next ? source?.next_offset : history.at(-2);
-  if (!source?.version || offset === undefined || !props.ready || pendingPage) return;
+  if (!source?.version || offset === undefined || !props.ready || reading.value || pendingPage) return;
   const cancel = new AbortController();
   pendingPage = cancel;
   definition.value = undefined;
   definitionError.value = "";
   try {
-    const page = await props.api.catalogObjectDefinition(
-      props.sessionId,
-      { ref: source.ref, oid: source.oid },
-      cancel.signal,
-      { offset, version: source.version }
-    );
+    const identity = { ref: source.ref, oid: source.oid };
+    const cursor = { offset, version: source.version };
+    const page = props.consoleId
+      ? await props.api.consoleObjectDefinition(props.consoleId, identity, cancel.signal, cursor)
+      : await props.api.catalogObjectDefinition(props.sessionId, identity, cancel.signal, cursor);
     if (cancel.signal.aborted) return;
     if (page.version !== source.version || page.oid !== source.oid) {
       definitionError.value = t("Chen.ProgramDefinitionChanged");
@@ -138,8 +171,15 @@ function propertyLabel(key: string) {
   return te(label) ? t(label) : key.replaceAll("_", " ");
 }
 watch(
-  () => [props.sessionId, props.object, props.ready, props.revision, refresh.value],
-  (_, __, onCleanup) => {
+  [
+    () => objectKey(props.object, props.sessionId),
+    () => props.object.oid,
+    () => props.consoleId,
+    () => props.ready,
+    () => props.revision,
+    refresh
+  ],
+  async ([key, oid, cid, ready], previous, onCleanup) => {
     const controller = new AbortController();
     const { signal } = controller;
     onCleanup(() => {
@@ -149,31 +189,45 @@ watch(
     });
     definitionOffsets.value = [0];
     oversized.value = false;
-    detail.value = undefined;
-    definition.value = undefined;
+    if (!ready || key !== previous[0] || oid !== previous[1] || cid !== previous[2]) {
+      detail.value = undefined;
+      definition.value = undefined;
+    }
     detailError.value = "";
     definitionError.value = "";
     approvalRequired.value = false;
-    if (!props.ready) return;
-    void props.api.catalogObjectDetail(props.sessionId, request.value, signal).then(
-      (value) => {
-        if (!signal.aborted) detail.value = value;
-      },
-      (cause) => {
-        if (!signal.aborted) detailError.value = chenErrorText(cause, t);
+    reading.value = ready && (!editsSource.value || !!cid);
+    if (!reading.value) return;
+    try {
+      const value = cid
+        ? await (props.readDefinition?.(cid, signal) ?? props.api.consoleObjectDefinition(cid, request.value, signal))
+        : await props.api.catalogObjectDefinition(props.sessionId, request.value, signal);
+      if (signal.aborted) return;
+      oversized.value = value.status === "truncated";
+      definition.value = value;
+      if (editsSource.value && value.status === "complete") emit("definition", value);
+    } catch (cause) {
+      if (!signal.aborted) {
+        definition.value = undefined;
+        reportDefinitionError(cause);
       }
-    );
-    void props.api.catalogObjectDefinition(props.sessionId, request.value, signal).then(
-      (value) => {
-        if (!signal.aborted) {
-          oversized.value = value.status === "truncated";
-          definition.value = value;
-        }
-      },
-      (cause) => {
-        if (!signal.aborted) reportDefinitionError(cause);
+    }
+    if (signal.aborted) return;
+    // Console catalog reads share the same physical connection and cannot overlap.
+    try {
+      const value = cid
+        ? await props.api.consoleObjectDetail(cid, request.value, signal)
+        : await props.api.catalogObjectDetail(props.sessionId, request.value, signal);
+      if (signal.aborted) return;
+      detail.value = value;
+    } catch (cause) {
+      if (!signal.aborted) {
+        detail.value = undefined;
+        detailError.value = chenErrorText(cause, t);
       }
-    );
+    } finally {
+      if (!signal.aborted) reading.value = false;
+    }
   },
   { immediate: true }
 );
@@ -198,6 +252,23 @@ watch(
         {{ object.signature || object.label }}
       </h2>
       <UButton
+        v-if="canEdit && section === 'definition'"
+        size="xs"
+        icon="i-lucide-save"
+        :label="t('Common.Save')"
+        :disabled="reading || !dirty || stale || !source.draft.trim()"
+        @click="save"
+      />
+      <UButton
+        v-if="canEdit && dirty && section === 'definition'"
+        size="xs"
+        variant="ghost"
+        color="neutral"
+        :disabled="reading"
+        :label="t('Chen.Reset')"
+        @click="confirmDiscard = true"
+      />
+      <UButton
         v-for="action in actions"
         :key="action.label"
         :label="action.label"
@@ -218,7 +289,7 @@ watch(
         @click="refresh++"
       />
     </header>
-    <div class="min-h-0 flex-1 space-y-4 overflow-auto px-4 py-3">
+    <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto px-4 py-3">
       <p class="text-muted">
         {{
           [object.ref.database, object.ref.schema, t(`Chen.ProgramKind.${object.ref.kind}`)].filter(Boolean).join(" · ")
@@ -227,7 +298,21 @@ watch(
       <p v-if="!ready" role="status" class="text-warning">{{ t("Chen.GoV1CatalogStale") }}</p>
       <p v-else-if="detailError" role="alert" class="text-error">{{ detailError }}</p>
       <p v-else-if="!detail" role="status" class="text-muted">{{ t("Chen.GoV1Loading") }}</p>
-      <template v-if="detail">
+      <p v-if="stale" role="alert" class="text-warning">{{ t("Chen.ProgramDefinitionChanged") }}</p>
+      <div v-if="confirmDiscard && definition?.status === 'complete'" class="flex items-center gap-2">
+        {{ t("Chen.DiscardUnsavedChanges") }}
+        <UButton size="xs" variant="ghost" :label="t('Common.Cancel')" @click="confirmDiscard = false" />
+        <UButton
+          size="xs"
+          :disabled="reading"
+          :label="t('Chen.Discard')"
+          @click="
+            emit('restore', definition);
+            confirmDiscard = false;
+          "
+        />
+      </div>
+      <template v-if="detail && (!editsSource || section === 'properties')">
         <dl v-if="detail.properties" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5">
           <template v-for="(value, key) in visibleProperties" :key="key">
             <dt class="text-muted">{{ propertyLabel(String(key)) }}</dt>
@@ -297,7 +382,22 @@ watch(
           />
         </div>
       </template>
-      <section>
+      <MonacoSqlEditor
+        v-if="canEdit && section === 'definition'"
+        mode="definition"
+        :visible="true"
+        :online="ready"
+        class="min-h-32 flex-1"
+        :model-value="source.draft"
+        :api="api"
+        :console-id="consoleId || ''"
+        :dialect="dialect"
+        :can-copy="canCopy"
+        :can-paste="canPaste"
+        @update:model-value="emit('draft', $event)"
+        @save-definition="save"
+      />
+      <section v-else-if="!editsSource || section === 'definition'">
         <div class="mb-2 flex items-center gap-2">
           <h3 class="font-medium">{{ t("Chen.Definition") }}</h3>
           <UButton

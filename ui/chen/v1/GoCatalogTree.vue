@@ -426,15 +426,22 @@ function select(current: Node, event: MouseEvent) {
   selected.value = current.id;
   if (searchOpen.value && !searchScope.value.database && current.database) searchScope.value = context(current);
   // A native double click produces two clicks. Expand once, never run a query here.
-  if (event.detail <= 1 && current.object && isProgram(current.object)) {
+  if (
+    event.detail <= 1 &&
+    current.object &&
+    isProgram(current.object) &&
+    !(props.dialect === "postgresql" && current.object.ref.kind === "function")
+  ) {
     holdingRecent = true;
     emit("program", current.object);
   }
   if (event.detail <= 1 && expandable(current)) void toggle(current);
 }
 function activate(current: Node) {
-  if (current.object && isProgram(current.object)) emit("program", current.object);
-  else if (current.object) emit("object", current.object, "data");
+  if (current.object && isProgram(current.object)) {
+    holdingRecent = true;
+    emit("program", current.object);
+  } else if (current.object) emit("object", current.object, "data");
   else if (current.type === "schema") emit("overview", context(current));
 }
 function icon(current: Node) {
