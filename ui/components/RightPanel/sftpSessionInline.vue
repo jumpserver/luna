@@ -57,7 +57,8 @@ const canOpenDevelopmentWorkspace = computed(() => {
 });
 
 const openSftp = async () => {
-  const requester = requestFileToken.value;
+  const details = getSessionDetails(props.session.id);
+  const requester = details?.requestFileToken;
   if (!requester || connecting.value) return;
 
   const attempt = ++connectionAttempt;
@@ -72,6 +73,7 @@ const openSftp = async () => {
     inlinePayload.value = {
       id: tokenId,
       token: { id: tokenId },
+      ...(details.sftpParent && { sftpParent: details.sftpParent, endpointUrl: details.endpointUrl }),
       connectMethod: { value: SFTP_FILE_MANAGER_VALUE, component: "koko" }
     };
   } catch (error) {

@@ -8,6 +8,7 @@ export interface KokoWorkspaceTabPayload {
   id?: string;
   token?: KokoWorkspaceTabPayload;
   endpointUrl?: string;
+  sftpParent?: string;
   actions?: Array<string | { value?: string; label?: string }>;
 }
 
