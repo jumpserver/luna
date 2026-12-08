@@ -157,6 +157,7 @@ const assetItemToTreeNode = (asset: AssetItem, level: number): AssetTreeNode => 
       address: asset.address,
       org_id: asset.org_id,
       platform: asset.platform,
+      icon_url: asset.icon_url,
       zone: asset.zone,
       category: asset.category,
       type: asset.type,

@@ -210,7 +210,13 @@ for (const [language, system, expected, failure] of [
         exports: {},
         __dirname: "/tmp/weblite",
         console: { error() {} },
-        process: { platform: "darwin", stdin: {}, on: (name, handler) => handlers.set(name, handler) },
+        process: {
+          platform: "darwin",
+          env: {},
+          argv: [],
+          stdin: {},
+          on: (name, handler) => handlers.set(name, handler)
+        },
         require(id: string) {
           if (id === "electron") return electron;
           if (id === "./launch") return { readLaunch: async () => ({ language, standalone: !language }) };

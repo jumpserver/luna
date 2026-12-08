@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import AiOverlayPanel from "~/components/RightPanel/AiOverlayPanel.vue";
 import { isAdminSessionQuery } from "~/composables/useSessionWindowConnect";
 import { desktopInvoke } from "~/shared/desktop/bridge";
@@ -27,7 +28,7 @@ const adminMethod = computed(() =>
 );
 const isAdminGuiSession = computed(() => {
   if (["lion", "tinker", "razor", "panda"].includes(adminComponent.value)) return true;
-  return ["rdp", "vnc"].includes(adminProtocol.value.toLowerCase());
+  return ["rdp", "vnc", "svnc"].includes(adminProtocol.value.toLowerCase());
 });
 const isAdminSftpSession = computed(
   () => adminMethod.value.includes("sftp") || adminProtocol.value.toLowerCase() === "sftp"
@@ -75,7 +76,7 @@ onMounted(() => {
       return desktopInvoke("create_koko_connect_ticket", { ...request });
     }
 
-    const url = `${request.baseUrl.replace(/\/+$/, "")}/koko/api/connect-ticket/`;
+    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
     const response = await fetch(url, {
       method: "POST",
       credentials: "include",

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { AssetTreeCheckState } from "~/composables/useAssetTree";
 import type { AssetItem, AssetTreeKind, AssetTreeNode } from "~/types";
+import { useAssetIcon } from "~/composables/useAssetIcon";
 import { assetTreeAssetId, canCheckAssetTreeNode, isAssetTreeBranch } from "~/composables/useAssetTree";
-import { resolveAssetIconFromFields } from "~/utils/assetIcon";
 
 defineOptions({ name: "AssetTreeNode" });
 
@@ -25,7 +25,7 @@ const emit = defineEmits<{
   clearRecent: [];
 }>();
 const { t } = useI18n();
-const appBaseURL = useRuntimeConfig().app.baseURL;
+const resolveAssetIcon = useAssetIcon();
 const rowRef = useTemplateRef<HTMLElement>("row");
 const checkboxId = useId();
 
@@ -92,7 +92,7 @@ const assetIcon = computed(() => {
   const category =
     (typeof data?.category === "string" ? data.category : data?.category?.value) ||
     (props.node.iconSkin === "switch" ? "device" : undefined);
-  return resolveAssetIconFromFields({ type, category }, appBaseURL, iconCandidates.value);
+  return resolveAssetIcon({ type, category, icon_url: data?.icon_url }, iconCandidates.value);
 });
 
 const icon = computed(() => {

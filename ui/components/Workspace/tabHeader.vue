@@ -8,10 +8,10 @@ import {
   stopKokoTerminalBroadcast,
   useKokoTerminalBroadcast
 } from "#koko/composables/terminal/useTerminalBroadcast";
-import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
+import { useAssetIcon } from "~/composables/useAssetIcon";
 
+import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { resolveAssetIconFromFields } from "~/utils/assetIcon";
 
 const props = withDefaults(defineProps<{ standalone?: boolean }>(), { standalone: false });
 
@@ -20,7 +20,7 @@ const toast = useToast();
 watch(sessionGroupSaveError, (error) => {
   if (error) toast.add({ title: t(error), color: "error" });
 });
-const appBaseURL = useRuntimeConfig().app.baseURL;
+const resolveAssetIcon = useAssetIcon();
 const { isMacOS } = usePlatform();
 const shortcuts = useAppShortcuts();
 const userInfoStore = useUserInfoStore();
@@ -132,14 +132,12 @@ const renameDisabled = computed(() => {
 });
 
 function tabIcon(tab: WorkspaceSessionTab) {
-  return resolveAssetIconFromFields(
-    {
-      type: tab.assetType,
-      platform: tab.assetPlatform,
-      category: tab.assetCategory
-    },
-    appBaseURL
-  );
+  return resolveAssetIcon({
+    type: tab.assetType,
+    platform: tab.assetPlatform,
+    category: tab.assetCategory,
+    icon_url: tab.assetIconUrl
+  });
 }
 
 function tabDisplayTitle(tab: WorkspaceSessionTab) {

@@ -73,11 +73,33 @@ export function resolveAssetIconFallback(type?: string) {
   return "i-lucide-terminal";
 }
 
+export interface AssetIconFields {
+  type?: string;
+  platform?: string;
+  category?: string;
+  icon_url?: string;
+}
+
+export function resolveSiteAssetIconSrc(iconUrl: string | undefined, siteURL = "") {
+  if (!iconUrl) return "";
+  try {
+    const base = new URL(siteURL || "https://jumpserver.invalid/");
+    const url = new URL(iconUrl, base);
+    if (!/^https?:$/.test(url.protocol) || url.origin !== base.origin || url.username || url.password) return "";
+    return siteURL ? url.href : `${url.pathname}${url.search}`;
+  } catch {
+    return "";
+  }
+}
+
 export function resolveAssetIconFromFields(
-  fields: { type?: string; platform?: string; category?: string },
+  fields: AssetIconFields,
   baseURL = "/",
-  extraCandidates: (string | undefined)[] = []
+  extraCandidates: (string | undefined)[] = [],
+  siteURL = ""
 ) {
+  const src = resolveSiteAssetIconSrc(fields.icon_url, siteURL);
+  if (src) return { src, fallback: resolveAssetIconFallback(fields.category || fields.type) };
   const deviceIcon = networkDeviceIcon(fields.type);
   if (deviceIcon || fields.category === "device") {
     return { src: withAppBase(deviceIcon || "", baseURL), fallback: "i-lucide-router" };

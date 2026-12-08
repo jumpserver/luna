@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -71,6 +72,30 @@ test("records console output to memory and file only when enabled", async (conte
   assert.equal(service.read(), text);
 });
 
+test("drops Chromium navigation warnings and their history without filtering other warnings", async (context) => {
+  const host = fakeConsole();
+  const service = new DebugLogService({ logsDir: await withLogsDir(context), console: host.console });
+  const header = "2026-01-01T00:00:00.000Z [electron] [error] ";
+  const secret = "private-ticket";
+  const warning = `electron: Failed to load URL: https://asset.test/?${secret} with error: ERR_FAILED`;
+  await writeFile(service.filePath, `${header}(node:1234) ${warning}\n${secret}\n${header}keep older warning\n`);
+  await service.initialize();
+  assert.match(service.read(), /keep older warning/);
+  assert.doesNotMatch(service.read(), /private-ticket/);
+
+  service.setEnabled(true);
+  for (const prefix of ["(node:1234) ", "(electron:4321) [CODE] ", ""]) {
+    host.console.error(`${prefix}${warning}\n    at ${secret}`);
+  }
+  host.console.error("(node:1234) electron: another warning");
+  await service.flush();
+  assert.match(service.read(), /another warning/);
+  assert.doesNotMatch(service.read(), /private-ticket/);
+  const disk = await readFile(service.filePath, "utf8");
+  assert.equal(disk.split("Failed to load URL").length - 1, 1, "new navigation warnings are never appended");
+  service.setEnabled(false);
+});
+
 test("trims to max lines and can clear the log file", async (context) => {
   const logsDir = await withLogsDir(context);
   const { console: host } = fakeConsole();
@@ -137,4 +162,35 @@ test("info logs stay silent until the active debug log service is enabled", asyn
     captured.some((entry) => String(entry[1]).includes("visible")),
     true
   );
+});
+
+test("native checkpoints survive a lost log queue and are neither duplicated nor restored after clear", async (context) => {
+  const logsDir = await withLogsDir(context);
+  const open = async () => {
+    const service = new DebugLogService({ logsDir, console: fakeConsole().console });
+    await service.initialize();
+    activateDebugLogService(service);
+    return service;
+  };
+  const service = await open();
+  electronLog.checkpoint("disabled");
+  assert.equal(service.read(), "");
+  service.setEnabled(true);
+  electronLog.checkpoint("capturePage");
+  const marker = readFileSync(`${service.filePath}.checkpoint`, "utf8");
+  assert.match(marker, /capturePage/);
+  await service.flush();
+  // Simulate termination before the async append reached the main log.
+  await writeFile(service.filePath, "");
+  const restarted = await open();
+  assert.equal(restarted.read(), marker);
+  restarted.setEnabled(true);
+  electronLog.checkpoint("resize");
+  await restarted.flush();
+  const next = await open();
+  assert.equal(next.read(), restarted.read());
+  next.setEnabled(true);
+  electronLog.checkpoint("close shield");
+  await next.clear();
+  assert.equal((await open()).read(), "");
 });

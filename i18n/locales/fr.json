@@ -10,6 +10,8 @@
     "Task": "ID de la tâche : {id}"
   },
   "Monitor": {
+    "Pause": "Pause",
+    "Resume": "Reprendre",
     "Unavailable": "Cette session est terminée ou ne peut pas être surveillée.",
     "PauseSent": "La tâche de suspension a été envoyée",
     "ResumeSent": "La tâche de reprise a été envoyée"
@@ -24,6 +26,7 @@
     "Play": "Lire",
     "Pause": "Pause",
     "Restart": "Redémarrer",
+    "Markers": "Marqueurs",
     "HistoryCommands": "Historique des commandes",
     "Playlist": "Liste de lecture",
     "SearchCommands": "Rechercher des commandes…",
@@ -2399,7 +2402,20 @@
     "factIndexCondition": "Condition d’index",
     "factFilter": "Filtre",
     "factOutput": "Sortie",
-    "factStartupCost": "Coût de démarrage"
+    "factStartupCost": "Coût de démarrage",
+    "summary": "Résumé",
+    "database": "Base de données",
+    "version": "Version",
+    "nodes": "Nœuds",
+    "rawFormat": "Format brut",
+    "rawTruncated": "Plan brut tronqué",
+    "step": "Étape",
+    "operation": "Opération",
+    "object": "Objet",
+    "keyDetail": "Détail clé",
+    "noDetails": "Aucun détail supplémentaire pour le nœud",
+    "costMeaning": "Signification du coût",
+    "mixedCostMeaning": "La signification du coût varie selon le nœud"
   },
   "Chen": {
     "GoBrowseLastHint": "Comptez d’abord les lignes. Indisponible si le total est inconnu ou si la dernière page dépasse la limite du serveur.",
@@ -2640,6 +2656,10 @@
     "CloseLogConsole": "Fermer la console des journaux",
     "NoSessionLogs": "Aucun journal dans cette session de base de données.",
     "SaveSql": "Enregistrer le SQL",
+    "ShareSqlWithEveryone": "Partager avec tout le monde",
+    "ReplaceSql": "Remplacer",
+    "ReplaceSqlConfirm": "Vous avez déjà un SQL enregistré nommé {name}. Remplacer son contenu par le SQL de l'éditeur ?",
+    "SaveSqlNameConflict": "Vous avez déjà un script enregistré nommé {name} d'un autre type. Utilisez un autre nom.",
     "SelectSql": "Sélectionner du SQL",
     "NoSavedSql": "Aucun SQL enregistré.",
     "Content": "Contenu",
@@ -2846,6 +2866,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Saisissez une partie du nom d’une table ou d’une vue.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",

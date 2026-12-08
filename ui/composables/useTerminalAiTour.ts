@@ -61,7 +61,7 @@ export function useTerminalAiTour(options: {
       stop();
     };
     const tour = driver({
-      steps: buildTerminalAiTourSteps((key) => t(key, { shortcut: options.shortcut() })),
+      steps: buildTerminalAiTourSteps((key, params = {}) => t(key, params), options.shortcut()),
       animate: true,
       duration: 260,
       overlayColor: "#05070b",

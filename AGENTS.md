@@ -77,6 +77,14 @@ These instructions apply to the whole repository. Follow them for all changes un
 - When raw `fetch` is needed, keep it in a small API helper instead of scattering calls through Vue components.
 - Do not duplicate Electron/browser branching, request headers, mutation headers, or token handling outside the existing wrapper without a clear reason.
 
+## i18n Rules
+
+- Every user-visible string is a `$t`/`$tc` key — no literal copy in templates, `message.*`/toast/confirm text, table column labels, form labels/placeholders/help, route titles or empty states.
+- `en` is the source locale (`x18n.config.ts`). A new or changed key ships with its translation in every locale file for that surface in the same change: `i18n/locales/{locale}.json`, `ui/lion/locales/modules/{locale}.json`, or `packages/web-proxy/src/locales/{locale}.json`.
+- Add, rename and delete keys with x18n; never hand-edit one locale file or string-replace across locale files.
+- Keys are PascalCase, namespaced when a screen brings several (`ScreenLock.IdleWarningTitle`), and interpolations are named (`{seconds}`, `{total}`); a placeholder set that differs from the source is a check error.
+- `pnpm i18n:check` must pass with no errors, and your change must not add warnings. CI runs it on every pull request and on pushes to `dev`.
+
 ## Migration Rules
 
 - During Luna or other frontend migrations, preserve behavior while adapting implementation to this repo's Nuxt UI, icon, theme, route, i18n, and connector patterns.

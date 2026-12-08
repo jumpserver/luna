@@ -3,18 +3,22 @@ import assert from "node:assert/strict";
 import { createCipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import http, { createServer } from "node:http";
 import os from "node:os";
 import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
+import { Readable } from "node:stream";
 import test, { mock } from "node:test";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 import { pack as createTarPack } from "tar-stream";
 import { OfflineRecordingStore } from "../src/replay/offline-recordings.ts";
-import { requestWebProxyControl } from "../../packages/web-proxy/src/control.ts";
+import { requestWebProxyControl, WebProxyError, webProxyErrorMessage } from "../../packages/web-proxy/src/control.ts";
 import {
+  basicAutofillError,
+  closeWebProxySession,
   createCredentialSession,
+  heartbeatWebProxySession,
   buildLoginSuccessProbeScript,
   normalizedWebOrigin,
   releaseCredentials,
@@ -22,7 +26,10 @@ import {
   exactWebOrigin,
   validateWebScript
 } from "../../packages/web-proxy/src/credentials.ts";
-import { signaturesDiffer } from "../../packages/web-proxy/src/recording.ts";
+import { signaturesDiffer, WebProxyRecording } from "../../packages/web-proxy/src/recording.ts";
+import { autofillAlertMessage } from "../../packages/web-proxy/src/i18n.ts";
+import { observeWebProxyPageErrors } from "../../packages/web-proxy/src/page-errors.ts";
+import type { WebProxyPageErrorSummary } from "../../packages/web-proxy/src/page-errors.ts";
 import { WebProxyInteraction } from "../../packages/web-proxy/src/interaction.ts";
 import {
   WebProxyScript,
@@ -34,11 +41,14 @@ async function setupNavigation(
   safeMode: unknown,
   allowedUrls: unknown = [],
   allowManualNavigation = false,
-  steps = []
+  steps = [],
+  loadFirstPage?: (url: string) => Promise<void>
 ) {
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
+  const tabs = await readFile(new URL("../../packages/web-proxy/src/tabs.ts", import.meta.url), "utf8");
   const source = [
-    main.slice(main.indexOf("function parseWebProxyUrl("), main.indexOf("function emitWebProxyState(")),
+    tabs.slice(tabs.indexOf("export function createWebsiteTabs")).replace("export function", "function"),
+    main.slice(main.indexOf("function parseWebProxyUrl("), main.indexOf("async function captureWebProxyPreview(")),
     main.slice(main.indexOf("async function createWebProxyView("), main.indexOf("async function closeWebProxyView("))
   ].join("\n");
   const commands = main.slice(
@@ -51,21 +61,39 @@ async function setupNavigation(
       debugger: { isAttached: () => false },
       reload: mock.fn(),
       isDestroyed: () => false,
+      getURL: (): string => "",
+      getTitle: (): string => "",
+      isLoading: () => false,
       setWindowOpenHandler: mock.fn((_handler: (details: { url: string }) => { action: string }) => {}),
       navigationHistory: { canGoBack: () => true, canGoForward: () => true, goBack: mock.fn(), goForward: mock.fn() }
     });
   const contents = createContents();
-  const session = { setProxy: async () => {}, setCertificateVerifyProc: mock.fn() };
+  if (loadFirstPage) contents.loadURL.mock.mockImplementationOnce(loadFirstPage);
+  const session = {
+    setProxy: async () => {},
+    setCertificateVerifyProc: mock.fn(),
+    on: mock.fn(),
+    removeListener: mock.fn()
+  };
   Object.assign(contents, { session });
   const state = mock.fn();
-  const finishAutofill = mock.fn();
+  const finishAutofill = mock.fn((managed, status, message) => {
+    managed.autofillPending = false;
+    managed.autofillFailure = status === "error" ? message : "";
+  });
+  const logWarning = mock.fn();
+  const dialog = { showMessageBoxSync: mock.fn() };
   let preferences: any;
   const views = new Map();
   const scope = {
+    WebProxyError,
+    webProxyErrorMessage,
+    basicAutofillError,
     lockedHosts: new Set<number>(),
     requireRecording: false,
     direct: false,
     allowManualNavigation,
+    pageErrorLogger: undefined,
     createSession: undefined,
     parseUrl: (value) => new URL(value),
     normalizedWebOrigin,
@@ -87,8 +115,12 @@ async function setupNavigation(
       }
     },
     labelForWindow: () => "main",
-    emitDesktopEvent() {},
-    electronLog: { info() {}, warn() {} },
+    emitDesktopEvent: state,
+    electronLog: { info() {}, warn: logWarning },
+    dialog,
+    app: { commandLine: { hasSwitch: (key) => key === "web-autofill-alerts" } },
+    language: () => "en",
+    autofillAlertMessage,
     startWebProxyAutofillWait() {},
     syncWebProxyVisibility() {},
     createCredentialSession: async () => ({
@@ -98,9 +130,8 @@ async function setupNavigation(
       steps
     }),
     finishWebProxyAutofill: finishAutofill,
-    emitWebProxyState: state,
     event: { sender: { id: 1 } },
-    win: { webContents: createContents(), contentView: { addChildView() {} } }
+    win: { isDestroyed: () => false, webContents: createContents(), contentView: { addChildView() {} } }
   };
   const api = new Function(
     ...Object.keys(scope),
@@ -110,7 +141,7 @@ async function setupNavigation(
     };`
   )(...Object.values(scope));
   const label = "web-proxy-navigation-test";
-  await api.create({
+  const created = await api.create({
     label,
     targetUrl: "https://example.test/login",
     proxyUrl: "http://localhost:5001",
@@ -121,15 +152,44 @@ async function setupNavigation(
   await managed.webSessionPromise;
   managed.autofillVisibilityBlocked = false;
   managed.autofillPending = false;
+  managed.active = true;
   return {
+    created,
     contents,
     preferences,
     state,
     managed,
     finishAutofill,
+    dialog,
+    logWarning,
     invoke: (command, args = {}) => api.invoke(command, { label, ...args })
   };
 }
+
+test("the first asset document must commit and reach DOM readiness before replacing the loading screen", async (t) => {
+  const { contents, managed } = await setupNavigation(false);
+  t.after(() => clearInterval(managed.proxyHeartbeatTimer));
+  assert.equal(managed.initialPageReady, false);
+  contents.emit("did-navigate", {}, "about:blank");
+  contents.emit("dom-ready");
+  assert.equal(managed.initialPageReady, false);
+
+  const url = "https://example.test/login";
+  contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  contents.emit("did-navigate", {}, url);
+  // A redirect can supersede the document before DOMContentLoaded. Chromium
+  // still emits dom-ready for its own error document when the new request fails.
+  contents.emit("did-start-navigation", { isMainFrame: true, isSameDocument: false });
+  contents.emit("dom-ready");
+  contents.emit("did-finish-load");
+  assert.equal(managed.initialPageReady, false);
+
+  contents.emit("did-navigate", {}, url);
+  contents.emit("did-start-navigation", { isMainFrame: false, isSameDocument: false });
+  assert.equal(managed.initialPageReady, false);
+  contents.emit("dom-ready");
+  assert.equal(managed.initialPageReady, true);
+});
 
 test("private certificate trust is scoped to configured HTTPS hosts and authority errors", async () => {
   const { preferences, managed, invoke } = await setupNavigation(
@@ -174,30 +234,154 @@ test("private certificate trust is scoped to configured HTTPS hosts and authorit
 });
 
 test("page process exits report the reason and exit code during login and browsing", async () => {
-  const { contents, managed, state, finishAutofill } = await setupNavigation(false, [], true);
+  const { contents, managed, state, finishAutofill, dialog } = await setupNavigation(false, [], true);
   contents.emit("render-process-gone", {}, { reason: "oom", exitCode: 137 });
   assert.equal(state.mock.calls.at(-1).arguments[1].error, "WebProxy.PageProcessExited: oom (exitCode: 137)");
+  assert.equal(dialog.showMessageBoxSync.mock.callCount(), 0);
   managed.autofillPending = true;
   contents.emit("render-process-gone", {}, { reason: "crashed", exitCode: 42 });
   assert.equal(finishAutofill.mock.calls.at(-1).arguments[1], "error");
   assert.equal(finishAutofill.mock.calls.at(-1).arguments[2], "WebProxy.PageProcessExited: crashed (exitCode: 42)");
+  assert.match(dialog.showMessageBoxSync.mock.calls[0].arguments[1].detail, /crashed.*42/);
 });
 
-test("proxy connection failures identify the selected proxy during login and later navigation", async () => {
-  const { contents, state, managed, finishAutofill } = await setupNavigation(false);
+test("page console errors publish bounded, phase-specific summaries without page data", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1000 });
+  const contents = new EventEmitter();
+  const publish = mock.fn((_errors: WebProxyPageErrorSummary[]) => {});
+  let phase: WebProxyPageErrorSummary["phase"] = "login";
+  const { stop } = observeWebProxyPageErrors(contents as Electron.WebContents, () => phase, publish);
+  const emit = (message: string, level = "error") => {
+    contents.emit("console-message", {
+      level,
+      message,
+      sourceId: "https://asset.test/private-filename.js?secret=source-secret",
+      lineNumber: 77
+    });
+  };
+  try {
+    for (const level of ["info", "debug", "warning"]) emit("TypeError: page-secret", level);
+    assert.equal(publish.mock.callCount(), 0);
+    emit("Uncaught (in promise) TypeError: page-secret");
+    const login = { kind: "TypeError", phase: "login", lastSeen: 1000, count: 1 };
+    assert.deepEqual(publish.mock.calls[0].arguments[0], [login]);
+
+    t.mock.timers.tick(20);
+    emit("Uncaught TypeError: different page text");
+    phase = "verification";
+    for (let i = 0; i < 100; i++) emit(`PrivateError${i}: page-secret\n[main] forged`);
+    phase = "browsing";
+    emit("TypeError: page-secret");
+    assert.equal(publish.mock.callCount(), 1);
+    t.mock.timers.tick(980);
+    assert.deepEqual(publish.mock.calls[1].arguments[0], [
+      { ...login, lastSeen: 1020 },
+      { kind: "Other", phase: "verification", lastSeen: 1020, count: 100 },
+      { kind: "TypeError", phase: "browsing", lastSeen: 1020, count: 1 }
+    ]);
+
+    emit("Failed to load resource: the server responded with a status of 403 (private response)");
+    contents.emit("destroyed");
+    assert.deepEqual(publish.mock.calls[2].arguments[0], [
+      { kind: "HTTP 403", phase: "browsing", lastSeen: 2000, count: 1 }
+    ]);
+    assert.equal(contents.listenerCount("console-message"), 0);
+  } finally {
+    stop();
+  }
+  emit("Uncaught ReferenceError: page-secret");
+  t.mock.timers.tick(2000);
+  assert.equal(publish.mock.callCount(), 3);
+});
+
+test("managed address follows redirects and failed loads while their URLs stay out of warning logs", async (t) => {
+  const { contents, managed, created, state, logWarning } = await setupNavigation(false);
+  t.after(() => clearInterval(managed.proxyHeartbeatTimer));
+  assert.equal(created.url, "https://example.test/login");
+  const redirect = "https://identity.test/callback/private-path?code=test-ticket#fragment";
+  contents.getURL = () => redirect;
+  contents.getTitle = () => "private title";
+  contents.emit("did-navigate", {}, redirect);
+  contents.emit("dom-ready");
+  contents.emit("page-title-updated");
+  const current = state.mock.calls.at(-1)!.arguments[1];
+  assert.equal(current.url, redirect);
+  assert.equal(current.title, "private title");
+  const failedUrl = "https://identity.test/next?code=test-ticket";
+  contents.emit("did-fail-load", {}, -2, `failure at ${failedUrl}`, failedUrl, true);
+  const failed = state.mock.calls.at(-1)!.arguments[1];
+  assert.equal(failed.url, failedUrl);
+  assert.equal(failed.error, "WebProxy.PageLoadFailed");
+  assert.doesNotMatch(JSON.stringify(logWarning.mock.calls), /private-path|test-ticket|identity\.test/);
+});
+
+test("proxy connection failures identify the Chromium error without publishing the proxy endpoint", async () => {
+  const login = await setupNavigation(false);
+  const { contents, state } = await setupNavigation(false);
   for (const description of ["ERR_TUNNEL_CONNECTION_FAILED", "ERR_PROXY_CONNECTION_FAILED"]) {
-    managed.autofillPending = true;
+    login.managed.autofillPending = true;
+    login.contents.emit("did-fail-load", {}, -111, description, "https://example.test/login", true);
+    assert.equal(login.finishAutofill.mock.calls.at(-1)!.arguments[2], `WebProxy.LoginPageLoadFailed: ${description}`);
     contents.emit("did-fail-load", {}, -111, description, "https://example.test/login", true);
-    assert.equal(
-      finishAutofill.mock.calls.at(-1)!.arguments[2],
-      `WebProxy.LoginPageLoadFailed: ${description} (proxy: http://localhost:5001)`
-    );
-    managed.autofillPending = false;
-    contents.emit("did-fail-load", {}, -111, description, "https://example.test/login", true);
-    assert.equal(state.mock.calls.at(-1)!.arguments[1].error, `${description} (proxy: http://localhost:5001)`);
+    assert.equal(state.mock.calls.at(-1)!.arguments[1].error, description);
   }
   contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://example.test/login", true);
   assert.equal(state.mock.calls.at(-1)!.arguments[1].error, "ERR_NAME_NOT_RESOLVED");
+  for (const event of ["did-stop-loading", "page-title-updated"]) {
+    contents.emit(event);
+    assert.equal(state.mock.calls.at(-1)!.arguments[1].error, "ERR_NAME_NOT_RESOLVED");
+    assert.equal(state.mock.calls.at(-1)!.arguments[1].loading, false);
+  }
+});
+
+test("a rejected initial navigation preserves a safe error and standalone browsing can retry", async () => {
+  const rejection = new Error("loading 'https://example.test/login?token=private-ticket'");
+  for (const manual of [false, true]) {
+    const { contents, state, invoke, logWarning } = await setupNavigation(false, [], manual, [], async () => {
+      throw rejection;
+    });
+    const failure = state.mock.calls.at(-1)!.arguments[1];
+    assert.equal(manual ? failure.navigationError : failure.error, "WebProxy.PageLoadFailed");
+    assert.doesNotMatch(JSON.stringify(logWarning.mock.calls[0].arguments), /private-ticket/);
+    contents.emit("did-stop-loading");
+    if (manual) {
+      assert.equal(state.mock.calls.at(-1)!.arguments[1].error, "");
+      contents.emit("did-start-loading");
+      assert.equal(state.mock.calls.at(-1)!.arguments[1].navigationError, undefined);
+      contents.emit("did-start-navigation", {
+        isMainFrame: true,
+        isSameDocument: false,
+        url: "https://example.test/next"
+      });
+      assert.equal(state.mock.calls.at(-1)!.arguments[1].navigationError, "");
+      await invoke("navigate_web_proxy_view", { targetUrl: "https://example.test/next" });
+      assert.equal(state.mock.calls.at(-1)!.arguments[1].navigationError, "");
+      assert.equal(contents.loadURL.mock.calls.at(-1)!.arguments[0], "https://example.test/next");
+    } else {
+      assert.equal(state.mock.calls.at(-1)!.arguments[1].error, "WebProxy.PageLoadFailed");
+    }
+  }
+});
+
+test("a superseded initial navigation and a failed subframe leave the connection usable", async () => {
+  const { contents, state, logWarning } = await setupNavigation(false, [], false, [], async () => {
+    throw Object.assign(new Error("navigation superseded"), { code: "ERR_ABORTED", errno: -3 });
+  });
+  contents.emit("did-fail-load", {}, -3, "ERR_ABORTED", "https://example.test/login", true);
+  contents.emit("did-fail-load", {}, -105, "ERR_NAME_NOT_RESOLVED", "https://frame.test/", false);
+  contents.emit("did-stop-loading");
+  assert.equal(logWarning.mock.callCount(), 0);
+  assert.equal(state.mock.calls.at(-1)!.arguments[1].error, "");
+});
+
+test("closing the view while its initial navigation is pending ignores its late rejection", async () => {
+  const pending = deferred<void>();
+  const { managed, logWarning } = await setupNavigation(false, [], false, [], () => pending.promise);
+  managed.webContents.isDestroyed = () => true;
+  managed.view.webContents = undefined;
+  pending.reject(Object.assign(new Error("view closed"), { code: "ERR_ABORTED" }));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  assert.equal(logWarning.mock.callCount(), 0);
 });
 
 test("proxy credentials are only supplied to the configured proxy's first authentication challenge", async () => {
@@ -274,8 +458,8 @@ test("configured asset allowlist blocks links, redirects and popups while preser
   popup({ url: "https://outside.test" });
   assert.equal(contents.loadURL.mock.callCount(), 1);
   assert.match(state.mock.calls.at(-1).arguments[1].navigationError, /WebProxy.AddressNotAllowed/);
-  popup({ url: "https://sso.test/login" });
-  assert.equal(contents.loadURL.mock.callCount(), 2);
+  assert.equal(popup({ url: "https://sso.test/login" }).action, "allow");
+  assert.equal(contents.loadURL.mock.callCount(), 1);
 });
 
 test("login script open commands respect the same asset navigation allowlist", async () => {
@@ -295,7 +479,7 @@ test("login script open commands respect the same asset navigation allowlist", a
   assert.equal(contents.loadURL.mock.callCount(), 0);
 });
 
-test("safe mode blocks manual navigation and popups while allowing cross-origin links and redirects", async () => {
+test("safe mode blocks manual navigation while allowing guarded popups, links and redirects", async () => {
   const { contents, preferences, invoke } = await setupNavigation(true);
   assert.equal(preferences.devTools, false);
   await assert.rejects(
@@ -303,7 +487,7 @@ test("safe mode blocks manual navigation and popups while allowing cross-origin 
     /WebProxy.ManualNavigationUnsupported/
   );
   for (const url of ["https://example.test/dashboard", "https://other.test/"]) {
-    assert.deepEqual(contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url }), { action: "deny" });
+    assert.equal(contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url }).action, "allow");
   }
   assert.equal(contents.loadURL.mock.callCount(), 1); // Only the initial asset URL loaded.
   for (const name of ["will-navigate", "will-redirect"]) {
@@ -359,12 +543,12 @@ test("safe mode blocks right-click and browser entry shortcuts without blocking 
 test("manual navigation remains disabled outside safe mode while page navigation keeps working", async () => {
   for (const safeMode of [false, undefined]) {
     const { contents, preferences, invoke } = await setupNavigation(safeMode);
-    assert.equal(preferences.devTools, true);
+    assert.equal(preferences.devTools, false);
     for (const targetUrl of ["https://example.test/dashboard", "https://other.test/"]) {
       await assert.rejects(invoke("navigate_web_proxy_view", { targetUrl }), /WebProxy.ManualNavigationUnsupported/);
     }
     contents.setWindowOpenHandler.mock.calls[0].arguments[0]({ url: "https://other.test/popup" });
-    assert.equal(contents.loadURL.mock.callCount(), 2);
+    assert.equal(contents.loadURL.mock.callCount(), 1);
     for (const name of ["will-navigate", "will-redirect"]) {
       const preventDefault = mock.fn();
       contents.emit(name, { url: "https://other.test/", isMainFrame: true, preventDefault });
@@ -375,7 +559,8 @@ test("manual navigation remains disabled outside safe mode while page navigation
 });
 
 test("standalone browser navigation accepts only HTTP pages without unlocking managed sessions", async () => {
-  const { contents, state, invoke } = await setupNavigation(false, [], true);
+  const { contents, state, preferences, invoke } = await setupNavigation(false, [], true);
+  assert.equal(preferences.devTools, true);
   await invoke("navigate_web_proxy_view", { targetUrl: "https://docs.jumpserver.org/guide/" });
   assert.equal(contents.loadURL.mock.calls.at(-1).arguments[0], "https://docs.jumpserver.org/guide/");
   assert.equal(state.mock.calls.at(-1).arguments[1].navigationError, "");
@@ -449,8 +634,8 @@ test("capture startup retries only source timeouts and requests a fresh source I
   const source = stripTypeScriptTypes(
     `${preload.slice(
       preload.indexOf("async function start()"),
-      preload.indexOf("  const track = stream.getVideoTracks()[0];")
-    )}return stream; }`
+      preload.indexOf('  canvas = document.createElement("canvas");')
+    )}return sourceStream; }`
   );
   const timeout = new DOMException("Timeout starting video source", "AbortError");
   for (const [name, errors] of [
@@ -465,21 +650,25 @@ test("capture startup retries only source timeouts and requests a fresh source I
       const ids: string[] = [];
       const stream = {};
       let requests = 0;
-      const started = runInNewContext(`let stream; ${source}; start();`, {
-        channel: "test",
-        ipcRenderer: { invoke: async () => ({ sourceId: `source-${++requests}`, width: 640, height: 360 }) },
-        navigator: {
-          mediaDevices: {
-            getUserMedia: async ({ video }) => {
-              ids.push(video.mandatory.chromeMediaSourceId);
-              const error = errors[ids.length - 1];
-              if (error) throw error;
-              return stream;
+      const started = runInNewContext(
+        `let sourceStream, video, captureWidth, captureHeight; ${stripTypeScriptTypes(preload.slice(preload.indexOf("async function openSource("), preload.indexOf("function draw()")))} ${source}; start();`,
+        {
+          channel: "test",
+          ipcRenderer: { invoke: async () => ({ sourceId: `source-${++requests}`, width: 640, height: 360 }) },
+          document: { body: { append() {} }, createElement: () => ({ play: async () => {}, remove() {} }) },
+          navigator: {
+            mediaDevices: {
+              getUserMedia: async ({ video }) => {
+                ids.push(video.mandatory.chromeMediaSourceId);
+                const error = errors[ids.length - 1];
+                if (error) throw error;
+                return stream;
+              }
             }
-          }
-        },
-        setTimeout: (callback) => queueMicrotask(callback)
-      });
+          },
+          setTimeout: (callback) => queueMicrotask(callback)
+        }
+      );
       const error = errors.at(-1);
       if (error) await assert.rejects(started, (cause) => cause === error);
       else assert.equal(await started, stream);
@@ -489,6 +678,43 @@ test("capture startup retries only source timeouts and requests a fresh source I
       );
     });
   }
+});
+
+test("script navigation drops the native error text and keeps the validated step number", async () => {
+  const origin = "https://asset.test";
+  const contents = Object.assign(new EventEmitter(), {
+    isDestroyed: () => false,
+    loadURL: async () => {
+      throw new Error("https://asset.test/login?ticket=private-value");
+    }
+  });
+  const runner = new WebProxyScript(
+    contents,
+    { steps: validateWebScript([{ step: 4, command: "open", target: "/login" }], origin) },
+    { active: () => true, state() {}, interaction() {}, frame() {} }
+  );
+  await assert.rejects(runner.run(), { message: "WebProxy.LoginScriptFailed: 4 (open)" });
+});
+
+test("page and recorder diagnostics cannot supply public messages or file paths", async () => {
+  const { api, managed, webContents, events, alerts } = await setupAutofill();
+  webContents.executeJavaScript.mock.mockImplementation(async (code: string) => {
+    if (code === "fill") throw new Error("WebProxy.LoginScriptFailed: private-value");
+    return code !== "success";
+  });
+  await api.tryWebProxyAutofill(managed);
+  assert.equal(managed.autofillFailure, "WebProxy.AutofillLoginFailed");
+  api.emitWebProxyRecordingState(managed, {
+    label: "private-value",
+    status: "error",
+    frameCount: 2,
+    message: "private-value",
+    path: "/private-value",
+    detail: "private-value"
+  });
+  assert.deepEqual(events.at(-1).state, { label: managed.label, status: "error", frameCount: 2 });
+  assert.equal(alerts[0].detail, "execute autofill");
+  assert.doesNotMatch(JSON.stringify([events, alerts]), /private-value/);
 });
 
 test("closing a recorded tab leaves finalization in the background and preserves other sessions", async (t) => {
@@ -517,6 +743,7 @@ test("closing a recorded tab leaves finalization in the background and preserves
       ]);
       const closeSession = mock.fn(async () => released.resolve());
       const scope = {
+        webProxyErrorMessage,
         webProxyView: (_event, label) => views.get(label),
         webProxyViews: views,
         electronLog: { info() {}, warn() {} },
@@ -667,12 +894,12 @@ test("optional verification still requires completion once its target has appear
   assert.deepEqual(interaction.mock.calls.at(-1).arguments, [null, false]);
 });
 
-async function setupAutofill() {
+async function setupAutofill(showAlerts = true) {
   // Exercise the main-process lifecycle with a fake native view, without starting
   // Electron or connecting to an asset. Keep the production functions as the SUT.
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
   const source = main.slice(
-    main.indexOf("function emitWebProxyState("),
+    main.indexOf("function activeContents("),
     main.indexOf("async function captureWebProxyFrame(")
   );
   const events: Array<{ name: string; state: any }> = [];
@@ -690,13 +917,16 @@ async function setupAutofill() {
   };
   const shield = {
     setVisible: mock.fn((_visible: boolean) => {}),
-    webContents: { focus: mock.fn(), close: mock.fn() }
+    webContents: { isDestroyed: () => false, focus: mock.fn(), close: mock.fn() }
   };
   const managed: Record<string, any> = {
     label: "web-proxy-test",
+    targetUrl: "https://example.test/login",
+    initialPageReady: true,
+    webContents,
     view: { webContents, setVisible: mock.fn() },
     inputShield: shield,
-    host: { contentView: { removeChildView: mock.fn() } },
+    host: { isDestroyed: () => false, contentView: { removeChildView: mock.fn() } },
     active: true,
     autofillPending: true,
     autofillStartedAt: Date.now(),
@@ -710,12 +940,24 @@ async function setupAutofill() {
   const release = mock.fn(async () => ({ username: "managed-user", password: "secret" }));
   const buildScript = mock.fn((_selectors: Record<string, string>) => "fill");
   const views = new Map([[managed.label, managed]]);
+  const alerts: Electron.MessageBoxSyncOptions[] = [];
+  const logs: string[] = [];
+  const log = (line: string) => logs.push(line);
   const scriptFinished = deferred<string>();
   const scriptStarted = deferred<void>();
   const script = { hooks: null as any, cancel: mock.fn(), completeVerification: mock.fn(async () => true) };
   const scope = {
+    WebProxyError,
+    webProxyErrorMessage,
+    basicAutofillError,
     lockedHosts: new Set<number>(),
     webProxyViews: views,
+    allowManualNavigation: false,
+    electronLog: { checkpoint: log, info: log, warn: log },
+    dialog: { showMessageBoxSync: (_host, options) => alerts.push(options) },
+    language: () => "zh-CN",
+    autofillAlertMessage,
+    app: { commandLine: { hasSwitch: (key) => showAlerts && key === "web-autofill-alerts" } },
     emitDesktopEvent: (name, state) => events.push({ name, state }),
     normalizedWebOrigin,
     buildLoginSuccessProbeScript: () => "success",
@@ -751,7 +993,7 @@ async function setupAutofill() {
   };
   const api = new Function(
     ...Object.keys(scope),
-    `${stripTypeScriptTypes(source)}\nreturn { startWebProxyAutofillWait, captureWebProxyPreview, tryWebProxyAutofill, finishWebProxyAutofill, checkWebProxyLoginSuccess, completeWebProxyVerification, emitWebProxyState, syncWebProxyVisibility };`
+    `${stripTypeScriptTypes(source)}\nreturn { startWebProxyAutofillWait, captureWebProxyPreview, tryWebProxyAutofill, finishWebProxyAutofill, checkWebProxyLoginSuccess, completeWebProxyVerification, emitWebProxyState, emitWebProxyRecordingState, syncWebProxyVisibility };`
   )(...Object.values(scope));
   return {
     api,
@@ -765,9 +1007,106 @@ async function setupAutofill() {
     views,
     script,
     scriptStarted,
+    alerts,
+    logs,
     scriptFinished
   };
 }
+
+test("autofill never releases credentials when hiding the page or removing the shield fails", async () => {
+  for (const step of ["hide", "detach", "close"]) {
+    const { api, managed, shield, release, logs, alerts } = await setupAutofill();
+    const fail = () => {
+      throw new Error("private-value");
+    };
+    if (step === "hide") managed.view.setVisible.mock.mockImplementation(fail);
+    if (step === "detach") managed.host.contentView.removeChildView.mock.mockImplementation(fail);
+    if (step === "close") shield.webContents.close.mock.mockImplementation(fail);
+    await api.tryWebProxyAutofill(managed);
+    assert.equal(managed.autofillFailure, "WebProxy.SecureLoginShieldFailed");
+    assert.equal(release.mock.callCount(), 0);
+    assert.equal(managed.autofillVisibilityBlocked, true);
+    assert.equal(shield.webContents.close.mock.callCount(), step === "close" ? 1 : 0);
+    assert.equal(alerts.length, 1);
+    assert.equal(alerts[0].detail, { hide: "hide view", detach: "removeChildView", close: "close shield" }[step]);
+    assert.doesNotMatch(JSON.stringify(alerts), /private-value|example.test|secret/);
+    assert.match(logs.join("\n"), /failed/);
+    assert.doesNotMatch(logs.join("\n"), /private-value|example.test/);
+  }
+});
+
+test("a destroyed shield blocks login and is never focused or closed again", async () => {
+  const { api, managed, shield, release } = await setupAutofill();
+  shield.webContents.isDestroyed = () => true;
+  api.syncWebProxyVisibility(managed);
+  await api.tryWebProxyAutofill(managed);
+  assert.equal(managed.autofillFailure, "WebProxy.SecureLoginShieldFailed");
+  assert.equal(release.mock.callCount(), 0);
+  assert.equal(shield.webContents.focus.mock.callCount(), 0);
+  assert.equal(shield.webContents.close.mock.callCount(), 0);
+});
+
+test("preview failure is nonfatal and stage logs omit page data and credentials", async () => {
+  const { api, managed, webContents, logs, release, alerts } = await setupAutofill();
+  webContents.capturePage.mock.mockImplementation(async () => {
+    throw new Error("private-value");
+  });
+  await api.tryWebProxyAutofill(managed);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(alerts[0].detail, "capturePage");
+  assert.equal(alerts[0].type, "warning");
+  assert.match(
+    logs.join("\n"),
+    /capturePage.*preview failed.*hide view.*removeChildView.*close shield.*execute autofill.*submitted/s
+  );
+  assert.doesNotMatch(logs.join("\n"), /private-value|example.test|managed-user|secret/);
+});
+
+test("credential errors alert only for native crypto failures and omit error text", async () => {
+  for (const stage of ["request credentials", "AES-GCM"]) {
+    const { api, managed, release, alerts } = await setupAutofill();
+    release.mock.mockImplementation(async () => {
+      managed.autofillStage = stage;
+      throw new WebProxyError("private-value");
+    });
+    await api.tryWebProxyAutofill(managed);
+    assert.deepEqual(
+      alerts.map((alert) => alert.detail),
+      stage === "AES-GCM" ? [stage] : []
+    );
+    assert.doesNotMatch(JSON.stringify(alerts), /private-value/);
+  }
+});
+
+test("normal login never pauses and diagnostic alerts stay with the opted-in session", async () => {
+  const first = await setupAutofill(true);
+  first.managed.view.setVisible.mock.mockImplementation(() => {
+    throw new Error("user A");
+  });
+  await first.api.tryWebProxyAutofill(first.managed);
+  assert.equal(first.alerts.length, 1);
+
+  for (const enabled of [false, true]) {
+    const next = await setupAutofill(enabled);
+    await next.api.tryWebProxyAutofill(next.managed);
+    assert.equal(next.release.mock.callCount(), 1);
+    assert.deepEqual(next.alerts, []);
+  }
+
+  // Enabling stage logs alone must not open dialogs, even on failure.
+  const normal = await setupAutofill(false);
+  normal.webContents.capturePage.mock.mockImplementation(async () => {
+    throw new Error("preview");
+  });
+  normal.managed.view.setVisible.mock.mockImplementation(() => {
+    throw new Error("user B");
+  });
+  await normal.api.tryWebProxyAutofill(normal.managed);
+  assert.deepEqual(normal.alerts, []);
+  assert.equal(normal.release.mock.callCount(), 0);
+  assert.equal(normal.managed.autofillFailure, "WebProxy.SecureLoginShieldFailed");
+  assert.doesNotMatch(JSON.stringify(normal.logs), /user A|user B/);
+});
 
 test("script login retains the hidden page and paused recording until all steps complete", async () => {
   const { api, managed, release, script, scriptStarted, scriptFinished } = await setupAutofill();
@@ -794,6 +1133,12 @@ test("script login retains the hidden page and paused recording until all steps 
 
 test("shows the input shield with the live page and hides both in inactive tabs", async () => {
   const { api, managed, shield } = await setupAutofill();
+  managed.initialPageReady = false;
+  api.syncWebProxyVisibility(managed);
+  assert.equal(managed.view.setVisible.mock.calls.at(-1).arguments[0], false);
+  assert.equal(shield.setVisible.mock.calls.at(-1).arguments[0], false);
+  assert.equal(shield.webContents.focus.mock.callCount(), 0);
+  managed.initialPageReady = true;
   api.syncWebProxyVisibility(managed);
   assert.equal(managed.view.setVisible.mock.calls.at(-1).arguments[0], true);
   assert.equal(shield.setVisible.mock.calls.at(-1).arguments[0], true);
@@ -1040,7 +1385,9 @@ test("decrypts the Koko-compatible one-time credential envelope", async () => {
       assert.equal(session.selectors.interactive, interactiveSelector);
       for (const name of ["username", "password", "submit"])
         assert.equal(session.selectors[name], loginSelectors[`${name}_selector`] ?? "");
-      const credentials = await releaseCredentials(session, "https://example.com/login");
+      const stages: string[] = [];
+      const credentials = await releaseCredentials(session, "https://example.com/login", (stage) => stages.push(stage));
+      assert.deepEqual(stages, ["request credentials", "X25519", "HKDF", "AES-GCM", "decrypted"]);
       assert.deepEqual(credentials, { username: "managed-user", password: "managed-password" });
       assert.equal(session.accessToken, "");
     }
@@ -1320,4 +1667,98 @@ test("concurrent completion paths both wait for the input guard to be removed", 
   teardown.resolve();
   await Promise.all([first, second]);
   assert.equal(completed, true);
+});
+
+test("upstream control failures expose only the operation and HTTP status", async (t) => {
+  const privateText = "private-response-body-and-host";
+  let status = 502;
+  let body = privateText;
+  t.mock.method(http, "request", (_options, respond) => {
+    const request = new EventEmitter();
+    return Object.assign(request, {
+      end() {
+        if (!status) {
+          request.emit("error", Object.assign(new Error(privateText), { rawPacket: Buffer.from(privateText) }));
+          return;
+        }
+        respond(
+          Object.assign(Readable.from([Buffer.from(body)]), {
+            statusCode: status,
+            statusMessage: privateText,
+            headers: {}
+          })
+        );
+      }
+    });
+  });
+  const proxy = "http://proxy.test";
+  const target = "https://asset.test";
+  const auth = { username: "session", password: "test-ticket" };
+  const create = () => createCredentialSession(proxy, target, "id", "test-token", "", "", auth.password);
+  const release = () =>
+    releaseCredentials(
+      {
+        credentialOrigins: [target],
+        id: "id",
+        endpoint: new URL("/_jumpserver/web-sessions/", proxy),
+        accessToken: "test-token"
+      },
+      target
+    );
+  const recording = () =>
+    WebProxyRecording.start({
+      label: "web-proxy-test",
+      sessionId: "id",
+      targetUrl: target,
+      proxyUrl: proxy,
+      proxyAuth: auth,
+      width: 16,
+      height: 16,
+      capture: async () => ({ jpeg: Buffer.from([0]), signature: Buffer.from([1]) }),
+      emit: mock.fn()
+    });
+  const expectFailure = async (promise: Promise<unknown>, message: string) => {
+    await assert.rejects(
+      promise,
+      (error) =>
+        error instanceof WebProxyError &&
+        error.message === message &&
+        !error.cause &&
+        !Object.hasOwn(error, "rawPacket")
+    );
+  };
+  for (const [operation, action] of [
+    [create, "创建 Web 代填会话失败"],
+    [release, "领取 Web 凭据失败"],
+    [() => closeWebProxySession(proxy, "id", auth), "关闭 Web 代理会话失败"],
+    [() => heartbeatWebProxySession(proxy, "id", auth), "WebProxy.SessionHeartbeatFailed"],
+    [recording, "WebProxy.KokoRecordingStartFailed"]
+  ] as const) {
+    status = 502;
+    await expectFailure(operation(), `${action}: HTTP 502`);
+    status = 0;
+    await expectFailure(operation(), action);
+  }
+  status = 200;
+  await expectFailure(create(), "解析 Web 代填会话失败: HTTP 200");
+  await expectFailure(release(), "解析 Web 凭据失败: HTTP 200");
+  await expectFailure(recording(), "WebProxy.KokoRecordingStartFailed: HTTP 200");
+  body = JSON.stringify({ target_url: privateText });
+  await expectFailure(create(), "Website origin 无效");
+  body = JSON.stringify({ id: "test-recording" });
+  const active = await recording();
+  try {
+    active.setPaused("inactive", true, "WebProxy.AwaitingWindow");
+    body = privateText;
+    await expectFailure(active.captureOnce(true), "WebProxy.RecordingFrameResponseInvalid: HTTP 200");
+    body = JSON.stringify({ frame_count: 1 });
+    await active.captureOnce(true);
+    body = JSON.stringify({ frame_count: 1, path: privateText });
+    assert.equal((await active.finish()).path, "");
+  } finally {
+    active.dispose();
+  }
+  status = 407;
+  await closeWebProxySession(proxy, "id", auth);
+  assert.equal(basicAutofillError(new Error(privateText)).message, "WebProxy.AutofillLoginFailed");
 });

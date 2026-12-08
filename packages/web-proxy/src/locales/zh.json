@@ -111,6 +111,7 @@
     "ResumeVerification": "继续验证",
     "Return": "返回",
     "ConnectionFailed": "连接失败",
+    "EnterpriseLicenseRequired": "此 Web 高级功能需要有效的企业版许可证",
     "SecureLoginPreview": "安全登录期间显示页面预览",
     "Reconnect": "重新连接",
     "VerificationCollapsed": "验证区域已收起，点击“继续验证”可恢复操作。",
@@ -128,6 +129,12 @@
     "ScriptElementChanged": "执行前元素已变化，请重新连接",
     "ScriptVerificationRequired": "请完成验证，然后继续脚本",
     "ScriptVerificationTimeout": "步骤人工验证超时",
-    "ScriptStepRunning": "正在执行登录脚本步骤"
+    "ScriptStepRunning": "正在执行登录脚本步骤",
+    "Pages": "网站页面",
+    "NewPage": "新页面",
+    "ClosePage": "关闭页面",
+    "PopupLimitReached": "网站页面过多（最多 16 个）",
+    "AutofillNativeFailure": "代填时浏览器操作失败。如果问题反复出现，请将下方信息提供给管理员。",
+    "AutofillPreviewFailure": "无法生成登录页预览。代填将在页面隐藏后继续。"
   }
 }

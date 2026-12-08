@@ -4,7 +4,8 @@ import {
   notifyWebSessionClose,
   setWebSessionAuthState
 } from "~/composables/useApiRequest";
-import { isDesktopRuntime, redirectToWebLogin, redirectToWebLogout } from "~/utils/runtime";
+import { isFaceCaptureToken } from "~/utils/faceLive";
+import { isDesktopClient, redirectToWebLogin, redirectToWebLogout } from "~/utils/runtime";
 import { createWebSessionLock, describeWebSessionError } from "~/utils/webSessionLock";
 
 export interface WebLoginSession {
@@ -34,6 +35,7 @@ interface WebLockState {
   idleRemaining: number | null;
   expiryRemaining: number | null;
   error: boolean;
+  missingSession?: { loginUrl?: string };
   errorInfo: ReturnType<typeof describeWebSessionError> | null;
   session: WebLoginSession | null;
 }
@@ -45,6 +47,11 @@ interface WebLockController {
   stop(): void;
 }
 let creating: Promise<WebLockController> | null = null;
+
+export function isWebSessionTokenEntry(path: string, token: unknown) {
+  if (/^\/facelive\/(capture|monitor)\/?$/.test(path)) return isFaceCaptureToken(token);
+  return /^\/(koko|lion)\/connect\/?$/.test(path) && typeof token === "string" && !!token.trim();
+}
 
 export function useWebSessionLock() {
   const state = useState<WebLockState>("web-session-lock", () => ({
@@ -61,7 +68,7 @@ export function useWebSessionLock() {
     session: null
   }));
   const start = async () => {
-    if (!import.meta.client || isDesktopRuntime()) return null;
+    if (!import.meta.client || isDesktopClient()) return null;
     if (!creating) {
       creating = (async () => {
         const controller: WebLockController = createWebSessionLock({
@@ -79,7 +86,10 @@ export function useWebSessionLock() {
             };
           },
           onSessionChanged: () => window.location.reload(),
-          onUnauthenticated: (authPath?: string) => redirectToWebLogin(authPath)
+          onUnauthenticated: (loginUrl?: string, initiallyMissing = false) => {
+            if (initiallyMissing) state.value.missingSession = { loginUrl };
+            else redirectToWebLogin(loginUrl);
+          }
         });
         await controller.start();
         return controller;
@@ -113,7 +123,7 @@ export function useWebSessionLock() {
       await (await start())?.sync();
     },
     logout: () => {
-      if (import.meta.client && !isDesktopRuntime()) redirectToWebLogout();
+      if (import.meta.client && !isDesktopClient()) redirectToWebLogout();
     }
   };
 }

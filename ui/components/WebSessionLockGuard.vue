@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { redirectToWebLogin } from "~/utils/runtime";
+import { isWebSessionTokenEntry } from "~/composables/useWebSessionLock";
+import { isDesktopClient, redirectToWebLogin } from "~/utils/runtime";
 import { describeWebSessionError } from "~/utils/webSessionLock";
 
-const desktop = isDesktopRuntime();
+const desktop = isDesktopClient();
 const { t } = useI18n();
 const { state, start, unlock: verify, refresh, logout } = useWebSessionLock();
+const { currentRoute } = useRouter();
+const tokenEntry = computed(() => {
+  if (!state.value.missingSession) return false;
+  return isWebSessionTokenEntry(currentRoute.value.path, currentRoute.value.query.token);
+});
+watchEffect(() => {
+  if (state.value.missingSession && !tokenEntry.value) redirectToWebLogin(state.value.missingSession.loginUrl);
+});
 const dialog = ref<HTMLDialogElement | null>(null);
 const password = ref("");
 const error = ref("");
@@ -14,7 +23,8 @@ const userDisplayName = computed(() => {
   const { name, username } = state.value.session?.user || {};
   return name && username ? `${name} (${username})` : name || username || "";
 });
-const blocked = computed(() => !desktop && (!state.value.ready || state.value.locked));
+const showWebLock = computed(() => !desktop && !tokenEntry.value);
+const blocked = computed(() => showWebLock.value && (!state.value.ready || state.value.locked));
 const unconfirmed = computed(() => !state.value.session?.locked);
 const logoutAsText = computed(() => Boolean(state.value.error || state.value.session?.has_password));
 const displayedError = computed(() => {
@@ -111,12 +121,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <div :inert="blocked || undefined" class="contents"><slot v-if="rendered" /></div>
-  <Teleport v-if="!desktop" :to="state.locked && dialog ? dialog : 'body'">
+  <slot v-if="tokenEntry" name="token-entry" />
+  <div v-else :inert="blocked || undefined" class="contents"><slot v-if="rendered" /></div>
+  <Teleport v-if="showWebLock" :to="state.locked && dialog ? dialog : 'body'">
     <WebSessionCountdownNotices :idle-remaining="state.idleRemaining" :expiry-remaining="state.expiryRemaining" />
   </Teleport>
   <div
-    v-if="!desktop && !state.ready && !state.loggingOut"
+    v-if="showWebLock && !state.ready && !state.loggingOut"
     class="fixed inset-0 z-[700] grid place-items-center bg-[var(--app-surface-canvas)]"
     role="status"
   >
@@ -126,7 +137,7 @@ onMounted(() => {
     </p>
   </div>
   <dialog
-    v-if="!desktop"
+    v-if="showWebLock"
     ref="dialog"
     class="web-session-lock-shield"
     :aria-label="t(state.loggingOut ? 'ScreenLock.Logout' : 'ScreenLock.Title')"

@@ -370,6 +370,20 @@ export class LocalApplicationLauncher {
   }
 
   async launchApplication(application, payload) {
+    if (payload.protocol === "svnc") {
+      if (application.name !== "jumpvnc" || !payload.token?.value || !payload.connect_options?.nec_host_key)
+        throw new Error("Invalid JumpVNC launch ticket");
+      const executable = await this.resolveExecutable(application);
+      const ticket = {
+        name: payload.asset?.name || payload.name,
+        host: payload.endpoint.host,
+        port: payload.endpoint.port,
+        id: payload.token.id,
+        value: payload.token.value,
+        host_key: payload.connect_options.nec_host_key
+      };
+      return spawnDetached(executable, ["--jumpserver"], {}, false, JSON.stringify(ticket));
+    }
     const values = valuesFor(payload);
     if (application.use_ssh_helper) {
       values.helper = this.helperCommand();

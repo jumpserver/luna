@@ -3,9 +3,12 @@ import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
+import { writeText } from "clipboard-polyfill";
 import {
   appTerminalTheme,
+  createTerminalCopyInterruptHandler,
   getDefaultTerminalConfig,
+  KeyboardKey,
   registerLocalShellTerminalSession,
   syncXtermBackground,
   unregisterLocalShellTerminalSession
@@ -80,6 +83,27 @@ async function start() {
   );
 
   let lastInputWrite: Promise<void> | undefined;
+  const handleCopyInterrupt = createTerminalCopyInterruptHandler({
+    hasSelection: () => instance.hasSelection(),
+    clearSelection: () => instance.clearSelection(),
+    copySelection: () => {
+      const text = instance.getSelection();
+      if (!text) return;
+      void writeText(text).catch((error) => {
+        console.error("Failed to write terminal selection to clipboard:", error);
+      });
+    },
+    sendInterrupt: () => {
+      if (!started) return;
+      lastInputWrite = desktopLocalShell.write(props.tab.id, "\x03");
+    }
+  });
+  instance.attachCustomKeyEventHandler((event) => {
+    if (event.key === KeyboardKey.Enter && event.isComposing) return false;
+    const handledCopyInterrupt = handleCopyInterrupt(event);
+    if (handledCopyInterrupt !== undefined) return handledCopyInterrupt;
+    return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
+  });
   instance.onData((data) => {
     lastInputWrite = desktopLocalShell.write(props.tab.id, data);
   });

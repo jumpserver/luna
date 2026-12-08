@@ -2,8 +2,8 @@
 import type { ComponentPublicInstance } from "vue";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { AssetItem } from "~/types";
+import { useAssetIcon } from "~/composables/useAssetIcon";
 import { FAVORITE_FOLDER_NAME_MAX_LENGTH } from "~/composables/useFavoriteFolders";
-import { resolveAssetIconFromFields } from "~/utils/assetIcon";
 
 defineOptions({ name: "FavoriteTreeNode" });
 const props = defineProps<{
@@ -21,15 +21,13 @@ const emit = defineEmits<{
   finishFolderRename: [folder: FavoriteFolder];
   cancelFolderRename: [];
 }>();
-const appBaseURL = useRuntimeConfig().app.baseURL;
+const resolveAssetIcon = useAssetIcon();
 const renameInputRef = ref<ComponentPublicInstance | null>(null);
 const isEditing = computed(() => props.editingFolderId === props.folder.id);
 const editValue = computed({
   get: () => props.editingValue || "",
   set: (value: string) => emit("updateEditingValue", value)
 });
-
-const resolveAssetIcon = (asset: AssetItem) => resolveAssetIconFromFields(asset, appBaseURL);
 
 const toggle = () => {
   emit("toggleFolder", props.folder);

@@ -17,6 +17,7 @@ export interface Replay {
 }
 
 export interface ReplaySession {
+  type?: { value: string };
   asset?: string;
   asset_id?: string;
   user?: string;
@@ -24,6 +25,11 @@ export interface ReplaySession {
   account?: string;
   date_start?: string;
   protocol?: string;
+}
+
+export interface ReplayMarker {
+  offsetMs: number;
+  label: string;
 }
 
 export interface ReplayCommand {

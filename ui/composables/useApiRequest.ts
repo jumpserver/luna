@@ -96,13 +96,16 @@ export interface SqlSnippetPayload {
   name: string;
   args: string;
   module: string;
+  scope?: "private" | "public";
 }
 
 export interface SqlSnippetListParams extends Record<string, unknown> {
-  module: string;
+  module?: string;
   limit: number;
   offset: number;
   order: string;
+  name?: string;
+  only_mine?: boolean;
 }
 
 export interface CommandSnippetPayload extends SqlSnippetPayload {
@@ -486,7 +489,12 @@ export async function apiRequest<T>(request: ApiRequest): Promise<T> {
 
     return await webApiRequest<T>(request);
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401 && error.data?.code === "authentication_required") {
+    if (
+      error instanceof ApiRequestError &&
+      error.status === 401 &&
+      (error.data?.code === "authentication_required" ||
+        (request.path === "/api/v1/authentication/web-session/status/" && error.data?.code === "not_authenticated"))
+    ) {
       throw error;
     }
     // Desktop auth failures are scoped by the main process's auth-session-expired
@@ -838,6 +846,10 @@ export function createSqlSnippet(payload: SqlSnippetPayload): Promise<unknown> {
     path: "/api/v1/ops/adhocs/",
     body: payload
   });
+}
+
+export function updateSqlSnippet(id: string, payload: Required<SqlSnippetPayload>): Promise<unknown> {
+  return updateCommandSnippet(id, payload);
 }
 
 export function deleteSqlSnippet(id: string): Promise<unknown> {

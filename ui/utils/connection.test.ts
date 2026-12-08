@@ -1,6 +1,7 @@
 import type { AssetItem, PermedAccount } from "~/types";
 import { describe, expect, it } from "vitest";
 import {
+  getConnectionAccounts,
   hasReusableSavedConnection,
   isManualCredentialReady,
   isSavedConnectionAvailable,
@@ -96,4 +97,12 @@ describe("connections requiring a one-time secret", () => {
     expect(isSavedConnectionAvailable({ ...asset, permedAccounts: [{ ...account, has_secret: true }] })).toBe(true);
     expect(needsInputSecret({ ...account, alias: "@ANON" })).toBe(false);
   });
+});
+
+it("keeps the transport key out of SVNC desktop account choices", () => {
+  const key = { ...account, id: "transport", secret_type: "ssh_key" };
+  const manual = { ...account, id: "@INPUT", alias: "@INPUT", secret_type: "" };
+  const accounts = [key, account, manual];
+  expect(getConnectionAccounts(accounts, "svnc")).toEqual([account, manual]);
+  expect(getConnectionAccounts(accounts, "ssh")).toEqual(accounts);
 });
