@@ -230,7 +230,7 @@ onUnmounted(() => {
       <SftpSessionInline
         v-for="entry in mountedSessions"
         v-show="entry.paneId === activeSshPaneId"
-        :key="entry.identity"
+        :key="`${entry.identity}:${getSessionDetails(entry.paneId)?.sessionId || ''}`"
         :session="entry.session"
         class="min-h-0 flex-1"
       />

@@ -95,6 +95,10 @@ export function useBaseWorkspaceSession(tab: Ref<KokoWorkspaceTab>, options: Use
         ticket,
         endpointUrl,
         tabId: preparedTab.id,
+        ...(options.protocol === "sftp" &&
+          preparedTab.payload?.sftpParent && {
+            wsQuery: { sftp_parent: preparedTab.payload.sftpParent }
+          }),
         colorMode: colorMode.value,
         themeType: themeType.value,
         disableAutoHash: options.disableAutoHash,

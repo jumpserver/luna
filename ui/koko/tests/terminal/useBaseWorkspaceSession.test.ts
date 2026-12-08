@@ -1,3 +1,4 @@
+import { resolveWsUrl } from "@jumpserver/connectors-core";
 import type { KokoWorkspaceTab } from "#koko/host";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
@@ -121,6 +122,17 @@ describe("useBaseWorkspaceSession", () => {
     const context = await session.prepareSession();
 
     expect(context?.endpointUrl).toBe("https://koko.jumpserver-test.example.com");
+    expect(host.getSmartEndpoint).not.toHaveBeenCalled();
+  });
+
+  it("opens the attached file socket on its terminal endpoint with a separate file token", async () => {
+    const tab = createTab();
+    tab.value.payload = { id: "file-token", endpointUrl: "https://terminal.test", sftpParent: "parent-1" };
+    const session = useBaseWorkspaceSession(tab, { protocol: "sftp" });
+    const context = await session.prepareSession();
+    expect(resolveWsUrl("koko", "sftp", context!)).toBe(
+      "wss://terminal.test/koko/ws/sftp/?token=file-token&ticket=ticket-1&sftp_parent=parent-1"
+    );
     expect(host.getSmartEndpoint).not.toHaveBeenCalled();
   });
 
