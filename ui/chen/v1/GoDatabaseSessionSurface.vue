@@ -30,7 +30,7 @@ import type {
 } from "~/chen/composables/useChenSqlAiSessions";
 import type { ChenLogConsoleEntry } from "~/chen/types";
 import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
-import { useElementSize, useIntervalFn, useLocalStorage } from "@vueuse/core";
+import { useDebounceFn, useElementSize, useEventListener, useIntervalFn, useLocalStorage } from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -68,6 +68,7 @@ import GoObjectPane from "./GoObjectPane.vue";
 import GoOverviewPane from "./GoOverviewPane.vue";
 import GoQueryPane from "./GoQueryPane.vue";
 import GoSchemaEditor from "./GoSchemaEditor.vue";
+import { useChenLocalHistory } from "./localHistory";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 import { usePaneResize } from "./usePaneResize";
@@ -209,6 +210,23 @@ interface QueryPaneHandle {
 const queryPanes = new Map<string, QueryPaneHandle>();
 const tabStrip = ref<HTMLElement>();
 const queries = computed(() => workspaceQueries(tabs.value));
+// Keep editor drafts in the browser so a crash or reboot does not lose them (see localHistory.ts).
+const localHistory = useChenLocalHistory(session);
+function flushDrafts() {
+  for (const query of queries.value) {
+    if (query.kind !== "query" || query.closed) continue;
+    if (query.sql.trim() && query.sql !== query.baselineSql)
+      localHistory.saveDraft(query.id, query.sql, query.context, query.title);
+    else localHistory.dropDraft(query.id);
+  }
+}
+const saveDrafts = useDebounceFn(flushDrafts, 1000, { maxWait: 5000 });
+watch(
+  () => queries.value.map((query) => [query.id, query.sql, query.title]),
+  () => void saveDrafts(),
+  { deep: true }
+);
+useEventListener(window, "pagehide", flushDrafts);
 const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeId.value));
 const sessionReady = computed(() => session.value?.state === "ready");
 const insertTarget = computed(() =>
@@ -2073,6 +2091,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const index = tabs.value.indexOf(tab);
   if (index < 0) return;
   tabs.value.splice(index, 1);
+  if (query) localHistory.dropDraft(query.id);
   if (activeId.value === tab.id) activeId.value = tabs.value[Math.max(0, index - 1)]?.id || "";
 }
 async function reconnect(query: QueryWorkspaceTab): Promise<void> {
@@ -2543,7 +2562,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               @loading-settings="(settings, target) => changeLoading(target || query, settings)"
               @load-more="(automatic, target) => loadMore(target || query, automatic)"
               @sql="updateQuerySql(query, $event)"
-              @restore="(sql: string) => restoreQuery(query.context, sql)"
+              @restore="(sql: string, context?: QueryContext) => restoreQuery(context || query.context, sql)"
               @upload-sql="restoreQuery(query.context, $event, true)"
               @run="(sql, version) => submit(query, sql, version)"
               @explain="(sql, version) => explainQuery(query, sql, version)"
