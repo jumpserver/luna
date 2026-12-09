@@ -1,4 +1,4 @@
-import type { Replay, ReplayCommand, ReplayLoadStatus } from "#online-player/types";
+import type { Replay, ReplayCommand, ReplayCommandPayload, ReplayLoadStatus } from "#online-player/types";
 import { COMMAND_SEEK_LEAD_MS, GUACAMOLE_COMMAND_SEEK_LEAD_MS } from "#online-player/types";
 import { formatClock, toStartMs } from "#online-player/utils/time";
 
@@ -50,13 +50,14 @@ export function resolveReplayPartPayload(
   return res.src ? res : null;
 }
 
-export function mapReplayCommands(results: Array<Partial<ReplayCommand> & { timestamp: number }>, dateStart?: string) {
+export function mapReplayCommands(results: ReplayCommandPayload[], dateStart?: string) {
   const startMs = toStartMs(dateStart);
   return results.map((item) => {
     const offsetMs = Math.max(0, item.timestamp * 1000 - startMs);
     return {
       ...item,
       input: item.input || "",
+      risk_level: typeof item.risk_level === "number" ? item.risk_level : item.risk_level?.value,
       offsetMs,
       atime: formatClock(offsetMs)
     } satisfies ReplayCommand;

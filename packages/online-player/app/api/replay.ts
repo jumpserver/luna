@@ -1,4 +1,10 @@
-import type { Replay, ReplayCommand, ReplayIndex, ReplayPartManifest, ReplaySession } from "#online-player/types";
+import type {
+  Replay,
+  ReplayCommandPayload,
+  ReplayIndex,
+  ReplayPartManifest,
+  ReplaySession
+} from "#online-player/types";
 
 import { apiRequest } from "#imports";
 import { isReplayApiPath, replayRequestOrgId } from "#online-player/utils/replay";
@@ -62,7 +68,7 @@ export async function fetchReplayManifest(src: string) {
 }
 
 export function fetchReplayCommands(sessionId: string, page: number) {
-  return apiRequest<Paginated<ReplayCommand>>({
+  return apiRequest<Paginated<ReplayCommandPayload>>({
     method: "GET",
     path: "/api/v1/terminal/commands/",
     query: {
