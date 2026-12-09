@@ -100,11 +100,6 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => [
 ]);
 
 onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
-
-const onUploadChange = (event: Event) => {
-  const input = event.target as HTMLInputElement;
-  fileInfo.value = input.files?.[0] || null;
-};
 </script>
 
 <template>
@@ -123,14 +118,14 @@ const onUploadChange = (event: Event) => {
     @update:open="(open) => !open && cancelUpload()"
   >
     <template #body>
-      <label class="flex cursor-pointer flex-col items-center gap-3 rounded-lg border border-dashed p-6 text-sm">
-        <UIcon name="i-lucide-upload" class="size-8" />
-        <span>{{ $t("koko.terminal.uploadTips") }}</span>
-        <input type="file" class="hidden" @change="onUploadChange" />
-      </label>
-      <div v-if="fileInfo" class="mt-2 text-xs text-muted">
-        {{ fileInfo.name }}
-      </div>
+      <UFileUpload
+        :model-value="fileInfo"
+        icon="i-lucide-upload"
+        :label="$t('koko.terminal.uploadTips')"
+        layout="list"
+        class="w-full min-h-40"
+        @update:model-value="(file) => (fileInfo = file ?? null)"
+      />
     </template>
     <template #footer>
       <UButton color="neutral" variant="ghost" @click="cancelUpload">
