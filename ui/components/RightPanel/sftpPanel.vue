@@ -33,6 +33,7 @@ const searchPayload = ref<Record<string, unknown> | null>(null);
 const searchError = ref("");
 const cachedSessions = ref<CachedSftpPane[]>([]);
 let connectionAttempt = 0;
+let searchEpoch = 0;
 
 const activeWorkspaceSession = computed(() => {
   const tab = activeTab.value;
@@ -137,23 +138,49 @@ const reportError = (error: unknown) => {
   });
 };
 
+function resetSearch() {
+  searchEpoch += 1;
+  searchNodes.value = [];
+  searchLoading.value = false;
+}
+
+function invalidateSearch() {
+  searchEpoch += 1;
+  searchLoading.value = false;
+}
+
 const searchAssets = useDebounceFn(async (keyword: string) => {
-  if (!keyword.trim() || !loggedIn.value) {
-    searchNodes.value = [];
+  const query = keyword.trim();
+  if (!query || !loggedIn.value) {
+    resetSearch();
     return;
   }
 
+  const epoch = ++searchEpoch;
   searchLoading.value = true;
   try {
-    searchNodes.value = await fetchTree("search", undefined, keyword.trim());
+    const nodes = await fetchTree("search", undefined, query, { isCurrent: () => epoch === searchEpoch });
+    if (epoch !== searchEpoch) {
+      return;
+    }
+    searchNodes.value = nodes;
   } catch (error) {
-    reportError(error);
+    if (epoch === searchEpoch) {
+      reportError(error);
+    }
   } finally {
-    searchLoading.value = false;
+    if (epoch === searchEpoch) {
+      searchLoading.value = false;
+    }
   }
 }, 250);
 
 watch(search, (value) => searchAssets(value));
+watch(sftpTabVisible, (visible) => {
+  if (!visible) {
+    invalidateSearch();
+  }
+});
 
 const selectAsset = (node: AssetTreeNode) => {
   if (node.isParent || node.chkDisabled) return;
@@ -206,6 +233,8 @@ function clearSearchSession() {
   searchPayload.value = null;
   selectedAsset.value = null;
   searchError.value = "";
+  search.value = "";
+  resetSearch();
 }
 watch([currentAccountId, () => currentUser.value?.userId, () => currentUser.value?.site], clearSearchSession);
 watch(loggedIn, (value) => {
