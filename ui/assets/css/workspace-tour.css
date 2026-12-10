@@ -28,11 +28,6 @@
 }
 
 .driver-popover.workspace-driver-popover .workspace-tour-emphasis {
-  display: inline;
-  box-decoration-break: clone;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--theme-accent) 18%, transparent);
   color: var(--app-fg);
   font-weight: 600;
 }
