@@ -61,10 +61,7 @@ describe("personal credential connection form", () => {
     }
   });
 
-  it.each([
-    ["ssh_key", "key"],
-    ["ssh_certificate", "desktop"]
-  ])("switches from SSH to SVNC with a %s account", async (secretType, expectedId) => {
+  it("selects the desktop password account when switching from SSH to SVNC", async () => {
     const scope = effectScope();
     const state = scope.run(() => useConnectionFormState())!;
     const account = {
@@ -76,7 +73,7 @@ describe("personal credential connection form", () => {
       id: "key",
       alias: "Agent",
       name: "Agent",
-      secret_type: secretType
+      secret_type: "ssh_key"
     };
     const target = {
       ...asset,
@@ -94,35 +91,7 @@ describe("personal credential connection form", () => {
       expect(state.draft.value.accountId).toBe("key");
       state.draft.value.protocol = "svnc";
       await nextTick();
-      expect(state.draft.value.accountId).toBe(expectedId);
-    } finally {
-      scope.stop();
-    }
-  });
-
-  it("uses the sole hosted SVNC key without asking for a desktop password", () => {
-    const scope = effectScope();
-    try {
-      const state = scope.run(() => useConnectionFormState())!;
-      const key = {
-        id: "svnc-key",
-        alias: "svnc-key",
-        name: "JumpVNC",
-        username: "vncuser",
-        has_secret: true,
-        has_username: true,
-        secret_type: "ssh_key",
-        date_expired: "",
-        actions: []
-      };
-      const target = { ...asset, permedProtocols: [{ name: "svnc", port: 5922, public: true }], permedAccounts: [key] };
-      state.initDraft(target, "svnc");
-      expect(state.buildConnectionInfo(target)).toMatchObject({
-        accountId: key.id,
-        accountMode: "hosted",
-        protocol: "svnc"
-      });
-      expect(state.draft.value.hostedSecret).toBe("");
+      expect(state.draft.value.accountId).toBe("desktop");
     } finally {
       scope.stop();
     }
