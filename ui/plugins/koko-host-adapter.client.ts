@@ -1,4 +1,5 @@
 import type {
+  AiCommandSuggestion,
   KokoHostAdapter,
   KokoPreparedSftpAsset,
   KokoSftpAsset,
@@ -8,7 +9,11 @@ import type {
 
 import { resolveEndpointUrl } from "@jumpserver/connectors-core";
 import { HeaderOrganizationSelector, SideBarAssetTree } from "#components";
+import { readDesktopApiStream } from "#koko/composables/agent/agentSse";
+import { KAEL_API_ROOT } from "#koko/composables/agent/types";
 import { configureKokoThemeAdapter, kokoHostAdapterKey } from "#koko/host";
+import { webApiRequest } from "~/composables/useApiRequest";
+import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
 import { SFTP_FILE_MANAGER_VALUE } from "~/composables/useConnectMethods";
 import { exchangeConnectToken } from "~/composables/useConnectTokenExchange";
 import {
@@ -142,6 +147,27 @@ export default defineNuxtPlugin((nuxtApp) => {
     },
     localFiles: desktopFs,
     terminalCommandSuggestions: {
+      aiEnabled: () => serverWorkspaceAiEnabled.value,
+      async askAi(question, environment, history, signal, sessionId) {
+        const request = {
+          method: "POST",
+          service: "kael",
+          path: `${KAEL_API_ROOT}/command-suggestions`,
+          headers: { Accept: "application/json" },
+          body: { question, environment, history, session_id: sessionId || undefined }
+        } as const;
+        signal = AbortSignal.any([signal, AbortSignal.timeout(10_000)]);
+        if (!isDesktopRuntime()) return webApiRequest<AiCommandSuggestion[]>(request, { signal });
+        let response = "";
+        await readDesktopApiStream(request, {
+          signal,
+          onOpen: () => {},
+          onChunk: (chunk) => {
+            response += chunk;
+          }
+        });
+        return JSON.parse(response) as AiCommandSuggestion[];
+      },
       enabled: () => terminalCommandSuggestionsEnabled.value,
       scope: () =>
         getAuthenticatedTerminalCommandHistoryScope({

@@ -1,4 +1,5 @@
 import type { Terminal } from "@xterm/xterm";
+import type { AiCommandSuggestion, CommandSuggestionTurn } from "#koko/host";
 import type { Ref } from "vue";
 
 import { connectorSessionKey } from "@jumpserver/connectors-core";
@@ -15,6 +16,7 @@ export function useKokoTerminalCommandSuggestions(options: {
   terminal: Ref<Terminal | null>;
   container: Ref<HTMLElement | undefined>;
   send: (data: string) => boolean;
+  sessionId?: () => string;
   disabled: () => boolean;
 }) {
   const host = useKokoHostAdapter();
@@ -26,6 +28,14 @@ export function useKokoTerminalCommandSuggestions(options: {
   const position = ref({ left: 8, top: 8, bottom: "auto", maxWidth: 320 });
   const profile = computed(() => resolveTerminalCommandProfile(unref(sessionContext)?.terminalProfile));
   const adapter = host.terminalCommandSuggestions;
+  let controller: AbortController | undefined;
+  let turns: CommandSuggestionTurn[] = [];
+  let answers: AiCommandSuggestion[] = [];
+  let explicitlySelected = false;
+  const aiStatus = ref<"idle" | "loading" | "empty" | "failed">("idle");
+  const aiEnabled = computed(() =>
+    Boolean(adapter?.askAi && adapter.aiEnabled?.() && (!options.sessionId || options.sessionId()))
+  );
   const enabled = computed(() => adapter?.enabled() ?? true);
   const historyScope = computed(() => unref(sessionContext)?.terminalCommandHistoryScope || "");
   let suppressSuggestions = false;
@@ -55,7 +65,16 @@ export function useKokoTerminalCommandSuggestions(options: {
     suggestions.value = next;
   }
 
+  function resetAi() {
+    controller?.abort();
+    controller = undefined;
+    answers = [];
+    explicitlySelected = false;
+    aiStatus.value = "idle";
+  }
+
   function invalidate() {
+    resetAi();
     tracker.reset();
     pendingSubmission = "";
     pendingSubmissionLine = -1;
@@ -173,12 +192,21 @@ export function useKokoTerminalCommandSuggestions(options: {
     }
 
     validatePendingSubmission();
-    if (!enabled.value || suppressSuggestions || !tracker.prefix || !visibleEchoMatches()) {
+    if (!enabled.value || suppressSuggestions || !tracker.line.trim() || !visibleEchoMatches()) {
       setSuggestions([]);
       return;
     }
-    setSuggestions(getTerminalCommandSuggestions(profile.value, tracker.prefix, history.value));
+    const next = getTerminalCommandSuggestions(profile.value, tracker.prefix, history.value);
+    if (aiEnabled.value && isSafeTerminalCommandHistory(tracker.line.trimStart())) {
+      for (const answer of answers)
+        next.push({ source: "ai", command: answer.command, label: answer.description, risk: answer.risk });
+      next.push({ command: tracker.line.trimStart(), source: "ask" });
+    }
+    setSuggestions(next);
+
     selectedIndex.value = Math.min(selectedIndex.value, Math.max(0, suggestions.value.length - 1));
+    if (!explicitlySelected && suggestions.value[selectedIndex.value]?.source === "ask") selectedIndex.value = -1;
+    if (selectedIndex.value < 0 && next[0]?.source !== "ask") selectedIndex.value = 0;
     if (suggestions.value.length) updatePosition();
   }
 
@@ -207,7 +235,37 @@ export function useKokoTerminalCommandSuggestions(options: {
     await adapter.recordHistory(scope, recordedProfile, command).catch(() => {});
   }
 
+  async function askAi() {
+    if (controller || !aiEnabled.value || !adapter?.askAi || !visibleEchoMatches()) return;
+    const question = tracker.line.trimStart();
+    const active = new AbortController();
+    controller = active;
+    aiStatus.value = "loading";
+    try {
+      const result = await adapter.askAi(question, profile.value, turns, active.signal, options.sessionId?.());
+      if (active.signal.aborted) return;
+      answers = result.filter((row) => isSafeTerminalCommandHistory(row.command));
+      aiStatus.value = answers.length ? "idle" : "empty";
+      if (answers.length) {
+        turns = [
+          ...turns,
+          { role: "user" as const, content: question },
+          { role: "assistant" as const, content: answers.map((row) => row.command).join("\n") }
+        ].slice(-6);
+      }
+    } catch {
+      if (!active.signal.aborted) aiStatus.value = "failed";
+    } finally {
+      if (controller === active) {
+        controller = undefined;
+        refresh();
+      }
+    }
+  }
+
   function handleData(data: string) {
+    if (suggestions.value.some((row) => row.source === "ai" || row.source === "ask")) setSuggestions([]);
+    resetAi();
     if (pendingSubmission && data !== "\r" && data !== "\n") {
       pendingSubmission = "";
       pendingSubmissionLine = -1;
@@ -231,6 +289,23 @@ export function useKokoTerminalCommandSuggestions(options: {
 
   function accept(index = selectedIndex.value) {
     const suggestion = suggestions.value[index];
+    if (suggestion?.source === "ask") {
+      select(index);
+      return;
+    }
+    if (suggestion?.source === "ai") {
+      if (visibleEchoMatches() && isSafeTerminalCommandHistory(suggestion.command)) {
+        const erase = profile.value === "linux" ? "\x15" : "\x7f".repeat(Array.from(tracker.line).length);
+        resetAi();
+        setSuggestions([]);
+        suppressSuggestions = true;
+        if (options.send(erase + suggestion.command)) tracker.line = suggestion.command;
+        else invalidate();
+        options.terminal.value?.focus();
+      }
+      return;
+    }
+    resetAi();
     if (!suggestion || !isSafeTerminalCommandHistory(suggestion.command)) {
       invalidate();
       return;
@@ -243,15 +318,45 @@ export function useKokoTerminalCommandSuggestions(options: {
   }
 
   function handleKeyEvent(event: KeyboardEvent) {
+    if (
+      event.key === "ArrowRight" &&
+      open.value &&
+      selectedIndex.value >= 0 &&
+      !event.isComposing &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey &&
+      !event.metaKey
+    ) {
+      const source = suggestions.value[selectedIndex.value]?.source;
+      if (source !== "ask" || explicitlySelected) {
+        event.preventDefault();
+        if (event.type === "keydown" && !event.repeat) {
+          if (source === "ask") void askAi();
+          else accept();
+        }
+        return false;
+      }
+    }
     const action = terminalCommandSuggestionKeyAction(event.key, open.value, event.type);
-    if (!action) return undefined;
+    if (
+      !action ||
+      (action === "accept" &&
+        (!suggestions.value[selectedIndex.value] || suggestions.value[selectedIndex.value]?.source === "ask"))
+    )
+      return undefined;
     event.preventDefault();
     if (action === "next" || action === "previous") {
+      explicitlySelected = true;
       const direction = action === "next" ? 1 : -1;
-      selectedIndex.value = (selectedIndex.value + direction + suggestions.value.length) % suggestions.value.length;
+      selectedIndex.value =
+        selectedIndex.value < 0 && direction < 0
+          ? suggestions.value.length - 1
+          : (selectedIndex.value + direction + suggestions.value.length) % suggestions.value.length;
     } else if (action === "accept") {
       accept();
     } else {
+      resetAi();
       setSuggestions([]);
       suppressSuggestions = true;
     }
@@ -259,18 +364,21 @@ export function useKokoTerminalCommandSuggestions(options: {
   }
 
   function select(index: number) {
+    explicitlySelected = true;
     selectedIndex.value = index;
   }
 
   watch(
     options.terminal,
     (terminal) => {
+      invalidate();
+      turns = [];
       stopWriteListener();
       stopWriteListener = () => {};
       activeBufferType = terminal?.buffer.active.type;
       if (!terminal) return;
       const disposable = terminal.onWriteParsed(() => {
-        if (tracker.prefix || pendingSubmission) scheduleRefresh();
+        if (tracker.line || pendingSubmission) scheduleRefresh();
       });
       stopWriteListener = () => disposable.dispose();
     },
@@ -290,9 +398,11 @@ export function useKokoTerminalCommandSuggestions(options: {
   }
 
   watch(
-    [profile, enabled, historyScope],
+    [profile, enabled, historyScope, aiEnabled, () => options.sessionId?.()],
     () => {
       loadSequence += 1;
+      invalidate();
+      turns = [];
       history.value = [];
       setSuggestions([]);
       subscribeHistory();
@@ -301,17 +411,22 @@ export function useKokoTerminalCommandSuggestions(options: {
     { flush: "post" }
   );
 
+  watch(options.disabled, (disabled) => {
+    if (disabled) invalidate();
+  });
   onMounted(() => {
     subscribeHistory();
     if (enabled.value) void loadHistory();
   });
   onBeforeUnmount(() => {
+    resetAi();
     loadSequence += 1;
     stopWriteListener();
     stopHistorySubscription();
   });
 
   return {
+    aiStatus,
     accept,
     handleData,
     handleKeyEvent,

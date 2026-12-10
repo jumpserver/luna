@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Full history",
     "TourHistoryDescription": "This panel shows the current turn. History opens the full thread.",
     "TourCloseTitle": "Close",
-    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again."
+    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again.",
+    "AskCommand": "Ask AI: {question}",
+    "SuggestionFailed": "Could not get suggestions. Press {shortcut} to retry.",
+    "NoSuggestions": "No command suggestions."
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",

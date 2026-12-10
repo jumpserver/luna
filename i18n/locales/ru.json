@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Полная история",
     "TourHistoryDescription": "Эта панель показывает только текущий ход. История открывает весь диалог.",
     "TourCloseTitle": "Закрыть",
-    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова."
+    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова.",
+    "AskCommand": "Спросить ИИ: {question}",
+    "SuggestionFailed": "Не удалось получить подсказки. Нажмите {shortcut} для повтора.",
+    "NoSuggestions": "Нет предложенных команд."
   },
   "TerminalBroadcast": {
     "EditTargets": "Управление целями трансляции",

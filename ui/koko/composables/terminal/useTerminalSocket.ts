@@ -226,6 +226,7 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     terminal: terminalRef,
     container: containerRef,
     send: sendSuggestionData,
+    sessionId: () => sessionId.value,
     disabled: () =>
       terminalInputLocked() ||
       terminalAiBusy() ||

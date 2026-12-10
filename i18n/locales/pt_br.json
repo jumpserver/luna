@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Histórico completo",
     "TourHistoryDescription": "Este painel mostra só o turno atual. O histórico abre a conversa inteira.",
     "TourCloseTitle": "Fechar",
-    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo."
+    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo.",
+    "AskCommand": "Perguntar à IA: {question}",
+    "SuggestionFailed": "Falha ao obter sugestões. Pressione {shortcut} para tentar novamente.",
+    "NoSuggestions": "Nenhum comando sugerido."
   },
   "TerminalBroadcast": {
     "EditTargets": "Gerenciar destinos da transmissão",

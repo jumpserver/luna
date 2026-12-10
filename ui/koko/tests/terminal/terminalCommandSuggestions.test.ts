@@ -107,7 +107,9 @@ describe("terminal command suggestions", () => {
     expect(tracker.handleData("\r").submitted).toBe("ls -l");
     expect(tracker.line).toBe("");
 
-    tracker.handleData("paste");
+    tracker.handleData("查看磁盘");
+    expect(tracker.prefix).toBe("查看磁盘");
+    tracker.handleData("paste\n");
     expect(tracker.valid).toBe(false);
     expect(tracker.handleData("\r").submitted).toBe("");
 

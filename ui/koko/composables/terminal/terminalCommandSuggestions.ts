@@ -4,7 +4,9 @@ import { isSafeTerminalCommandHistory } from "#koko/host";
 
 export interface TerminalCommandSuggestion {
   command: string;
-  source: "history" | "catalog";
+  source: "history" | "catalog" | "ai" | "ask";
+  label?: string;
+  risk?: "low" | "medium" | "high";
 }
 
 const CATALOGS: Record<KokoTerminalCommandProfile, string[]> = {
@@ -349,7 +351,7 @@ export class TerminalCommandInputTracker {
       this.reset();
       return { changed: true };
     }
-    if (Array.from(data).length === 1 && !isControlCharacter(data)) {
+    if (data.length > 0 && data.length <= 512 && !Array.from(data).some(isControlCharacter)) {
       if (this.valid) this.line += data;
       return { changed: true };
     }

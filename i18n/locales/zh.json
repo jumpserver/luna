@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "完整历史",
     "TourHistoryDescription": "浮层只显示当前这一轮。历史打开完整对话。",
     "TourCloseTitle": "关闭",
-    "TourCloseDescription": "随时可以关闭。再按 {shortcut} 即可打开。"
+    "TourCloseDescription": "随时可以关闭。再按 {shortcut} 即可打开。",
+    "AskCommand": "问 AI：{question}",
+    "SuggestionFailed": "获取建议失败，按{shortcut}重试。",
+    "NoSuggestions": "没有可用的命令建议。"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理广播目标",

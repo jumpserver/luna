@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Historial completo",
     "TourHistoryDescription": "Este panel muestra el turno actual. El historial abre el hilo completo.",
     "TourCloseTitle": "Cerrar",
-    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo."
+    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo.",
+    "AskCommand": "Preguntar a la IA: {question}",
+    "SuggestionFailed": "No se pudieron obtener sugerencias. Pulsa {shortcut} para reintentar.",
+    "NoSuggestions": "No hay comandos sugeridos."
   },
   "TerminalBroadcast": {
     "EditTargets": "Gestionar destinos de difusión",

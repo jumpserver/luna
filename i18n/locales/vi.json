@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Lịch sử đầy đủ",
     "TourHistoryDescription": "Panel này chỉ hiện lượt hiện tại. History mở toàn bộ hội thoại.",
     "TourCloseTitle": "Đóng",
-    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại."
+    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại.",
+    "AskCommand": "Hỏi AI: {question}",
+    "SuggestionFailed": "Không thể lấy gợi ý. Nhấn {shortcut} để thử lại.",
+    "NoSuggestions": "Không có gợi ý lệnh."
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",

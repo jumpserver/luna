@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "Historique complet",
     "TourHistoryDescription": "Ce panneau affiche l’échange actuel. L’historique ouvre la conversation complète.",
     "TourCloseTitle": "Fermer",
-    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir."
+    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir.",
+    "AskCommand": "Demander à l’IA : {question}",
+    "SuggestionFailed": "Suggestions indisponibles. Appuyez sur {shortcut} pour réessayer.",
+    "NoSuggestions": "Aucune commande suggérée."
   },
   "TerminalBroadcast": {
     "EditTargets": "Gérer les cibles de diffusion",

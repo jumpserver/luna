@@ -30,6 +30,11 @@ const {
 } = useKokoTerminalSocket((event) => !shortcuts.blocked(event) && shortcuts.matches("terminalSearch", event));
 const { uploadOpen, fileInfo, confirmUpload, cancelUpload } = zmodem;
 const tabId = computed(() => unref(sessionContext)?.tabId || "");
+const riskLabels = computed(() => ({
+  low: t("RightPanel.AIRiskLow"),
+  medium: t("RightPanel.AIRiskMedium"),
+  high: t("RightPanel.AIRiskHigh")
+}));
 const suggestionListRef = shallowRef<HTMLElement | null>(null);
 
 watch(commandSuggestions.selectedIndex, (index) => {
@@ -171,15 +176,35 @@ onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
         @mousedown.prevent
         @click="commandSuggestions.accept(index)"
       >
-        <span class="min-w-0 truncate">{{ suggestion.command }}</span>
+        <span class="min-w-0 truncate">
+          {{
+            suggestion.source === "ask"
+              ? t("TerminalAi.AskCommand", { question: suggestion.command })
+              : suggestion.command
+          }}
+          <small v-if="suggestion.label" class="block truncate" :title="suggestion.label">{{ suggestion.label }}</small>
+        </span>
         <span class="shrink-0 font-sans text-[10px] text-muted">
           {{
-            suggestion.source === "history"
-              ? t("koko.terminal.commandSuggestionHistory")
-              : t("koko.terminal.commandSuggestionCatalog")
+            suggestion.source === "ask"
+              ? "→"
+              : suggestion.risk
+                ? riskLabels[suggestion.risk]
+                : suggestion.source === "history"
+                  ? t("koko.terminal.commandSuggestionHistory")
+                  : t("koko.terminal.commandSuggestionCatalog")
           }}
         </span>
       </button>
+      <div v-if="commandSuggestions.aiStatus.value !== 'idle'" role="status" class="px-2.5 py-1 text-xs text-muted">
+        {{
+          commandSuggestions.aiStatus.value === "loading"
+            ? t("RightPanel.AIResponding")
+            : commandSuggestions.aiStatus.value === "failed"
+              ? t("TerminalAi.SuggestionFailed", { shortcut: "→" })
+              : t("TerminalAi.NoSuggestions")
+        }}
+      </div>
     </div>
     <UDropdownMenu
       :open="contextMenuVisible"

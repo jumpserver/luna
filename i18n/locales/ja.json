@@ -1092,7 +1092,10 @@
     "TourHistoryTitle": "履歴",
     "TourHistoryDescription": "このパネルは現在のターンだけです。履歴で全文を開きます。",
     "TourCloseTitle": "閉じる",
-    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。"
+    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。",
+    "AskCommand": "AI に質問：{question}",
+    "SuggestionFailed": "提案を取得できません。{shortcut} で再試行します。",
+    "NoSuggestions": "コマンドの提案はありません。"
   },
   "TerminalBroadcast": {
     "EditTargets": "一斉送信先を管理",
