@@ -698,6 +698,56 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   const pendingModelDurationByRun = new Map<string, number>();
   const streamedAssistantMessageRuns = new Map<string, string>();
 
+  // A tool receipt and a remote command's completion are independent. Keep
+  // only the IDs that still need a final status, scoped to the run that owns them.
+  const unconfirmedByRun = new Map<string, Map<string, UIMessage["parts"][number]>>();
+
+  function presentToolMessage(message: UIMessage) {
+    const metadata = isRecord(message.metadata) ? message.metadata : {};
+    const runId = String(metadata.agentRunId || "");
+    if (runId) {
+      const pending = unconfirmedByRun.get(runId) ?? new Map<string, UIMessage["parts"][number]>();
+      for (const part of message.parts) {
+        if (!("data" in part) || !isRecord(part.data)) continue;
+        const data = part.data;
+        if (part.type === "data-agent-tool" && typeof data.toolCallId === "string") {
+          const id = data.toolCallId;
+          if (data.status === "running") {
+            pending.set(`tool:${id}`, {
+              type: part.type,
+              data: { id, toolCallId: id, domain: options.domain, status: "unknown" }
+            });
+          } else {
+            pending.delete(`tool:${id}`);
+            if (data.status === "cancelled") pending.delete(`execution:${id}`);
+          }
+        }
+        if (part.type === "data-execution" && typeof data.executionId === "string") {
+          const id = data.executionId;
+          if (data.done === false) {
+            pending.set(`execution:${id}`, {
+              type: part.type,
+              data: {
+                id,
+                planId: runId,
+                stepId: id,
+                executionId: id,
+                done: true,
+                outcome: "unknown",
+                status: "unknown"
+              }
+            });
+          } else {
+            pending.delete(`execution:${id}`);
+          }
+        }
+      }
+      if (pending.size) unconfirmedByRun.set(runId, pending);
+      else unconfirmedByRun.delete(runId);
+    }
+    options.onMessage(message);
+  }
+
   function rememberRecentMessage<T>(messages: Map<string, T>, messageId: string, value: T) {
     if (!messageId) return;
     messages.delete(messageId);
@@ -710,6 +760,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   function resetHistoryPresentation() {
+    unconfirmedByRun.clear();
     localUserMessageIds.clear();
     presentedUserMessageIds.clear();
     streamedAssistantMessageRuns.clear();
@@ -730,6 +781,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   function cancelAndResetRelay(reason: string) {
+    unconfirmedByRun.clear();
     options.relay.cancelPending(reason);
     options.relay.reset();
   }
@@ -857,7 +909,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       options.relay.forwardAgentEvent(event);
       if (event.type === "tool.call" || event.type === "tool.cancel") {
         const message = agentEventToUiMessage(event, options.domain, options.messageMetadata());
-        if (message) options.onMessage(message);
+        if (message) presentToolMessage(message);
       }
       return;
     }
@@ -881,10 +933,18 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       ...(lifecycle.messageCompleted ? { agentCompletedSnapshot: !completedAfterDelta } : {})
     };
     const projectedMessage = agentEventToUiMessage(presentationEvent, options.domain, messageMetadata);
-    const message =
+    let message =
       projectedMessage && lifecycle.messageCompleted ? agentChatStreamMessage(projectedMessage) : projectedMessage;
     if (message) {
-      options.onMessage(message);
+      if (lifecycle.runFinished) {
+        const pending = unconfirmedByRun.get(runId);
+        if (pending) {
+          unconfirmedByRun.delete(runId);
+          message = { ...message, parts: [...pending.values(), ...message.parts] };
+        }
+      }
+      if (event.type === "tool.result") presentToolMessage(message);
+      else options.onMessage(message);
       if (userMessageId) rememberRecentMessage(presentedUserMessageIds, userMessageId, true);
     }
   }
@@ -1431,7 +1491,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
                 options.domain,
                 options.messageMetadata()
               );
-              if (message) options.onMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
+              if (message) presentToolMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
               failure = undefined;
               break;
             }
@@ -1480,7 +1540,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
         options.domain,
         options.messageMetadata()
       );
-      if (message) options.onMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
+      if (message) presentToolMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
       if (runId)
         await client
           .cancel(snapshot.sessionId, snapshot.resourceSessionId, runId, "tool_result_failed")

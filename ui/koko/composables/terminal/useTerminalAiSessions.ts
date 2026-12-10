@@ -766,7 +766,6 @@ export function handleKokoTerminalAiMessage(paneId: string, message: unknown) {
       session.inputLocked = false;
       session.metadataApproval = null;
       session.pendingApprovals.clear();
-      transports.get(session)?.finish();
     } else if (session.runtimeState) {
       session.taskActive = true;
     }
@@ -779,6 +778,7 @@ export function handleKokoTerminalAiMessage(paneId: string, message: unknown) {
         session.chat.messages.value = [...session.chat.messages.value, timelineMessage];
       }
     }
+    if (runFinished) transports.get(session)?.finish();
     return;
   }
 
