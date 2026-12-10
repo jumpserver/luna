@@ -218,9 +218,9 @@ function showEmptyActions(pane: WorkspacePane) {
   return pane.mode === "empty";
 }
 
-function isDatabaseWorkspace(pane: WorkspacePane) {
+function paneSurface(pane: WorkspacePane) {
   const connectMethod = String(pane.payload?.connectMethod?.value || pane.connectMethod || "");
-  return findDeclaredCapability(pane.protocol, connectMethod)?.surface === "database";
+  return findDeclaredCapability(pane.protocol, connectMethod)?.surface;
 }
 
 function showPaneDropHint(paneId: string) {
@@ -551,7 +551,12 @@ onBeforeUnmount(() => {
           <div
             v-if="tab.panes.length > 1"
             data-slot="pane-title"
-            class="pointer-events-none absolute right-7 top-1 z-[4] max-w-[calc(100%-2rem)]"
+            class="pointer-events-none z-[4]"
+            :class="
+              paneSurface(pane) === 'file-editor'
+                ? 'flex h-7 shrink-0 items-center justify-end bg-(--workspace-surface-sub-header) pr-7 pl-1'
+                : 'absolute right-7 top-1 max-w-[calc(100%-2rem)]'
+            "
             :role="paneBroadcastLabel(pane.id) ? 'status' : undefined"
           >
             <UBadge
@@ -624,7 +629,7 @@ onBeforeUnmount(() => {
                 v-if="
                   pane.protocol !== 'local-shell' &&
                   pane.protocol !== 'script-editor' &&
-                  !isDatabaseWorkspace(pane) &&
+                  paneSurface(pane) !== 'database' &&
                   !pane.payload?.id &&
                   !pane.payload?.token?.id &&
                   !pane.payload?.webUrl
