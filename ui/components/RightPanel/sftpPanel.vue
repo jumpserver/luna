@@ -11,6 +11,7 @@ import {
 } from "#koko/composables/sftp/useFileAiSessions";
 import { compactSftpCacheIdentity, nextSftpSessionCache } from "~/components/RightPanel/sftpSessionCache";
 import SftpSessionInline from "~/components/RightPanel/sftpSessionInline.vue";
+import { useAssetTree, useAssetTreeSearch } from "~/composables/useAssetTree";
 import { SFTP_FILE_MANAGER_VALUE } from "~/composables/useConnectMethods";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -19,21 +20,18 @@ const { addErrorToast } = useErrorToast();
 const { activePaneId, activeTab, tabs } = useWorkspaceTabs();
 const { open: rightPanelOpen, activeTab: rightPanelTab } = useRightPanel();
 const { getSessionDetails } = useWorkspaceSessionDetails();
-const { fetchTree, treeNodeToAsset } = useAssetTree();
+const { treeNodeToAsset } = useAssetTree();
 const { displayUser, handleAssetConnection } = useAssetAction();
 const userInfoStore = useUserInfoStore();
 const { loggedIn, currentAccountId, currentUser } = storeToRefs(userInfoStore);
 
 const search = ref("");
-const searchLoading = ref(false);
-const searchNodes = ref<AssetTreeNode[]>([]);
 const selectedAsset = ref<AssetItem | null>(null);
 const connecting = ref(false);
 const searchPayload = ref<Record<string, unknown> | null>(null);
 const searchError = ref("");
 const cachedSessions = ref<CachedSftpPane[]>([]);
 let connectionAttempt = 0;
-let searchEpoch = 0;
 
 const activeWorkspaceSession = computed(() => {
   const tab = activeTab.value;
@@ -138,49 +136,16 @@ const reportError = (error: unknown) => {
   });
 };
 
-function resetSearch() {
-  searchEpoch += 1;
-  searchNodes.value = [];
-  searchLoading.value = false;
-}
-
-function invalidateSearch() {
-  searchEpoch += 1;
-  searchLoading.value = false;
-}
-
-const searchAssets = useDebounceFn(async (keyword: string) => {
-  const query = keyword.trim();
-  if (!query || !loggedIn.value) {
-    resetSearch();
-    return;
+const searchEnabled = computed(() => sftpTabVisible.value && showSearch.value && !searchTab.value);
+const { nodes: searchNodes, loading: searchLoading } = useAssetTreeSearch(
+  () => search.value,
+  {
+    onError: (_query, error) => reportError(error)
+  },
+  {
+    enabled: () => searchEnabled.value
   }
-
-  const epoch = ++searchEpoch;
-  searchLoading.value = true;
-  try {
-    const nodes = await fetchTree("search", undefined, query, { isCurrent: () => epoch === searchEpoch });
-    if (epoch !== searchEpoch) {
-      return;
-    }
-    searchNodes.value = nodes;
-  } catch (error) {
-    if (epoch === searchEpoch) {
-      reportError(error);
-    }
-  } finally {
-    if (epoch === searchEpoch) {
-      searchLoading.value = false;
-    }
-  }
-}, 250);
-
-watch(search, (value) => searchAssets(value));
-watch(sftpTabVisible, (visible) => {
-  if (!visible) {
-    invalidateSearch();
-  }
-});
+);
 
 const selectAsset = (node: AssetTreeNode) => {
   if (node.isParent || node.chkDisabled) return;
@@ -234,7 +199,6 @@ function clearSearchSession() {
   selectedAsset.value = null;
   searchError.value = "";
   search.value = "";
-  resetSearch();
 }
 watch([currentAccountId, () => currentUser.value?.userId, () => currentUser.value?.site], clearSearchSession);
 watch(loggedIn, (value) => {
