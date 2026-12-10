@@ -7,7 +7,12 @@ export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | nul
 
 export const getConnectionAccounts = (accounts: PermedAccount[] = [], protocol: string) =>
   protocol.toLowerCase() === "svnc"
-    ? accounts.filter((account) => account.alias.startsWith("@") || account.secret_type === "password")
+    ? [
+        ...accounts.filter((account) => account.alias.startsWith("@") || account.secret_type === "password"),
+        ...accounts.filter(
+          (account) => !account.alias.startsWith("@") && account.secret_type === "ssh_key" && account.has_secret
+        )
+      ]
     : accounts;
 
 export const resolvePersonalCredentialSecretType = (protocol: string, fallback = "password") => {

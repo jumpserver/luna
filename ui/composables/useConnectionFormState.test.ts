@@ -97,6 +97,34 @@ describe("personal credential connection form", () => {
     }
   });
 
+  it("uses the sole hosted SVNC key without asking for a desktop password", () => {
+    const scope = effectScope();
+    try {
+      const state = scope.run(() => useConnectionFormState())!;
+      const key = {
+        id: "svnc-key",
+        alias: "svnc-key",
+        name: "JumpVNC",
+        username: "vncuser",
+        has_secret: true,
+        has_username: true,
+        secret_type: "ssh_key",
+        date_expired: "",
+        actions: []
+      };
+      const target = { ...asset, permedProtocols: [{ name: "svnc", port: 5922, public: true }], permedAccounts: [key] };
+      state.initDraft(target, "svnc");
+      expect(state.buildConnectionInfo(target)).toMatchObject({
+        accountId: key.id,
+        accountMode: "hosted",
+        protocol: "svnc"
+      });
+      expect(state.draft.value.hostedSecret).toBe("");
+    } finally {
+      scope.stop();
+    }
+  });
+
   it.each(["ssh", "sftp"])("loads personal accounts while a hosted account is selected for %s", async (protocol) => {
     const credential = { id: "saved-key", username: "root", secret_type: "ssh_key", version: 3 };
     const load = vi.fn().mockResolvedValue([credential]);

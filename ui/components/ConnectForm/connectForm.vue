@@ -76,6 +76,17 @@ const platformRdpSecurity = computed(
   () => props.protocols.find((protocol) => protocol.name.toLowerCase() === "rdp")?.setting?.security || "any"
 );
 
+const singleSVNCAccount = computed(() => {
+  const [account] = props.accounts;
+  return (
+    props.protocol === "svnc" &&
+    props.accounts.length === 1 &&
+    account?.secret_type === "ssh_key" &&
+    account.has_secret &&
+    account.id === props.accountId
+  );
+});
+
 const selectedProtocol = computed<string>({
   get: () => props.protocol,
   set: (value) => emits("update:protocol", value ?? "")
@@ -227,6 +238,7 @@ watch(
     <div class="connect-form-body">
       <div class="connect-form-controls flex flex-col gap-4">
         <ConnectAccountFields
+          v-if="!singleSVNCAccount"
           v-model:account="selectedAccount"
           v-model:account-id="selectedAccountId"
           v-model:hosted-secret="localHostedSecret"

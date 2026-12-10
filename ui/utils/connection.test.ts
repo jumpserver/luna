@@ -99,10 +99,12 @@ describe("connections requiring a one-time secret", () => {
   });
 });
 
-it("keeps the transport key out of SVNC desktop account choices", () => {
-  const key = { ...account, id: "transport", secret_type: "ssh_key" };
+it("supports stored SVNC keys and preserves the legacy default", () => {
+  const key = { ...account, id: "transport", secret_type: "ssh_key", has_secret: true };
   const manual = { ...account, id: "@INPUT", alias: "@INPUT", secret_type: "" };
   const accounts = [key, account, manual];
-  expect(getConnectionAccounts(accounts, "svnc")).toEqual([account, manual]);
+  expect(getConnectionAccounts(accounts, "svnc")).toEqual([account, manual, key]);
+  expect(getConnectionAccounts([key], "svnc")).toEqual([key]);
+  expect(getConnectionAccounts([{ ...key, has_secret: false }], "svnc")).toEqual([]);
   expect(getConnectionAccounts(accounts, "ssh")).toEqual(accounts);
 });
