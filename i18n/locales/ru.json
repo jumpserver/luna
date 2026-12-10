@@ -1271,7 +1271,9 @@
     "Connected": "Подключено",
     "OpenAgain": "Открыть снова",
     "BackToForm": "Вернуться к форме",
-    "StartFaceVerify": "Начать проверку"
+    "StartFaceVerify": "Начать проверку",
+    "DownloadJumpVncViewer": "Скачать JumpVNC Viewer",
+    "DownloadJumpServerClient": "Скачать клиент JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Оба режима OceanBase подключаются к Magnus по протоколу MySQL. Для тенанта Oracle выберите в DBX OceanBase Oracle Mode и установите соответствующий драйвер. Обычный драйвер MySQL не читает метаданные Oracle.",

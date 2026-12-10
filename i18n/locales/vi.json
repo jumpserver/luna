@@ -1271,7 +1271,9 @@
     "Connected": "Đã kết nối",
     "OpenAgain": "Mở lại",
     "BackToForm": "Quay lại biểu mẫu",
-    "StartFaceVerify": "Bắt đầu xác minh"
+    "StartFaceVerify": "Bắt đầu xác minh",
+    "DownloadJumpVncViewer": "Tải xuống JumpVNC Viewer",
+    "DownloadJumpServerClient": "Tải xuống ứng dụng khách JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Cả hai chế độ tenant OceanBase đều kết nối đến Magnus qua giao thức MySQL. Khi cấu hình DBX thủ công cho tenant Oracle, hãy chọn OceanBase Oracle Mode và cài trình điều khiển tương ứng. Trình điều khiển MySQL thông thường không đọc được siêu dữ liệu Oracle.",

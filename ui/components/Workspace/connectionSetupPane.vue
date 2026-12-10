@@ -11,6 +11,7 @@ import {
 } from "~/composables/useConnectMethods";
 import { shouldShowConnectionProgress } from "~/composables/workspaceConnectionProgress";
 import { desktopInvoke } from "~/shared/desktop/bridge";
+import { useUserInfoStore } from "~/store/modules/userInfo";
 import { useConnectionSetupDrag } from "./useConnectionSetupDrag";
 
 const props = withDefaults(
@@ -67,9 +68,13 @@ const launchSummary = computed(() => {
     : t("ConnectionSetup.LaunchWithLocalClient");
 });
 const launchHint = computed(() => t("ConnectionSetup.LaunchHint"));
-const downloadCenterUrl = computed(() =>
-  import.meta.client ? withWebSitePrefix("/core/download/") : "/core/download/"
-);
+const isSvncLaunch = computed(() => launchedProtocol.value === "svnc");
+const userInfo = useUserInfoStore();
+const downloadCenterUrl = computed(() => {
+  const path = "/core/download/";
+  if (isDesktopRuntime() && userInfo.currentSite) return userInfo.currentSite.replace(/\/+$/, "") + path;
+  return import.meta.client ? withWebSitePrefix(path) : path;
+});
 const standaloneSessionWindow = computed(() => route.path.startsWith("/session/"));
 
 const updateExternalLaunchState = async () => {
@@ -411,17 +416,31 @@ onMounted(loadAsset);
                       </div>
                     </div>
 
-                    <UButton
-                      :label="t('Setting.DownloadClient')"
-                      icon="i-lucide-download"
-                      :to="downloadCenterUrl"
-                      external
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      color="neutral"
-                      variant="outline"
-                      class="mt-5"
-                    />
+                    <div class="mt-5 flex flex-wrap gap-2">
+                      <UButton
+                        v-if="isSvncLaunch"
+                        :label="t('ConnectionSetup.DownloadJumpVncViewer')"
+                        icon="i-lucide-download"
+                        to="https://github.com/jumpserver/jumpvnc/releases/latest"
+                        external
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                      />
+                      <UButton
+                        :label="
+                          isSvncLaunch ? t('ConnectionSetup.DownloadJumpServerClient') : t('Setting.DownloadClient')
+                        "
+                        icon="i-lucide-download"
+                        :to="downloadCenterUrl"
+                        external
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                      />
+                    </div>
                   </section>
                 </div>
 

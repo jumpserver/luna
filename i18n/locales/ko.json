@@ -1271,7 +1271,9 @@
     "Connected": "연결됨",
     "OpenAgain": "다시 열기",
     "BackToForm": "연결 설정으로 돌아가기",
-    "StartFaceVerify": "인증 시작"
+    "StartFaceVerify": "인증 시작",
+    "DownloadJumpVncViewer": "JumpVNC Viewer 다운로드",
+    "DownloadJumpServerClient": "JumpServer 클라이언트 다운로드"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "OceanBase의 두 테넌트 모드 모두 MySQL 프로토콜로 Magnus에 연결합니다. DBX에서 Oracle 테넌트를 수동으로 설정할 때는 OceanBase Oracle Mode를 선택하고 해당 드라이버를 설치하세요. 일반 MySQL 드라이버로는 Oracle 메타데이터를 읽을 수 없습니다.",

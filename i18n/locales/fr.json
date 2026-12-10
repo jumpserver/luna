@@ -1271,7 +1271,9 @@
     "Connected": "Connecté",
     "OpenAgain": "Ouvrir à nouveau",
     "BackToForm": "Retour au formulaire",
-    "StartFaceVerify": "Démarrer la vérification"
+    "StartFaceVerify": "Démarrer la vérification",
+    "DownloadJumpVncViewer": "Télécharger JumpVNC Viewer",
+    "DownloadJumpServerClient": "Télécharger le client JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Les deux modes OceanBase utilisent le protocole MySQL avec Magnus. Pour un locataire Oracle, choisissez OceanBase Oracle Mode dans DBX et installez son pilote : le pilote MySQL générique ne peut pas lire les métadonnées Oracle.",
