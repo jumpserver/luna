@@ -1271,7 +1271,9 @@
     "Connected": "连接完成",
     "OpenAgain": "再次打开",
     "BackToForm": "返回修改",
-    "StartFaceVerify": "开始核验"
+    "StartFaceVerify": "开始核验",
+    "DownloadJumpVncViewer": "下载 JumpVNC Viewer",
+    "DownloadJumpServerClient": "下载 JumpServer 客户端"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "两个 OceanBase 租户都通过 MySQL 协议连接 Magnus。手动配置 DBX 时，Oracle 租户请选择 OceanBase Oracle Mode 并安装对应驱动；选择普通 MySQL 会导致无法读取 Oracle 元数据。",

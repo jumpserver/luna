@@ -1271,7 +1271,9 @@
     "Connected": "Connected",
     "OpenAgain": "Open again",
     "BackToForm": "Back to form",
-    "StartFaceVerify": "Start verification"
+    "StartFaceVerify": "Start verification",
+    "DownloadJumpVncViewer": "Download JumpVNC Viewer",
+    "DownloadJumpServerClient": "Download JumpServer Client"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Both OceanBase tenant modes connect to Magnus over MySQL. When configuring DBX manually for an Oracle tenant, select OceanBase Oracle Mode and install its driver. The generic MySQL driver cannot read Oracle metadata.",

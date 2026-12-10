@@ -1271,7 +1271,9 @@
     "Connected": "Conectado",
     "OpenAgain": "Abrir de nuevo",
     "BackToForm": "Volver al formulario",
-    "StartFaceVerify": "Iniciar verificación"
+    "StartFaceVerify": "Iniciar verificación",
+    "DownloadJumpVncViewer": "Descargar JumpVNC Viewer",
+    "DownloadJumpServerClient": "Descargar el cliente de JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Ambos modos de OceanBase se conectan a Magnus mediante MySQL. Para un tenant Oracle, selecciona OceanBase Oracle Mode en DBX e instala su controlador. El controlador MySQL genérico no puede leer los metadatos de Oracle.",
