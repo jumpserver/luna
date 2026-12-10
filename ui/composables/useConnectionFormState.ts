@@ -190,7 +190,6 @@ export function useConnectionFormState() {
     }
   };
 
-  let accountProtocol = "";
   const initDraft = (asset: AssetItem, explicitProtocol = "") => {
     activeAsset.value = asset;
     const saved = asset.savedConnection;
@@ -198,7 +197,6 @@ export function useConnectionFormState() {
     const source = { ...(saved || {}), ...(preferred || {}) } as ConnectionPreferenceInfo | ConnectionInfo;
     const protocols = getVisibleConnectionProtocols(asset.permedProtocols);
     const protocol = resolvePreferredProtocol(source, protocols, explicitProtocol);
-    accountProtocol = protocol;
     const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
     const savedCredentialMatchesProtocol =
       !!saved?.personalCredentialId && saved.protocol?.toLowerCase() === protocol.toLowerCase();
@@ -349,22 +347,14 @@ export function useConnectionFormState() {
     ([, protocol]) => {
       const asset = activeAsset.value;
       if (!asset) return;
-      if (protocol === "svnc") {
-        const selected = asset.permedAccounts?.find(
-          (account) => account.id === draft.value.accountId || account.name === draft.value.account
-        );
-        const available = getConnectionAccounts(asset.permedAccounts, protocol);
-        const switchingToLegacyDesktop =
-          accountProtocol &&
-          accountProtocol !== protocol &&
-          selected?.secret_type === "ssh_key" &&
-          available.some((account) => !account.alias.startsWith("@") && account.secret_type === "password");
-        if (selected && (!available.includes(selected) || switchingToLegacyDesktop)) {
-          draft.value.account = resolvePreferredAccount(undefined, available);
-          draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
-        }
+      const selected = asset.permedAccounts?.find(
+        (account) => account.id === draft.value.accountId || account.name === draft.value.account
+      );
+      const available = getConnectionAccounts(asset.permedAccounts, protocol);
+      if (selected && !available.includes(selected)) {
+        draft.value.account = resolvePreferredAccount(undefined, available);
+        draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
       }
-      accountProtocol = String(protocol || "");
       void loadPersonalCredentials(asset, String(protocol || ""));
     }
   );

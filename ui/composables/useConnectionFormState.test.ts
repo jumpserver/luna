@@ -61,7 +61,10 @@ describe("personal credential connection form", () => {
     }
   });
 
-  it("selects the desktop password account when switching from SSH to SVNC", async () => {
+  it.each([
+    ["ssh_key", "key"],
+    ["ssh_certificate", "desktop"]
+  ])("switches from SSH to SVNC with a %s account", async (secretType, expectedId) => {
     const scope = effectScope();
     const state = scope.run(() => useConnectionFormState())!;
     const account = {
@@ -73,7 +76,7 @@ describe("personal credential connection form", () => {
       id: "key",
       alias: "Agent",
       name: "Agent",
-      secret_type: "ssh_key"
+      secret_type: secretType
     };
     const target = {
       ...asset,
@@ -91,7 +94,7 @@ describe("personal credential connection form", () => {
       expect(state.draft.value.accountId).toBe("key");
       state.draft.value.protocol = "svnc";
       await nextTick();
-      expect(state.draft.value.accountId).toBe("desktop");
+      expect(state.draft.value.accountId).toBe(expectedId);
     } finally {
       scope.stop();
     }
