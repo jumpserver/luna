@@ -347,15 +347,13 @@ export function useConnectionFormState() {
     ([, protocol]) => {
       const asset = activeAsset.value;
       if (!asset) return;
-      if (protocol === "svnc") {
-        const selected = asset.permedAccounts?.find(
-          (account) => account.id === draft.value.accountId || account.name === draft.value.account
-        );
-        const available = getConnectionAccounts(asset.permedAccounts, protocol);
-        if (selected && !available.includes(selected)) {
-          draft.value.account = resolvePreferredAccount(undefined, available);
-          draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
-        }
+      const selected = asset.permedAccounts?.find(
+        (account) => account.id === draft.value.accountId || account.name === draft.value.account
+      );
+      const available = getConnectionAccounts(asset.permedAccounts, protocol);
+      if (selected && !available.includes(selected)) {
+        draft.value.account = resolvePreferredAccount(undefined, available);
+        draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
       }
       void loadPersonalCredentials(asset, String(protocol || ""));
     }
