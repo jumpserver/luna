@@ -599,6 +599,9 @@ function acceptSqlProposal(session: ChenSqlAiSession, toolCallId: string): ChenS
     );
     return applied;
   }
+  // propose_sql is the final tool. Its receipt belongs to the original run,
+  // even when applying the draft changes the document or opens a new query.
+  session.requestContext = null;
   settleSqlProposal(session, toolCallId, "applied");
   return applied;
 }
@@ -985,6 +988,27 @@ export function handleChenSqlAiMessage(paneId: string, value: unknown) {
   if (runtime.requestInvalidated && !capability) {
     rememberClosedSqlRun(session, runId);
     if (runFinished || partData(message, "data-error")) {
+      // An invalidated run may settle its existing tool rows, but must never
+      // append its old SQL, proposal or assistant text to the current editor.
+      const parts = message.parts.flatMap((part): ChenSqlAiChatMessage["parts"] => {
+        if (part.type !== "data-agent-tool" || !isRecord(part.data) || part.data.status !== "unknown") return [];
+        const { toolCallId } = part.data;
+        return typeof toolCallId === "string"
+          ? [{ type: part.type, data: { toolCallId, domain: "sql", status: "unknown" } }]
+          : [];
+      });
+      if (parts.length) {
+        // stop() closes the transport before the SDK flushes its queued tool.call.
+        // Append the final statuses after that flush, without touching a newer stream.
+        const append = () => {
+          if (sessions.get(paneId) === session && runtime.closedRunIds.has(runId)) {
+            session.chat.messages.value = [...session.chat.messages.value, { ...message, parts }];
+          }
+        };
+        const pending = chatRequests.get(session);
+        if (pending) void pending.then(append, append);
+        else append();
+      }
       session.taskActive = false;
       session.inputLocked = false;
       session.runtimeStatus = "";
