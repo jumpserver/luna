@@ -63,6 +63,27 @@ function newRecord(query: QueryWorkspaceTab, origin: RunOrigin, source: ProgramR
   return query.runs[0];
 }
 
+// A plan or a pin owns its own content. Query snapshots share the results pane, never the navigation strip.
+export function queryResultSnapshot(query: QueryWorkspaceTab, records: ProgramRunRecord[], selectedResultId: string) {
+  if (query.kind !== "query" || typeof query.resultPane === "number") return;
+  if (query.resultPane !== "results") {
+    const key = query.resultPane.slice("snapshot:".length);
+    return records.find((record) => record.key === key);
+  }
+  if (query.pinnedResults.some((pin) => pin.id === query.pinnedResultId)) return;
+  const latest = records[0];
+  if (!latest) return;
+  const rows = query.rows;
+  const owner = query.resultExecution;
+  const sameConsole = query.console?.state === "ready" && owner?.console_id === query.console.id;
+  if (sameConsole && selectedResultId && selectedResultId === rows?.id && !owner?.object_plan) return;
+  if (latest.status !== "succeeded" || latest.consoleId !== query.console?.id) return latest;
+  const ownRows = sameConsole && owner?.id === latest.executionId && latest.sets.some((set) => set.id === rows?.id);
+  if (!ownRows) return latest;
+  // Explaining a different SQL statement preserves the cached, editable rows of the previous query.
+  if (query.executionPlanNumber === undefined && query.execution?.id !== latest.executionId) return latest;
+}
+
 export function beginQueryRun(query: QueryWorkspaceTab, origin: RunOrigin) {
   return newRecord(query, origin, "query");
 }

@@ -30,7 +30,7 @@ import { executionActive, executionCanCancel } from "./api";
 import { editDirty } from "./dataEditing";
 import GoRunSnapshot from "./GoRunSnapshot.vue";
 import GoRunHistory from "./GoRunHistory.vue";
-import type { ProgramRunRecord } from "./programRunRecord";
+import { queryResultSnapshot, type ProgramRunRecord } from "./programRunRecord";
 import GoBrowseFooter from "./GoBrowseFooter.vue";
 import GoBrowsePanel from "./GoBrowsePanel.vue";
 import GoConsolePane from "./GoConsolePane.vue";
@@ -331,27 +331,22 @@ function closePin(id: string) {
 }
 const historyOpen = ref(false);
 const queryRecords = computed(() => (props.query.runs || []).filter((r) => r.source === "query"));
-const historyKey = ref("");
+const selectedResultId = ref("");
 const showObjectGrid = computed(() => objectGridVisible(props.resultsOnly, props.query.execution,
   props.query.pending?.objectPlanId, props.query.rows?.id));
 const extraObjectOutcome = computed(() => props.query.execution?.object_plan &&
   additionalRunOutcome(props.query.execution.status, props.query.execution.object_plan.outcome));
-watch(() => queryRecords.value[0]?.key, () => { historyKey.value = ""; }, { flush: "sync" });
+watch(() => queryRecords.value[0]?.key, () => { selectedResultId.value = ""; }, { flush: "sync" });
 function openQuerySnapshot(run: ProgramRunRecord) {
-  historyKey.value = run.key;
+  selectedResultId.value = "";
+  pinnedId.value = null;
+  emit("pane", `snapshot:${run.key}`);
   historyOpen.value = false;
   resultsCollapsed.value = false;
 }
-const visibleSnapshot = computed(() => {
-  if (props.dataOnly || props.resultsOnly || props.query.kind !== "query") return;
-  const historical = queryRecords.value.find((r) => r.key === historyKey.value);
-  if (historical) return historical;
-  const latest = queryRecords.value[0];
-  if (!latest) return;
-  // Keep the editable grid for its own live query. Failed, superseded and archived runs have their own result.
-  if (latest.status !== "succeeded" || latest.consoleId !== props.query.console?.id ||
-    latest.executionId !== props.query.execution?.id || (latest.sets.length && !latest.sets.some((s) => s.id === props.query.rows?.id))) return latest;
-});
+const visibleSnapshot = computed(() => props.dataOnly || props.resultsOnly
+  ? undefined
+  : queryResultSnapshot(props.query, queryRecords.value, selectedResultId.value));
 const hideObjectOutput = computed(() => !props.resultsOnly && !props.dataOnly && !!props.querySource?.bound &&
   !!(props.query.pending ? props.query.pending.objectPlanId : props.query.execution?.object_plan));
 const history = computed(() => props.query.sqlHistory || []);
@@ -585,7 +580,10 @@ function duration(execution: GoExecution | null) {
   return elapsed < 1000 ? `${elapsed} ms` : `${(elapsed / 1000).toFixed(2)} s`;
 }
 const liveResults = computed(() =>
-  props.query.resultTabs.map((result) => result.id).filter((id) => !pinned.value.some((item) => item.resultId === id))
+  props.query.resultTabs
+    .filter((result) => !props.querySource?.bound || props.resultsOnly || !result.execution.object_plan)
+    .map((result) => result.id)
+    .filter((id) => !pinned.value.some((item) => item.resultId === id))
 );
 function resultSql(id: string) {
   return (
@@ -610,6 +608,7 @@ const resultNames = computed(
 );
 function selectResult(id: string) {
   if (editDirty(props.query.edit) || props.query.edit.busy) return;
+  selectedResultId.value = id;
   pinnedId.value = null;
   emit("pane", "results");
   if (id === props.query.resultId && props.query.rows?.id === id && !props.query.loadingRows) return;
@@ -617,23 +616,18 @@ function selectResult(id: string) {
 }
 function selectPin(id: string) {
   if (editDirty(props.query.edit) || props.query.edit.busy) return;
+  selectedResultId.value = "";
   pinnedId.value = id;
   emit("pane", "results");
 }
 const resultsCollapsed = ref(false);
-const hasOutput = computed(
-  () =>
-    !!(visibleSnapshot.value || (!hideObjectOutput.value && (
-      props.dataOnly ||
-      props.resultsOnly ||
-      props.query.execution ||
-      props.query.pending ||
-      props.query.rows ||
-      props.query.resultLoadError ||
-      props.query.planRuns.length ||
-      pinned.value.length
-    )))
-);
+const hasOutput = computed(() => {
+  if (visibleSnapshot.value || selectedPlan.value || showingPin.value) return true;
+  if (selectedResultId.value && liveResults.value.includes(selectedResultId.value)) return true;
+  if (hideObjectOutput.value) return false;
+  return !!(props.dataOnly || props.resultsOnly || props.query.execution || props.query.pending ||
+    props.query.rows || props.query.resultLoadError || props.query.planRuns.length || pinned.value.length);
+});
 const showResults = computed(() => hasOutput.value && (props.dataOnly || props.resultsOnly || !resultsCollapsed.value));
 watch(
   () => props.query.pending?.id,
@@ -1459,8 +1453,7 @@ defineExpose({
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>
-      <GoRunSnapshot v-if="showResults && visibleSnapshot" :record="visibleSnapshot" :historical="!!historyKey || visibleSnapshot.executionId !== query.execution?.id" :can-copy="session.permissions.can_copy" />
-      <div v-else-if="showResults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-chen-results>
+      <div v-if="showResults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-chen-results>
         <div
           v-if="showObjectGrid && (!dataOnly || pinned.length)"
           class="flex h-(--workspace-sub-tab-height) min-w-0 shrink-0 items-center gap-1 border-b border-default px-2 text-xs"
@@ -1477,7 +1470,7 @@ defineExpose({
             :aria-pressed="showingPin"
             :title="t('Chen.GoPinnedHint')"
             :disabled="
-              query.resultPane !== 'results' ||
+              !!visibleSnapshot || query.resultPane !== 'results' ||
               !query.rows ||
               query.loadingRows ||
               editDirty(query.edit) ||
@@ -1496,7 +1489,7 @@ defineExpose({
               :key="`result:${id}`"
               class="group flex h-full min-w-0 shrink-0 items-center border-b-2"
               :class="
-                !pinnedResult && query.resultPane === 'results' && id === query.resultId
+                !visibleSnapshot && !pinnedResult && query.resultPane === 'results' && id === query.resultId
                   ? 'border-primary bg-[var(--workspace-surface-sub-tab-active)] text-primary'
                   : 'border-transparent'
               "
@@ -1505,7 +1498,7 @@ defineExpose({
                 type="button"
                 role="tab"
                 class="h-full max-w-56 min-w-16 truncate px-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-                :aria-selected="!pinnedResult && query.resultPane === 'results' && id === query.resultId"
+                :aria-selected="!visibleSnapshot && !pinnedResult && query.resultPane === 'results' && id === query.resultId"
                 :title="resultSql(id)"
                 :disabled="editDirty(query.edit) || query.edit.busy"
                 @click="selectResult(id)"
@@ -1614,6 +1607,13 @@ defineExpose({
             @click="resultsCollapsed = true"
           />
         </div>
+        <GoRunSnapshot
+          v-if="visibleSnapshot"
+          :record="visibleSnapshot"
+          :historical="query.resultPane !== 'results' || visibleSnapshot.executionId !== query.execution?.id || visibleSnapshot.consoleId !== query.console?.id"
+          :can-copy="session.permissions.can_copy"
+        />
+        <template v-else>
         <DefineExportAction>
           <GoExportPanel
             icon-only
@@ -1987,6 +1987,7 @@ defineExpose({
             </p>
           </div>
         </div>
+        </template>
       </div>
     </div>
     <div

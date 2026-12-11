@@ -85,7 +85,7 @@ export interface QueryWorkspaceTab {
   executionSql: string;
   executionVersion: number;
   executionPlanNumber?: number;
-  resultPane: "results" | number;
+  resultPane: "results" | `snapshot:${string}` | number;
   planSequence: number;
   planRuns: QueryPlanRun[];
   pinnedResults: QueryWorkspaceTab[];

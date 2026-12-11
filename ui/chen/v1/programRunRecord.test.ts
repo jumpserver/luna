@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { acceptQueryExecution, createQueryTab } from "./workspace";
-import { beginInvocationRun, beginQueryRun, locateInvocationArgument, runForExecution, scalarInvocation, updateRunRecord } from "./programRunRecord";
+import { acceptQueryExecution, createQueryTab, openQueryPlan } from "./workspace";
+import { beginInvocationRun, beginQueryRun, locateInvocationArgument, queryResultSnapshot, runForExecution, scalarInvocation, updateRunRecord } from "./programRunRecord";
 import { invocationSQL, missingInvocationValue, newInvokeDraft } from "./programInvocation";
 import type { ChenGoApi, GoExecution, GoProgramDetail, GoProgramPlan, GoRows } from "./api";
 
@@ -33,6 +33,48 @@ function execution(): GoExecution {
 function result(id: string, rows: unknown[][]): GoRows {
   return { id, columns: [{ name: "score", data_type: "INT" }], rows, offset: 0, total_rows: rows.length, truncated: false };
 }
+describe.each([false, true])("result navigation (bound=%s)", (bound) => {
+  it("selects EXPLAIN B after SELECT A, then returns to A's own grid or explicitly selected history", () => {
+    const query = tab();
+    const record = beginQueryRun(query, { requestId: "request-a", target: "db", sql: "SELECT 'A'", dialect: "mysql", bound })!;
+    const execA: GoExecution = { id: "select-a", console_id: "original", status: "succeeded", audit_status: "recorded",
+      result_ids: ["rows-a"], statement_results: [{ result_id: "rows-a" }] };
+    const rowsA = result("rows-a", [["A"]]);
+    Object.assign(record, { executionId: execA.id, status: "succeeded", sets: [{ id: rowsA.id, titleKey: "Chen.GoV1Result", page: rowsA }] });
+    Object.assign(query, { execution: execA, rows: rowsA, resultId: rowsA.id, resultExecution: execA });
+    expect(queryResultSnapshot(query, query.runs!, "")).toBeUndefined();
+
+    const number = openQueryPlan(query, "SELECT 'B'");
+    query.execution = { ...execA, id: "explain-b", result_ids: [], statement_results: [] };
+    query.executionPlanNumber = number;
+    expect(query.resultPane).toBe(number);
+    expect(query.planRuns.find((run) => run.number === query.resultPane)?.sql).toBe("SELECT 'B'");
+    expect(queryResultSnapshot(query, query.runs!, "")).toBeUndefined();
+
+    query.resultPane = "results";
+    expect(queryResultSnapshot(query, query.runs!, "")).toBeUndefined();
+    expect(query.rows).toBe(rowsA);
+    query.resultPane = `snapshot:${record.key}`;
+    expect(queryResultSnapshot(query, query.runs!, "")).toBe(record);
+    query.resultPane = number;
+    expect(queryResultSnapshot(query, query.runs!, "")).toBeUndefined();
+    expect(query.runs).toHaveLength(1);
+
+    query.resultPane = "results";
+    query.execution = { ...execA, id: "select-c", status: "failed", result_ids: [], statement_results: [] };
+    query.executionPlanNumber = undefined;
+    const failure = beginQueryRun(query, { requestId: "request-c", target: "db", sql: "SELECT c", dialect: "mysql", bound })!;
+    failure.status = "failed";
+    failure.executionId = query.execution.id;
+    expect(queryResultSnapshot(query, query.runs!, "")).toBe(failure);
+    expect(queryResultSnapshot(query, query.runs!, rowsA.id)).toBeUndefined();
+    query.console!.id = "replacement";
+    expect(queryResultSnapshot(query, query.runs!, rowsA.id)).toBe(failure);
+    query.resultPane = `snapshot:${record.key}`;
+    expect(queryResultSnapshot(query, query.runs!, "")?.consoleId).toBe("original");
+  });
+});
+
 describe("execution plan history", () => {
   it("keeps accepted plan receipts on their owning workspace, including updates while the pane is closed", () => {
     const query = tab();
