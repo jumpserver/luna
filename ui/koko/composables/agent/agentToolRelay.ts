@@ -134,7 +134,7 @@ export class AgentToolRelay {
               tool_call_id: toolCallId,
               revision,
               ...(this.options.includeRegistrationBinding
-                ? { registration_id: payload.registration_id, invocation_id: payload.invocation_id }
+                ? { registration_id: payload.registration_id, invocation_id: payload.invocation_id, run_id: runId }
                 : {})
             }
           }

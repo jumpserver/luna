@@ -3,6 +3,7 @@ import type { AgentToolItem, AiTimelineAction } from "../ai/types";
 import type { WorkspaceAssistantChatMessage } from "~/composables/useWorkspaceAssistantSession";
 import type { WorkspaceTerminalTarget, WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
 import { workspaceAssistantTerminalTraceTaskId } from "~/composables/useWorkspaceAssistantSession";
+import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import AiMessageItem from "../ai/domains/shared/AiMessageItem.vue";
 import AiToolCallItem from "../ai/domains/shared/AiToolCallItem.vue";
 import { useAiTimelineScroll } from "../ai/useAiTimelineScroll";
@@ -151,14 +152,16 @@ function approvalId(data: Record<string, any>) {
   return String(data.approvalId || data.id || "");
 }
 
-function terminalToolLabel(data: Record<string, any>) {
+function workspaceToolLabel(data: Record<string, any>) {
   const name = String(data.toolName || data.tool_name || data.tool || "");
   return [
     "list_terminal_targets",
     "start_terminal_task",
     "get_terminal_task",
     "read_local_shell",
-    "run_local_shell_command"
+    "run_local_shell_command",
+    "desktop_read_screen",
+    "desktop_act"
   ].includes(name)
     ? t(`RightPanel.LunaAiTool_${name}`)
     : "";
@@ -171,6 +174,12 @@ function keyIsTerminalTarget(id: string) {
 
 function approvalTarget(data: Record<string, any>) {
   const args = recordData(data.arguments);
+  const name = data.toolName || data.tool_name || data.tool;
+  if (name === "desktop_read_screen" || name === "desktop_act") {
+    return [data.desktopLabel, ...(name === "desktop_act" ? [JSON.stringify(recordData(args.action), null, 2)] : [])]
+      .filter(Boolean)
+      .join("\n");
+  }
   const allowed = [
     "asset_name",
     "asset_id",
@@ -263,7 +272,7 @@ function approvalStateLabel(data: Record<string, any>) {
 
         <AiToolCallItem
           v-else-if="entry.kind === 'tool'"
-          :label="terminalToolLabel(entry.data)"
+          :label="workspaceToolLabel(entry.data)"
           :item="toolItem(entry)"
         />
 
@@ -278,7 +287,7 @@ function approvalStateLabel(data: Record<string, any>) {
             <div class="mt-2 space-y-2 text-xs">
               <p>{{ t("RightPanel.WorkspaceAssistantApprovalDescription") }}</p>
               <p class="font-medium">
-                {{ terminalToolLabel(entry.data) || entry.data.toolName || entry.data.tool_name || entry.data.tool }}
+                {{ workspaceToolLabel(entry.data) || entry.data.toolName || entry.data.tool_name || entry.data.tool }}
               </p>
               <div
                 v-if="approvalTarget(entry.data)"
@@ -315,7 +324,11 @@ function approvalStateLabel(data: Record<string, any>) {
           icon="i-lucide-circle-alert"
           color="error"
           variant="subtle"
-          :title="String(entry.data.message || entry.data.code || t('RightPanel.AIFailed'))"
+          :title="
+            desktopModelErrorKey(entry.data.code)
+              ? t(desktopModelErrorKey(entry.data.code))
+              : String(entry.data.message || entry.data.code || t('RightPanel.AIFailed'))
+          "
         />
       </template>
       <div v-if="running" role="status" class="flex items-center gap-2 text-xs text-muted">

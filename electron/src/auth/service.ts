@@ -201,6 +201,29 @@ function requestHeaders(request) {
   return headers;
 }
 
+// Use the window's normal Kael authentication, origin and lock checks for the binary upload.
+function desktopScreenForm(request): FormData {
+  const { bytes, mediaType, runId, panelId } = request.desktopScreen;
+  if (
+    request.service !== "kael" ||
+    request.method !== "POST" ||
+    request.body != null ||
+    Object.keys(request.headers || {}).some((name) => name.toLowerCase() === "content-type") ||
+    !/^\/kael\/api\/v1\/tool-calls\/[a-zA-Z0-9-]+\/screen$/.test(request.path) ||
+    !(bytes instanceof ArrayBuffer) ||
+    !bytes.byteLength ||
+    bytes.byteLength > 1024 * 1024 ||
+    !["image/png", "image/jpeg"].includes(mediaType) ||
+    ![runId, panelId].every((id) => typeof id === "string" && id.length > 0 && id.length <= 128)
+  )
+    throw new Error("Invalid Kael desktop screen upload");
+  const form = new FormData();
+  form.set("file", new Blob([bytes], { type: mediaType }), mediaType === "image/png" ? "screen.png" : "screen.jpg");
+  form.set("run_id", runId);
+  form.set("panel_session_id", panelId);
+  return form;
+}
+
 function toApiResponse(status, data) {
   return { status, data, success: responseSucceeded(status) };
 }
@@ -1643,6 +1666,15 @@ export class DesktopAuthService {
     bearer ||= await this.freshToken(session.origin, session.sessionKey, session.bearerToken);
     if (binding !== undefined && this.getRequestSession(binding) !== session)
       throw new Error("Client login changed during request");
+    const expectedLogin = request.desktopScreen || request.expectedLogin;
+    if (
+      expectedLogin &&
+      (normalizeCompatibilitySite(expectedLogin.site) !== session.origin ||
+        expectedLogin.accountId !== session.sessionKey ||
+        !request.orgId ||
+        request.orgId !== session.orgId)
+    )
+      throw new Error("Kael desktop request login changed");
     session.bearerToken = bearer;
     const lockRevision = this.sessionBindings?.get(this.tokens?.[session.sessionKey])?.lockRevision || 0;
     const url = parseUrl(endpoint(requestSite(session, request), request.path));
@@ -1672,7 +1704,7 @@ export class DesktopAuthService {
         ? { signal: AbortSignal.timeout(request.timeoutMs ?? 15_000) }
         : {}),
       headers,
-      body: hasBody ? JSON.stringify(request.body) : undefined
+      body: request.desktopScreen ? desktopScreenForm(request) : hasBody ? JSON.stringify(request.body) : undefined
     });
     const text = await response.text();
     if (!responseSucceeded(response.status)) {

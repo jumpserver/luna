@@ -95,7 +95,8 @@ it("retains registration and invocation bindings only for local workspace execut
     tool_call_id: "tool-1",
     revision: 3,
     registration_id: "registration-1",
-    invocation_id: "invocation-1"
+    invocation_id: "invocation-1",
+    run_id: "run-1"
   });
 });
 

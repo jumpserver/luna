@@ -1,6 +1,7 @@
 import type { WorkspaceAssistantChatMessage, WorkspaceAssistantSession } from "./useWorkspaceAssistantSession";
 import { describe, expect, it, vi } from "vitest";
 import { computed, shallowRef, triggerRef, watch } from "vue";
+import { validateWorkspaceToolArguments } from "./useWorkspaceAssistantTools";
 import { MCP_FINAL_RESULT_META_KEY, parseKokoMcpFrame } from "#koko/composables/agent/types";
 import {
   workspaceAssistantClaimConnectionPlan,
@@ -251,6 +252,39 @@ describe("Workspace Assistant capability", () => {
       destructiveHint: true,
       idempotentHint: false
     });
+  });
+
+  it("publishes and validates a single desktop action vocabulary for a connected desktop", () => {
+    const manifest = workspaceAssistantManifest("resource", {
+      scopeId: "desktop",
+      organizationId: "org",
+      uiRevision: 1,
+      desktop: true
+    });
+    const read = manifest.tools.find((tool) => tool.name === "desktop_read_screen")!;
+    const act = manifest.tools.find((tool) => tool.name === "desktop_act")!;
+    expect(read.annotations?.readOnlyHint).toBe(true);
+    expect(act.annotations?.readOnlyHint).toBe(false);
+    expect(workspaceAssistantReadOnlyApprovalId({ approvalId: "a", tool: act.name })).toBe("");
+    for (const action of [
+      { kind: "click", x: 500, y: 1000 },
+      { kind: "double_click", x: 0, y: 0, button: "right" },
+      { kind: "scroll", x: 0, y: 0, direction: "up", steps: 1 },
+      { kind: "drag", x: 2, y: 3, to_x: 1000, to_y: 999 },
+      { kind: "key", keys: ["Control", "a"] },
+      { kind: "type_text", text: "  " }
+    ])
+      expect(() => validateWorkspaceToolArguments(act, { frame_id: "f", action })).not.toThrow();
+    for (const invalid of [
+      { kind: "click", x: 1001, y: 2 },
+      { kind: "key", keys: [] },
+      { kind: "click", x: 1, y: 2, protocol: "rdp" },
+      { kind: "drag", x: 0, y: 0 },
+      { kind: "type_text", text: "x".repeat(2001) }
+    ])
+      expect(() => validateWorkspaceToolArguments(act, { frame_id: "f", action: invalid })).toThrow();
+    expect(() => validateWorkspaceToolArguments(act, { action: { kind: "key", keys: ["Enter"] } })).toThrow();
+    expect(() => validateWorkspaceToolArguments(read, { pane_id: "other" })).toThrow();
   });
 
   it("keeps the Kael panel scope identifier within the server limit", () => {

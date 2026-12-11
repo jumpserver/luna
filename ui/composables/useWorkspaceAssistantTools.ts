@@ -184,12 +184,24 @@ export function validateWorkspaceToolArguments(tool: AgentMcpTool, args: Record<
     throw new WorkspaceOperationError("invalid_arguments: missing or unknown workspace tool argument");
   }
   const valid = (value: unknown, property: any): boolean => {
+    if (property.anyOf) return property.anyOf.some((variant: unknown) => valid(value, variant));
+    if (property.type === "object") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+      const fields = value as Record<string, unknown>;
+      return (
+        property.required.every((key: string) => Object.hasOwn(fields, key)) &&
+        Object.entries(fields).every(
+          ([key, item]) => Object.hasOwn(property.properties, key) && valid(item, property.properties[key])
+        )
+      );
+    }
     if (property.enum && !property.enum.includes(value)) return false;
     if (property.type === "string")
       return (
         typeof value === "string" &&
-        (!property.minLength || value.trim().length >= property.minLength) &&
-        (!property.maxLength || value.length <= property.maxLength)
+        (!property.minLength || (tool.name === "desktop_act" ? value : value.trim()).length >= property.minLength) &&
+        (!property.maxLength ||
+          (tool.name === "desktop_act" ? Array.from(value).length : value.length) <= property.maxLength)
       );
     if (property.type === "boolean") return typeof value === "boolean";
     if (property.type === "integer")

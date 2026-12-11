@@ -1,3 +1,5 @@
+import type { LionWorkspaceSessionController } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
+import { registerLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { effectScope, nextTick, reactive, shallowReactive, shallowRef } from "vue";
@@ -225,6 +227,36 @@ describe("tab-scoped workspace assistant conversations", () => {
     expect(panel.session.value).toBe(first);
     expect(mocks.dispose).not.toHaveBeenCalled();
     scope.stop();
+  });
+
+  it("activates desktop tools after a pane connects and disposes the previous conversation on reconnection", async () => {
+    const { scope, runtime, panel } = setup();
+    const identity = shallowRef({});
+    const previous = panel.session.value;
+    const release = registerLionWorkspaceSession("pane-a", {
+      computerUse: { getSessionId: () => "same-lion-session", getConnectionIdentity: () => identity.value }
+    } as unknown as LionWorkspaceSessionController);
+    try {
+      const tab = runtime.tabs.tabs.value[0]!;
+      Object.assign(tab.panes[0]!, { orgId: "org", status: "connected", assetName: "Desktop" });
+      runtime.tabs.tabs.value = [...runtime.tabs.tabs.value];
+      await nextTick();
+      const connected = panel.session.value!;
+      expect(connected).not.toBe(previous);
+      runtime.tabs.activePaneId.value = "pane-a-2";
+      await nextTick();
+      expect(panel.session.value).toBe(previous);
+      runtime.tabs.activePaneId.value = "pane-a";
+      await nextTick();
+      expect(panel.session.value).toBe(connected);
+      identity.value = {};
+      await nextTick();
+      expect(panel.session.value).not.toBe(connected);
+      expect(mocks.dispose).toHaveBeenCalledWith(connected.scopeId);
+    } finally {
+      release();
+      scope.stop();
+    }
   });
 
   it("restores each nested target conversation and reports background tasks for its tab", async () => {
