@@ -192,6 +192,7 @@ let tabSequence = 0;
 let paneSequence = 0;
 let sessionDisposer: ((id: string) => void | Promise<void>) | null = null;
 export interface WorkspaceCloseReview {
+  finalize?: () => Promise<boolean>;
   messages: string[];
   current: () => boolean;
 }
@@ -833,14 +834,19 @@ export const useWorkspaceTabs = () => {
       });
       if (!accepted) return false;
     }
-    return (
+    const stillOpen = () => (
       targets.every((tab) => tabs.value.includes(tab)) &&
       targets.reduce((count, tab) => count + tab.panes.length, 0) === panes.length &&
       panes.every(
-        ({ tab, pane, guard }, i) =>
-          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard && (!reviews[i] || reviews[i].current())
+        ({ tab, pane, guard }) =>
+          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard
       )
     );
+    if (!stillOpen() || reviews.some(review => review && !review.current())) return false;
+    for (const review of reviews) {
+      if (review && review.finalize && !(await review.finalize())) return false;
+    }
+    return stillOpen();
   }
 
   async function closeSession(id: string, assertCurrent: () => void = () => {}) {

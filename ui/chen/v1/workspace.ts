@@ -6,8 +6,12 @@ import type {
   GoBrowseRequest,
   GoQueryPageRequest,
   GoPlan,
-  GoCatalogObject,
+  GoCatalogRelation,
+  GoCatalogEntry,
+  GoProgramSummary,
+  GoProgramDefinition,
   GoConsole,
+  GoProgramDraft,
   GoTransactionRequest,
   GoExecution,
   GoExport,
@@ -20,6 +24,9 @@ import { chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { executionActive, reconcileExecution } from "./api";
 import { createEditDraft, editDirty } from "./dataEditing";
 import { newChenRequestId } from "./requestId";
+import { objectKey } from "./catalogIdentity";
+
+export { objectKey };
 
 // Share the established workspace display preferences with both SQL and object pages.
 export { useChenWorkspacePreferences } from "~/chen/composables/useChenWorkspacePreferences";
@@ -39,7 +46,34 @@ export interface QueryPlanRun {
 }
 export type ExportTaskAction = "download" | "cancel" | "remove";
 
+export interface ConnectionHistory {
+  sessionId: string;
+  consoleId: string;
+  time: string;
+  uncertain: boolean;
+  rollback?: CloseReceipt;
+  sql: string;
+  resultSql: string;
+  columns: string[];
+  rows: unknown[][];
+}
+
+export interface CloseReceipt {
+  sessionId: string;
+  consoleId: string;
+  requestId: string;
+  revision: number;
+  executionId?: string;
+  outcome: "pending" | "failed" | "unknown" | "rolled_back";
+  error?: string;
+}
+
 export interface QueryWorkspaceTab {
+  closeActivity?: "review" | "rollback" | "closing";
+  closeReceipt?: CloseReceipt;
+  history?: ConnectionHistory[];
+  sqlHistory?: { execution: GoExecution; sql: string }[];
+  runs?: import("./programRunRecord").ProgramRunRecord[];
   id: string;
   kind: "query" | "preview" | "console";
   title: string;
@@ -51,7 +85,7 @@ export interface QueryWorkspaceTab {
   executionSql: string;
   executionVersion: number;
   executionPlanNumber?: number;
-  resultPane: "results" | number;
+  resultPane: "results" | `snapshot:${string}` | number;
   planSequence: number;
   planRuns: QueryPlanRun[];
   pinnedResults: QueryWorkspaceTab[];
@@ -60,7 +94,7 @@ export interface QueryWorkspaceTab {
   executionConfirmWarnings: boolean;
   executionSubmitReview: boolean;
   executionExportFormat?: GoExportFormat;
-  browseObject?: GoCatalogObject;
+  browseObject?: GoCatalogRelation;
   readOnly?: boolean;
   loadingSettings: GoResultLoadingSettings;
   pendingLoading: GoResultLoadingSettings | null;
@@ -69,6 +103,8 @@ export interface QueryWorkspaceTab {
   browseCount: { source_result_id: string; total: string } | null;
   edit: GoEditDraft;
   executionEditPlan?: string;
+  executionObjectPlan?: string;
+  objectDraft?: GoProgramDraft & { planId: string; submissionRejected?: boolean };
   executionRefresh?: {
     viewId: string;
     offset: number;
@@ -110,6 +146,8 @@ export interface QueryWorkspaceTab {
     planNumber?: number;
     exportFormat?: GoExportFormat;
     editPlanId?: string;
+    objectPlanId?: string;
+    submissionUnknown?: boolean;
     browse?: GoBrowseRequest;
     queryPage?: GoQueryPageRequest;
     refresh?: boolean;
@@ -139,15 +177,34 @@ export type ObjectWorkspaceSection =
   | "primary_key"
   | "defaults"
   | "ddl"
-  | "diagram";
+  | "diagram"
+  | "triggers";
 export interface ObjectWorkspaceTab {
   id: string;
   kind: "object";
   title: string;
-  object: GoCatalogObject;
+  object: GoCatalogRelation;
   sessionId: string;
   section: ObjectWorkspaceSection;
   data: QueryWorkspaceTab | null;
+}
+export interface ProgramWorkspaceTab {
+  id: string;
+  kind: "program";
+  ownsConsole: boolean;
+  dropState?: "staged" | "removed";
+  createState?: "draft" | "binding" | "unknown";
+  title: string;
+  object: GoProgramSummary;
+  sessionId: string;
+  data: QueryWorkspaceTab;
+  section: "definition" | "properties" | "execution";
+  source: { baseline: GoProgramDefinition | null; draft: string };
+  revision: number;
+  readError: string;
+}
+export function programDirty(tab: ProgramWorkspaceTab) {
+  return tab.source.draft !== (tab.source.baseline?.text ?? "");
 }
 export interface OverviewWorkspaceTab {
   id: string;
@@ -156,13 +213,14 @@ export interface OverviewWorkspaceTab {
   title: string;
   context: QueryContext;
 }
-export type ChenWorkspaceTab = QueryWorkspaceTab | ObjectWorkspaceTab | OverviewWorkspaceTab;
+export type ChenWorkspaceTab = QueryWorkspaceTab | ObjectWorkspaceTab | OverviewWorkspaceTab | ProgramWorkspaceTab;
 export function isQueryWorkspaceTab(tab: ChenWorkspaceTab): tab is QueryWorkspaceTab {
   return tab.kind === "query" || tab.kind === "preview" || tab.kind === "console";
 }
 
 // An object owns at most one execution context, visible to every query lifecycle consumer.
 export function workspaceQuery(tab: ChenWorkspaceTab): QueryWorkspaceTab | null {
+  if (tab.kind === "program") return tab.ownsConsole ? tab.data : null;
   return tab.kind === "object" ? tab.data : isQueryWorkspaceTab(tab) ? tab : null;
 }
 export function workspaceQueries(tabs: ChenWorkspaceTab[]): QueryWorkspaceTab[] {
@@ -171,10 +229,8 @@ export function workspaceQueries(tabs: ChenWorkspaceTab[]): QueryWorkspaceTab[] 
     return query ? [query, ...query.pinnedResults] : [];
   });
 }
-export function objectWorkspaceKey(sessionId: string, object: GoCatalogObject) {
-  // Catalog names are the server's canonical identifiers. Preserve quoted case and dots;
-  // client-side folding would conflate distinct objects on case-sensitive databases.
-  return JSON.stringify([sessionId, object.database, object.schema, object.kind, object.name]);
+export function objectWorkspaceKey(sessionId: string, object: GoCatalogEntry) {
+  return objectKey(object, sessionId);
 }
 export function createQueryTab(
   title: string,
@@ -225,22 +281,41 @@ export function createQueryTab(
     closed: false
   };
 }
-export function objectKey(object: GoCatalogObject) {
-  return JSON.stringify([object.database, object.schema, object.kind, object.name]);
+export function mysqlRoutineTemplate(kind: "function" | "procedure", schema: string, name = `new_${kind}`) {
+  const target = [schema, name].map((part) => quoteIdentifier(part, "mysql")).join(".");
+  if (kind === "function") return `CREATE FUNCTION ${target}() RETURNS INTEGER\nDETERMINISTIC\nRETURN NULL;`;
+  return `CREATE PROCEDURE ${target}()\nBEGIN\n\nEND;`;
 }
+
+export function postgresRoutineTemplate(kind: "function" | "procedure", schema: string, name = `new_${kind}`) {
+  const target = [schema, name].map((part) => quoteIdentifier(part, "postgresql")).join(".");
+  const declaration = kind === "procedure" ? `PROCEDURE ${target}()` : `FUNCTION ${target}() RETURNS void`;
+  return `CREATE ${declaration}\nLANGUAGE plpgsql AS $$\nBEGIN\n\nEND;\n$$;`;
+}
+
+export function mysqlTriggerTemplate(schema: string, table: string) {
+  const qualified = (name: string) => [schema, name].map((part) => quoteIdentifier(part, "mysql")).join(".");
+  return `CREATE TRIGGER ${qualified("new_trigger")} BEFORE INSERT ON ${qualified(table)}\nFOR EACH ROW\nBEGIN\n\nEND;`;
+}
+
+export function postgresTriggerTemplate(schema: string, table: string) {
+  const quote = (name: string) => quoteIdentifier(name, "postgresql");
+  return `CREATE TRIGGER ${quote("new_trigger")} BEFORE INSERT ON ${quote(schema)}.${quote(table)}\nFOR EACH ROW EXECUTE FUNCTION ${quote(schema)}.${quote("trigger_function")}();`;
+}
+
 export function quoteIdentifier(value: string, dialect: string) {
   const quote = chenSqlDialect(dialect).quote;
   const close = quote === "[" ? "]" : quote;
   return `${quote}${value.replaceAll(close, close + close)}${close}`;
 }
-export function qualifiedObjectName(object: GoCatalogObject, dialect: string) {
+export function qualifiedObjectName(object: Pick<GoCatalogRelation, "database" | "schema" | "name">, dialect: string) {
   const namespace = chenSqlDialect(dialect).databaseNamespace ? object.schema || object.database : object.schema;
   return [namespace, object.name]
     .filter(Boolean)
     .map((part) => quoteIdentifier(part, dialect))
     .join(".");
 }
-export function objectSelect(object: GoCatalogObject, dialect: string, preview = false) {
+export function objectSelect(object: GoCatalogRelation, dialect: string, preview = false) {
   const name = qualifiedObjectName(object, dialect);
   if (!preview) return `SELECT * FROM ${name};`;
   switch (chenSqlDialect(dialect).preview) {
@@ -261,6 +336,7 @@ export function tabContext<T extends ChenWorkspaceTab | Pick<ObjectWorkspaceTab,
 ): QueryContext {
   if (!tab) return { ...fallback };
   if (tab.kind === "object") return { database: tab.object.database, schema: tab.object.schema };
+  if (tab.kind === "program") return { database: tab.object.ref.database, schema: tab.object.ref.schema };
   return { ...tab.context };
 }
 export function queryDirty(query: QueryWorkspaceTab): boolean {
@@ -278,6 +354,7 @@ export function reviewSubmission(query: QueryWorkspaceTab): QueryWorkspaceTab["p
     submitReview: true,
     ...(query.executionBrowse ? { browse: query.executionBrowse } : {}),
     ...(query.executionQueryPage ? { queryPage: query.executionQueryPage } : {}),
+    ...(query.executionObjectPlan ? { objectPlanId: query.executionObjectPlan } : {}),
     ...(query.executionEditPlan ? { editPlanId: query.executionEditPlan } : {}),
     ...(query.executionExportFormat ? { exportFormat: query.executionExportFormat } : {}),
     ...(query.executionTransaction ? { transaction: query.executionTransaction } : {}),
@@ -297,6 +374,7 @@ export function warningSubmission(query: QueryWorkspaceTab): QueryWorkspaceTab["
     confirmWarnings: true,
     ...(query.executionBrowse ? { browse: query.executionBrowse } : {}),
     ...(query.executionQueryPage ? { queryPage: query.executionQueryPage } : {}),
+    ...(query.executionObjectPlan ? { objectPlanId: query.executionObjectPlan } : {}),
     ...(query.executionEditPlan ? { editPlanId: query.executionEditPlan } : {}),
     ...(query.executionExportFormat ? { exportFormat: query.executionExportFormat } : {}),
     ...(query.executionTransaction ? { transaction: query.executionTransaction } : {}),
@@ -311,6 +389,48 @@ export function closeQuerySession(query: QueryWorkspaceTab) {
   query.loadingRows = false;
   interruptQueryPlans(query);
 }
+export function recoverableObjectDraft(query: QueryWorkspaceTab) {
+  const draft = query.objectDraft;
+  if (
+    !draft ||
+    draft.consoleId !== query.console?.id ||
+    query.busy ||
+    query.pending ||
+    executionActive(query.execution)
+  )
+    return;
+  if (draft.submissionRejected) return draft;
+  const execution = query.execution;
+  if (execution?.object_plan?.plan_id === draft.planId && ["failed", "unknown", "canceled"].includes(execution.status))
+    return draft;
+}
+
+export function appendResultRows(previous: GoRows | null, page: GoRows) {
+  if (!previous || previous.id !== page.id || previous.offset !== 0 || previous.rows.length !== page.offset) return;
+  const merged = { ...page, offset: 0, rows: [...previous.rows, ...page.rows] };
+  // Koko returns cursor cells only for the requested slice, using absolute row indexes.
+  if (previous.cursor_source)
+    merged.cursor_source = {
+      ...previous.cursor_source,
+      cells: [...previous.cursor_source.cells, ...(page.cursor_source?.cells || [])]
+    };
+  return merged;
+}
+
+export function finishResultTransaction(
+  query: QueryWorkspaceTab,
+  outcome: "committed" | "rolled_back" | "implicit_commit" | "unknown"
+) {
+  if (!query.rows) return;
+  if (query.resultExecution?.object_plan) {
+    // Cached routine rows remain readable after the transaction, but their cursor handles expire.
+    delete query.rows.cursor_source;
+    return;
+  }
+  query.edit.refreshRequired = true;
+  query.edit.transactionStale = outcome;
+  if (query.edit.status === "staged") query.edit.status = outcome === "implicit_commit" ? "committed" : outcome;
+}
 export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecution) {
   if (query.closed || value.console_id !== query.console?.id) return false;
   if (
@@ -319,11 +439,7 @@ export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecutio
     value.transaction.revision > (query.resultTransactionRevision ?? -1) &&
     ["committed", "rolled_back", "implicit_commit", "unknown"].includes(value.transaction.outcome)
   ) {
-    query.edit.refreshRequired = true;
-    query.edit.transactionStale = true;
-    if (query.edit.status === "staged") {
-      query.edit.status = value.transaction.outcome === "implicit_commit" ? "committed" : value.transaction.outcome;
-    }
+    finishResultTransaction(query, value.transaction.outcome);
   }
   if (query.console && value.transaction && value.transaction.revision >= (query.console.transaction?.revision || 0))
     query.console.transaction = value.transaction;
@@ -332,10 +448,22 @@ export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecutio
   }
   if (query.resultExecution?.id === value.id) query.resultExecution = reconcileExecution(query.resultExecution, value);
   if (query.pending || (query.execution && value.id !== query.execution.id)) return false;
-  query.execution = reconcileExecution(query.execution, value);
+  const execution = reconcileExecution(query.execution, value);
+  query.execution = execution;
+  if (execution.plan && !query.executionQueryPage) {
+    const entry = { execution: { ...execution }, sql: query.executionSql };
+    const history = query.sqlHistory ??= [];
+    const index = history.findIndex((item) => item.execution.id === execution.id);
+    if (index < 0) {
+      history.unshift(entry);
+      if (history.length > 50) history.pop();
+    } else {
+      history[index] = entry;
+    }
+  }
   return true;
 }
-export function mergeCatalogNodes<T extends { id: string; label: string; detail?: string; object?: GoCatalogObject }>(
+export function mergeCatalogNodes<T extends { id: string; label: string; detail?: string; object?: GoCatalogEntry }>(
   previous: T[],
   incoming: T[],
   append: boolean
@@ -350,6 +478,29 @@ export function mergeCatalogNodes<T extends { id: string; label: string; detail?
     return existing;
   });
   return append ? [...previous, ...merged.filter((item) => !byId.has(item.id))] : merged;
+}
+export function archiveConnection(query: QueryWorkspaceTab, sessionId: string) {
+  const console = query.console;
+  if (!console) return;
+  const uncertain = !!query.pending || executionActive(query.execution) || query.execution?.status === "unknown" ||
+    console.transaction?.state === "active" || console.transaction?.state === "unknown" ||
+    query.closeReceipt?.outcome === "unknown" || query.closeReceipt?.outcome === "pending";
+  for (const run of query.runs || []) {
+    if (run.consoleId === console.id && ["queued", "running", "cancel_requested", "waiting_review"].includes(run.status))
+      run.status = "unknown";
+  }
+  const history = (query.history ??= []);
+  const existing = history.find((item) => item.consoleId === console.id && item.sessionId === sessionId);
+  if (existing) {
+    existing.uncertain ||= uncertain;
+    return;
+  }
+  history.push({
+    sessionId, consoleId: console.id, time: query.resultExecution?.finished_at || new Date().toISOString(),
+    uncertain, rollback: query.closeReceipt && { ...query.closeReceipt },
+    sql: query.pending?.sql || query.executionSql || "", resultSql: query.resultSql,
+    columns: query.rows?.columns.map((column) => column.name) || [], rows: query.rows?.rows || []
+  });
 }
 export function needsCloseTransactionCheck(query: QueryWorkspaceTab): boolean {
   const console = query.console;
@@ -501,6 +652,8 @@ export function useResultLoadingPreferences() {
 export function resultLoadingLocked(query: QueryWorkspaceTab, allowStale = false) {
   return (
     query.closed ||
+    !!query.closeActivity ||
+    query.closeReceipt?.outcome === "unknown" ||
     query.console?.state !== "ready" ||
     query.busy ||
     query.loadingRows ||
@@ -510,6 +663,13 @@ export function resultLoadingLocked(query: QueryWorkspaceTab, allowStale = false
     (!allowStale && query.edit.refreshRequired) ||
     editDirty(query.edit)
   );
+}
+export function programEditorLocked(query: QueryWorkspaceTab) {
+  const outcome = query.edit.transactionStale;
+  if (outcome === "unknown" || query.edit.status === "unknown" || query.console?.transaction?.state === "unknown")
+    return true;
+  // An object plan reads its own catalog baseline. A previous transaction's rows stay stale for grid operations.
+  return resultLoadingLocked(query, !!outcome);
 }
 export function hasMoreResultRows(query: QueryWorkspaceTab) {
   const rows = query.rows;

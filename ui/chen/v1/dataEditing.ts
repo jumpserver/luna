@@ -15,7 +15,7 @@ export interface GoEditDraft {
   busy: boolean;
   refreshRequired: boolean;
   refreshError?: string;
-  transactionStale?: boolean;
+  transactionStale?: NonNullable<GoExecution["transaction"]>["outcome"];
   saveError?: GoExecution["error"];
   status: "" | "committed" | "staged" | "rolled_back" | "unknown";
 }

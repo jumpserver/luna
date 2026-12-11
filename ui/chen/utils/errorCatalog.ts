@@ -9,6 +9,18 @@ export const chenErrorCatalog: Record<string, readonly string[]> = {
   transaction_busy: ["Finish the existing SQL transaction before enabling manual mode"],
   transaction_pending: ["Commit or roll back the pending transaction before switching modes"],
   transaction_idle: ["There is no pending manual transaction"],
+  mysql_function_comment_clear_unsupported: [
+    "MySQL cannot clear an existing function comment with ALTER FUNCTION. The current comment is preserved."
+  ],
+  mysql_function_edit_requires_auto: ["MySQL function attributes can only be changed in automatic commit mode"],
+  mysql_routine_comment_encoding: [
+    "The routine comment or object name cannot be represented without loss in this MySQL connection."
+  ],
+  mysql_routine_comment_too_long: ["A MySQL routine comment can contain at most 65535 UTF-8 bytes."],
+  mysql_procedure_comment_clear_unsupported: [
+    "MySQL cannot clear an existing procedure comment with ALTER PROCEDURE. The current comment is preserved."
+  ],
+  mysql_procedure_edit_requires_auto: ["MySQL procedure attributes can only be changed in automatic commit mode"],
   transaction_changed: ["Transaction state changed; review it before retrying"],
   transaction_outcome_unknown: [
     "The transaction outcome could not be confirmed; reconnect and verify the data before retrying"
