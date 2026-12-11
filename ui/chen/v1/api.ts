@@ -67,15 +67,17 @@ export interface GoProgramArgument {
   value?: string;
 }
 export interface GoProgramRequest extends GoProgramIntent {
+  comment?: string;
   confirm_trigger_reorder?: boolean;
   result_columns?: { name: string; type: { schema: string; name: string } }[];
   arguments?: GoProgramArgument[];
   definition?: string;
-  baseline?: string;
   state?: string;
   new_name?: string;
 }
 export interface GoProgramPlan {
+  transaction_state?: "idle" | "active" | "failed" | "unknown";
+  invoke_effect?: "verified_calculation" | "unknown";
   execution_user?: string;
   plan_id: string;
   action: GoProgramAction;
@@ -97,6 +99,7 @@ export interface GoExecution {
     side_effects_possible?: boolean;
     outcome: string;
     results_truncated?: boolean;
+    draft_position?: number;
   };
   transaction?: GoTransaction & {
     action?: GoTransactionRequest["action"];
@@ -337,6 +340,7 @@ export interface GoRelation {
   kind: string;
 }
 export interface GoCatalogRelation {
+  can_create_trigger?: boolean;
   object_type?: string;
   database: string;
   schema: string;
@@ -371,11 +375,13 @@ export interface GoProgramSummary extends GoProgramIdentity {
   signature?: string;
 }
 export interface GoProgramIntent extends GoProgramIdentity {
+  baseline?: string;
   consoleId?: string;
   cursor?: { result_id: string; row: number; column: number; limit: number };
   action: GoProgramAction;
 }
 export interface GoProgramDraft {
+  comment?: string;
   intent: GoProgramIntent;
   consoleId: string;
   definition: string;
@@ -571,7 +577,8 @@ export function createChenGoApi(
       request<void>(`/sessions/${id(sessionId)}/ai/messages`, "POST", frame, signal),
     openConsole: (sessionId: string, context: { database?: string; schema?: string } = {}) =>
       request<GoConsole>(`/sessions/${id(sessionId)}/consoles`, "POST", context),
-    closeConsole: (consoleId: string) => request<void>(`/consoles/${id(consoleId)}`, "DELETE"),
+    closeConsole: (consoleId: string, transactionRevision?: number) =>
+      request<void>(`/consoles/${id(consoleId)}${transactionRevision === undefined ? "" : `?transaction_revision=${transactionRevision}`}`, "DELETE"),
     transactionState: (consoleId: string) =>
       request<{ state: "idle" | "active" | "failed" | "unknown" }>(
         `/consoles/${id(consoleId)}/transaction-state`,
@@ -588,7 +595,9 @@ export function createChenGoApi(
       confirmWarnings = false,
       estimatedPlan = false,
       transaction?: GoTransactionRequest,
-      consoleMode = false
+      consoleMode = false,
+      exclusive = false,
+      signal?: AbortSignal
     ) =>
       request<GoExecution>(`/consoles/${id(consoleId)}/executions`, "POST", {
         ...(transaction?.action
@@ -598,11 +607,12 @@ export function createChenGoApi(
         ...(transaction?.confirmImplicit ? { confirm_implicit_commit: true } : {}),
         ...(estimatedPlan ? { plan_mode: "ESTIMATED" } : {}),
         ...(consoleMode ? { console_mode: true } : {}),
+        ...(exclusive ? { exclusive: true } : {}),
         document_version: documentVersion,
         request_id: requestId,
         ...(submitReview ? { submit_review: true } : {}),
         ...(confirmWarnings ? { confirm_warnings: true } : {})
-      }),
+      }, signal),
     queryPage: (
       consoleId: string,
       scope: GoQueryPageRequest,
@@ -678,12 +688,14 @@ export function createChenGoApi(
       requestId: string,
       submitReview = false,
       confirmWarnings = false,
-      transaction?: GoTransactionRequest
+      transaction?: GoTransactionRequest,
+      exclusive = false
     ) =>
       request<GoExecution>(`/consoles/${id(consoleId)}/object-plans/${id(planId)}/apply`, "POST", {
         request_id: requestId,
         submit_review: submitReview,
         confirm_warnings: confirmWarnings,
+        ...(exclusive ? { exclusive: true } : {}),
         ...(transaction?.confirmImplicit
           ? { confirm_implicit_commit: true, transaction_revision: transaction.revision }
           : {})
@@ -742,7 +754,7 @@ export function createChenGoApi(
         environment?: Record<string, string>;
         current_status: "visible" | "absent_or_hidden";
       }>(`/consoles/${id(consoleId)}/executions/${id(executionId)}/object-recovery`, "POST"),
-    execution: (executionId: string) => request<GoExecution>(`/executions/${id(executionId)}`),
+    execution: (executionId: string, signal?: AbortSignal) => request<GoExecution>(`/executions/${id(executionId)}`, "GET", undefined, signal),
     cancel: (executionId: string) => request<GoExecution>(`/executions/${id(executionId)}/cancel`, "POST"),
     releaseResult: (resultId: string) => request<void>(`/results/${id(resultId)}`, "DELETE"),
     rows: (resultId: string, offset = 0, limit = 50, signal?: AbortSignal) =>

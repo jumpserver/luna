@@ -15,8 +15,10 @@ import type { QueryContext, QueryWorkspaceTab } from "./workspace";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { ChenGoError, programParameterType } from "./api";
 import GoEventSchedule from "./GoEventSchedule.vue";
+import GoProgramHelp from "./GoProgramHelp.vue";
+import { sameProgramRef } from "./catalogIdentity";
 import { definitionStatusMessage, needsRecordColumns } from "./programActions";
-import { quoteIdentifier, resultLoadingLocked } from "./workspace";
+import { mysqlRoutineTemplate, postgresRoutineTemplate, quoteIdentifier } from "./workspace";
 
 const props = defineProps<{
   session: GoSession;
@@ -24,11 +26,14 @@ const props = defineProps<{
   intent: GoProgramIntent;
   restored?: GoProgramDraft;
   sourceBaseline?: GoProgramDefinition;
+  sourceCreate?: boolean;
+  commentOnly?: boolean;
   queries: QueryWorkspaceTab[];
+  queryLocked: (query: QueryWorkspaceTab, action: GoProgramIntent["action"]) => boolean;
   createConsole: (context: QueryContext) => Promise<QueryWorkspaceTab | undefined>;
   applyPlan: (query: QueryWorkspaceTab, plan: GoProgramPlan, consoleId: string, draft?: GoProgramDraft) => boolean;
 }>();
-const emit = defineEmits<{ close: []; reopen: [draft: GoProgramDraft] }>();
+const emit = defineEmits<{ close: []; locateDraft: []; reopen: [draft: GoProgramDraft] }>();
 const { t } = useI18n();
 const { action, ref: target } = props.intent;
 const name = ref(target.name);
@@ -56,6 +61,8 @@ const state = ref(mysqlFamily ? "DISABLE" : "O");
 const definition = ref(props.restored?.definition || "");
 const detail = ref<GoProgramDetail>();
 const original = ref<GoProgramDefinition>();
+const comment = ref(props.restored?.comment ?? "");
+const originalComment = computed(() => String(detail.value?.properties.routine_comment ?? ""));
 const args = ref<GoProgramArgument[]>([]);
 const allowTriggerReorder = ref(false);
 const resultColumns = ref<NonNullable<GoProgramRequest["result_columns"]>>([]);
@@ -87,7 +94,7 @@ const candidates = computed(() =>
     .map((q) => ({
       label: `${q.title} · ${q.console?.schema || target.database}`,
       value: q.id,
-      disabled: resultLoadingLocked(q)
+      disabled: props.queryLocked(q, action)
     }))
 );
 const availableConsoles = candidates.value.filter((item) => !item.disabled);
@@ -103,13 +110,60 @@ const busy = ref(false);
 const loading = ref(false);
 const error = ref("");
 const preview = ref<GoProgramPlan>();
-const dirty = ref(!props.sourceBaseline && !!props.restored?.definition);
+const dirty = ref(
+  props.restored?.comment !== undefined ||
+    (!props.sourceBaseline && !props.sourceCreate && !!props.restored?.definition)
+);
+const unsaved = computed(() => (props.commentOnly ? comment.value !== originalComment.value : dirty.value));
 const discard = ref(false);
 const confirmCommit = ref(false);
 const ready = computed(
-  () => props.session.state === "ready" && query.value?.console?.state === "ready" && !resultLoadingLocked(query.value)
+  () =>
+    props.session.state === "ready" &&
+    query.value?.console?.state === "ready" &&
+    !props.queryLocked(query.value, action)
 );
+const commentNeedsAuto = computed(
+  () =>
+    props.commentOnly &&
+    (query.value?.console?.transaction?.manual || query.value?.console?.transaction?.state !== "idle")
+);
+const commentError = computed(() => {
+  if (!props.commentOnly || comment.value === originalComment.value) return;
+  if (comment.value === "")
+    return target.kind === "function"
+      ? "Chen.Errors.mysql_function_comment_clear_unsupported"
+      : "Chen.Errors.mysql_procedure_comment_clear_unsupported";
+  if (new TextEncoder().encode(comment.value).length > 65535) return "Chen.Errors.mysql_routine_comment_too_long";
+  // The MySQL 8.4 routine dictionary cannot preserve supplementary characters in comments.
+  if (/[\u{10000}-\u{10FFFF}]/u.test(comment.value)) return "Chen.Errors.mysql_routine_comment_encoding";
+});
+const targetPath = computed(() => {
+  const singleDatabase =
+    props.session.dialect === "mysql" &&
+    target.database === target.schema &&
+    (target.kind === "trigger" ||
+      (boundConsole && action !== "create" && ["procedure", "function"].includes(target.kind)));
+  return [
+    target.database,
+    singleDatabase ? undefined : target.schema,
+    target.table,
+    props.sourceCreate ? preview.value?.ref.name : target.name
+  ]
+    .filter(Boolean)
+    .join(" / ");
+});
 const endsAt = ref(false);
+const dialogTitle = computed(() => {
+  const operation = props.commentOnly
+    ? t("Chen.ProgramEditComment")
+    : props.sourceBaseline || props.sourceCreate
+      ? t("Common.Save")
+      : t(`Chen.ProgramAction.${action}`);
+  const title = preview.value ? t("Chen.SqlPreview") : operation;
+  const objectName = preview.value?.ref.name || target.name;
+  return [title, t(`Chen.ProgramKind.${target.kind}`), objectName].filter(Boolean).join(" · ");
+});
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 const request = computed<GoProgramRequest>(() => ({
   action,
@@ -117,8 +171,13 @@ const request = computed<GoProgramRequest>(() => ({
   oid: resolvedOid.value,
   ...(props.intent.cursor ? { cursor: props.intent.cursor } : {}),
   ...(anonymousRecord.value && resultColumns.value.length ? { result_columns: resultColumns.value } : {}),
-  ...(action === "create" || action === "edit" ? { definition: definition.value } : {}),
+  ...(props.commentOnly
+    ? { comment: comment.value }
+    : action === "create" || action === "edit"
+      ? { definition: definition.value }
+      : {}),
   ...(action === "edit" ? { baseline: props.sourceBaseline?.version ?? original.value?.version } : {}),
+  ...(action === "drop" && props.intent.baseline ? { baseline: props.intent.baseline } : {}),
   ...(action === "edit" && detail.value?.properties.trigger_order_requires_choice && allowTriggerReorder.value
     ? { confirm_trigger_reorder: true }
     : {}),
@@ -147,14 +206,8 @@ const template = computed(() => {
   if (mysqlFamily) {
     switch (target.kind) {
       case "procedure":
-        return `CREATE PROCEDURE ${object}()
-BEGIN
-
-END;`;
       case "function":
-        return `CREATE FUNCTION ${object}() RETURNS INTEGER
-DETERMINISTIC
-RETURN NULL;`;
+        return mysqlRoutineTemplate(target.kind, target.schema, name.value);
       case "trigger":
         return `CREATE TRIGGER ${object} BEFORE INSERT ON ${qualified(target.schema, table.value)}
 FOR EACH ROW
@@ -173,9 +226,8 @@ END;`;
   if (props.session.dialect !== "postgresql") return "";
   switch (target.kind) {
     case "function":
-      return `CREATE FUNCTION ${object}() RETURNS void\nLANGUAGE plpgsql AS $$\nBEGIN\n\nEND;\n$$;`;
     case "procedure":
-      return `CREATE PROCEDURE ${object}()\nLANGUAGE plpgsql AS $$\nBEGIN\n\nEND;\n$$;`;
+      return postgresRoutineTemplate(target.kind, target.schema, name.value);
     case "trigger":
       return `CREATE TRIGGER ${quote(name.value)} BEFORE INSERT ON ${qualified(target.schema, table.value)}\nFOR EACH ROW EXECUTE PROCEDURE ${qualified(triggerSchema.value, triggerFunction.value)}();`;
     default:
@@ -195,11 +247,16 @@ const valid = computed(
     !busy.value &&
     !loading.value &&
     !baselineChanged.value &&
-    !!currentRef.value.name &&
+    (props.sourceCreate || !!currentRef.value.name) &&
     (action !== "rename" || (!!name.value && name.value !== target.name)) &&
     (action !== "invoke" || !!detail.value) &&
     (action !== "edit" || (original.value?.status === "complete" && !!original.value.version)) &&
-    (!["create", "edit"].includes(action) || !!definition.value.trim())
+    (props.commentOnly
+      ? !commentNeedsAuto.value &&
+        !commentError.value &&
+        detail.value?.actions.includes("editComment") &&
+        comment.value !== originalComment.value
+      : !["create", "edit"].includes(action) || !!definition.value.trim())
 );
 let generation = 0;
 watch(
@@ -225,10 +282,15 @@ watch(
     resolvedOid.value = identity.oid;
     error.value = "";
     loading.value = false;
+    if (props.sourceCreate && consoleId) {
+      await prepare();
+      return;
+    }
     if (!consoleId || !(["edit", "invoke"].includes(action) || (action === "setState" && mysqlFamily))) return;
     loading.value = true;
     try {
       if (
+        props.commentOnly ||
         action === "invoke" ||
         (mysqlFamily && target.kind === "event") ||
         (action === "edit" && mysqlFamily && target.kind === "trigger")
@@ -253,7 +315,17 @@ watch(
             if (cancel.signal.aborted) return;
           }
         }
+        if (props.commentOnly && (!sameProgramRef(result.ref, target) || !result.actions.includes("editComment"))) {
+          error.value = t(
+            sameProgramRef(result.ref, target)
+              ? "Chen.ProgramMySQLRoutineCommentUnavailable"
+              : "Chen.ProgramDefinitionChanged"
+          );
+          return;
+        }
         detail.value = result;
+        if (props.commentOnly && props.restored?.comment === undefined && !dirty.value)
+          comment.value = originalComment.value;
         if (action === "setState") state.value = result.properties.status === "ENABLED" ? "DISABLE" : "ENABLE";
         if (action === "invoke")
           args.value = inputs.value.map((p) => ({
@@ -265,6 +337,10 @@ watch(
       if (action === "edit") {
         const result = await props.api.consoleObjectDefinition(consoleId, identity, cancel.signal);
         if (cancel.signal.aborted) return;
+        if (props.commentOnly && !sameProgramRef(result.ref, target)) {
+          error.value = t("Chen.ProgramDefinitionChanged");
+          return;
+        }
         resolvedOid.value = result.oid;
         original.value = result;
         if (
@@ -273,7 +349,7 @@ watch(
         ) {
           baselineChanged.value = true;
           error.value = t("Chen.ProgramDefinitionChanged");
-        } else if (result.status === "complete" && !dirty.value && !props.sourceBaseline)
+        } else if (!props.commentOnly && result.status === "complete" && !dirty.value && !props.sourceBaseline)
           definition.value = result.text || "";
         else if (result.status !== "complete") error.value = t(definitionStatusMessage(result.status));
       }
@@ -289,7 +365,7 @@ watch(
     } finally {
       if (!cancel.signal.aborted) {
         loading.value = false;
-        if (props.sourceBaseline && !error.value) await prepare();
+        if (props.sourceBaseline && !props.commentOnly && !error.value) await prepare();
       }
     }
   },
@@ -315,6 +391,23 @@ async function prepare() {
   try {
     const plan = await props.api.previewProgram(consoleId, request.value);
     if (current !== generation) return;
+    if (
+      boundConsole &&
+      (action === "drop" ||
+        props.commentOnly ||
+        (props.session.dialect === "mysql" && target.kind === "trigger" && target.table))
+    ) {
+      const expected = props.sourceCreate ? { ...target, name: plan.ref.name } : currentRef.value;
+      if (
+        plan.action !== action ||
+        !plan.ref.name ||
+        !sameProgramRef(expected, plan.ref) ||
+        (props.commentOnly && (plan.steps.length !== 1 || !!plan.recovery))
+      ) {
+        error.value = t("Chen.ProgramDefinitionChanged");
+        return;
+      }
+    }
     preview.value = plan;
     clearTimeout(expiryTimer);
     endsAt.value = Date.parse(plan.expires_at) <= Date.now();
@@ -332,6 +425,22 @@ async function prepare() {
         const found = cause.conflictRef;
         const requested = currentRef.value;
         if (
+          action === "create" &&
+          props.sourceCreate &&
+          props.session.dialect === "mysql" &&
+          requested.kind === "trigger" &&
+          found?.kind === "trigger" &&
+          found.database === requested.database &&
+          found.schema === requested.schema &&
+          found.name &&
+          found.table
+        ) {
+          const qualify = (id: string) => [found.schema, id].map((part) => quoteIdentifier(part, "mysql")).join(".");
+          error.value += "\n" + t("Chen.ProgramMySQLTriggerNameConflict", {
+            trigger: qualify(found.name),
+            table: qualify(found.table)
+          });
+        } else if (
           action === "create" &&
           found?.kind === requested.kind &&
           found.database === requested.database &&
@@ -372,6 +481,7 @@ function apply() {
       ? {
           intent: { action, ref: currentRef.value, oid: resolvedOid.value },
           consoleId: query.value.console.id,
+          ...(props.commentOnly ? { comment: comment.value } : {}),
           definition: action === "create" || definition.value !== original.value?.text ? definition.value : "",
           // Store only operation names. Recovery of server-sourced SQL checks the current grant on the owning console.
           stepCommands: preview.value.steps.map(
@@ -398,22 +508,20 @@ function recreateOriginal() {
   });
 }
 function close() {
-  if (dirty.value) discard.value = true;
+  if (unsaved.value) discard.value = true;
   else emit("close");
 }
 onBeforeUnmount(() => {
   generation++;
   clearTimeout(expiryTimer);
 });
-defineExpose({ dirty });
+defineExpose({ dirty: unsaved });
 </script>
 
 <template>
   <UModal
     :open="true"
-    :title="
-      t(sourceBaseline ? 'Common.Save' : 'Chen.ProgramAction.' + action) + ' · ' + t('Chen.ProgramKind.' + target.kind)
-    "
+    :title="dialogTitle"
     :ui="{ content: 'max-w-3xl' }"
     @update:open="(open: boolean) => !open && close()"
   >
@@ -425,9 +533,7 @@ defineExpose({ dirty });
         @copy.capture="(event) => !session.permissions.can_copy && event.preventDefault()"
         @cut.capture="(event) => !session.permissions.can_copy && event.preventDefault()"
       >
-        <p class="break-all font-mono">
-          {{ [target.database, target.schema, target.table, target.name].filter(Boolean).join(" / ") }}
-        </p>
+        <p class="break-all font-mono">{{ targetPath }}</p>
         <UFormField v-if="!boundConsole" :label="t('Chen.Console')">
           <div class="flex gap-2">
             <USelect
@@ -446,10 +552,10 @@ defineExpose({ dirty });
             />
           </div>
         </UFormField>
-        <UFormField v-if="action === 'create' || action === 'rename'" :label="t('Chen.Name')">
+        <UFormField v-if="!sourceCreate && (action === 'create' || action === 'rename')" :label="t('Chen.Name')">
           <UInput v-model="name" class="w-full" />
         </UFormField>
-        <template v-if="action === 'create' && target.kind === 'trigger'">
+        <template v-if="!sourceCreate && action === 'create' && target.kind === 'trigger'">
           <UFormField :label="t('Chen.TableName')"><UInput v-model="table" :disabled="!!target.table" /></UFormField>
           <div v-if="!mysqlFamily" class="flex gap-2">
             <UFormField :label="t('Chen.GoV1Schema')"><UInput v-model="triggerSchema" /></UFormField>
@@ -470,7 +576,7 @@ defineExpose({ dirty });
           <pre class="max-h-40 overflow-auto">{{ restored.original.text }}</pre>
         </details>
         <details
-          v-if="!sourceBaseline && action === 'edit' && original?.status === 'complete'"
+          v-if="!commentOnly && !sourceBaseline && action === 'edit' && original?.status === 'complete'"
           :open="!!reloadBaseline || !!restored"
         >
           <summary>{{ t("Chen.ProgramOriginal") }}</summary>
@@ -503,13 +609,44 @@ defineExpose({ dirty });
           "
         />
         <UButton
-          v-if="mysqlFamily && action === 'edit' && restored?.original?.status === 'complete' && restored.original.text"
+          v-if="
+            !commentOnly &&
+            mysqlFamily &&
+            action === 'edit' &&
+            restored?.original?.status === 'complete' &&
+            restored.original.text
+          "
           size="xs"
           variant="soft"
           :label="t('Chen.ProgramRestoreCreate')"
           @click="recreateOriginal"
         />
-        <UFormField v-if="!sourceBaseline && (action === 'create' || action === 'edit')" :label="t('Chen.Definition')">
+        <UFormField v-if="commentOnly" :label="t('Chen.ProgramProperty.routine_comment')">
+          <UTextarea
+            v-model="comment"
+            class="w-full"
+            :disabled="
+              loading || commentNeedsAuto || !detail?.actions.includes('editComment') || original?.status !== 'complete'
+            "
+          />
+        </UFormField>
+        <p v-if="commentNeedsAuto" class="text-warning" role="status">
+          {{
+            t(
+              target.kind === "function"
+                ? "Chen.Errors.mysql_function_edit_requires_auto"
+                : "Chen.Errors.mysql_procedure_edit_requires_auto"
+            )
+          }}
+        </p>
+        <p v-if="commentError" class="text-warning" role="status">{{ t(commentError) }}</p>
+        <UFormField
+          v-if="!commentOnly && !sourceCreate && !sourceBaseline && (action === 'create' || action === 'edit')"
+          :label="t('Chen.Definition')"
+        >
+          <template v-if="mysqlFamily && (action === 'create' || original?.status === 'complete')" #hint>
+            <GoProgramHelp :label="t('Chen.Definition')" :text="t('Chen.ProgramDelimiter')" />
+          </template>
           <UTextarea
             v-if="
               action === 'create' || original?.status === 'complete' || restored?.currentStatus === 'absent_or_hidden'
@@ -521,9 +658,6 @@ defineExpose({ dirty });
             :disabled="loading || (action === 'edit' && original?.status !== 'complete')"
           />
         </UFormField>
-        <p v-if="mysqlFamily && ['create', 'edit'].includes(action)" class="text-xs text-muted">
-          {{ t("Chen.ProgramDelimiter") }}
-        </p>
         <template v-if="action === 'invoke'">
           <p v-if="target.kind === 'function' && detail?.properties.return_type">
             {{ t("Chen.ProgramProperty.return_type") }} · {{ detail.properties.return_type }}
@@ -595,6 +729,14 @@ defineExpose({ dirty });
         <p v-if="loading">{{ t("Chen.GoV1Loading") }}</p>
         <p v-if="error" class="whitespace-pre-wrap text-error" role="alert">{{ error }}</p>
         <UButton
+          v-if="error && !commentOnly && (sourceCreate || (sourceBaseline && action === 'edit'))"
+          size="xs"
+          variant="soft"
+          :disabled="busy || loading"
+          :label="t('Chen.ProgramLocateDraft')"
+          @click="emit('locateDraft')"
+        />
+        <UButton
           v-if="baselineChanged && !sourceBaseline"
           size="xs"
           variant="soft"
@@ -606,7 +748,7 @@ defineExpose({ dirty });
           "
         />
         <UButton
-          v-if="conflict"
+          v-if="conflict && !sourceCreate"
           size="xs"
           variant="soft"
           :disabled="busy || loading"
@@ -617,10 +759,9 @@ defineExpose({ dirty });
           <p>
             {{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }} · {{ preview.ref.database }}
           </p>
-          <template v-if="action === 'invoke'">
-            <p v-if="preview.execution_user">{{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}</p>
-            <p class="text-xs text-muted">{{ t("Chen.ProgramInvokeScope") }}</p>
-          </template>
+          <p v-if="action === 'invoke' && preview.execution_user">
+            {{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}
+          </p>
           <UCheckbox
             v-if="preview.requires_implicit_commit"
             v-model="confirmCommit"
@@ -647,18 +788,31 @@ defineExpose({ dirty });
       <template v-else>
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
         <UButton
-          v-if="!sourceBaseline || !preview || endsAt"
+          v-if="(!sourceBaseline && !sourceCreate) || !preview || endsAt"
           variant="soft"
-          :label="t('Chen.GoV1Preview')"
+          :label="t('Chen.SqlPreview')"
           :loading="busy"
           :disabled="!valid"
           @click="prepare"
         />
         <UButton
           :color="action === 'drop' ? 'error' : 'primary'"
-          :label="t('Chen.Apply')"
+          :label="
+            action === 'drop'
+              ? t('Chen.ProgramAction.drop')
+              : action === 'create' || action === 'edit' || action === 'rename' || action === 'setState'
+                ? t('Chen.ApplyChanges')
+                : action === 'invoke'
+                  ? t('Chen.ProgramExecute')
+                  : t('Chen.ProgramAction.' + action)
+          "
           :disabled="!valid || !preview || endsAt || (preview.requires_implicit_commit && !confirmCommit)"
           @click="apply"
+        />
+        <GoProgramHelp
+          v-if="action === 'invoke' && preview"
+          :label="t('RightPanel.ActionPerm')"
+          :text="t('Chen.ProgramInvokeScope')"
         />
       </template>
     </template>

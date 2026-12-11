@@ -12,7 +12,7 @@ import type {
 import type { ObjectWorkspaceSection, QueryContext } from "./workspace";
 import { ChenGoError } from "./api";
 import { catalogRef, isProgram } from "./catalogIdentity";
-import { programActions, isProgramKind } from "./programActions";
+import { newProgramActionLabel, programActions, isPostgresRoutine, isProgramKind, supportsMySQLRoutineEditor } from "./programActions";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChenWorkspacePreferences } from "~/chen/composables/useChenWorkspacePreferences";
@@ -430,7 +430,12 @@ function select(current: Node, event: MouseEvent) {
     event.detail <= 1 &&
     current.object &&
     isProgram(current.object) &&
-    !(props.dialect === "postgresql" && current.object.ref.kind === "function")
+    !isPostgresRoutine(props.dialect, current.object.ref.kind) &&
+    !supportsMySQLRoutineEditor(props.dialect, current.object.ref.kind, capabilities.value.get(current.database)) &&
+    !(
+      current.object.ref.kind === "trigger" &&
+      capabilities.value.get(current.database)?.collections.trigger?.actions.includes("sourceEditor")
+    )
   ) {
     holdingRecent = true;
     emit("program", current.object);
@@ -540,7 +545,7 @@ function createActions(current: Node) {
   if (!actions.includes("create"))
     return [
       {
-        label: t("Chen.ProgramAction.create"),
+        label: newProgramActionLabel(current.kind, t),
         icon: "i-lucide-plus",
         disabled: !props.ready,
         onSelect: () => toast.add({ title: t("Chen.ProgramUnsupported"), color: "neutral" })
@@ -562,7 +567,7 @@ function menu(current: Node) {
   if (current.type === "recent")
     return [
       {
-        label: t("Chen.ClearRecentTables"),
+        label: t("Chen.ProgramClearRecentObjects"),
         icon: "i-lucide-trash-2",
         disabled: !current.children.length,
         onSelect: clearRecent
@@ -1106,8 +1111,8 @@ onBeforeUnmount(() => {
             <UButton
               v-if="row.node.type === 'recent' && row.node.children.length"
               icon="i-lucide-trash-2"
-              :aria-label="t('Chen.ClearRecentTables')"
-              :title="t('Chen.ClearRecentTables')"
+              :aria-label="t('Chen.ProgramClearRecentObjects')"
+              :title="t('Chen.ProgramClearRecentObjects')"
               size="xs"
               color="neutral"
               variant="ghost"

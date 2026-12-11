@@ -8,6 +8,10 @@ export function catalogRef(object: GoCatalogEntry): GoProgramRef | GoCatalogRela
   return isProgram(object) ? object.ref : object;
 }
 
+export function sameProgramRef(a: GoProgramRef, b: GoProgramRef): boolean {
+  return objectKey({ ref: a, label: "" }) === objectKey({ ref: b, label: "" });
+}
+
 export function objectKey(object: GoCatalogEntry, sessionId?: string): string {
   const ref = catalogRef(object);
   // Logical identity survives reconnection. OIDs are evidence of a specific live instance.

@@ -281,7 +281,7 @@ function preventCopy(event: ClipboardEvent) {
         color="neutral"
         icon="i-lucide-plus"
         :disabled="!ready"
-        :label="t('Chen.ProgramAction.create')"
+        :label="t('Chen.ProgramNewTrigger')"
         @click="
           emit('objectAction', {
             action: 'create',

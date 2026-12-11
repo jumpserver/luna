@@ -46,7 +46,34 @@ export interface QueryPlanRun {
 }
 export type ExportTaskAction = "download" | "cancel" | "remove";
 
+export interface ConnectionHistory {
+  sessionId: string;
+  consoleId: string;
+  time: string;
+  uncertain: boolean;
+  rollback?: CloseReceipt;
+  sql: string;
+  resultSql: string;
+  columns: string[];
+  rows: unknown[][];
+}
+
+export interface CloseReceipt {
+  sessionId: string;
+  consoleId: string;
+  requestId: string;
+  revision: number;
+  executionId?: string;
+  outcome: "pending" | "failed" | "unknown" | "rolled_back";
+  error?: string;
+}
+
 export interface QueryWorkspaceTab {
+  closeActivity?: "review" | "rollback" | "closing";
+  closeReceipt?: CloseReceipt;
+  history?: ConnectionHistory[];
+  sqlHistory?: { execution: GoExecution; sql: string }[];
+  runs?: import("./programRunRecord").ProgramRunRecord[];
   id: string;
   kind: "query" | "preview" | "console";
   title: string;
@@ -165,6 +192,8 @@ export interface ProgramWorkspaceTab {
   id: string;
   kind: "program";
   ownsConsole: boolean;
+  dropState?: "staged" | "removed";
+  createState?: "draft" | "binding" | "unknown";
   title: string;
   object: GoProgramSummary;
   sessionId: string;
@@ -252,6 +281,28 @@ export function createQueryTab(
     closed: false
   };
 }
+export function mysqlRoutineTemplate(kind: "function" | "procedure", schema: string, name = `new_${kind}`) {
+  const target = [schema, name].map((part) => quoteIdentifier(part, "mysql")).join(".");
+  if (kind === "function") return `CREATE FUNCTION ${target}() RETURNS INTEGER\nDETERMINISTIC\nRETURN NULL;`;
+  return `CREATE PROCEDURE ${target}()\nBEGIN\n\nEND;`;
+}
+
+export function postgresRoutineTemplate(kind: "function" | "procedure", schema: string, name = `new_${kind}`) {
+  const target = [schema, name].map((part) => quoteIdentifier(part, "postgresql")).join(".");
+  const declaration = kind === "procedure" ? `PROCEDURE ${target}()` : `FUNCTION ${target}() RETURNS void`;
+  return `CREATE ${declaration}\nLANGUAGE plpgsql AS $$\nBEGIN\n\nEND;\n$$;`;
+}
+
+export function mysqlTriggerTemplate(schema: string, table: string) {
+  const qualified = (name: string) => [schema, name].map((part) => quoteIdentifier(part, "mysql")).join(".");
+  return `CREATE TRIGGER ${qualified("new_trigger")} BEFORE INSERT ON ${qualified(table)}\nFOR EACH ROW\nBEGIN\n\nEND;`;
+}
+
+export function postgresTriggerTemplate(schema: string, table: string) {
+  const quote = (name: string) => quoteIdentifier(name, "postgresql");
+  return `CREATE TRIGGER ${quote("new_trigger")} BEFORE INSERT ON ${quote(schema)}.${quote(table)}\nFOR EACH ROW EXECUTE FUNCTION ${quote(schema)}.${quote("trigger_function")}();`;
+}
+
 export function quoteIdentifier(value: string, dialect: string) {
   const quote = chenSqlDialect(dialect).quote;
   const close = quote === "[" ? "]" : quote;
@@ -377,7 +428,7 @@ export function finishResultTransaction(
     return;
   }
   query.edit.refreshRequired = true;
-  query.edit.transactionStale = true;
+  query.edit.transactionStale = outcome;
   if (query.edit.status === "staged") query.edit.status = outcome === "implicit_commit" ? "committed" : outcome;
 }
 export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecution) {
@@ -415,6 +466,29 @@ export function mergeCatalogNodes<T extends { id: string; label: string; detail?
     return existing;
   });
   return append ? [...previous, ...merged.filter((item) => !byId.has(item.id))] : merged;
+}
+export function archiveConnection(query: QueryWorkspaceTab, sessionId: string) {
+  const console = query.console;
+  if (!console) return;
+  const uncertain = !!query.pending || executionActive(query.execution) || query.execution?.status === "unknown" ||
+    console.transaction?.state === "active" || console.transaction?.state === "unknown" ||
+    query.closeReceipt?.outcome === "unknown" || query.closeReceipt?.outcome === "pending";
+  for (const run of query.runs || []) {
+    if (run.consoleId === console.id && ["queued", "running", "cancel_requested", "waiting_review"].includes(run.status))
+      run.status = "unknown";
+  }
+  const history = (query.history ??= []);
+  const existing = history.find((item) => item.consoleId === console.id && item.sessionId === sessionId);
+  if (existing) {
+    existing.uncertain ||= uncertain;
+    return;
+  }
+  history.push({
+    sessionId, consoleId: console.id, time: query.resultExecution?.finished_at || new Date().toISOString(),
+    uncertain, rollback: query.closeReceipt && { ...query.closeReceipt },
+    sql: query.pending?.sql || query.executionSql || "", resultSql: query.resultSql,
+    columns: query.rows?.columns.map((column) => column.name) || [], rows: query.rows?.rows || []
+  });
 }
 export function needsCloseTransactionCheck(query: QueryWorkspaceTab): boolean {
   const console = query.console;
@@ -566,6 +640,8 @@ export function useResultLoadingPreferences() {
 export function resultLoadingLocked(query: QueryWorkspaceTab, allowStale = false) {
   return (
     query.closed ||
+    !!query.closeActivity ||
+    query.closeReceipt?.outcome === "unknown" ||
     query.console?.state !== "ready" ||
     query.busy ||
     query.loadingRows ||
@@ -575,6 +651,13 @@ export function resultLoadingLocked(query: QueryWorkspaceTab, allowStale = false
     (!allowStale && query.edit.refreshRequired) ||
     editDirty(query.edit)
   );
+}
+export function programEditorLocked(query: QueryWorkspaceTab) {
+  const outcome = query.edit.transactionStale;
+  if (outcome === "unknown" || query.edit.status === "unknown" || query.console?.transaction?.state === "unknown")
+    return true;
+  // An object plan reads its own catalog baseline. A previous transaction's rows stay stale for grid operations.
+  return resultLoadingLocked(query, !!outcome);
 }
 export function hasMoreResultRows(query: QueryWorkspaceTab) {
   const rows = query.rows;

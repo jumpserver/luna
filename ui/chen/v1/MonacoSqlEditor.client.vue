@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { definitionSelection, type DraftLocation } from "./definitionPosition";
 import type { ChenGoApi, GoAnalysis } from "./api";
 import type { SqlSourceRange } from "./executionRange";
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
@@ -834,7 +835,19 @@ function replaceDocument(sql: string) {
   editor.focus();
   return true;
 }
+function focusDefinition(location?: DraftLocation) {
+  if (!editor || !model) return;
+  const selection = definitionSelection(model.getValue(), location);
+  if (selection) {
+    const start = model.getPositionAt(selection.start);
+    const end = model.getPositionAt(selection.end);
+    editor.setSelection(new monaco.Selection(start.lineNumber, start.column, end.lineNumber, end.column));
+    editor.revealPositionInCenterIfOutsideViewport(start);
+  }
+  editor.focus();
+}
 defineExpose({
+  focusDefinition,
   focus: () => editor?.focus(),
   run,
   runAll,

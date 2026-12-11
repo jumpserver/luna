@@ -5,6 +5,7 @@ import type {
   GoEditPlan,
   GoExecution,
   GoProgramIntent,
+  GoProgramRef,
   GoExportFormat,
   GoQueryPageRequest,
   GoSession,
@@ -27,6 +28,9 @@ import { chenUnrestrictedMutations } from "~/chen/utils/sqlSafety";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { executionActive, executionCanCancel } from "./api";
 import { editDirty } from "./dataEditing";
+import GoRunSnapshot from "./GoRunSnapshot.vue";
+import GoRunHistory from "./GoRunHistory.vue";
+import type { ProgramRunRecord } from "./programRunRecord";
 import GoBrowseFooter from "./GoBrowseFooter.vue";
 import GoBrowsePanel from "./GoBrowsePanel.vue";
 import GoConsolePane from "./GoConsolePane.vue";
@@ -37,7 +41,15 @@ import GoResultSql from "./GoResultSql.vue";
 import GoTransactionControls from "./GoTransactionControls.vue";
 import GoWritePanel from "./GoWritePanel.vue";
 import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
-import { queryResultTitle } from "./resultPresentation";
+import {
+  additionalRunOutcome,
+  objectGridVisible,
+  isMySQLFunctionReturn,
+  programResultTitle,
+  programSideEffectsMessage,
+  transactionNoticeKey,
+  queryResultTitle
+} from "./resultPresentation";
 import { reviewTicketUrl } from "./review";
 import { usePaneResize } from "./usePaneResize";
 import { hasMoreResultRows, loadQueryPlan, recoverableObjectDraft, resultLoadingLocked } from "./workspace";
@@ -49,12 +61,18 @@ const props = defineProps<{
   single: boolean;
   visible: boolean;
   dataOnly?: boolean;
+  resultsOnly?: boolean;
+  querySource?: { label: string; target: string; bound: boolean };
+  canLocateDefinition?: boolean;
+  mysqlProcedureEditor?: boolean;
+  mysqlFunctionRef?: GoProgramRef;
   pinnedView?: boolean;
   reviewCoreSite?: string;
   aiAvailable?: boolean;
   sqlKeywordCase?: ChenSqlKeywordCase;
 }>();
 const emit = defineEmits<{
+  returnToOwner: [];
   sql: [value: string];
   applyEdits: [plan: GoEditPlan, target?: QueryWorkspaceTab];
   uploadSql: [sql: string];
@@ -249,7 +267,8 @@ async function deleteSnippet(snippet: ChenSqlSnippet) {
       snippetError.value = `${t("Chen.DeleteSqlFailed")}: ${chenErrorText(cause, t)}`;
   }
 }
-const ready = computed(() => props.session.state === "ready" && props.query.console?.state === "ready");
+const connected = computed(() => props.session.state === "ready" && props.query.console?.state === "ready");
+const ready = computed(() => connected.value && !props.query.closeActivity && props.query.closeReceipt?.outcome !== "unknown");
 const editorError = ref("");
 const writePanel = useTemplateRef<InstanceType<typeof GoWritePanel>>("writePanel");
 const pinned = computed(() => props.query.pinnedResults);
@@ -311,16 +330,42 @@ function closePin(id: string) {
   if (query) emit("closePinned", query);
 }
 const historyOpen = ref(false);
-const history = ref<{ execution: GoExecution; sql: string }[]>([]);
+const queryRecords = computed(() => (props.query.runs || []).filter((r) => r.source === "query"));
+const historyKey = ref("");
+const showObjectGrid = computed(() => objectGridVisible(props.resultsOnly, props.query.execution,
+  props.query.pending?.objectPlanId, props.query.rows?.id));
+const extraObjectOutcome = computed(() => props.query.execution?.object_plan &&
+  additionalRunOutcome(props.query.execution.status, props.query.execution.object_plan.outcome));
+watch(() => queryRecords.value[0]?.key, () => { historyKey.value = ""; }, { flush: "sync" });
+function openQuerySnapshot(run: ProgramRunRecord) {
+  historyKey.value = run.key;
+  historyOpen.value = false;
+  resultsCollapsed.value = false;
+}
+const visibleSnapshot = computed(() => {
+  if (props.dataOnly || props.resultsOnly || props.query.kind !== "query") return;
+  const historical = queryRecords.value.find((r) => r.key === historyKey.value);
+  if (historical) return historical;
+  const latest = queryRecords.value[0];
+  if (!latest) return;
+  // Keep the editable grid for its own live query. Failed, superseded and archived runs have their own result.
+  if (latest.status !== "succeeded" || latest.consoleId !== props.query.console?.id ||
+    latest.executionId !== props.query.execution?.id || (latest.sets.length && !latest.sets.some((s) => s.id === props.query.rows?.id))) return latest;
+});
+const hideObjectOutput = computed(() => !props.resultsOnly && !props.dataOnly && !!props.querySource?.bound &&
+  !!(props.query.pending ? props.query.pending.objectPlanId : props.query.execution?.object_plan));
+const history = computed({
+  get: () => props.query.sqlHistory || [],
+  set: (value: { execution: GoExecution; sql: string }[]) => { props.query.sqlHistory = value; }
+});
 watch(
   () => props.query.execution,
   (execution) => {
-    if (!execution || props.query.executionQueryPage) return;
+    if (!execution?.plan || props.query.executionQueryPage) return;
     const item = { execution: { ...execution }, sql: props.query.executionSql };
     const index = history.value.findIndex((entry) => entry.execution.id === execution.id);
-    if (index < 0) history.value.unshift(item);
+    if (index < 0) history.value = [item, ...history.value].slice(0, 50);
     else history.value[index] = item;
-    history.value = history.value.slice(0, 50);
   },
   { deep: true }
 );
@@ -388,7 +433,7 @@ const canPolicySubmit = computed(
     (!props.query.executionEditPlan || props.query.edit.plan?.plan_id === props.query.executionEditPlan)
 );
 const writeConfirmation = ref<{ sql: string; version: number; consoleId: string } | null>(null);
-const canRun = computed(() => canSubmit.value && !editDirty(props.query.edit));
+const canRun = computed(() => !props.resultsOnly && canSubmit.value && !editDirty(props.query.edit));
 const completedWithoutRows = computed(
   () =>
     !props.dataOnly &&
@@ -409,23 +454,23 @@ const showExecutionStatus = computed(
 const waitingReview = computed(() => props.query.execution?.status === "waiting_review");
 const reviewRequired = computed(
   () =>
-    props.query.execution?.confirmation?.kind === "review" ||
-    (props.query.execution?.status === "failed" && props.query.execution.error?.code === "command_review_required")
+    !hideObjectOutput.value && (props.query.execution?.confirmation?.kind === "review" ||
+    (props.query.execution?.status === "failed" && props.query.execution.error?.code === "command_review_required"))
 );
 const warningRequired = computed(
   () =>
-    (props.query.execution?.status === "waiting_review" && props.query.execution.confirmation?.kind === "warning") ||
+    !hideObjectOutput.value && ((props.query.execution?.status === "waiting_review" && props.query.execution.confirmation?.kind === "warning") ||
     (props.query.execution?.status === "failed" &&
-      props.query.execution.error?.code === "command_warning_confirmation_required")
+      props.query.execution.error?.code === "command_warning_confirmation_required"))
 );
 const implicitDialog = ref<{ id: string; sql: string; revision: number } | null>(null);
-const implicitRequired = computed(() => props.query.execution?.error?.code === "implicit_commit_confirmation_required");
+const implicitRequired = computed(() => !hideObjectOutput.value && props.query.execution?.error?.code === "implicit_commit_confirmation_required");
 watch(
   () => [props.query.execution?.id, props.query.execution?.error?.code],
   () => {
     const execution = props.query.execution;
     implicitDialog.value =
-      execution?.error?.code === "implicit_commit_confirmation_required" && execution.transaction
+      !hideObjectOutput.value && execution?.error?.code === "implicit_commit_confirmation_required" && execution.transaction
         ? { id: execution.id, sql: props.query.executionSql, revision: execution.transaction.revision }
         : null;
   }
@@ -455,21 +500,11 @@ function idleDuration(seconds: number) {
     ? t("Chen.Transaction.IdleMinutes", { count: seconds / 60 })
     : t("Chen.Transaction.IdleSeconds", { count: seconds });
 }
+const programEffectsMessage = computed(() => programSideEffectsMessage(props.query.execution, props.session.dialect));
 const transactionNotice = computed(() => {
-  const tx = props.query.execution?.transaction;
-  if (!tx?.outcome) return "";
-  if (tx.outcome === "rolled_back")
-    return t(
-      props.query.execution?.status === "succeeded" ? "Chen.Transaction.RolledBack" : "Chen.Transaction.AutoRolledBack"
-    );
-  if (tx.outcome === "unknown") return t("Chen.Transaction.OutcomeUnknown");
-  if (tx.outcome === "implicit_commit")
-    return t(
-      props.query.execution?.status === "succeeded"
-        ? "Chen.Transaction.ImplicitCommitted"
-        : "Chen.Transaction.ImplicitFailed"
-    );
-  return t("Chen.Transaction.Committed");
+  if (hideObjectOutput.value) return "";
+  const key = transactionNoticeKey(props.query.execution);
+  return key ? t(key) : "";
 });
 const warningDialog = ref<{ id: string; sql: string; confirmationId?: string } | null>(null);
 function openWarning() {
@@ -573,13 +608,18 @@ function resultSql(id: string) {
     ""
   );
 }
+const scalarHeading = computed(() =>
+  isMySQLFunctionReturn(props.mysqlFunctionRef, props.query.resultExecution, props.query.rows)
+    ? t("Chen.ProgramResult.function_return")
+    : undefined
+);
 const resultNames = computed(
   () =>
     new Map(
-      props.query.resultTabs.map((result) => {
-        const role = result.execution.statement_results.find((s) => s.result_id === result.id)?.result_role;
-        return [result.id, role ? t(`Chen.ProgramResult.${role}`) : queryResultTitle(result.sql)];
-      })
+      props.query.resultTabs.map((result) => [
+        result.id,
+        programResultTitle(result.execution, result.id, result.sql, t, props.mysqlProcedureEditor)
+      ])
     )
 );
 function selectResult(id: string) {
@@ -597,17 +637,18 @@ function selectPin(id: string) {
 const resultsCollapsed = ref(false);
 const hasOutput = computed(
   () =>
-    !!(
+    !!(visibleSnapshot.value || (!hideObjectOutput.value && (
       props.dataOnly ||
+      props.resultsOnly ||
       props.query.execution ||
       props.query.pending ||
       props.query.rows ||
       props.query.resultLoadError ||
       props.query.planRuns.length ||
       pinned.value.length
-    )
+    )))
 );
-const showResults = computed(() => hasOutput.value && (props.dataOnly || !resultsCollapsed.value));
+const showResults = computed(() => hasOutput.value && (props.dataOnly || props.resultsOnly || !resultsCollapsed.value));
 watch(
   () => props.query.pending?.id,
   (id) => {
@@ -665,7 +706,7 @@ function restore(sql: string) {
   emit("restore", sql);
 }
 const gridRows = computed(() =>
-  props.dataOnly || !showResults.value
+  props.dataOnly || props.resultsOnly || !showResults.value
     ? "minmax(0, 1fr)"
     : `minmax(0, ${Math.max(0, (availableHeight.value * editorPercent.value) / 100 - toolbarHeight.value)}px) 1px minmax(0, 1fr)`
 );
@@ -740,9 +781,11 @@ defineExpose({
   snapshot: () => editor.value?.snapshot(),
   replaceDocument: (sql: string) => editor.value?.replaceDocument(sql) ?? false,
   focus: () => {
-    if (props.visible && !props.dataOnly) editor.value?.focus();
+    if (props.visible && !props.dataOnly && !props.resultsOnly) editor.value?.focus();
   },
-  run: () => editor.value?.run(),
+  run: () => {
+    if (!props.resultsOnly) return editor.value?.run();
+  },
   insertText: (text: string) => {
     if (!props.session.permissions.can_paste || props.query.kind === "preview") return;
     editor.value?.insertText(text);
@@ -757,11 +800,14 @@ defineExpose({
     :data-chen-execution-state="query.execution?.status || 'idle'"
   >
     <div
-      v-if="dataOnly && ((!ready && !query.busy) || (query.pending && !query.busy) || (!query.rows && !!query.error))"
+      v-if="
+        (dataOnly || resultsOnly) &&
+        ((!ready && !query.busy) || (query.pending && !query.busy) || (!query.rows && !!query.error))
+      "
       class="flex shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 py-2"
     >
       <UButton
-        v-if="!query.rows && !active && !query.busy"
+        v-if="dataOnly && !query.rows && !active && !query.busy"
         :label="t('Chen.GoV1Refresh')"
         icon="i-lucide-refresh-cw"
         size="xs"
@@ -771,7 +817,7 @@ defineExpose({
         @click="emit('refreshData')"
       />
       <UButton
-        v-if="session.state === 'ready' && !ready"
+        v-if="session.state === 'ready' && !connected"
         :label="t('Chen.GoV1NewConnection')"
         size="xs"
         color="warning"
@@ -800,13 +846,21 @@ defineExpose({
       />
     </div>
     <div
-      v-if="!dataOnly && query.kind !== 'console'"
+      v-if="!dataOnly && !resultsOnly && query.kind !== 'console'"
       ref="queryToolbar"
       data-chen-query-toolbar
       class="flex h-[var(--workspace-action-bar-height)] shrink-0 items-center overflow-x-auto whitespace-nowrap border-b border-default px-3 [&>*]:shrink-0"
     >
+      <span v-if="querySource?.bound" class="me-2 inline-flex max-w-80 items-center gap-1.5 border-e border-default pe-2 text-xs">
+        <span class="font-medium">{{ querySource.label }}</span>
+        <span class="truncate text-muted" :title="[querySource.target, query.console?.id].filter(Boolean).join(' · ')">
+          {{ querySource.target }}<template v-if="query.console"> · {{ query.console.id.slice(0, 8) }}</template>
+        </span>
+      </span>
+      <UButton v-if="querySource?.bound" size="xs" color="neutral" variant="ghost"
+        icon="i-lucide-arrow-left" :label="t('Chen.BoundQueryReturn')" @click="emit('returnToOwner')" />
       <UButton
-        v-if="session.state === 'ready' && !ready"
+        v-if="session.state === 'ready' && !connected"
         :label="t('Chen.GoV1NewConnection')"
         size="sm"
         color="warning"
@@ -966,9 +1020,13 @@ defineExpose({
             :class="{ 'select-none': !session.permissions.can_copy }"
             @copy.capture="preventCopy"
           >
-            <p class="mb-2 text-xs text-muted">{{ t("Chen.GoV1HistoryHint") }}</p>
+            <h3 class="mb-2 text-xs font-medium">{{ t("Chen.RunRecords") }}</h3>
+            <GoRunHistory :records="queryRecords" :can-copy="session.permissions.can_copy" @select="openQuerySnapshot">
+              <template #actions="{ record }">
+                <UButton size="xs" variant="ghost" :label="t('Chen.GoV1RestoreQuery')" :disabled="!session.permissions.can_paste || session.state !== 'ready'" @click="restore(record.sql)" />
+              </template>
+            </GoRunHistory>
             <div class="max-h-80 space-y-2 overflow-auto">
-              <p v-if="!history.length" class="py-3 text-xs text-muted">{{ t("Chen.GoV1HistoryEmpty") }}</p>
               <div v-for="item in history" :key="item.execution.id" class="rounded border border-default p-2">
                 <span v-if="item.execution.plan" class="text-xs text-muted">
                   {{ t("ExecutionPlan.modeEstimated") }}
@@ -1088,9 +1146,9 @@ defineExpose({
       <span>{{ transactionNotice }}</span>
       <span v-if="query.execution?.transaction?.prior_committed">{{ t("Chen.Transaction.PriorCommitted") }}</span>
     </div>
-    <div v-if="query.execution?.object_plan" role="status" class="shrink-0 border-b border-default px-3 py-2 text-xs">
+    <div v-if="query.execution?.object_plan && !hideObjectOutput" role="status" class="shrink-0 border-b border-default px-3 py-2 text-xs">
       <strong>{{ query.execution.object_plan.ref.name }}</strong>
-      · {{ t("Chen.ProgramOutcome." + query.execution.object_plan.outcome) }}
+      <template v-if="!resultsOnly || extraObjectOutcome"> · {{ t("Chen.ProgramOutcome." + query.execution.object_plan.outcome) }}</template>
       <ol class="mt-1 list-decimal pl-4">
         <li v-for="(step, index) in query.execution.object_plan.steps" :key="index">
           {{
@@ -1107,23 +1165,28 @@ defineExpose({
           >
             · {{ query.objectDraft.stepCommands[index] }}
           </span>
-          <span v-if="step.durability">· {{ t("Chen.ProgramOutcome." + step.durability) }}</span>
+          <span v-if="step.durability">
+            ·
+            {{
+              t(step.durability === "pending" ? "Chen.ProgramOutcome.staged" : "Chen.ProgramOutcome." + step.durability)
+            }}
+          </span>
         </li>
       </ol>
-      <p v-if="query.execution.object_plan.side_effects_possible" class="text-warning">
-        {{ t("Chen.ProgramSideEffects") }}
+      <p v-if="programEffectsMessage" class="text-warning">
+        {{ t(programEffectsMessage) }}
       </p>
       <span v-if="query.execution.object_plan.results_truncated">{{ t("Chen.ProgramTruncated") }}</span>
     </div>
     <UButton
-      v-if="recoverableObjectDraft(query)"
+      v-if="!hideObjectOutput && recoverableObjectDraft(query)"
       class="self-start"
       variant="ghost"
       size="xs"
-      :label="t('Chen.ProgramRestore')"
+      :label="t(canLocateDefinition ? 'Chen.ProgramLocateDraft' : 'Chen.ProgramRestore')"
       @click="emit('restoreProgram')"
     />
-    <div v-if="cursorOptions.length" class="flex shrink-0 items-center gap-2 px-3 py-1">
+    <div v-if="!hideObjectOutput && showObjectGrid && cursorOptions.length" class="flex shrink-0 items-center gap-2 px-3 py-1">
       <USelect v-model="cursorKey" :items="cursorOptions" :aria-label="t('Chen.ProgramCursorCell')" size="xs" />
       <UButton size="xs" variant="soft" :label="t('Chen.ProgramAction.fetchCursor')" @click="fetchCursor" />
     </div>
@@ -1181,14 +1244,14 @@ defineExpose({
       />
     </div>
     <div
-      v-if="query.error && query.error !== query.edit.refreshError"
+      v-if="query.error && query.error !== query.edit.refreshError && (!hideObjectOutput || !ready)"
       role="alert"
       class="max-h-32 shrink-0 overflow-auto whitespace-pre-wrap break-words border-b border-default px-3 py-2 text-xs text-error"
     >
       {{ query.error }}
     </div>
     <div
-      v-if="!ready && session.state !== 'locked'"
+      v-if="!connected && session.state !== 'locked'"
       role="status"
       class="shrink-0 border-b border-default px-3 py-1.5 text-xs text-warning"
     >
@@ -1249,7 +1312,7 @@ defineExpose({
       </template>
     </UModal>
     <div
-      v-if="reviewRequired || query.execution?.review"
+      v-if="!hideObjectOutput && (reviewRequired || query.execution?.review)"
       role="status"
       class="shrink-0 space-y-2 border-b border-default bg-warning/5 px-3 py-2 text-xs"
     >
@@ -1341,7 +1404,7 @@ defineExpose({
       @submit="emit('browse', $event)"
     />
     <GoConsolePane
-      v-if="query.kind === 'console'"
+      v-if="!resultsOnly && query.kind === 'console'"
       ref="editor"
       :query="query"
       :session="session"
@@ -1357,7 +1420,11 @@ defineExpose({
       @ai="emit('ai', $event)"
     />
     <div v-else ref="splitArea" class="grid min-h-0 min-w-0 flex-1" :style="{ gridTemplateRows: gridRows }">
-      <div v-if="!dataOnly" :id="editorId" class="flex min-h-0 min-w-0 flex-col overflow-hidden pr-3 pl-1.5">
+      <div
+        v-if="!dataOnly && !resultsOnly"
+        :id="editorId"
+        class="flex min-h-0 min-w-0 flex-col overflow-hidden pr-3 pl-1.5"
+      >
         <MonacoSqlEditor
           ref="editor"
           class="min-h-0 flex-1"
@@ -1383,7 +1450,7 @@ defineExpose({
         />
       </div>
       <div
-        v-if="!dataOnly && showResults"
+        v-if="!dataOnly && !resultsOnly && showResults"
         role="separator"
         tabindex="0"
         aria-orientation="horizontal"
@@ -1406,9 +1473,10 @@ defineExpose({
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>
-      <div v-if="showResults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-chen-results>
+      <GoRunSnapshot v-if="showResults && visibleSnapshot" :record="visibleSnapshot" :historical="!!historyKey || visibleSnapshot.executionId !== query.execution?.id" :can-copy="session.permissions.can_copy" />
+      <div v-else-if="showResults" class="flex min-h-0 min-w-0 flex-col overflow-hidden" data-chen-results>
         <div
-          v-if="!dataOnly || pinned.length"
+          v-if="showObjectGrid && (!dataOnly || pinned.length)"
           class="flex h-(--workspace-sub-tab-height) min-w-0 shrink-0 items-center gap-1 border-b border-default px-2 text-xs"
           data-chen-result-tabs
         >
@@ -1550,7 +1618,7 @@ defineExpose({
             <UIcon v-if="query.loadingRows" name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
           </span>
           <UButton
-            v-if="!dataOnly"
+            v-if="!dataOnly && !resultsOnly"
             icon="i-lucide-chevron-down"
             size="xs"
             color="neutral"
@@ -1597,6 +1665,15 @@ defineExpose({
             }}
           </span>
           <template v-if="completedWithoutRows">
+            <span
+              v-if="
+                session.dialect === 'postgresql' &&
+                query.execution?.object_plan?.action === 'invoke' &&
+                query.execution.object_plan.ref.kind === 'procedure'
+              "
+            >
+              {{ t("Chen.GoV1NoResultSet") }}
+            </span>
             <span v-for="(statement, index) in query.execution?.statement_results" :key="index" class="tabular-nums">
               {{
                 statement.rows_affected !== undefined ? `${t("Chen.GoV1RowsAffected")}: ${statement.rows_affected}` : ""
@@ -1614,7 +1691,7 @@ defineExpose({
           <span v-if="query.execution?.status === 'unknown'" class="text-warning">{{ t("Chen.GoV1DoNotRetry") }}</span>
           <span
             v-if="
-              query.resultPane === 'results' &&
+              showObjectGrid && query.resultPane === 'results' &&
               query.resultExecution &&
               query.resultExecution.id !== query.execution?.id &&
               query.rows?.id !== query.cachedResult?.id &&
@@ -1638,7 +1715,7 @@ defineExpose({
           {{ chenErrorText(query.execution.error, t) }}
         </div>
         <div
-          v-if="query.resultPane === 'results' && query.resultLoadError && !query.edit.refreshError"
+          v-if="query.resultPane === 'results' && query.resultLoadError && !query.edit.refreshError && (showObjectGrid || query.resultLoadError.execution.id === query.execution?.id)"
           role="alert"
           class="flex max-h-32 shrink-0 items-start gap-2 overflow-auto border-b border-default px-3 py-2 text-xs text-warning"
         >
@@ -1658,7 +1735,7 @@ defineExpose({
           />
         </div>
         <div
-          v-if="selectedPlan"
+          v-if="showObjectGrid && selectedPlan"
           :id="`${planTabId}-panel`"
           :key="selectedPlan.number"
           role="tabpanel"
@@ -1728,11 +1805,12 @@ defineExpose({
             </template>
           </ExecutionPlanTree>
         </div>
-        <div v-show="query.resultPane === 'results'" class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div v-if="showObjectGrid" v-show="query.resultPane === 'results'" class="flex min-h-0 min-w-0 flex-1 flex-col">
           <template v-for="pinnedQuery in pinned" :key="pinnedQuery.id">
             <GoQueryPane
               v-show="pinnedId === pinnedQuery.id"
               :query="pinnedQuery"
+              :mysql-function-ref="mysqlFunctionRef"
               :session="session"
               :api="api"
               :single="single"
@@ -1781,6 +1859,7 @@ defineExpose({
               ref="writePanel"
               :key="`${query.resultViewId || query.rows.id}:${query.loadingSettings.mode}:${query.loadingSettings.batchSize}`"
               :visible="visible && query.resultPane === 'results'"
+              :scalar-heading="scalarHeading"
               :query="query"
               :session="session"
               :api="api"
@@ -1925,7 +2004,7 @@ defineExpose({
       </div>
     </div>
     <div
-      v-if="!dataOnly && hasOutput && resultsCollapsed"
+      v-if="!dataOnly && !resultsOnly && hasOutput && resultsCollapsed"
       class="flex shrink-0 justify-end border-t border-default px-2 py-1"
     >
       <UButton

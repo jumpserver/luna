@@ -26,7 +26,13 @@ import GoResultGrid from "./GoResultGrid.client.vue";
 import { newChenRequestId } from "./requestId";
 import { hasMoreResultRows, resultLoadingLocked } from "./workspace";
 
-const props = defineProps<{ query: QueryWorkspaceTab; session: GoSession; api: ChenGoApi; visible?: boolean }>();
+const props = defineProps<{
+  query: QueryWorkspaceTab;
+  session: GoSession;
+  api: ChenGoApi;
+  visible?: boolean;
+  scalarHeading?: string;
+}>();
 const emit = defineEmits<{
   apply: [plan: GoEditPlan];
   refresh: [];
@@ -421,6 +427,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     <GoResultGrid
       ref="grid"
       :rows="rows"
+      :scalar-heading="scalarHeading"
       :view-id="query.resultViewId"
       :initial-view="query.gridView"
       :read-result-page="!query.browseObject && query.rows?.query_page?.mode !== 'database' ? api.rows : undefined"
