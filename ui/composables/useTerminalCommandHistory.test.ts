@@ -1,6 +1,7 @@
 import type { TerminalCommandHistoryState } from "~/composables/useTerminalCommandHistory";
 import { describe, expect, it } from "vitest";
 import {
+  clearTerminalCommandHistoryInState,
   getAuthenticatedTerminalCommandHistoryScope,
   getTerminalCommandHistoryScope,
   recordTerminalCommandInState
@@ -21,6 +22,19 @@ describe("terminal command history storage", () => {
     expect(state[alice]?.linux).toEqual(["ls -la"]);
     expect(state[alice]?.windows).toEqual(["Get-ChildItem"]);
     expect(state[bob]?.linux).toEqual(["whoami"]);
+  });
+
+  it("clears a user's per-asset history with the user's history", () => {
+    const state: TerminalCommandHistoryState = {
+      "site::alice": { linux: ["ls"] },
+      "site::alice::asset::a1": { linux: ["df -h"] },
+      "site::alice2": { linux: ["pwd"] },
+      "site::bob::asset::a1": { linux: ["uptime"] }
+    };
+
+    clearTerminalCommandHistoryInState(state, "site::alice");
+
+    expect(Object.keys(state).sort()).toEqual(["site::alice2", "site::bob::asset::a1"]);
   });
 
   it("does not build a history scope without a JumpServer user id", () => {

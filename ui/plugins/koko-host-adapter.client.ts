@@ -13,7 +13,6 @@ import { readDesktopApiStream } from "#koko/composables/agent/agentSse";
 import { KAEL_API_ROOT } from "#koko/composables/agent/types";
 import { configureKokoThemeAdapter, kokoHostAdapterKey } from "#koko/host";
 import { webApiRequest } from "~/composables/useApiRequest";
-import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
 import { SFTP_FILE_MANAGER_VALUE } from "~/composables/useConnectMethods";
 import { exchangeConnectToken } from "~/composables/useConnectTokenExchange";
 import {
@@ -26,6 +25,7 @@ import {
 import { useWorkspaceConnectors } from "~/composables/useWorkspaceConnectors";
 import { clearWorkspaceSessionDetails, setWorkspaceSessionDetails } from "~/composables/useWorkspaceSessionDetails";
 import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
+import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
 import { desktopFs, desktopInvoke } from "~/shared/desktop/bridge";
 import {
   createHostCodeMirrorSyntaxTheme,
@@ -36,6 +36,7 @@ import { ensureNamedXtermThemes, toXtermTheme } from "~/shared/theme/adapters/xt
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { transformAssetDetail } from "~/utils";
 import { isDesktopRuntime } from "~/utils/runtime";
+import { snippetHasVariables, snippetMatchesTerminalProfile } from "~/utils/snippetVariables";
 
 export default defineNuxtPlugin((nuxtApp) => {
   const { createKokoTicket } = useWorkspaceConnectors();
@@ -50,7 +51,37 @@ export default defineNuxtPlugin((nuxtApp) => {
   } = useWorkspaceTabs();
   const userInfoStore = useUserInfoStore();
   const { currentSite, currentUser, loggedIn } = storeToRefs(userInfoStore);
-  const { codeFontSize, isHydrated, terminalCommandSuggestionsEnabled, terminalThemePreset } = useSettingManager();
+  const {
+    codeFontSize,
+    isHydrated,
+    terminalCompletionSources,
+    terminalCompletionMode,
+    terminalCommandSuggestionsEnabled,
+    terminalThemePreset
+  } = useSettingManager();
+  const { snippets: commandSnippets, load: loadCommandSnippets } = useSnippets();
+  let commandSnippetsRequestedFor = "";
+
+  const terminalCommandSnippets = (profile: string) => {
+    if (currentUser.value?.commandExecutionEnabled !== true) return [];
+    const requestKey = `${currentSite.value}::${currentUser.value?.userId || ""}`;
+    if (commandSnippetsRequestedFor !== requestKey) {
+      commandSnippetsRequestedFor = requestKey;
+      void loadCommandSnippets().catch(() => {});
+    }
+    // Completion types into the prompt, so only single-line, ready-to-run scripts qualify;
+    // multi-line or templated ones go through the scripts panel (paste + variables modal).
+    return commandSnippets.value
+      .map((snippet) => ({ snippet, command: snippet.args.trim() }))
+      .filter(
+        ({ snippet, command }) =>
+          command &&
+          !/[\r\n]/.test(command) &&
+          snippetMatchesTerminalProfile(snippet.module.value, profile) &&
+          !snippetHasVariables(command)
+      )
+      .map(({ snippet, command }) => ({ name: snippet.name, command }));
+  };
 
   const prepareSftpAsset = async (asset: KokoSftpAsset) => {
     const detail = await getAssetDetailRequest(asset.id, currentUser.value?.org?.id || "");
@@ -168,6 +199,8 @@ export default defineNuxtPlugin((nuxtApp) => {
         });
         return JSON.parse(response) as AiCommandSuggestion[];
       },
+      sources: () => terminalCompletionSources.value,
+      listMode: () => terminalCompletionMode.value === "list",
       enabled: () => terminalCommandSuggestionsEnabled.value,
       scope: () =>
         getAuthenticatedTerminalCommandHistoryScope({
@@ -178,6 +211,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       loadHistory: loadTerminalCommandHistory,
       recordHistory: recordTerminalCommandHistory,
       clearHistory: clearTerminalCommandHistory,
+      snippets: terminalCommandSnippets,
       subscribeHistory: subscribeTerminalCommandHistory
     },
     sftp: {

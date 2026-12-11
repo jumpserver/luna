@@ -1,3 +1,4 @@
+import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { Extension } from "@codemirror/state";
 import type { ITheme } from "@xterm/xterm";
 import type { Component, InjectionKey, Ref } from "vue";
@@ -91,6 +92,8 @@ export interface AiCommandSuggestion {
   risk: "low" | "medium" | "high";
 }
 export interface KokoTerminalCommandSuggestionsAdapter {
+  sources?: () => CompletionSources;
+  listMode?: () => boolean;
   aiEnabled?: () => boolean;
   askAi?: (
     question: string,
@@ -104,6 +107,8 @@ export interface KokoTerminalCommandSuggestionsAdapter {
   loadHistory: (scope: string, profile: KokoTerminalCommandProfile) => Promise<string[]>;
   recordHistory: (scope: string, profile: KokoTerminalCommandProfile, command: string) => Promise<void>;
   clearHistory: (scope: string) => Promise<void>;
+  /** The user's single-line snippets for this profile, offered after history. */
+  snippets?: (profile: KokoTerminalCommandProfile) => Array<{ name: string; command: string }>;
   subscribeHistory?: (
     scope: string,
     profile: KokoTerminalCommandProfile,

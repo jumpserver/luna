@@ -1,17 +1,24 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-
 import { connectorSessionKey } from "@jumpserver/connectors-core";
+
 import KokoSearchInput from "#koko/components/SearchInput/index.vue";
 import { TerminalMittEvent } from "#koko/composables/terminal/protocol";
+import { getKokoTerminalAiSession, isKokoTerminalAiAvailable } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useKokoTerminalEvents } from "#koko/composables/terminal/useTerminalEvents";
 import { useKokoTerminalSocket } from "#koko/composables/terminal/useTerminalSocket";
+import { isMacTerminalPlatform } from "#koko/constants/keyboard";
 import { useKokoHostAdapter } from "#koko/host";
+import { workspaceAiEnabled } from "~/shared/aiAvailability";
+import { completionSourceOptions } from "~/shared/terminalCompletion";
+import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const showSearchInput = ref(false);
 const searchInputRef = useTemplateRef<InstanceType<typeof KokoSearchInput>>("searchInput");
 const { t } = useI18n();
 const shortcuts = useAppShortcuts();
+const { terminalCompletionMode, setTerminalCompletionMode, terminalCompletionSources, setTerminalCompletionSource } =
+  useSettingManager();
 const host = useKokoHostAdapter();
 const sessionContext = inject(connectorSessionKey, null);
 const { onMittEvent } = useKokoTerminalEvents();
@@ -24,17 +31,44 @@ const {
   contextMenuVisible,
   copySelection,
   pasteClipboard,
+  quickPasteEnabled,
+  validateClipboardText,
   searchAddon,
   selectionText,
   zmodem
-} = useKokoTerminalSocket((event) => !shortcuts.blocked(event) && shortcuts.matches("terminalSearch", event));
+} = useKokoTerminalSocket((id, event) => !shortcuts.blocked(event) && shortcuts.matches(id, event));
 const { uploadOpen, fileInfo, confirmUpload, cancelUpload } = zmodem;
+const suggestionMenu = computed<DropdownMenuItem[]>(() => [
+  { type: "label", label: t("Setting.CompletionDisplay") },
+  {
+    type: "checkbox",
+    label: t("Setting.CompletionInline"),
+    checked: terminalCompletionMode.value === "inline",
+    onUpdateChecked: (checked) => {
+      if (checked) setTerminalCompletionMode("inline");
+    }
+  },
+  {
+    type: "checkbox",
+    label: t("Setting.CompletionList"),
+    checked: terminalCompletionMode.value === "list",
+    onUpdateChecked: (checked) => {
+      if (checked) setTerminalCompletionMode("list");
+    }
+  },
+  { type: "separator" },
+  { type: "label", label: t("Setting.CompletionSources") },
+  ...completionSourceOptions.map(({ value, label }) => ({
+    type: "checkbox" as const,
+    label: t(label),
+    checked: terminalCompletionSources.value[value] !== false,
+    onUpdateChecked: (checked: boolean) => setTerminalCompletionSource(value, checked)
+  })),
+  { type: "separator" },
+  { label: t("Common.Close"), onSelect: () => commandSuggestions.close() },
+  { label: t("Setting.DisableCompletionForSession"), onSelect: () => commandSuggestions.disableForSession() }
+]);
 const tabId = computed(() => unref(sessionContext)?.tabId || "");
-const riskLabels = computed(() => ({
-  low: t("RightPanel.AIRiskLow"),
-  medium: t("RightPanel.AIRiskMedium"),
-  high: t("RightPanel.AIRiskHigh")
-}));
 const suggestionListRef = shallowRef<HTMLElement | null>(null);
 
 watch(commandSuggestions.selectedIndex, (index) => {
@@ -45,6 +79,82 @@ watch(commandSuggestions.selectedIndex, (index) => {
   });
 });
 
+const historySearchOpen = ref(false);
+const suggestionSourceLabels = computed(() => ({
+  ask: "→",
+  ai: t("TerminalAi.Title"),
+  history: t("koko.terminal.commandSuggestionHistory"),
+  snippet: t("koko.terminal.commandSuggestionSnippet"),
+  catalog: t("koko.terminal.commandSuggestionCatalog")
+}));
+const riskLabels = computed(() => ({
+  low: t("RightPanel.AIRiskLow"),
+  medium: t("RightPanel.AIRiskMedium"),
+  high: t("RightPanel.AIRiskHigh")
+}));
+const suggestionHint = computed(() =>
+  t("koko.terminal.commandSuggestionHint", {
+    word: isMacTerminalPlatform() ? "⌥→" : "Ctrl+→"
+  })
+);
+const historySearchGroups = computed(() => {
+  const insert = (command: string) => {
+    historySearchOpen.value = false;
+    commandSuggestions.insert(command);
+  };
+  return [
+    {
+      id: "history",
+      label: t("koko.terminal.commandSuggestionHistory"),
+      items: commandSuggestions.history.value.map((command) => ({
+        label: command,
+        icon: "i-lucide-history",
+        onSelect: () => insert(command)
+      }))
+    },
+    {
+      id: "snippets",
+      label: t("koko.terminal.commandSuggestionSnippet"),
+      items: commandSuggestions.snippets.value.map((snippet) => ({
+        label: snippet.command,
+        suffix: snippet.name,
+        icon: "i-lucide-scroll-text",
+        onSelect: () => insert(snippet.command)
+      }))
+    }
+  ].filter((group) => group.items.length);
+});
+
+/** The unaccepted rest of the selected suggestion, split into rows of terminal cells. */
+const ghostRows = computed(() => {
+  const ghost = commandSuggestions.ghost.value;
+  if (!ghost) return [];
+  const chars = Array.from(`${ghost.text} →`);
+  const rows: Array<{ x: number; y: number; chars: string[] }> = [];
+  let x = ghost.x;
+  let y = ghost.y;
+  let index = 0;
+  // ponytail: one cell per character; wide CJK glyphs drift until cells are measured with xterm's unicode service.
+  while (index < chars.length && y < ghost.rows) {
+    if (x >= ghost.cols) {
+      x = 0;
+      y += 1;
+      continue;
+    }
+    const count = Math.min(ghost.cols - x, chars.length - index);
+    rows.push({ x, y, chars: chars.slice(index, index + count) });
+    index += count;
+    x += count;
+  }
+  return rows;
+});
+
+function openHistorySearch() {
+  if (unref(sessionContext)?.wsQuery?.type === "monitor") return;
+  commandSuggestions.invalidate();
+  historySearchOpen.value = true;
+}
+
 function closeContextMenu() {
   contextMenuVisible.value = false;
 }
@@ -52,6 +162,37 @@ function closeContextMenu() {
 function openSearch() {
   showSearchInput.value = true;
   nextTick(() => searchInputRef.value?.focus());
+}
+
+const { requestTerminalPrompt, openAi } = useAiPanel();
+const { setActivePane } = useWorkspaceTabs();
+const userInfo = useUserInfoStore();
+const canAskAboutSelection = computed(
+  () =>
+    !quickPasteEnabled.value &&
+    workspaceAiEnabled.value &&
+    Boolean(selectionText.value.trim()) &&
+    canUseClipboard("copy") &&
+    isKokoTerminalAiAvailable(tabId.value)
+);
+
+function askAboutSelection() {
+  const text = selectionText.value;
+  const session = getKokoTerminalAiSession(tabId.value);
+  if (!session || !canAskAboutSelection.value || !validateClipboardText("copy", text)) return;
+  closeContextMenu();
+  setActivePane(tabId.value);
+  const quote = text
+    .split(/\r?\n/)
+    .map((line) => `> ${line}`)
+    .join("\n");
+  requestTerminalPrompt(session.paneId, `${t("TerminalAi.ExplainOutput")}\n\n${quote}`, {
+    draftOnly: true,
+    resourceId: session.agent.state.resourceSessionId,
+    agentId: session.agent.state.agentSessionId,
+    loginContext: JSON.stringify([userInfo.currentSite, userInfo.currentAccountId, userInfo.orgId])
+  });
+  openAi();
 }
 
 const contextMenuItems = computed<DropdownMenuItem[]>(() => [
@@ -64,6 +205,9 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => [
       void copySelection();
     }
   },
+  ...(canAskAboutSelection.value
+    ? [{ label: t("TerminalAi.AskSelection"), icon: "i-lucide-sparkles", onSelect: askAboutSelection }]
+    : []),
   {
     label: t("koko.actions.paste"),
     icon: "i-lucide-clipboard-paste",
@@ -82,6 +226,25 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => [
     onSelect: () => {
       closeContextMenu();
       openSearch();
+    }
+  },
+  {
+    label: t("Setting.TerminalCommandSuggestions"),
+    icon: "i-lucide-list",
+    disabled: !commandSuggestions.enabled.value || unref(sessionContext)?.wsQuery?.type === "monitor",
+    onSelect: () => {
+      closeContextMenu();
+      commandSuggestions.openManually();
+    }
+  },
+  {
+    label: t("koko.terminal.historySearch"),
+    icon: "i-lucide-history",
+    kbds: shortcuts.kbds("terminalHistorySearch"),
+    disabled: unref(sessionContext)?.wsQuery?.type === "monitor",
+    onSelect: () => {
+      closeContextMenu();
+      openHistorySearch();
     }
   },
   {
@@ -105,6 +268,7 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => [
 ]);
 
 onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
+onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
 </script>
 
 <template>
@@ -142,19 +306,77 @@ onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
     </template>
   </UModal>
 
+  <UModal
+    v-model:open="historySearchOpen"
+    :title="$t('koko.terminal.historySearch')"
+    :ui="{ content: 'sm:max-w-2xl', body: 'p-0 sm:p-0' }"
+  >
+    <template #content>
+      <UCommandPalette
+        :groups="historySearchGroups"
+        :placeholder="$t('koko.terminal.historySearchPlaceholder')"
+        :fuse="{ resultLimit: 100, fuseOptions: { keys: ['label', 'suffix'], ignoreLocation: true, threshold: 0.3 } }"
+        :ui="{ itemLabelBase: 'font-ui-mono text-xs', itemLabelSuffix: 'text-[11px]' }"
+        class="h-96"
+        close
+        @update:open="(open: boolean) => !open && (historySearchOpen = false)"
+      >
+        <template #empty>
+          <div class="py-6 text-center text-sm text-muted">{{ $t("koko.terminal.historySearchEmpty") }}</div>
+        </template>
+      </UCommandPalette>
+    </template>
+  </UModal>
+
   <div class="relative h-full w-full min-h-0">
     <div
       id="terminal-container"
       ref="containerRef"
       class="h-full w-full min-h-0"
       :class="{ 'overflow-x-auto': unref(sessionContext)?.wsQuery?.type === 'monitor' }"
+      :data-command-suggestions="commandSuggestions.open.value || commandSuggestions.ghost.value ? 'open' : undefined"
     />
+    <div
+      v-if="ghostRows.length && commandSuggestions.ghost.value"
+      aria-hidden="true"
+      class="terminal-suggestion-ghost pointer-events-none absolute z-[1] overflow-hidden whitespace-pre"
+      :style="{
+        left: `${commandSuggestions.ghost.value.left}px`,
+        top: `${commandSuggestions.ghost.value.top}px`,
+        width: `${commandSuggestions.ghost.value.cols * commandSuggestions.ghost.value.cellWidth}px`,
+        height: `${commandSuggestions.ghost.value.rows * commandSuggestions.ghost.value.cellHeight}px`,
+        fontFamily: commandSuggestions.ghost.value.fontFamily,
+        fontSize: `${commandSuggestions.ghost.value.fontSize}px`,
+        lineHeight: `${commandSuggestions.ghost.value.cellHeight}px`,
+        color: commandSuggestions.ghost.value.color || undefined
+      }"
+    >
+      <div
+        v-for="row in ghostRows"
+        :key="row.y"
+        class="absolute flex translate-y-px"
+        :style="{
+          left: `${row.x * commandSuggestions.ghost.value.cellWidth}px`,
+          top: `${row.y * commandSuggestions.ghost.value.cellHeight}px`,
+          height: `${commandSuggestions.ghost.value.cellHeight}px`
+        }"
+      >
+        <span
+          v-for="(char, index) in row.chars"
+          :key="index"
+          class="flex-none"
+          :style="{ width: `${commandSuggestions.ghost.value.cellWidth}px` }"
+        >
+          {{ char }}
+        </span>
+      </div>
+    </div>
     <div
       v-if="commandSuggestions.open.value"
       ref="suggestionListRef"
       role="listbox"
       :aria-label="t('koko.terminal.commandSuggestions')"
-      class="terminal-command-suggestions absolute z-60 overflow-y-auto py-1"
+      class="terminal-command-suggestions absolute z-60 flex flex-col"
       :style="{
         left: `${commandSuggestions.position.value.left}px`,
         top:
@@ -163,47 +385,64 @@ onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
         width: `${commandSuggestions.position.value.maxWidth}px`
       }"
     >
-      <button
-        v-for="(suggestion, index) in commandSuggestions.suggestions.value"
-        :key="`${suggestion.source}:${suggestion.command}`"
-        type="button"
-        role="option"
-        :aria-selected="index === commandSuggestions.selectedIndex.value"
-        :data-suggestion-index="index"
-        class="terminal-command-suggestion flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left font-ui-mono text-xs"
-        :class="{ 'terminal-command-suggestion-active': index === commandSuggestions.selectedIndex.value }"
-        @mouseenter="commandSuggestions.select(index)"
-        @mousedown.prevent
-        @click="commandSuggestions.accept(index)"
-      >
-        <span class="min-w-0 truncate">
-          {{
-            suggestion.source === "ask"
-              ? t("TerminalAi.AskCommand", { question: suggestion.command })
-              : suggestion.command
-          }}
-          <small v-if="suggestion.label" class="block truncate" :title="suggestion.label">{{ suggestion.label }}</small>
-        </span>
-        <span class="shrink-0 font-sans text-[10px] text-muted">
-          {{
-            suggestion.source === "ask"
-              ? "→"
-              : suggestion.risk
+      <div class="min-h-0 flex-1 overflow-y-auto py-1">
+        <button
+          v-for="(suggestion, index) in commandSuggestions.suggestions.value"
+          :key="`${suggestion.source}:${suggestion.command}`"
+          type="button"
+          role="option"
+          :disabled="commandSuggestions.listUpdatePending.value"
+          :aria-selected="index === commandSuggestions.selectedIndex.value"
+          :data-suggestion-index="index"
+          class="terminal-command-suggestion flex w-full items-center justify-between gap-3 px-2.5 py-1.5 text-left font-ui-mono text-xs"
+          :class="{ 'terminal-command-suggestion-active': index === commandSuggestions.selectedIndex.value }"
+          @mouseenter="commandSuggestions.select(index)"
+          @mousedown.prevent
+          @click="commandSuggestions.accept(index)"
+        >
+          <span class="min-w-0 truncate">
+            {{
+              suggestion.source === "ask"
+                ? t("TerminalAi.AskCommand", { question: suggestion.command })
+                : suggestion.command
+            }}
+            <small v-if="suggestion.source === 'ai'" class="block truncate" :title="suggestion.label">
+              {{ suggestion.label }}
+            </small>
+          </span>
+          <span class="max-w-[40%] shrink-0 truncate font-sans text-[10px] text-muted">
+            {{
+              suggestion.risk
                 ? riskLabels[suggestion.risk]
-                : suggestion.source === "history"
-                  ? t("koko.terminal.commandSuggestionHistory")
-                  : t("koko.terminal.commandSuggestionCatalog")
+                : suggestion.label || suggestionSourceLabels[suggestion.source]
+            }}
+          </span>
+        </button>
+      </div>
+      <div
+        class="terminal-command-suggestions-hint flex shrink-0 items-center justify-between gap-1 px-2.5 py-1 text-[10px] text-muted"
+      >
+        <span role="status" class="min-w-0 truncate">
+          {{
+            commandSuggestions.aiStatus.value === "loading"
+              ? t("RightPanel.AIResponding")
+              : commandSuggestions.aiStatus.value === "failed"
+                ? t("TerminalAi.SuggestionFailed", { shortcut: "→" })
+                : commandSuggestions.aiStatus.value === "empty"
+                  ? t("TerminalAi.NoSuggestions")
+                  : suggestionHint
           }}
         </span>
-      </button>
-      <div v-if="commandSuggestions.aiStatus.value !== 'idle'" role="status" class="px-2.5 py-1 text-xs text-muted">
-        {{
-          commandSuggestions.aiStatus.value === "loading"
-            ? t("RightPanel.AIResponding")
-            : commandSuggestions.aiStatus.value === "failed"
-              ? t("TerminalAi.SuggestionFailed", { shortcut: "→" })
-              : t("TerminalAi.NoSuggestions")
-        }}
+        <UDropdownMenu :items="suggestionMenu">
+          <UButton
+            icon="i-lucide-settings"
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            :aria-label="t('Setting.TerminalCommandSuggestions')"
+            :title="t('Setting.TerminalCommandSuggestions')"
+          />
+        </UDropdownMenu>
       </div>
     </div>
     <UDropdownMenu
@@ -251,6 +490,15 @@ onMittEvent(TerminalMittEvent.OpenSearch, openSearch);
   background: var(--app-surface-overlay);
   color: var(--app-fg);
   box-shadow: var(--theme-shadow-soft);
+}
+
+.terminal-command-suggestions-hint {
+  border-top: 1px solid var(--app-border);
+}
+
+.terminal-suggestion-ghost {
+  color: var(--terminal-foreground, var(--app-fg));
+  opacity: 0.45;
 }
 
 .terminal-command-suggestion:hover,

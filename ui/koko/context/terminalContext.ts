@@ -31,6 +31,7 @@ type TerminalEvents = Record<string, unknown> & {
   [TerminalEventType.Session]: TerminalSessionInfo;
   [TerminalEventType.Connect]: { id: string };
   [TerminalMittEvent.OpenSearch]: void;
+  [TerminalMittEvent.OpenHistorySearch]: void;
 };
 
 interface TerminalContext {

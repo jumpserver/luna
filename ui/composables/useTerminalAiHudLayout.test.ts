@@ -47,10 +47,12 @@ async function setup(sessionInfoReady = false) {
   const area = { left: 100, top: 50, right: 900, bottom: 750, width: 800, height: 700 };
   const terminalInput = {};
   const documentState = { activeElement: terminalInput, hasFocus: vi.fn(() => true), defaultView: window };
+  const completion = { open: false };
   terminal.element = {
     getBoundingClientRect: () => area,
     ownerDocument: documentState,
-    contains: (node: unknown) => node === terminalInput
+    contains: (node: unknown) => node === terminalInput,
+    closest: (selector: string) => (selector === "[data-command-suggestions]" && completion.open ? {} : null)
   } as unknown as HTMLElement;
   const measured = { height: 110, scrollHeight: 110 };
   const captured = new Set<number>();
@@ -91,7 +93,7 @@ async function setup(sessionInfoReady = false) {
     layout.dispose();
     scope.stop();
   });
-  await layout.reveal(terminal.element);
+  if (!sessionInfoReady) await layout.reveal(terminal.element);
   await nextTick();
 
   async function dispatch(type: string, properties: Record<string, unknown> = {}, control = false) {
@@ -136,7 +138,8 @@ async function setup(sessionInfoReady = false) {
     position,
     size,
     documentState,
-    terminalInput
+    terminalInput,
+    completion
   };
 }
 
@@ -163,7 +166,7 @@ it("shows the caret hint only while its terminal has input focus", async () => {
   documentState.activeElement = terminalInput;
   window.dispatchEvent(new Event("focusin"));
   await nextTick();
-  expect(layout.hintVisible.value).toBe(true);
+  expect(layout.hintVisible.value).toBe(false);
 
   documentState.hasFocus.mockReturnValue(false);
   window.dispatchEvent(new Event("blur"));
@@ -174,7 +177,35 @@ it("shows the caret hint only while its terminal has input focus", async () => {
   documentState.hasFocus.mockReturnValue(true);
   window.dispatchEvent(new Event("focus"));
   await nextTick();
+  expect(layout.hintVisible.value).toBe(false);
+});
+
+it("expires the shortcut hint once per document", async () => {
+  vi.useFakeTimers();
+  vi.stubGlobal("getComputedStyle", () => ({ backgroundColor: "rgb(0, 0, 0)" }));
+  const { layout } = await setup(true);
+  await layout.positionHint();
   expect(layout.hintVisible.value).toBe(true);
+  await vi.advanceTimersByTimeAsync(5000);
+  await layout.positionHint();
+  expect(layout.hintVisible.value).toBe(false);
+});
+
+it("hides the caret hint while command completion draws ghost text at the caret", async () => {
+  vi.stubGlobal("getComputedStyle", () => ({ backgroundColor: "rgb(0, 0, 0)" }));
+  const { layout, open, completion } = await setup(true);
+  open.value = false;
+  layout.startCursorTracking();
+  await nextTick();
+  expect(layout.hintVisible.value).toBe(true);
+
+  completion.open = true;
+  await layout.positionHint();
+  expect(layout.hintVisible.value).toBe(false);
+
+  completion.open = false;
+  await layout.positionHint();
+  expect(layout.hintVisible.value).toBe(false);
 });
 
 it("reads the current buffer to hide alternate-screen hints after idle and allow manual opening", async () => {
@@ -202,7 +233,7 @@ it("reads the current buffer to hide alternate-screen hints after idle and allow
   terminal.anchor = { ...terminal.anchor, bufferType: "normal" };
   terminal.cursorListener(terminal.anchor);
   await nextTick();
-  expect(layout.hintVisible.value).toBe(true);
+  expect(layout.hintVisible.value).toBe(false);
 
   terminal.inputListener();
   const anchor = terminal.anchor;

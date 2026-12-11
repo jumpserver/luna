@@ -51,6 +51,7 @@ function mountPanel() {
   const activePaneId = Vue.shallowRef(first.paneId);
   const assistant = Vue.shallowRef(
     Vue.shallowReactive({
+      draft: "",
       target: "auto",
       enabled: true,
       agent: { state: {} },
@@ -59,20 +60,36 @@ function mountPanel() {
       runContext: null as { default_terminal_target: WorkspaceTerminalTarget | null } | null
     })
   );
+  const pendingTerminalPrompt = Vue.shallowRef<{
+    id: string;
+    paneId: string;
+    resourceId: string;
+    agentId: string;
+    loginContext: string;
+    text: string;
+    draftOnly: boolean;
+  } | null>(null);
   const globals = {
     computed: Vue.computed,
     reactive: Vue.reactive,
     watch: Vue.watch,
     useI18n: () => ({ t: (key: string) => key }),
     useWorkspaceTabs: () => ({ activePaneId, activeTab: Vue.shallowRef(null) }),
-    useAiPanel: () => ({ pendingTerminalPrompt: Vue.shallowRef(null) })
+    useAiPanel: () => ({
+      pendingTerminalPrompt,
+      takeTerminalPrompt: () => {
+        pendingTerminalPrompt.value = null;
+      }
+    })
   };
   const services = {
     ...terminal,
     localCodexSettings: Vue.shallowRef({ enabled: false }),
     terminalAiPanelDomain,
     resolveWorkspaceTerminalTarget,
-    useWorkspaceAssistantRuntime: () => ({}),
+    useWorkspaceAssistantRuntime: () => ({
+      userInfoStore: { currentSite: "site", currentAccountId: "user", orgId: "org" }
+    }),
     useWorkspaceAssistantPanelSession: () => ({ session: assistant, scopeId: Vue.shallowRef("scope") }),
     isWorkspaceAssistantBusy: () => false,
     workspaceAssistantMessages: () => [],
@@ -130,7 +147,7 @@ function mountPanel() {
     app.component(name, emptyComponent);
   cleanups.push(() => app.unmount());
   app.mount({});
-  return { first, second, targets, activePaneId, assistant, composer, updateMode };
+  return { first, second, targets, activePaneId, assistant, composer, updateMode, pendingTerminalPrompt };
 }
 
 it("binds execution options and updates to the selected terminal session", async () => {
@@ -238,4 +255,26 @@ it("does not fall back to the focused terminal when the captured target disappea
   expect(panel.composer.modeOptions).toEqual([]);
   panel.updateMode("pty");
   expect(panel.second.executionMode).toBe("auto");
+});
+
+it("appends selected terminal output to the originating pane's draft for review", async () => {
+  const panel = mountPanel();
+  panel.assistant.value.draft = "Earlier question";
+  const request = {
+    id: "selection",
+    paneId: panel.first.paneId,
+    resourceId: panel.first.agent.state.resourceSessionId,
+    agentId: panel.first.agent.state.agentSessionId,
+    loginContext: JSON.stringify(["site", "user", "org"]),
+    text: "Explain this output\n\n> permission denied",
+    draftOnly: true
+  };
+  panel.pendingTerminalPrompt.value = request;
+  await Vue.nextTick();
+  expect(panel.assistant.value.draft).toBe(`Earlier question\n\n${request.text}`);
+  expect(panel.pendingTerminalPrompt.value).toBeNull();
+  panel.activePaneId.value = panel.second.paneId;
+  panel.pendingTerminalPrompt.value = { ...request };
+  await Vue.nextTick();
+  expect(panel.assistant.value.draft).toBe(`Earlier question\n\n${request.text}`);
 });

@@ -1,12 +1,27 @@
+import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { ConnectorTerminalProfile } from "@jumpserver/connectors-core";
-import type { KokoTerminalCommandProfile } from "#koko/host";
+import type { AiCommandSuggestion, KokoTerminalCommandProfile } from "#koko/host";
 import { isSafeTerminalCommandHistory } from "#koko/host";
 
 export interface TerminalCommandSuggestion {
   command: string;
-  source: "history" | "catalog" | "ai" | "ask";
+  source: "history" | "snippet" | "catalog" | "ask" | "ai";
+  risk?: AiCommandSuggestion["risk"];
+  /** Snippet name shown next to the command. */
   label?: string;
-  risk?: "low" | "medium" | "high";
+}
+
+export interface TerminalCommandSnippet {
+  name: string;
+  command: string;
+}
+
+const MAX_SUGGESTIONS = 50;
+const MAX_RECENT_SUGGESTIONS = 20;
+
+/** History scope of one asset inside a user's history scope; ranked before the user's other history. */
+export function terminalCommandAssetHistoryScope(scope: string, assetId?: string) {
+  return scope && assetId ? `${scope}::asset::${assetId}` : "";
 }
 
 const CATALOGS: Record<KokoTerminalCommandProfile, string[]> = {
@@ -248,31 +263,65 @@ function candidateForTypedCase(command: string, prefix: string, profile: KokoTer
   return command;
 }
 
+/**
+ * Whole-line suggestions: history and snippets match the full typed line; catalog entries only complete the first
+ * word. `manual` (opened by shortcut) lists recent history for an empty line.
+ */
 export function getTerminalCommandSuggestions(
   profile: KokoTerminalCommandProfile,
   prefix: string,
-  history: string[]
+  history: string[],
+  options: { snippets?: TerminalCommandSnippet[]; manual?: boolean; sources?: CompletionSources } = {}
 ): TerminalCommandSuggestion[] {
-  if (!prefix) return [];
-  const insensitive = CASE_INSENSITIVE_PROFILES.has(profile);
-  const normalizedPrefix = insensitive ? prefix.toLowerCase() : prefix;
   const seen = new Set<string>();
   const result: TerminalCommandSuggestion[] = [];
+  const candidateHistory = options.sources?.history === false ? [] : history;
+  if (!prefix) {
+    if (!options.manual) return [];
+    for (const command of candidateHistory) {
+      if (result.length >= MAX_RECENT_SUGGESTIONS) break;
+      if (!isSafeTerminalCommandHistory(command) || seen.has(command)) continue;
+      seen.add(command);
+      result.push({ command, source: "history" });
+    }
+    return result;
+  }
+  const insensitive = CASE_INSENSITIVE_PROFILES.has(profile);
+  const normalize = (value: string) => (insensitive ? value.toLowerCase() : value);
+  const normalizedPrefix = normalize(prefix);
+  const push = (suggestion: TerminalCommandSuggestion) => {
+    const normalized = normalize(suggestion.command);
+    if (
+      result.length >= MAX_SUGGESTIONS ||
+      !normalized.startsWith(normalizedPrefix) ||
+      normalized === normalizedPrefix ||
+      seen.has(normalized)
+    ) {
+      return;
+    }
+    seen.add(normalized);
+    result.push(suggestion);
+  };
 
-  for (const [source, commands] of [
-    ["history", history],
-    ["catalog", CATALOGS[profile]]
-  ] as const) {
-    for (const rawCommand of commands) {
-      if (source === "history" && !isSafeTerminalCommandHistory(rawCommand)) continue;
-      const command = source === "catalog" ? candidateForTypedCase(rawCommand, prefix, profile) : rawCommand;
-      const normalized = insensitive ? command.toLowerCase() : command;
-      if (!normalized.startsWith(normalizedPrefix) || normalized === normalizedPrefix || seen.has(normalized)) continue;
-      seen.add(normalized);
-      result.push({ command, source });
+  for (const command of candidateHistory) {
+    if (isSafeTerminalCommandHistory(command)) push({ command, source: "history" });
+  }
+  for (const snippet of options.sources?.snippet === false ? [] : options.snippets || []) {
+    if (isSafeTerminalCommandHistory(snippet.command)) {
+      push({ command: snippet.command, source: "snippet", label: snippet.name });
+    }
+  }
+  if (options.sources?.catalog !== false && !/\s/.test(prefix)) {
+    for (const command of CATALOGS[profile]) {
+      push({ command: candidateForTypedCase(command, prefix, profile), source: "catalog" });
     }
   }
   return result;
+}
+
+/** The next word of a suggestion suffix, up to and including the following space or slash. */
+export function nextTerminalSuggestionChunk(suffix: string) {
+  return /^\s*[^\s/]*[\s/]?/.exec(suffix)?.[0] || suffix;
 }
 
 export { isSafeTerminalCommandHistory } from "#koko/host";
@@ -282,12 +331,25 @@ function isControlCharacter(value: string) {
   return code < 32 || code === 127;
 }
 
-export function terminalCommandSuggestionKeyAction(key: string, open: boolean, eventType = "keydown") {
-  if (!open || eventType !== "keydown") return null;
-  if (key === "ArrowDown") return "next" as const;
-  if (key === "ArrowUp") return "previous" as const;
-  if (key === "Tab") return "accept" as const;
-  if (key === "Escape") return "close" as const;
+type TerminalSuggestionKeyEvent = Pick<KeyboardEvent, "key" | "type"> &
+  Partial<Pick<KeyboardEvent, "altKey" | "ctrlKey" | "metaKey" | "shiftKey">>;
+
+/**
+ * Keys used while suggestions are open. Tab stays with the remote shell's own completion; → accepts the whole
+ * suggestion and Ctrl+→ (⌥→ on macOS) its next word, like fish.
+ */
+export function terminalCommandSuggestionKeyAction(event: TerminalSuggestionKeyEvent, open: boolean, mac = false) {
+  if (!open || event.type !== "keydown") return null;
+  const modified = event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+  if (event.key === "ArrowRight") {
+    if (!modified) return "accept" as const;
+    const wordModifier = mac ? event.altKey && !event.ctrlKey : event.ctrlKey && !event.altKey;
+    return wordModifier && !event.metaKey && !event.shiftKey ? ("acceptWord" as const) : null;
+  }
+  if (modified) return null;
+  if (event.key === "ArrowDown") return "next" as const;
+  if (event.key === "ArrowUp") return "previous" as const;
+  if (event.key === "Escape") return "close" as const;
   return null;
 }
 
@@ -324,16 +386,30 @@ export class TerminalCommandInputTracker {
   line = "";
   valid = true;
 
+  /** The typed line without leading whitespace; empty when the line is unknown. */
   get prefix() {
     if (!this.valid) return "";
-    return this.line.match(/^\s*(\S*)$/)?.[1] || "";
+    return this.line.trimStart();
+  }
+
+  /** Remaining text of `command` after the typed prefix; empty when it does not continue the line. */
+  suffix(command: string) {
+    if (!this.valid) return "";
+    const prefix = this.prefix;
+    if (command.length <= prefix.length || command.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()) {
+      return "";
+    }
+    return command.slice(prefix.length);
+  }
+
+  /** Records text the client typed on the user's behalf. */
+  append(text: string) {
+    if (this.valid) this.line += text;
   }
 
   accept(command: string) {
-    const prefix = this.prefix;
-    if (!prefix || command.length <= prefix.length) return "";
-    const suffix = command.slice(prefix.length);
-    this.line += suffix;
+    const suffix = this.suffix(command);
+    this.append(suffix);
     return suffix;
   }
 
@@ -351,6 +427,7 @@ export class TerminalCommandInputTracker {
       this.reset();
       return { changed: true };
     }
+    // IMEs can commit a whole phrase in one xterm input event.
     if (data.length > 0 && data.length <= 512 && !Array.from(data).some(isControlCharacter)) {
       if (this.valid) this.line += data;
       return { changed: true };

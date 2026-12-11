@@ -3,7 +3,9 @@ import {
   getTerminalCommandLineBeforeCursor,
   getTerminalCommandSuggestions,
   isSafeTerminalCommandHistory,
+  nextTerminalSuggestionChunk,
   resolveTerminalCommandProfile,
+  terminalCommandAssetHistoryScope,
   terminalCommandEchoContainsPrefix,
   TerminalCommandInputTracker,
   terminalCommandSuggestionKeyAction
@@ -31,6 +33,19 @@ describe("terminal command suggestions", () => {
     expect(getTerminalCommandSuggestions("linux", "ls", [])).not.toContainEqual({ command: "ls", source: "catalog" });
   });
 
+  it("filters disabled sources before deduplicating and ranking candidates", () => {
+    const suggest = (sources: { history?: boolean; snippet?: boolean; catalog?: boolean }, prefix = "l") =>
+      getTerminalCommandSuggestions("linux", prefix, ["ls"], {
+        manual: true,
+        snippets: [{ name: "List", command: "ls" }],
+        sources
+      });
+    expect(suggest({ history: false, catalog: false })).toEqual([{ command: "ls", source: "snippet", label: "List" }]);
+    expect(suggest({ snippet: false, catalog: false })).toEqual([{ command: "ls", source: "history" }]);
+    expect(suggest({ history: false, snippet: false })).toContainEqual({ command: "ls", source: "catalog" });
+    expect(suggest({ history: false }, "")).toEqual([]);
+  });
+
   it("matches Windows and database commands without case sensitivity", () => {
     expect(getTerminalCommandSuggestions("windows", "g", [])[0]?.command).toBe("get-childitem");
     expect(getTerminalCommandSuggestions("mysql", "s", []).map((item) => item.command)).toContain("select");
@@ -44,14 +59,52 @@ describe("terminal command suggestions", () => {
     );
   });
 
-  it("intercepts navigation, completion and dismissal only while open", () => {
-    expect(terminalCommandSuggestionKeyAction("ArrowDown", true)).toBe("next");
-    expect(terminalCommandSuggestionKeyAction("ArrowUp", true)).toBe("previous");
-    expect(terminalCommandSuggestionKeyAction("Tab", true)).toBe("accept");
-    expect(terminalCommandSuggestionKeyAction("Escape", true)).toBe("close");
-    expect(terminalCommandSuggestionKeyAction("Enter", true)).toBeNull();
-    expect(terminalCommandSuggestionKeyAction("Tab", false)).toBeNull();
-    expect(terminalCommandSuggestionKeyAction("Tab", true, "keyup")).toBeNull();
+  it("matches history and snippets against the whole line, the catalog only for the first word", () => {
+    const history = ["systemctl restart nginx", "systemctl status nginx"];
+    const snippets = [{ name: "Reload", command: "systemctl reload nginx" }];
+    expect(getTerminalCommandSuggestions("linux", "systemctl re", history, { snippets })).toEqual([
+      { command: "systemctl restart nginx", source: "history" },
+      { command: "systemctl reload nginx", source: "snippet", label: "Reload" }
+    ]);
+    expect(getTerminalCommandSuggestions("linux", "ls -", [])).toEqual([]);
+  });
+
+  it("lists recent history for an empty line only when opened by hand", () => {
+    expect(getTerminalCommandSuggestions("linux", "", ["ls", "pwd"])).toEqual([]);
+    expect(getTerminalCommandSuggestions("linux", "", ["ls", "pwd", "ls"], { manual: true })).toEqual([
+      { command: "ls", source: "history" },
+      { command: "pwd", source: "history" }
+    ]);
+  });
+
+  it("accepts a suggestion word by word", () => {
+    expect(nextTerminalSuggestionChunk("tl restart nginx")).toBe("tl ");
+    expect(nextTerminalSuggestionChunk("var/log/syslog")).toBe("var/");
+    expect(nextTerminalSuggestionChunk(" -f /var")).toBe(" -f ");
+    expect(nextTerminalSuggestionChunk("nginx")).toBe("nginx");
+  });
+
+  it("scopes asset history under the user's history scope", () => {
+    expect(terminalCommandAssetHistoryScope("https://a.test::u1", "asset-1")).toBe(
+      "https://a.test::u1::asset::asset-1"
+    );
+    expect(terminalCommandAssetHistoryScope("", "asset-1")).toBe("");
+    expect(terminalCommandAssetHistoryScope("https://a.test::u1")).toBe("");
+  });
+
+  it("intercepts navigation, completion and dismissal only while open, leaving Tab to the shell", () => {
+    const key = (key: string, extra: Partial<KeyboardEvent> = {}) => ({ key, type: "keydown", ...extra });
+    expect(terminalCommandSuggestionKeyAction(key("ArrowDown"), true)).toBe("next");
+    expect(terminalCommandSuggestionKeyAction(key("ArrowUp"), true)).toBe("previous");
+    expect(terminalCommandSuggestionKeyAction(key("ArrowRight"), true)).toBe("accept");
+    expect(terminalCommandSuggestionKeyAction(key("ArrowRight", { ctrlKey: true }), true)).toBe("acceptWord");
+    expect(terminalCommandSuggestionKeyAction(key("ArrowRight", { altKey: true }), true, true)).toBe("acceptWord");
+    expect(terminalCommandSuggestionKeyAction(key("ArrowRight", { ctrlKey: true }), true, true)).toBeNull();
+    expect(terminalCommandSuggestionKeyAction(key("Escape"), true)).toBe("close");
+    expect(terminalCommandSuggestionKeyAction(key("Tab"), true)).toBeNull();
+    expect(terminalCommandSuggestionKeyAction(key("Enter"), true)).toBeNull();
+    expect(terminalCommandSuggestionKeyAction(key("ArrowDown"), false)).toBeNull();
+    expect(terminalCommandSuggestionKeyAction({ key: "ArrowDown", type: "keyup" }, true)).toBeNull();
   });
 
   it("reads the active Xterm line using the viewport base offset", () => {
@@ -103,7 +156,9 @@ describe("terminal command suggestions", () => {
     tracker.handleData(" ");
     tracker.handleData("-");
     tracker.handleData("l");
-    expect(tracker.prefix).toBe("");
+    expect(tracker.prefix).toBe("ls -l");
+    expect(tracker.suffix("ls -la")).toBe("a");
+    expect(tracker.suffix("lsof")).toBe("");
     expect(tracker.handleData("\r").submitted).toBe("ls -l");
     expect(tracker.line).toBe("");
 

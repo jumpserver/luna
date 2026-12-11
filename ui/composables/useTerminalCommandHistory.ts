@@ -109,11 +109,16 @@ export function recordTerminalCommandHistory(scope: string, profile: KokoTermina
   });
 }
 
+/** Removes a user's history, including the per-asset scopes under it (`terminalCommandAssetHistoryScope`). */
+export function clearTerminalCommandHistoryInState(state: TerminalCommandHistoryState, scope: string) {
+  for (const key of Object.keys(state)) {
+    if (key === scope || key.startsWith(`${scope}::asset::`)) delete state[key];
+  }
+}
+
 export function clearTerminalCommandHistory(scope: string) {
   if (!scope) return Promise.resolve();
-  return enqueueWrite((state) => {
-    delete state[scope];
-  }).then(() => {
+  return enqueueWrite((state) => clearTerminalCommandHistoryInState(state, scope)).then(() => {
     emitHistoryChanged(scope);
   });
 }
@@ -132,7 +137,9 @@ export function subscribeTerminalCommandHistory(
   };
   const handler = (event: Event) => {
     const detail = (event as CustomEvent<{ scope?: string; profile?: KokoTerminalCommandProfile }>).detail;
-    if (detail?.scope !== scope || (detail.profile && detail.profile !== profile)) return;
+    if (!detail?.scope || (detail.profile && detail.profile !== profile)) return;
+    // Clearing a user's history also clears the asset scopes under it.
+    if (detail.scope !== scope && (detail.profile || !scope.startsWith(`${detail.scope}::asset::`))) return;
     reload();
   };
   const storageHandler = (event: StorageEvent) => {
