@@ -7,7 +7,10 @@ export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | nul
 
 export const getConnectionAccounts = (accounts: PermedAccount[] = [], protocol: string) =>
   protocol.toLowerCase() === "svnc"
-    ? accounts.filter((account) => account.alias.startsWith("@") || account.secret_type === "password")
+    ? accounts.filter(
+        (account) =>
+          account.alias === "@INPUT" || (account.username === "vncuser" && account.secret_type === "password")
+      )
     : accounts;
 
 export const resolvePersonalCredentialSecretType = (protocol: string, fallback = "password") => {
@@ -25,6 +28,13 @@ export const isManualCredentialReady = (input: {
   personalCredentialSecretType?: string;
   savePersonalCredential?: boolean;
 }) => {
+  if (
+    input.protocol.toLowerCase() === "svnc" &&
+    (input.manualUsername.trim() !== "vncuser" ||
+      (input.personalCredentialSecretType && input.personalCredentialSecretType !== "password") ||
+      (!input.personalCredentialId && !input.manualPassword))
+  )
+    return false;
   if (input.personalCredentialId && !input.savePersonalCredential) return true;
   if (input.personalCredentialId && input.personalCredentialVersion === undefined) return false;
   if (!input.manualUsername.trim()) return false;
@@ -94,7 +104,10 @@ export const isSavedConnectionAvailable = (asset: AssetItem) => {
 
   const mode = saved.accountMode || "hosted";
   const accounts = getConnectionAccounts(asset.permedAccounts, saved.protocol);
-  if (mode === "manual") return accounts.some((account) => account.alias === "@INPUT");
+  if (mode === "manual") {
+    if (saved.protocol.toLowerCase() === "svnc" && saved.manualUsername?.trim() !== "vncuser") return false;
+    return accounts.some((account) => account.alias === "@INPUT");
+  }
   if (mode === "dynamic") return accounts.some((account) => account.alias === "@USER");
   if (mode === "anonymous") return accounts.some((account) => account.alias === "@ANON");
 
