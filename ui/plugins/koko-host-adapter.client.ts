@@ -25,7 +25,8 @@ import {
 import { useWorkspaceConnectors } from "~/composables/useWorkspaceConnectors";
 import { clearWorkspaceSessionDetails, setWorkspaceSessionDetails } from "~/composables/useWorkspaceSessionDetails";
 import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
-import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
+import { useAiPreferences } from "~/shared/aiPreferences";
+import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import { desktopFs, desktopInvoke } from "~/shared/desktop/bridge";
 import {
   createHostCodeMirrorSyntaxTheme,
@@ -178,7 +179,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     },
     localFiles: desktopFs,
     terminalCommandSuggestions: {
-      aiEnabled: () => serverWorkspaceAiEnabled.value,
+      aiEnabled: () => workspaceAiEnabled.value && useAiPreferences().commandCompletion.value,
       async askAi(question, environment, history, signal, sessionId) {
         const request = {
           method: "POST",

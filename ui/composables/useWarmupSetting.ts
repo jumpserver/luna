@@ -3,13 +3,14 @@ export async function useWarmupSetting() {
     const imports = [
       import("@/layouts/setting.vue"),
       import("@/pages/setting/index.vue"),
-      import("@/pages/setting/general.vue"),
+      import("@/pages/setting/session.vue"),
       import("@/pages/setting/appearance.vue"),
       import("@/pages/setting/about.vue")
     ];
 
     if (isDesktopRuntime()) {
       imports.push(
+        import("@/pages/setting/advanced.vue"),
         import("@/pages/setting/application/terminal.vue"),
         import("@/pages/setting/application/ssh.vue"),
         import("@/pages/setting/application/telnet.vue"),

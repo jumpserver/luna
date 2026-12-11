@@ -1,6 +1,6 @@
 import { computed, shallowRef, watch } from "vue";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
+import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import { desktopInvoke, desktopListen } from "~/shared/desktop/bridge";
 import { localCodexSettings, localCodexRevision } from "~/composables/useLocalCodex";
 import { agentClient } from "./agentClient";
@@ -185,20 +185,21 @@ export function useDesktopCodexSession(
   const localOptions = () => ({
     ...options,
     client: localClient,
-    enabled: computed(() => serverWorkspaceAiEnabled.value && localCodexSettings.value.enabled && current.value),
+    enabled: computed(() => workspaceAiEnabled.value && localCodexSettings.value.enabled && current.value),
     createSse: (stream: AgentSseOptions) => new LocalCodexConnection(stream)
   });
   const selected = () =>
     localCodexSettings.value.enabled
       ? localOptions()
-      : { ...options, enabled: computed(() => serverWorkspaceAiEnabled.value && current.value) };
+      : { ...options, enabled: computed(() => workspaceAiEnabled.value && current.value) };
   const controller = shallowRef(create(selected()));
-  async function replaceController() {
+  async function replaceController(preserveApproval: boolean) {
     const next = create(selected());
-    await next.actions.setApprovalMode(controller.value.state.approvalMode);
+    if (preserveApproval) await next.actions.setApprovalMode(controller.value.state.approvalMode);
     controller.value = next;
   }
   let manifest: AgentMcpManifest | undefined;
+  let disposedResourceId: string | undefined;
   let disposed = false;
   let generation = 0;
   let switching = Promise.resolve();
@@ -213,7 +214,7 @@ export function useDesktopCodexSession(
             if (disposed || current !== generation) return;
             await controller.value.actions.dispose();
             if (disposed || current !== generation) return;
-            await replaceController();
+            await replaceController(Boolean(manifest));
             if (manifest) await controller.value.actions.attachManifest(manifest);
           });
         void switching.catch(() => {});
@@ -233,7 +234,7 @@ export function useDesktopCodexSession(
         if (current !== generation) return;
         // SFTP and terminal connections reuse their controller after disconnecting.
         if (disposed) {
-          await replaceController();
+          await replaceController(disposedResourceId === value.resourceSessionId);
           disposed = false;
           stop = watchSettings();
         }
@@ -258,6 +259,7 @@ export function useDesktopCodexSession(
       },
       async dispose() {
         disposed = true;
+        if (manifest) disposedResourceId = manifest.resourceSessionId;
         manifest = undefined;
         ++generation;
         stop();

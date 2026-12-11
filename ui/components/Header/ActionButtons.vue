@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Profile from "~/components/SideBar/profile.vue";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
+import { useAiPreferences } from "~/shared/aiPreferences";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ showProfile?: boolean }>(), { showProfile: true });
@@ -10,7 +11,8 @@ const { loggedIn } = storeToRefs(useUserInfoStore());
 const { activeWorkspaceMode, isUtilityRoute } = useWorkspaceMode();
 const { open: rightPanelOpen, toggle: toggleRightPanel } = useRightPanel();
 const { open: aiPanelOpen, toggleAi } = useAiPanel();
-const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value);
+const { enabled: deviceAiEnabled } = useAiPreferences();
+const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value && deviceAiEnabled.value);
 const showRightPanelButton = computed(
   () => loggedIn.value && !isUtilityRoute.value && activeWorkspaceMode.value !== "files"
 );

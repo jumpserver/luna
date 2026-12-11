@@ -45,6 +45,7 @@ function mountSuggestions(
   terminal: Terminal,
   options: {
     enabled?: () => boolean;
+    aiEnabled?: () => boolean;
     listMode?: () => boolean;
     sessionId?: () => string;
     askAi?: KokoTerminalCommandSuggestionsAdapter["askAi"];
@@ -75,7 +76,7 @@ function mountSuggestions(
       listMode: options.listMode,
       enabled: options.enabled ?? (() => true),
       scope: () => USER_SCOPE,
-      aiEnabled: () => true,
+      aiEnabled: options.aiEnabled ?? (() => true),
       askAi: options.askAi,
       loadHistory: async (scope: string) => options.histories?.[scope] || [],
       recordHistory: async (scope: string) => {
@@ -156,6 +157,36 @@ describe("useKokoTerminalCommandSuggestions", () => {
     api.accept(api.suggestions.value.findIndex((row) => row.source === "ai"));
     expect(sent).toEqual(["\x15df -h"]);
     app.unmount();
+  });
+
+  it("disables AI mid-request while keeping local completions for the typed prefix", async () => {
+    const line = { value: "$ ", cursorX: 2 };
+    const { terminal, fireWriteParsed } = createFakeTerminal(line);
+    const enabled = ref(true);
+    let finish!: (rows: AiCommandSuggestion[]) => void;
+    const askAi = vi.fn<NonNullable<KokoTerminalCommandSuggestionsAdapter["askAi"]>>(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    );
+    const { api, app } = mountSuggestions(terminal, { askAi, aiEnabled: () => enabled.value });
+    try {
+      await flush();
+      typeEchoed(api, line, fireWriteParsed, "l");
+      api.openManually();
+      api.select(api.suggestions.value.findIndex((row) => row.source === "ask"));
+      api.handleKeyEvent(keydown("ArrowRight"));
+      expect(askAi).toHaveBeenCalledOnce();
+      enabled.value = false;
+      expect(askAi.mock.calls[0]![3].aborted).toBe(true);
+      finish([{ command: "ls -a", description: "List all", risk: "low" }]);
+      await flush();
+      expect(api.suggestions.value).toContainEqual({ command: "ls", source: "catalog" });
+      expect(api.suggestions.value.some((row) => row.source === "ask" || row.source === "ai")).toBe(false);
+    } finally {
+      app.unmount();
+    }
   });
 
   it("shows catalog suggestions on echo write, not on the keystroke", async () => {

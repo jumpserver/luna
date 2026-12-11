@@ -73,7 +73,7 @@ export const workspaceOperationTools: AgentMcpTool[] = [
         "asset"
       ),
       id,
-      section: choice("general", "security", "user", "appearance", "shortcuts", "application", "about"),
+      section: choice("user", "appearance", "ai", "session", "shortcuts", "application", "advanced", "about"),
       visible: { type: "boolean" }
     },
     ["target"]
@@ -489,7 +489,7 @@ export async function executeWorkspaceOperation(
     };
   if (name === "navigate_workspace" && !["assets", "favorites", "session", "tab", "pane"].includes(args.target)) {
     if (args.target === "settings") {
-      await settings.openSettings(`/setting/${args.section || "general"}`);
+      await settings.openSettings(`/setting/${args.section || "appearance"}`);
     } else {
       await settings.closeSettings();
       assertCurrent();
