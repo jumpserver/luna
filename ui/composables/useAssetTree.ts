@@ -395,8 +395,11 @@ export const useAssetTree = () => {
 export const useAssetTreeSearch = (
   search: () => string,
   callbacks: {
-    onResults: (query: string, nodes: AssetTreeNode[]) => void;
+    onResults?: (query: string, nodes: AssetTreeNode[]) => void;
     onError: (query: string, error: unknown) => void;
+  },
+  options?: {
+    enabled?: () => boolean;
   }
 ) => {
   const userInfoStore = useUserInfoStore();
@@ -413,9 +416,10 @@ export const useAssetTreeSearch = (
       () => userInfoStore.orgId,
       () => userInfoStore.currentSite,
       () => userInfoStore.currentAccountId,
-      () => sessionReady.value
+      () => sessionReady.value,
+      () => options?.enabled?.() ?? true
     ],
-    ([query, loggedIn, orgId, site, accountId, enabled], previous, onCleanup) => {
+    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled], previous, onCleanup) => {
       const contextChanged =
         previous?.[0] !== query ||
         previous?.[1] !== loggedIn ||
@@ -426,21 +430,31 @@ export const useAssetTreeSearch = (
         nodes.value = [];
         completedQuery.value = "";
       }
-      loading.value = Boolean(query && loggedIn && enabled && completedQuery.value !== query);
-      if (!loading.value) return;
+      const enabled = sessionEnabled && searchEnabled;
+      const canSearch = Boolean(query && loggedIn && enabled);
+      loading.value = canSearch && completedQuery.value !== query;
+      if (!loading.value) {
+        return;
+      }
 
       let active = true;
       const timer = setTimeout(async () => {
         try {
           const results = await fetchTree("search", undefined, query, { isCurrent: () => active });
-          if (!active) return;
+          if (!active) {
+            return;
+          }
           nodes.value = results;
           completedQuery.value = query;
-          callbacks.onResults(query, results);
+          callbacks.onResults?.(query, results);
         } catch (error) {
-          if (active) callbacks.onError(query, error);
+          if (active) {
+            callbacks.onError(query, error);
+          }
         } finally {
-          if (active) loading.value = false;
+          if (active) {
+            loading.value = false;
+          }
         }
       }, 250);
 
