@@ -448,7 +448,19 @@ export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecutio
   }
   if (query.resultExecution?.id === value.id) query.resultExecution = reconcileExecution(query.resultExecution, value);
   if (query.pending || (query.execution && value.id !== query.execution.id)) return false;
-  query.execution = reconcileExecution(query.execution, value);
+  const execution = reconcileExecution(query.execution, value);
+  query.execution = execution;
+  if (execution.plan && !query.executionQueryPage) {
+    const entry = { execution: { ...execution }, sql: query.executionSql };
+    const history = query.sqlHistory ??= [];
+    const index = history.findIndex((item) => item.execution.id === execution.id);
+    if (index < 0) {
+      history.unshift(entry);
+      if (history.length > 50) history.pop();
+    } else {
+      history[index] = entry;
+    }
+  }
   return true;
 }
 export function mergeCatalogNodes<T extends { id: string; label: string; detail?: string; object?: GoCatalogEntry }>(

@@ -13,7 +13,7 @@ import type {
   GoTransactionRequest
 } from "./api";
 import type { DraftLocation } from "./definitionPosition";
-import { computed, nextTick, ref, useTemplateRef, watch } from "vue";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useElementSize } from "@vueuse/core";
 import type { ChenLogConsoleEntry } from "~/chen/types";
 import LogConsolePanel from "~/chen/components/LogConsolePanel.vue";
@@ -100,6 +100,7 @@ watch(editor, (value) => {
   }
 }, { flush: "post" });
 defineExpose({ focusDefinition });
+const primaryPaneId = useId();
 const split = useTemplateRef<HTMLElement>("split");
 const { height } = useElementSize(split);
 const editorRatio = ref(58);
@@ -667,7 +668,7 @@ watch(
       />
     </header>
     <div ref="split" class="grid min-h-0 flex-1" :style="{ gridTemplateRows: gridRows }">
-      <div class="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+      <div :id="primaryPaneId" class="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
         <p v-if="!ready" role="status" class="text-warning">{{ t("Chen.GoV1CatalogStale") }}</p>
         <p v-else-if="detailError" role="alert" class="text-error">{{ detailError }}</p>
         <p v-else-if="!createState && !detail" role="status" class="text-muted">{{ t("Chen.GoV1Loading") }}</p>
@@ -895,6 +896,7 @@ watch(
       <div
         v-if="hasPanel && panel"
         role="separator"
+        :aria-controls="primaryPaneId"
         aria-orientation="horizontal"
         tabindex="0"
         :aria-label="t('Chen.ResizeSqlEditorResults')"

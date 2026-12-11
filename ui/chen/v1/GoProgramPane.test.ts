@@ -13,7 +13,7 @@ const script = compileScript(descriptor, { id: "routine-properties-test", inline
 const { outputText } = ts.transpileModule(script.content, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
 const component = new Function("require", "useToast", `const exports = {};\n${outputText}\nreturn exports.default;`)(
   (name: string) => {
-    if (name === "vue") return { ...Vue, useTemplateRef: () => Vue.ref(null) };
+    if (name === "vue") return { ...Vue, useId: () => "test-primary-pane", useTemplateRef: () => Vue.ref(null) };
     if (name === "vue-i18n") return { useI18n: () => ({ t: (key: string) => key, te: () => true }) };
     if (name === "@vueuse/core") return { useElementSize: () => ({ height: Vue.ref(500) }) };
     if (name === "./usePaneResize") return { usePaneResize: () => ({}) };

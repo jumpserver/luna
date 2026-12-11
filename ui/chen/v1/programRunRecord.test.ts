@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createQueryTab } from "./workspace";
+import { acceptQueryExecution, createQueryTab } from "./workspace";
 import { beginInvocationRun, beginQueryRun, locateInvocationArgument, runForExecution, scalarInvocation, updateRunRecord } from "./programRunRecord";
 import { invocationSQL, missingInvocationValue, newInvokeDraft } from "./programInvocation";
 import type { ChenGoApi, GoExecution, GoProgramDetail, GoProgramPlan, GoRows } from "./api";
@@ -33,6 +33,35 @@ function execution(): GoExecution {
 function result(id: string, rows: unknown[][]): GoRows {
   return { id, columns: [{ name: "score", data_type: "INT" }], rows, offset: 0, total_rows: rows.length, truncated: false };
 }
+describe("execution plan history", () => {
+  it("keeps accepted plan receipts on their owning workspace, including updates while the pane is closed", () => {
+    const query = tab();
+    const reply: GoExecution = {
+      id: "explain-1", console_id: "original", status: "succeeded", audit_status: "pending",
+      result_ids: [], statement_results: [],
+      plan: { request_id: "plan-1", mode: "ESTIMATED", dialect: "mysql", database: "db", schema: "db" }
+    };
+    query.executionSql = "SELECT 7";
+    expect(acceptQueryExecution(query, reply)).toBe(true);
+    expect(acceptQueryExecution(query, { ...reply, audit_status: "recorded" })).toBe(true);
+    expect(query.sqlHistory).toHaveLength(1);
+    expect(query.sqlHistory![0]).toMatchObject({ execution: { id: reply.id, audit_status: "recorded" }, sql: "SELECT 7" });
+    expect(acceptQueryExecution(query, { ...reply, console_id: "other" })).toBe(false);
+    for (let i = 2; i <= 51; i++) {
+      query.execution = null;
+      query.executionSql = "SELECT " + i;
+      acceptQueryExecution(query, { ...reply, id: "explain-" + i });
+    }
+    expect(query.sqlHistory).toHaveLength(50);
+    expect(query.sqlHistory![0]!.sql).toBe("SELECT 51");
+    expect(query.sqlHistory!.at(-1)!.sql).toBe("SELECT 2");
+    query.execution = null;
+    acceptQueryExecution(query, { ...reply, id: "ordinary", plan: undefined });
+    expect(query.sqlHistory).toHaveLength(50);
+    expect(query.sqlHistory![0]!.execution.id).toBe("explain-51");
+  });
+});
+
 describe("bound execution records", () => {
   it("archives all business and OUT sets under one logical action and never reruns SQL for a snapshot", async () => {
     const query = tab();

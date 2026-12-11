@@ -354,21 +354,7 @@ const visibleSnapshot = computed(() => {
 });
 const hideObjectOutput = computed(() => !props.resultsOnly && !props.dataOnly && !!props.querySource?.bound &&
   !!(props.query.pending ? props.query.pending.objectPlanId : props.query.execution?.object_plan));
-const history = computed({
-  get: () => props.query.sqlHistory || [],
-  set: (value: { execution: GoExecution; sql: string }[]) => { props.query.sqlHistory = value; }
-});
-watch(
-  () => props.query.execution,
-  (execution) => {
-    if (!execution?.plan || props.query.executionQueryPage) return;
-    const item = { execution: { ...execution }, sql: props.query.executionSql };
-    const index = history.value.findIndex((entry) => entry.execution.id === execution.id);
-    if (index < 0) history.value = [item, ...history.value].slice(0, 50);
-    else history.value[index] = item;
-  },
-  { deep: true }
-);
+const history = computed(() => props.query.sqlHistory || []);
 const splitArea = useTemplateRef<HTMLElement>("splitArea");
 const { height: splitHeight } = useElementSize(splitArea);
 const queryToolbar = useTemplateRef<HTMLElement>("queryToolbar");
