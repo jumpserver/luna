@@ -83,7 +83,8 @@ describe("personal credential connection form", () => {
       ],
       permedAccounts: [
         account,
-        { ...account, id: "desktop", name: "Desktop", alias: "Desktop", secret_type: "password" }
+        { ...account, id: "old-desktop", username: "vnc-desktop", secret_type: "password" },
+        { ...account, id: "desktop", name: "Desktop", alias: "Desktop", username: "vncuser", secret_type: "password" }
       ]
     };
     try {
