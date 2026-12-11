@@ -28,7 +28,6 @@
 }
 
 .driver-popover.workspace-driver-popover .workspace-tour-emphasis {
-  color: var(--app-fg);
   font-weight: 600;
 }
 
