@@ -113,7 +113,7 @@ export class CodexInstallation {
     return { version: CODEX_VERSION, installed, installing: !!this.installing, progress: this.progress };
   }
   async executable() {
-    if (!(await this.status()).installed) throw new Error("Install the Codex engine in Settings > Local AI first");
+    if (!(await this.status()).installed) throw new Error("Install the Codex engine in Settings > AI > Local AI first");
     return this.binary();
   }
   install() {

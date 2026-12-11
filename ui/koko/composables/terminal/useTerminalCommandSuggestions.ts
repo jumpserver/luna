@@ -585,7 +585,7 @@ export function useKokoTerminalCommandSuggestions(options: {
   }
 
   watch(
-    [profile, enabled, historyScope, assetHistoryScope, aiEnabled, () => options.sessionId?.()],
+    [profile, enabled, historyScope, assetHistoryScope, () => options.sessionId?.()],
     () => {
       invalidate();
       turns = [];
@@ -597,6 +597,17 @@ export function useKokoTerminalCommandSuggestions(options: {
       if (enabled.value) void loadHistory();
     },
     { flush: "post" }
+  );
+
+  watch(
+    aiEnabled,
+    () => {
+      cancelListUpdate();
+      resetAi();
+      turns = [];
+      refresh();
+    },
+    { flush: "sync" }
   );
 
   watch(
