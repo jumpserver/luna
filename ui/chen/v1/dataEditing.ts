@@ -93,7 +93,8 @@ export function stageEditCell(
   return true;
 }
 export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: number[]) {
-  if (draft.metadata?.mode !== "table" || draft.refreshRequired) return false;
+  // Query results whose source is a proven single table may delete rows too.
+  if (!draft.metadata || draft.refreshRequired) return false;
   if (draft.source === "csv" && indexes.some((index) => index < rows.rows.length)) return false;
   const next = { ...draft.changes };
   for (const index of indexes) {
