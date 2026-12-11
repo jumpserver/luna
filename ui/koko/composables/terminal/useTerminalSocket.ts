@@ -50,6 +50,7 @@ import {
   unregisterKokoTerminalSession
 } from "#koko/composables/useTerminalSessionRegistry";
 import { useKokoWsUrl } from "#koko/composables/wsUrl";
+import { isMacTerminalPlatform } from "#koko/constants/keyboard";
 import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
@@ -59,14 +60,22 @@ import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme }
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
-import { createKokoStartupOutputCapture, describeTerminalClose, resolveKokoTerminalCloseMessage } from "./protocol";
+import {
+  createKokoStartupOutputCapture,
+  describeTerminalClose,
+  resolveKokoTerminalCloseMessage,
+  TerminalMittEvent
+} from "./protocol";
 
 const isSocketOpen = (socket: WebSocket) => socket.readyState === WebSocket.OPEN;
 
 const isXtermAddonDisposeError = (error: unknown) =>
   error instanceof Error && error.message.includes("Could not dispose an addon that has not been loaded");
 
-export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEvent) => boolean) => {
+export type KokoTerminalShortcut = "terminalSearch" | "terminalHistorySearch";
+
+export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut, event: KeyboardEvent) => boolean) => {
+  const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
   let stopRendererWatch: (() => void) | undefined;
   const toast = useToast();
@@ -226,6 +235,8 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     terminal: terminalRef,
     container: containerRef,
     send: sendSuggestionData,
+    sessionId: () => sessionId.value,
+    isMacOS: () => isMacTerminalPlatform(),
     disabled: () =>
       terminalInputLocked() ||
       terminalAiBusy() ||
@@ -266,7 +277,14 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     matchesSearchShortcut,
     onData: commandSuggestions.handleData,
     onExternalData: commandSuggestions.invalidate,
-    onKeyEvent: commandSuggestions.handleKeyEvent,
+    onKeyEvent: (event) => {
+      if (!matchesShortcut("terminalHistorySearch", event)) return commandSuggestions.handleKeyEvent(event);
+      if (event.type === "keydown") {
+        event.preventDefault();
+        if (!event.repeat) sendMittEvent(TerminalMittEvent.OpenHistorySearch);
+      }
+      return false;
+    },
     routeUserInput: (data, paste) =>
       dispatchKokoBroadcastInput(unref(sessionCtxRef)?.tabId || "", data, paste) !== "inactive"
   });
@@ -575,6 +593,8 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     contextMenuPosition,
     contextMenuVisible,
     canUseClipboard,
+    quickPasteEnabled: computed(() => terminalSettingsStore.getConfig.quickPaste === "1"),
+    validateClipboardText,
     copySelection: input.copySelection,
     pasteClipboard: input.pasteClipboard,
     selectionText,

@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "完整歷史",
     "TourHistoryDescription": "浮層只顯示目前這一輪。歷史打開完整對話。",
     "TourCloseTitle": "關閉",
-    "TourCloseDescription": "隨時可以關閉。再按 {shortcut} 即可打開。"
+    "TourCloseDescription": "隨時可以關閉。再按 {shortcut} 即可打開。",
+    "AskCommand": "問 AI：{question}",
+    "SuggestionFailed": "無法取得建議，按 {shortcut} 重試。",
+    "NoSuggestions": "沒有可用的命令建議。",
+    "AskSelection": "詢問 AI",
+    "ExplainOutput": "這段終端輸出是什麼意思？我該如何排查？"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理廣播目標",
@@ -1383,8 +1388,8 @@
     "SearchPlaceholder": "搜尋設定",
     "NoSearchResults": "沒有匹配的設定",
     "UserDescription": "使用者資料、安全狀態與站點帳戶。",
-    "GeneralDescription": "語言與連線預設選項。",
-    "AppearanceDescription": "主題、顏色、字型與編輯器外觀。",
+    "AdvancedDescription": "錄影編碼元件與用戶端偵錯記錄。",
+    "AppearanceDescription": "介面語言、佈景主題、色彩與字型。",
     "ThemeModeDescription": "選擇跟隨系統，或始終使用淺色、深色外觀。",
     "ThemePalette": "主題樣式",
     "ThemePaletteDescription": "分別設定淺色和深色模式使用的介面風格與強調色。",
@@ -1450,15 +1455,20 @@
     "TerminalBackspace": "字元終端 Backspace As Ctrl + H",
     "TerminalBackspaceDescription": "決定命令列終端中的 Backspace 鍵是否傳送 Ctrl + H。",
     "TerminalRightClickPaste": "右鍵快速貼上",
-    "TerminalRightClickPasteDescription": "在命令列終端中按右鍵時直接貼上剪貼簿內容。Ctrl+右鍵仍會開啟選單。",
-    "TerminalCommandSuggestions": "終端命令提示",
+    "TerminalRightClickPasteDescription": "在命令列終端中按右鍵時直接貼上剪貼簿內容。Ctrl+右鍵仍會開啟選單。關閉後，可選取終端輸出並按右鍵詢問 AI。",
+    "CompletionSources": "補全來源",
+    "CompletionDisplay": "顯示方式",
+    "CompletionInline": "行內補全",
+    "CompletionList": "候選清單",
+    "TerminalCommandSuggestions": "命令補全",
+    "DisableCompletionForSession": "關閉本次工作階段的命令補全",
     "TerminalCommandSuggestionsDescription": "在遠端終端輸入命令時顯示本機詞庫和歷史候選。",
     "ClearTerminalCommandHistory": "清空命令歷史",
     "ClearTerminalCommandHistoryConfirm": "確定清空當前站點和帳號儲存的全部終端命令歷史嗎？",
     "TerminalCommandHistoryCleared": "終端命令歷史已清空",
     "Resolution": "解析度",
     "ResolutionDescription": "變更後會同步為後續 Windows 單次連線進階選項的預設解析度；單次連線中的選擇僅在該次連線生效，不會變更此設定。",
-    "ConnectionResolutionDescription": "僅套用於本次連線，不會變更通用設定。",
+    "ConnectionResolutionDescription": "僅套用於本次連線，預設解析度維持不變。",
     "RdpColorQuality": "RDP 顏色品質",
     "RdpColorQuality8": "8 位元",
     "RdpColorQuality16": "16 位元",
@@ -1557,7 +1567,19 @@
     "DisableAutoCompletion": "禁用自動補全",
     "JumpServerPluginFile": "JumpServer 外掛套件",
     "ZipArchiveFile": "ZIP 壓縮檔",
-    "ExecutableFile": "可執行檔"
+    "ExecutableFile": "可執行檔",
+    "SessionSettings": "工作階段",
+    "SessionDescription": "設定終端機和遠端桌面工作階段的預設選項。",
+    "LocalRdpClient": "本機 RDP 用戶端",
+    "Advanced": "進階",
+    "AiPreferencesDescription": "管理此裝置上的 AI 助手與新工作階段的預設選項。",
+    "AiDeviceEnabled": "在此裝置上使用 AI 助手",
+    "AiTerminalCompletion": "終端機 AI 補全",
+    "AiTerminalCompletionHint": "在終端機指令補全清單顯示「詢問 AI」。選取後才向伺服器要求建議。",
+    "AiDefaultApproval": "預設核准方式",
+    "AiDefaultApprovalHint": "套用於新的終端機和檔案 AI 工作階段，可在當前工作階段面板調整。",
+    "AiDefaultExecution": "預設終端機執行方式",
+    "AiDefaultExecutionHint": "套用於新的終端機連線。連線不支援所選方式時使用自動模式。"
   },
   "ConnectMethodType": {
     "BuiltIn": "內建",
@@ -1798,7 +1820,12 @@
       "commandSuggestionHistory": "歷史",
       "commandSuggestionCatalog": "詞庫",
       "space": "空白鍵",
-      "enter": "回車鍵"
+      "enter": "回車鍵",
+      "commandSuggestionSnippet": "指令碼",
+      "commandSuggestionHint": "→ 採用 · {word} 採用下一個詞 · ↑↓ 選擇 · Esc 關閉",
+      "historySearch": "搜尋命令歷史",
+      "historySearchPlaceholder": "搜尋歷史命令和指令碼",
+      "historySearchEmpty": "沒有符合的命令"
     },
     "drawer": {
       "general": "通用",
@@ -3692,7 +3719,8 @@
       "newSession": "新建連線",
       "localShell": "新增本機終端機",
       "clipboardHistory": "剪貼簿歷史",
-      "lockClient": "鎖定"
+      "lockClient": "鎖定",
+      "terminalHistorySearch": "搜尋命令歷史"
     },
     "Scopes": {
       "workspace": "工作區 · 有作用中工作階段時",

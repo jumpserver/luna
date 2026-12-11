@@ -106,6 +106,7 @@ export function useBaseWorkspaceSession(tab: Ref<KokoWorkspaceTab>, options: Use
         terminalCommandHistoryScope,
         terminalProfile: {
           protocol: tab.value.protocol,
+          assetId: tab.value.assetId,
           assetPlatform: tab.value.assetPlatform,
           assetType: tab.value.assetType,
           assetCategory: tab.value.assetCategory

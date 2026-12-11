@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Full history",
     "TourHistoryDescription": "This panel shows the current turn. History opens the full thread.",
     "TourCloseTitle": "Close",
-    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again."
+    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again.",
+    "AskCommand": "Ask AI: {question}",
+    "SuggestionFailed": "Could not get suggestions. Press {shortcut} to retry.",
+    "NoSuggestions": "No command suggestions.",
+    "AskSelection": "Ask AI",
+    "ExplainOutput": "What does this terminal output mean, and how can I troubleshoot it?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
@@ -1384,8 +1389,8 @@
     "SearchPlaceholder": "Search settings",
     "NoSearchResults": "No matching settings",
     "UserDescription": "User profile, security status, and site accounts.",
-    "GeneralDescription": "Language and connection defaults.",
-    "AppearanceDescription": "Theme, colors, fonts, and editor appearance.",
+    "AdvancedDescription": "Recording encoder and client debug logs.",
+    "AppearanceDescription": "Interface language, themes, colors, and fonts.",
     "ThemeModeDescription": "Follow the system or always use a light or dark appearance.",
     "ThemePalette": "Theme styles",
     "ThemePaletteDescription": "Choose the interface style and accent color used by light and dark modes.",
@@ -1451,15 +1456,20 @@
     "TerminalBackspace": "Terminal Backspace As Ctrl + H",
     "TerminalBackspaceDescription": "Choose whether Backspace sends Ctrl + H in command-line terminal sessions.",
     "TerminalRightClickPaste": "Right-click quick paste",
-    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu.",
-    "TerminalCommandSuggestions": "Terminal command suggestions",
+    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu. Turn this off to ask AI about selected terminal text.",
+    "CompletionSources": "Completion sources",
+    "CompletionDisplay": "Display mode",
+    "CompletionInline": "Inline completion",
+    "CompletionList": "Suggestion list",
+    "TerminalCommandSuggestions": "Command completion",
+    "DisableCompletionForSession": "Disable completion for this session",
     "TerminalCommandSuggestionsDescription": "Show local command catalog and history suggestions while typing in remote terminals.",
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
     "TerminalCommandHistoryCleared": "Terminal command history cleared",
     "Resolution": "Resolution",
     "ResolutionDescription": "Changes sync as the default resolution in Advanced options for future Windows connections. A selection in an individual connection applies only to that connection and does not change this setting.",
-    "ConnectionResolutionDescription": "Applies only to this connection and does not change the general setting.",
+    "ConnectionResolutionDescription": "Applies only to this connection. Your default resolution stays the same.",
     "RdpColorQuality": "RDP color quality",
     "RdpColorQuality8": "8-bit",
     "RdpColorQuality16": "16-bit",
@@ -1557,7 +1567,19 @@
     "TerminalSettingsDescription": "Configure the terminal window JumpServer should use before opening SSH or Telnet sessions.",
     "TerminalProgramDescription": "Choose which terminal program JumpServer should use for character-based sessions. If needed, configure the executable path on the selected item.",
     "SshTerminalDescription": "Select which terminal host should open SSH sessions.",
-    "TelnetTerminalDescription": "Select which terminal host should open Telnet sessions."
+    "TelnetTerminalDescription": "Select which terminal host should open Telnet sessions.",
+    "SessionSettings": "Sessions",
+    "SessionDescription": "Defaults for terminal and remote desktop sessions.",
+    "LocalRdpClient": "Local RDP client",
+    "Advanced": "Advanced",
+    "AiPreferencesDescription": "Manage AI on this device and defaults for new sessions.",
+    "AiDeviceEnabled": "Use the AI assistant on this device",
+    "AiTerminalCompletion": "Terminal AI completion",
+    "AiTerminalCompletionHint": "Show Ask AI in terminal command completions. Selecting it requests suggestions from the server.",
+    "AiDefaultApproval": "Default approval mode",
+    "AiDefaultApprovalHint": "Applies to new terminal and file AI sessions. You can override it in the session panel.",
+    "AiDefaultExecution": "Default terminal execution mode",
+    "AiDefaultExecutionHint": "Applies to new terminal connections. Unsupported modes fall back to Auto."
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -1975,7 +1997,12 @@
       "noActiveTerminal": "No active terminal is available",
       "commandSuggestions": "Command suggestions",
       "commandSuggestionHistory": "History",
-      "commandSuggestionCatalog": "Catalog"
+      "commandSuggestionCatalog": "Catalog",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ accept · {word} next word · ↑↓ select · Esc close",
+      "historySearch": "Search Command History",
+      "historySearchPlaceholder": "Search history and scripts",
+      "historySearchEmpty": "No matching commands"
     },
     "drawer": {
       "general": "General",
@@ -3692,7 +3719,8 @@
       "newSession": "New connection",
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
-      "lockClient": "Lock client"
+      "lockClient": "Lock client",
+      "terminalHistorySearch": "Search command history"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",

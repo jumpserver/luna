@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "履歴",
     "TourHistoryDescription": "このパネルは現在のターンだけです。履歴で全文を開きます。",
     "TourCloseTitle": "閉じる",
-    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。"
+    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。",
+    "AskCommand": "AI に質問：{question}",
+    "SuggestionFailed": "提案を取得できません。{shortcut} で再試行します。",
+    "NoSuggestions": "コマンドの提案はありません。",
+    "AskSelection": "AI に質問",
+    "ExplainOutput": "この端末出力は何を意味しますか？どのように調査すればよいですか？"
   },
   "TerminalBroadcast": {
     "EditTargets": "一斉送信先を管理",
@@ -1383,8 +1388,8 @@
     "SearchPlaceholder": "設定を検索",
     "NoSearchResults": "一致する設定はありません",
     "UserDescription": "ユーザープロファイル、セキュリティ状態、サイトアカウント。",
-    "GeneralDescription": "言語と接続の既定値。",
-    "AppearanceDescription": "テーマ、色、フォント、エディターの外観。",
+    "AdvancedDescription": "録画用エンコーダーとクライアントのデバッグログ。",
+    "AppearanceDescription": "表示言語、テーマ、色、フォント。",
     "ThemeModeDescription": "システムに従うか、常にライトまたはダークの外観を使用します。",
     "ThemePalette": "テーマスタイル",
     "ThemePaletteDescription": "ライトモードとダークモードで使用するインターフェーススタイルとアクセントカラーを選択します。",
@@ -1450,15 +1455,20 @@
     "TerminalBackspace": "ターミナルの Backspace を Ctrl + H として送信",
     "TerminalBackspaceDescription": "コマンドラインターミナルセッションで Backspace が Ctrl + H を送信するか選択します。",
     "TerminalRightClickPaste": "右クリックで貼り付け",
-    "TerminalRightClickPasteDescription": "コマンドラインターミナルで右クリックするとクリップボードを貼り付けます。Ctrl+右クリックではメニューを表示します。",
-    "TerminalCommandSuggestions": "ターミナルのコマンド候補",
+    "TerminalRightClickPasteDescription": "コマンドラインターミナルで右クリックするとクリップボードを貼り付けます。Ctrl+右クリックではメニューを表示します。オフにすると、端末の出力を選択して右クリックで AI に質問できます。",
+    "CompletionSources": "補完候補の取得元",
+    "CompletionDisplay": "表示方法",
+    "CompletionInline": "インライン補完",
+    "CompletionList": "候補リスト",
+    "TerminalCommandSuggestions": "コマンド補完",
+    "DisableCompletionForSession": "このセッションのコマンド補完を無効にする",
     "TerminalCommandSuggestionsDescription": "リモートターミナルへの入力中に、ローカルのコマンドカタログと履歴候補を表示します。",
     "ClearTerminalCommandHistory": "コマンド履歴を消去",
     "ClearTerminalCommandHistoryConfirm": "現在のサイトとアカウントに保存されたすべてのターミナルコマンド履歴を消去しますか？",
     "TerminalCommandHistoryCleared": "ターミナルのコマンド履歴を消去しました",
     "Resolution": "解像度",
     "ResolutionDescription": "変更内容は、以降の Windows 接続の詳細オプションにある既定の解像度として同期されます。個別の接続で選択した解像度はその接続にのみ適用され、この設定は変更されません。",
-    "ConnectionResolutionDescription": "この接続にのみ適用され、一般設定は変更されません。",
+    "ConnectionResolutionDescription": "この接続にのみ適用されます。既定の解像度は変わりません。",
     "RdpColorQuality": "RDP の色品質",
     "RdpColorQuality8": "8 ビット",
     "RdpColorQuality16": "16 ビット",
@@ -1557,7 +1567,19 @@
     "DisableAutoCompletion": "自動補完を無効化",
     "JumpServerPluginFile": "JumpServer プラグイン",
     "ZipArchiveFile": "ZIP アーカイブ",
-    "ExecutableFile": "実行ファイル"
+    "ExecutableFile": "実行ファイル",
+    "SessionSettings": "セッション",
+    "SessionDescription": "ターミナルとリモートデスクトップのセッションで使う既定の設定。",
+    "LocalRdpClient": "ローカル RDP クライアント",
+    "Advanced": "詳細",
+    "AiPreferencesDescription": "この端末の AI と新しいセッションの既定値を管理します。",
+    "AiDeviceEnabled": "この端末で AI アシスタントを使用",
+    "AiTerminalCompletion": "ターミナルの AI 補完",
+    "AiTerminalCompletionHint": "コマンド補完に「AI に質問」を表示します。選択するとサーバーに候補を要求します。",
+    "AiDefaultApproval": "既定の承認モード",
+    "AiDefaultApprovalHint": "新しいターミナルとファイルの AI セッションに適用されます。セッションのパネルで変更できます。",
+    "AiDefaultExecution": "既定のターミナル実行モード",
+    "AiDefaultExecutionHint": "新しいターミナル接続に適用されます。未対応のモードでは自動に戻ります。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内蔵",
@@ -1798,7 +1820,12 @@
       "commandSuggestionHistory": "履歴",
       "commandSuggestionCatalog": "カタログ",
       "space": "スペース",
-      "enter": "エンター"
+      "enter": "エンター",
+      "commandSuggestionSnippet": "スクリプト",
+      "commandSuggestionHint": "→ 確定 · {word} 次の単語 · ↑↓ 選択 · Esc 閉じる",
+      "historySearch": "コマンド履歴を検索",
+      "historySearchPlaceholder": "履歴とスクリプトを検索",
+      "historySearchEmpty": "一致するコマンドはありません"
     },
     "drawer": {
       "general": "一般",
@@ -3692,7 +3719,8 @@
       "newSession": "新しい接続",
       "localShell": "新しいローカルターミナル",
       "clipboardHistory": "クリップボード履歴",
-      "lockClient": "クライアントをロック"
+      "lockClient": "クライアントをロック",
+      "terminalHistorySearch": "コマンド履歴を検索"
     },
     "Scopes": {
       "workspace": "ワークスペース · セッションがアクティブなとき",

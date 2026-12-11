@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Historial completo",
     "TourHistoryDescription": "Este panel muestra el turno actual. El historial abre el hilo completo.",
     "TourCloseTitle": "Cerrar",
-    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo."
+    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo.",
+    "AskCommand": "Preguntar a la IA: {question}",
+    "SuggestionFailed": "No se pudieron obtener sugerencias. Pulsa {shortcut} para reintentar.",
+    "NoSuggestions": "No hay comandos sugeridos.",
+    "AskSelection": "Preguntar a la IA",
+    "ExplainOutput": "¿Qué significa esta salida del terminal y cómo puedo investigar el problema?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gestionar destinos de difusión",
@@ -1383,8 +1388,8 @@
     "SearchPlaceholder": "Buscar en la configuración",
     "NoSearchResults": "No hay ajustes coincidentes",
     "UserDescription": "Perfil de usuario, estado de seguridad y cuentas de sitios.",
-    "GeneralDescription": "Idioma y valores predeterminados de conexión.",
-    "AppearanceDescription": "Tema, colores, fuentes y apariencia del editor.",
+    "AdvancedDescription": "Codificador de grabaciones y registros de depuración del cliente.",
+    "AppearanceDescription": "Idioma de la interfaz, temas, colores y fuentes.",
     "ThemeModeDescription": "Siga el sistema o use siempre una apariencia clara u oscura.",
     "ThemePalette": "Estilos del tema",
     "ThemePaletteDescription": "Elija el estilo de la interfaz y el color de énfasis que usarán los modos claro y oscuro.",
@@ -1450,15 +1455,20 @@
     "TerminalBackspace": "Retroceso del terminal como Ctrl + H",
     "TerminalBackspaceDescription": "Elija si la tecla Retroceso envía Ctrl + H en las sesiones de terminal de línea de comandos.",
     "TerminalRightClickPaste": "Pegado rápido con clic derecho",
-    "TerminalRightClickPasteDescription": "Pega el portapapeles al hacer clic derecho en la terminal. Ctrl+clic derecho sigue abriendo el menú.",
-    "TerminalCommandSuggestions": "Sugerencias de comandos del terminal",
+    "TerminalRightClickPasteDescription": "Pega el portapapeles al hacer clic derecho en la terminal. Ctrl+clic derecho sigue abriendo el menú. Desactiva esta opción para preguntar a la IA por el texto seleccionado en el terminal.",
+    "CompletionSources": "Fuentes de autocompletado",
+    "CompletionDisplay": "Modo de visualización",
+    "CompletionInline": "Autocompletado en línea",
+    "CompletionList": "Lista de sugerencias",
+    "TerminalCommandSuggestions": "Autocompletado de comandos",
+    "DisableCompletionForSession": "Desactivar el autocompletado en esta sesión",
     "TerminalCommandSuggestionsDescription": "Muestre sugerencias del catálogo local de comandos y del historial mientras escribe en terminales remotos.",
     "ClearTerminalCommandHistory": "Borrar historial de comandos",
     "ClearTerminalCommandHistoryConfirm": "¿Borrar todo el historial de comandos del terminal guardado para el sitio y la cuenta actuales?",
     "TerminalCommandHistoryCleared": "Historial de comandos del terminal borrado",
     "Resolution": "Resolución",
     "ResolutionDescription": "Los cambios se sincronizan como la resolución predeterminada de las opciones avanzadas de futuras conexiones de Windows. La selección de una conexión individual solo se aplica a esa conexión y no cambia esta configuración.",
-    "ConnectionResolutionDescription": "Se aplica solo a esta conexión y no cambia la configuración general.",
+    "ConnectionResolutionDescription": "Solo se aplica a esta conexión. La resolución predeterminada se mantiene.",
     "RdpColorQuality": "Calidad de color RDP",
     "RdpColorQuality8": "8 bits",
     "RdpColorQuality16": "16 bits",
@@ -1557,7 +1567,19 @@
     "DisableAutoCompletion": "Desactivar autocompletado",
     "JumpServerPluginFile": "Complemento de JumpServer",
     "ZipArchiveFile": "Archivo ZIP",
-    "ExecutableFile": "Ejecutable"
+    "ExecutableFile": "Ejecutable",
+    "SessionSettings": "Sesiones",
+    "SessionDescription": "Opciones predeterminadas para sesiones de terminal y escritorio remoto.",
+    "LocalRdpClient": "Cliente RDP local",
+    "Advanced": "Avanzado",
+    "AiPreferencesDescription": "Gestiona la IA en este dispositivo y los valores predeterminados de las nuevas sesiones.",
+    "AiDeviceEnabled": "Usar el asistente de IA en este dispositivo",
+    "AiTerminalCompletion": "Autocompletado con IA en la terminal",
+    "AiTerminalCompletionHint": "Muestra Preguntar a la IA al completar comandos. Al seleccionarlo, se solicitan sugerencias al servidor.",
+    "AiDefaultApproval": "Modo de aprobación predeterminado",
+    "AiDefaultApprovalHint": "Se aplica a nuevas sesiones de IA de terminal y archivos. Se puede cambiar en el panel de la sesión.",
+    "AiDefaultExecution": "Modo de ejecución predeterminado de la terminal",
+    "AiDefaultExecutionHint": "Se aplica a nuevas conexiones de terminal. Si el modo no es compatible, se usa el automático."
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1798,7 +1820,12 @@
       "commandSuggestionHistory": "Historial",
       "commandSuggestionCatalog": "Catálogo",
       "space": "Espacio",
-      "enter": "Intro"
+      "enter": "Intro",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ aceptar · {word} siguiente palabra · ↑↓ elegir · Esc cerrar",
+      "historySearch": "Buscar en el historial de comandos",
+      "historySearchPlaceholder": "Buscar en el historial y los scripts",
+      "historySearchEmpty": "No hay comandos coincidentes"
     },
     "drawer": {
       "general": "General",
@@ -3692,7 +3719,8 @@
       "newSession": "Nueva conexión",
       "localShell": "Nuevo terminal local",
       "clipboardHistory": "Historial del portapapeles",
-      "lockClient": "Bloquear cliente"
+      "lockClient": "Bloquear cliente",
+      "terminalHistorySearch": "Buscar en el historial de comandos"
     },
     "Scopes": {
       "workspace": "Espacio de trabajo · cuando hay una sesión activa",

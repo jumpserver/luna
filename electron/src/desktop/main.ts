@@ -1015,7 +1015,7 @@ function showMainWindow() {
 function openSettingsWindow() {
   const existing = windows.get("main");
   const win = showMainWindow();
-  const navigate = () => emitDesktopEvent("settings-navigate", "/setting/general", "main");
+  const navigate = () => emitDesktopEvent("settings-navigate", "/setting/appearance", "main");
   if (!existing || existing.isDestroyed() || win.webContents.isLoadingMainFrame()) {
     win.webContents.once("did-finish-load", navigate);
   } else {
@@ -1900,7 +1900,7 @@ async function handleInvoke(event, request) {
       return result;
     });
   if (command === "open_settings_window") {
-    emitDesktopEvent("settings-navigate", args.path || "/setting/general", labelForWindow(win));
+    emitDesktopEvent("settings-navigate", args.path || "/setting/appearance", labelForWindow(win));
     return null;
   }
   if (command === "get_config") return applicationConfig.getConfig();

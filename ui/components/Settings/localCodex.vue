@@ -65,11 +65,11 @@ async function run(action: SettingsAction) {
   try {
     const settings = { ...draft, apiKey: apiKey.value, clearApiKey: clearApiKey.value };
     if (action === "check") {
-      notice.value = `${t("installed")} (${(await codex.probe(settings)).version})`;
-      toast.add({ title: notice.value, color: "success" });
+      const { version } = await codex.probe(settings);
+      toast.add({ title: `${t("installed")} (${version})`, color: "success" });
     } else if (action === "install") {
       await codex.install();
-      notice.value = t("installed");
+      toast.add({ title: t("installed"), color: "success" });
     } else if (action === "test") {
       await codex.test(settings);
       notice.value = t("connected");
@@ -80,15 +80,18 @@ async function run(action: SettingsAction) {
       notice.value = t("saved");
     }
   } catch (cause) {
-    error.value = cause;
-    if (action === "check") toast.add({ title: t("failed"), description: errorText.value, color: "error" });
+    if (action === "check" || action === "install") {
+      toast.add({ title: t("failed"), description: formatError(cause), color: "error" });
+    } else {
+      error.value = cause;
+    }
   } finally {
     activeAction.value = null;
   }
 }
 onMounted(() => {
   void codex.refreshRuntime().catch((cause) => {
-    error.value = cause;
+    toast.add({ title: t("failed"), description: formatError(cause), color: "error" });
   });
 });
 </script>
@@ -124,23 +127,35 @@ onMounted(() => {
       :models-error="modelList.error.value"
       :models-ready="Boolean(modelSettings)"
       @refresh-models="modelList.refresh"
-    />
-    <div class="space-y-2 text-xs text-muted">
-      <p>{{ t("reset") }}</p>
-      <p>{{ t("testHint") }}</p>
-      <p v-if="errorText" role="alert" class="text-error">{{ errorText }}</p>
-      <p v-else-if="notice" role="status">{{ notice }}</p>
-      <div class="flex gap-2">
-        <UButton :label="t('save')" :loading="activeAction === 'save'" :disabled="disabled" @click="run('save')" />
-        <UButton
-          :label="t('test')"
-          color="neutral"
-          variant="outline"
-          :loading="activeAction === 'test'"
-          :disabled="disabled"
-          @click="run('test')"
-        />
+    >
+      <div class="space-y-2 px-4 py-3 text-xs text-muted">
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <div class="min-w-0 flex-[1_1_16rem] space-y-1">
+            <p>{{ t("reset") }}</p>
+            <p>{{ t("testHint") }}</p>
+          </div>
+          <div class="ml-auto flex max-w-full flex-wrap justify-end gap-2">
+            <UButton
+              class="ai-settings-action"
+              :label="t('test')"
+              color="neutral"
+              variant="outline"
+              :loading="activeAction === 'test'"
+              :disabled="disabled"
+              @click="run('test')"
+            />
+            <UButton
+              class="ai-settings-action"
+              :label="t('save')"
+              :loading="activeAction === 'save'"
+              :disabled="disabled"
+              @click="run('save')"
+            />
+          </div>
+        </div>
+        <p v-if="errorText" role="alert" class="break-words text-error">{{ errorText }}</p>
+        <p v-else-if="notice" role="status">{{ notice }}</p>
       </div>
-    </div>
+    </Connection>
   </div>
 </template>

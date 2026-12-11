@@ -1732,7 +1732,7 @@ export class DesktopAuthService {
     const headers = {
       ...requestHeaders(request),
       ...clientLoginSessionHeaders(request.service === "kael" ? undefined : this.tokens?.[session.sessionKey], bearer),
-      Accept: "text/event-stream",
+      Accept: request.headers?.Accept || "text/event-stream",
       "X-TZ": timezoneOffset(),
       Referer: url.origin,
       Authorization: `Bearer ${bearer}`

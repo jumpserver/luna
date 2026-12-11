@@ -13,6 +13,8 @@ export const shortcutDefinitions = [
   { id: "lockClient", default: "Mod+KeyL", scope: "client", desktopOnly: true },
   { id: "terminalAi", default: "Mod+KeyK", scope: "terminal" },
   { id: "terminalSearch", default: "Mod+Alt+KeyF", macDefault: "Mod+KeyF", scope: "terminal" },
+  // Ctrl+R stays with the shell's own reverse search.
+  { id: "terminalHistorySearch", default: "Mod+Alt+KeyR", scope: "terminal" },
   { id: "newSession", default: "Mod+KeyT", scope: "application", desktopOnly: true }
 ] as const;
 

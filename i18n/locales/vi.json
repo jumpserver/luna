@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Lịch sử đầy đủ",
     "TourHistoryDescription": "Panel này chỉ hiện lượt hiện tại. History mở toàn bộ hội thoại.",
     "TourCloseTitle": "Đóng",
-    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại."
+    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại.",
+    "AskCommand": "Hỏi AI: {question}",
+    "SuggestionFailed": "Không thể lấy gợi ý. Nhấn {shortcut} để thử lại.",
+    "NoSuggestions": "Không có gợi ý lệnh.",
+    "AskSelection": "Hỏi AI",
+    "ExplainOutput": "Kết quả đầu ra này có nghĩa là gì và tôi nên kiểm tra như thế nào?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
@@ -1383,8 +1388,8 @@
     "SearchPlaceholder": "Tìm kiếm cài đặt",
     "NoSearchResults": "Không có cài đặt phù hợp",
     "UserDescription": "Hồ sơ người dùng, trạng thái bảo mật và tài khoản trang web.",
-    "GeneralDescription": "Ngôn ngữ và mặc định kết nối.",
-    "AppearanceDescription": "Giao diện, màu sắc, phông chữ và giao diện trình soạn thảo.",
+    "AdvancedDescription": "Bộ mã hóa bản ghi và nhật ký gỡ lỗi của ứng dụng khách.",
+    "AppearanceDescription": "Ngôn ngữ giao diện, chủ đề, màu sắc và phông chữ.",
     "ThemeModeDescription": "Theo hệ thống hoặc luôn dùng giao diện sáng/tối.",
     "ThemePalette": "Kiểu giao diện",
     "ThemePaletteDescription": "Chọn kiểu giao diện và màu nhấn cho chế độ sáng và tối.",
@@ -1450,15 +1455,20 @@
     "TerminalBackspace": "Backspace terminal dưới dạng Ctrl + H",
     "TerminalBackspaceDescription": "Chọn xem Backspace có gửi Ctrl + H trong phiên terminal dòng lệnh hay không.",
     "TerminalRightClickPaste": "Dán nhanh bằng chuột phải",
-    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu.",
-    "TerminalCommandSuggestions": "Gợi ý lệnh terminal",
+    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu. Tắt tùy chọn này để hỏi AI về văn bản đã chọn trong terminal.",
+    "CompletionSources": "Nguồn gợi ý",
+    "CompletionDisplay": "Cách hiển thị",
+    "CompletionInline": "Hoàn thành nội dòng",
+    "CompletionList": "Danh sách gợi ý",
+    "TerminalCommandSuggestions": "Tự động hoàn thành lệnh",
+    "DisableCompletionForSession": "Tắt tự động hoàn thành lệnh trong phiên này",
     "TerminalCommandSuggestionsDescription": "Hiện gợi ý từ danh mục lệnh cục bộ và lịch sử khi nhập trong terminal từ xa.",
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
     "TerminalCommandHistoryCleared": "Đã xóa lịch sử lệnh terminal",
     "Resolution": "Độ phân giải",
     "ResolutionDescription": "Các thay đổi được đồng bộ làm độ phân giải mặc định trong tùy chọn nâng cao cho các kết nối Windows sau này. Lựa chọn trong một kết nối riêng lẻ chỉ áp dụng cho kết nối đó và không thay đổi cài đặt này.",
-    "ConnectionResolutionDescription": "Chỉ áp dụng cho kết nối này và không thay đổi cài đặt chung.",
+    "ConnectionResolutionDescription": "Chỉ áp dụng cho kết nối này. Độ phân giải mặc định vẫn giữ nguyên.",
     "RdpColorQuality": "Chất lượng màu RDP",
     "RdpColorQuality8": "8 bit",
     "RdpColorQuality16": "16 bit",
@@ -1557,7 +1567,19 @@
     "DisableAutoCompletion": "Tắt tự động hoàn thành",
     "JumpServerPluginFile": "Plugin JumpServer",
     "ZipArchiveFile": "Tệp lưu trữ ZIP",
-    "ExecutableFile": "Tệp thực thi"
+    "ExecutableFile": "Tệp thực thi",
+    "SessionSettings": "Phiên",
+    "SessionDescription": "Tùy chọn mặc định cho phiên terminal và màn hình từ xa.",
+    "LocalRdpClient": "Ứng dụng RDP cục bộ",
+    "Advanced": "Nâng cao",
+    "AiPreferencesDescription": "Quản lý AI trên thiết bị này và các tùy chọn mặc định cho phiên mới.",
+    "AiDeviceEnabled": "Dùng trợ lý AI trên thiết bị này",
+    "AiTerminalCompletion": "Hoàn thành lệnh bằng AI",
+    "AiTerminalCompletionHint": "Hiển thị Hỏi AI trong danh sách gợi ý lệnh. Chọn mục này để yêu cầu gợi ý từ máy chủ.",
+    "AiDefaultApproval": "Chế độ phê duyệt mặc định",
+    "AiDefaultApprovalHint": "Áp dụng cho phiên AI mới của terminal và tệp. Có thể thay đổi trong bảng điều khiển của phiên.",
+    "AiDefaultExecution": "Chế độ thực thi terminal mặc định",
+    "AiDefaultExecutionHint": "Áp dụng cho kết nối terminal mới. Nếu không được hỗ trợ, chế độ sẽ chuyển về tự động."
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1798,7 +1820,12 @@
       "commandSuggestionHistory": "Lịch sử",
       "commandSuggestionCatalog": "Danh mục",
       "space": "Phím cách",
-      "enter": "Phím Enter"
+      "enter": "Phím Enter",
+      "commandSuggestionSnippet": "Tập lệnh",
+      "commandSuggestionHint": "→ chấp nhận · {word} từ tiếp theo · ↑↓ chọn · Esc đóng",
+      "historySearch": "Tìm trong lịch sử lệnh",
+      "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
+      "historySearchEmpty": "Không có lệnh phù hợp"
     },
     "drawer": {
       "general": "Chung",
@@ -3692,7 +3719,8 @@
       "newSession": "Kết nối mới",
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
-      "lockClient": "Khóa ứng dụng khách"
+      "lockClient": "Khóa ứng dụng khách",
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",

@@ -8,7 +8,7 @@ withDefaults(
   }>(),
   {
     mode: "route",
-    activeSection: "general"
+    activeSection: "appearance"
   }
 );
 

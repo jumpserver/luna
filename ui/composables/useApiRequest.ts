@@ -355,7 +355,7 @@ export function notifyWebSessionClose(close: { scope?: string; page_id: string }
   void apiRequest({ method: "POST", path, body: close, keepalive: true }).catch(() => {});
 }
 
-async function webApiRequest<T>(
+export async function webApiRequest<T>(
   request: ApiRequest,
   options: Pick<RequestInit, "cache" | "headers" | "signal"> = {}
 ): Promise<T> {
