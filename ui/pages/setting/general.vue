@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CharsetType } from "~/types";
-
 import { useRdpResolutionPreference } from "~/composables/useRdpResolutionPreference";
+
 import { useSettingManager } from "~/composables/useSettingManager";
 import {
   clearTerminalCommandHistory,
@@ -10,6 +10,7 @@ import {
 import { message as lionMessages } from "~/lion/locales/modules";
 import { keyboardLayoutOptions } from "~/lion/utils/keyboard";
 import { desktopInvoke, desktopListen } from "~/shared/desktop/bridge";
+import { completionSourceOptions } from "~/shared/terminalCompletion";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 interface FfmpegPluginStatus {
@@ -47,6 +48,10 @@ const {
   backspaceAsCtrlH,
   rightClickQuickPaste,
   terminalCommandSuggestionsEnabled,
+  terminalCompletionMode,
+  terminalCompletionSources,
+  setTerminalCompletionSource,
+  setTerminalCompletionMode,
   setCharsetPreference,
   setBackspacePreference,
   setRightClickQuickPaste,
@@ -437,6 +442,30 @@ async function clearCommandHistory() {
         </div>
         <USwitch v-model="commandSuggestionsEnabled" :aria-label="t('Setting.TerminalCommandSuggestions')" />
       </div>
+      <SettingsRow v-if="commandSuggestionsEnabled" :title="t('Setting.CompletionDisplay')">
+        <USelect
+          :model-value="terminalCompletionMode"
+          :items="[
+            { value: 'inline' as const, label: t('Setting.CompletionInline') },
+            { value: 'list' as const, label: t('Setting.CompletionList') }
+          ]"
+          :aria-label="t('Setting.CompletionDisplay')"
+          size="sm"
+          class="w-48"
+          @update:model-value="setTerminalCompletionMode($event)"
+        />
+      </SettingsRow>
+      <SettingsRow v-if="commandSuggestionsEnabled" :title="t('Setting.CompletionSources')">
+        <div class="flex flex-wrap gap-3">
+          <UCheckbox
+            v-for="source in completionSourceOptions"
+            :key="source.value"
+            :label="t(source.label)"
+            :model-value="terminalCompletionSources[source.value] !== false"
+            @update:model-value="setTerminalCompletionSource(source.value, $event === true)"
+          />
+        </div>
+      </SettingsRow>
       <div class="mt-3 flex flex-wrap justify-end gap-2">
         <UButton
           color="neutral"

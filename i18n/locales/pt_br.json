@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Histórico completo",
     "TourHistoryDescription": "Este painel mostra só o turno atual. O histórico abre a conversa inteira.",
     "TourCloseTitle": "Fechar",
-    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo."
+    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo.",
+    "AskCommand": "Perguntar à IA: {question}",
+    "SuggestionFailed": "Falha ao obter sugestões. Pressione {shortcut} para tentar novamente.",
+    "NoSuggestions": "Nenhum comando sugerido.",
+    "AskSelection": "Perguntar à IA",
+    "ExplainOutput": "O que significa esta saída do terminal e como posso investigar o problema?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gerenciar destinos da transmissão",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "Backspace do terminal como Ctrl + H",
     "TerminalBackspaceDescription": "Escolha se a tecla Backspace envia Ctrl + H nas sessões de terminal de linha de comando.",
     "TerminalRightClickPaste": "Colar rapidamente com o botão direito",
-    "TerminalRightClickPasteDescription": "Cola a área de transferência ao clicar com o botão direito no terminal. Ctrl+clique direito ainda abre o menu.",
-    "TerminalCommandSuggestions": "Sugestões de comandos do terminal",
+    "TerminalRightClickPasteDescription": "Cola a área de transferência ao clicar com o botão direito no terminal. Ctrl+clique direito ainda abre o menu. Desative esta opção para perguntar à IA sobre o texto selecionado no terminal.",
+    "CompletionSources": "Fontes de preenchimento automático",
+    "CompletionDisplay": "Modo de exibição",
+    "CompletionInline": "Preenchimento em linha",
+    "CompletionList": "Lista de sugestões",
+    "TerminalCommandSuggestions": "Preenchimento automático de comandos",
+    "DisableCompletionForSession": "Desativar o preenchimento automático nesta sessão",
     "TerminalCommandSuggestionsDescription": "Mostre sugestões do catálogo local de comandos e do histórico enquanto digita em terminais remotos.",
     "ClearTerminalCommandHistory": "Limpar histórico de comandos",
     "ClearTerminalCommandHistoryConfirm": "Limpar todo o histórico de comandos do terminal salvo para o site e a conta atuais?",
@@ -1798,7 +1808,12 @@
       "commandSuggestionHistory": "Histórico",
       "commandSuggestionCatalog": "Catálogo",
       "space": "Espaço",
-      "enter": "Enter"
+      "enter": "Enter",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ aceitar · {word} próxima palavra · ↑↓ escolher · Esc fechar",
+      "historySearch": "Pesquisar histórico de comandos",
+      "historySearchPlaceholder": "Pesquisar histórico e scripts",
+      "historySearchEmpty": "Nenhum comando correspondente"
     },
     "drawer": {
       "general": "Geral",
@@ -3692,7 +3707,8 @@
       "newSession": "Nova conexão",
       "localShell": "Novo terminal local",
       "clipboardHistory": "Histórico da área de transferência",
-      "lockClient": "Bloquear cliente"
+      "lockClient": "Bloquear cliente",
+      "terminalHistorySearch": "Pesquisar histórico de comandos"
     },
     "Scopes": {
       "workspace": "Área de trabalho · quando há uma sessão ativa",

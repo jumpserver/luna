@@ -1,5 +1,6 @@
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
+import type { CompletionSource } from "~/shared/terminalCompletion";
 import type { UiRadius, UserSettingPersistedState } from "~/composables/useSettingStorage";
 import type {
   AppConfigType,
@@ -320,6 +321,16 @@ export const useSettingManager = () => {
     persist({ rightClickQuickPaste: state.rightClickQuickPaste });
   };
 
+  const setTerminalCompletionSource = (source: CompletionSource, enabled: boolean) => {
+    state.terminalCompletionSources = { ...state.terminalCompletionSources, [source]: enabled };
+    persist({ terminalCompletionSources: state.terminalCompletionSources });
+  };
+
+  const setTerminalCompletionMode = (mode: "inline" | "list") => {
+    state.terminalCompletionMode = mode;
+    persist({ terminalCompletionMode: mode });
+  };
+
   const setTerminalCommandSuggestionsEnabled = (enabled: boolean) => {
     state.terminalCommandSuggestionsEnabled = !!enabled;
     persist({ terminalCommandSuggestionsEnabled: state.terminalCommandSuggestionsEnabled });
@@ -424,6 +435,8 @@ export const useSettingManager = () => {
     setRdpResolutionPreference,
     setBackspacePreference,
     setRightClickQuickPaste,
+    setTerminalCompletionSource,
+    setTerminalCompletionMode,
     setTerminalCommandSuggestionsEnabled,
     setKeyboardLayoutPreference,
     setRdpClientOptionPreference,

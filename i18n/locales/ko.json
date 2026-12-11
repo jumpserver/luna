@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "전체 기록",
     "TourHistoryDescription": "이 패널은 현재 턴만 보여 줍니다. 기록에서 전체 대화를 엽니다.",
     "TourCloseTitle": "닫기",
-    "TourCloseDescription": "언제든 닫을 수 있습니다. {shortcut}을 누르면 다시 열립니다."
+    "TourCloseDescription": "언제든 닫을 수 있습니다. {shortcut}을 누르면 다시 열립니다.",
+    "AskCommand": "AI에 질문: {question}",
+    "SuggestionFailed": "제안을 가져올 수 없습니다. {shortcut}를 눌러 다시 시도하세요.",
+    "NoSuggestions": "명령 제안이 없습니다.",
+    "AskSelection": "AI에 질문",
+    "ExplainOutput": "이 터미널 출력은 무엇을 의미하며 어떻게 문제를 조사할 수 있나요?"
   },
   "TerminalBroadcast": {
     "EditTargets": "일괄 전송 대상 관리",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "터미널 Backspace를 Ctrl + H로 전송",
     "TerminalBackspaceDescription": "명령줄 터미널 세션에서 Backspace 키를 Ctrl + H로 보낼지 선택합니다.",
     "TerminalRightClickPaste": "마우스 오른쪽 버튼으로 빠른 붙여넣기",
-    "TerminalRightClickPasteDescription": "명령줄 터미널에서 마우스 오른쪽 버튼을 누르면 클립보드를 붙여넣습니다. Ctrl+오른쪽 클릭은 메뉴를 엽니다.",
-    "TerminalCommandSuggestions": "터미널 명령 제안",
+    "TerminalRightClickPasteDescription": "명령줄 터미널에서 마우스 오른쪽 버튼을 누르면 클립보드를 붙여넣습니다. Ctrl+오른쪽 클릭은 메뉴를 엽니다. 이 옵션을 끄면 터미널 출력을 선택하고 우클릭하여 AI에 질문할 수 있습니다.",
+    "CompletionSources": "자동 완성 소스",
+    "CompletionDisplay": "표시 방식",
+    "CompletionInline": "인라인 자동 완성",
+    "CompletionList": "후보 목록",
+    "TerminalCommandSuggestions": "명령어 자동 완성",
+    "DisableCompletionForSession": "이 세션에서 명령어 자동 완성 끄기",
     "TerminalCommandSuggestionsDescription": "원격 터미널에 입력하는 동안 로컬 명령 목록과 기록을 바탕으로 제안을 표시합니다.",
     "ClearTerminalCommandHistory": "명령 기록 지우기",
     "ClearTerminalCommandHistoryConfirm": "현재 사이트와 계정에 저장된 모든 터미널 명령 기록을 지울까요?",
@@ -1798,7 +1808,12 @@
       "commandSuggestionHistory": "기록",
       "commandSuggestionCatalog": "카탈로그",
       "space": "스페이스",
-      "enter": "엔터"
+      "enter": "엔터",
+      "commandSuggestionSnippet": "스크립트",
+      "commandSuggestionHint": "→ 적용 · {word} 다음 단어 · ↑↓ 선택 · Esc 닫기",
+      "historySearch": "명령 기록 검색",
+      "historySearchPlaceholder": "기록 및 스크립트 검색",
+      "historySearchEmpty": "일치하는 명령이 없습니다"
     },
     "drawer": {
       "general": "일반",
@@ -3692,7 +3707,8 @@
       "newSession": "새 연결",
       "localShell": "새 로컬 터미널",
       "clipboardHistory": "클립보드 기록",
-      "lockClient": "클라이언트 잠금"
+      "lockClient": "클라이언트 잠금",
+      "terminalHistorySearch": "명령 기록 검색"
     },
     "Scopes": {
       "workspace": "작업 공간 · 활성 세션이 있을 때",

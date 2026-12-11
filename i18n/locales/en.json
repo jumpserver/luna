@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Full history",
     "TourHistoryDescription": "This panel shows the current turn. History opens the full thread.",
     "TourCloseTitle": "Close",
-    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again."
+    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again.",
+    "AskCommand": "Ask AI: {question}",
+    "SuggestionFailed": "Could not get suggestions. Press {shortcut} to retry.",
+    "NoSuggestions": "No command suggestions.",
+    "AskSelection": "Ask AI",
+    "ExplainOutput": "What does this terminal output mean, and how can I troubleshoot it?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
@@ -1451,8 +1456,13 @@
     "TerminalBackspace": "Terminal Backspace As Ctrl + H",
     "TerminalBackspaceDescription": "Choose whether Backspace sends Ctrl + H in command-line terminal sessions.",
     "TerminalRightClickPaste": "Right-click quick paste",
-    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu.",
-    "TerminalCommandSuggestions": "Terminal command suggestions",
+    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu. Turn this off to ask AI about selected terminal text.",
+    "CompletionSources": "Completion sources",
+    "CompletionDisplay": "Display mode",
+    "CompletionInline": "Inline completion",
+    "CompletionList": "Suggestion list",
+    "TerminalCommandSuggestions": "Command completion",
+    "DisableCompletionForSession": "Disable completion for this session",
     "TerminalCommandSuggestionsDescription": "Show local command catalog and history suggestions while typing in remote terminals.",
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
@@ -1975,7 +1985,12 @@
       "noActiveTerminal": "No active terminal is available",
       "commandSuggestions": "Command suggestions",
       "commandSuggestionHistory": "History",
-      "commandSuggestionCatalog": "Catalog"
+      "commandSuggestionCatalog": "Catalog",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ accept · {word} next word · ↑↓ select · Esc close",
+      "historySearch": "Search Command History",
+      "historySearchPlaceholder": "Search history and scripts",
+      "historySearchEmpty": "No matching commands"
     },
     "drawer": {
       "general": "General",
@@ -3692,7 +3707,8 @@
       "newSession": "New connection",
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
-      "lockClient": "Lock client"
+      "lockClient": "Lock client",
+      "terminalHistorySearch": "Search command history"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",

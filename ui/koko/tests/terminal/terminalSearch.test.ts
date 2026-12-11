@@ -16,6 +16,9 @@ import "@xterm/xterm/css/xterm.css";
 const services = {
   ...Vue,
   useI18n: () => ({ t: (key: string) => key }),
+  useSettingManager: () => ({ terminalCompletionMode: Vue.ref("inline"), terminalCompletionSources: Vue.ref({}) }),
+  useAiPanel: () => ({}),
+  useWorkspaceTabs: () => ({}),
   useAppShortcuts: () => ({ kbds: () => [], matches: () => false, blocked: () => false }),
   useElementSize: () => ({ width: Vue.ref(0) }),
   useMutationObserver: () => {}
@@ -195,20 +198,30 @@ it.skipIf(typeof document === "undefined")(
     document.body.append(host, terminalInput);
     const openSearch = vi.fn();
     const terminalComponent = compileComponent(terminalSource, {
+      "~/shared/terminalCompletion": { completionSourceOptions: [] },
+      "~/shared/aiAvailability": { workspaceAiEnabled: Vue.ref(false) },
+      "~/store/modules/userInfo": { useUserInfoStore: () => ({}) },
       "@jumpserver/connectors-core": { connectorSessionKey: Symbol("session") },
       "#koko/components/SearchInput/index.vue": { __esModule: true, default: component },
       "#koko/composables/terminal/protocol": { TerminalMittEvent },
       "#koko/composables/terminal/useTerminalEvents": {
         useKokoTerminalEvents: () => ({
           onMittEvent: (event: TerminalMittEvent, callback: () => void) => {
-            expect(event).toBe(TerminalMittEvent.OpenSearch);
-            openSearch.mockImplementation(callback);
+            if (event === TerminalMittEvent.OpenSearch) openSearch.mockImplementation(callback);
           }
         })
       },
       "#koko/composables/terminal/useTerminalSocket": {
         useKokoTerminalSocket: () => ({
-          commandSuggestions: { selectedIndex: Vue.ref(0), open: Vue.ref(false) },
+          quickPasteEnabled: Vue.ref(false),
+          commandSuggestions: {
+            enabled: Vue.ref(true),
+            selectedIndex: Vue.ref(0),
+            open: Vue.ref(false),
+            ghost: Vue.ref(null),
+            history: Vue.ref([]),
+            snippets: Vue.ref([])
+          },
           searchAddon: Vue.shallowRef({ findNext: vi.fn() }),
           containerRef: Vue.ref(null),
           selectionText: Vue.ref(""),

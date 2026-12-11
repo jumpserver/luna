@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Lịch sử đầy đủ",
     "TourHistoryDescription": "Panel này chỉ hiện lượt hiện tại. History mở toàn bộ hội thoại.",
     "TourCloseTitle": "Đóng",
-    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại."
+    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại.",
+    "AskCommand": "Hỏi AI: {question}",
+    "SuggestionFailed": "Không thể lấy gợi ý. Nhấn {shortcut} để thử lại.",
+    "NoSuggestions": "Không có gợi ý lệnh.",
+    "AskSelection": "Hỏi AI",
+    "ExplainOutput": "Kết quả đầu ra này có nghĩa là gì và tôi nên kiểm tra như thế nào?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "Backspace terminal dưới dạng Ctrl + H",
     "TerminalBackspaceDescription": "Chọn xem Backspace có gửi Ctrl + H trong phiên terminal dòng lệnh hay không.",
     "TerminalRightClickPaste": "Dán nhanh bằng chuột phải",
-    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu.",
-    "TerminalCommandSuggestions": "Gợi ý lệnh terminal",
+    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu. Tắt tùy chọn này để hỏi AI về văn bản đã chọn trong terminal.",
+    "CompletionSources": "Nguồn gợi ý",
+    "CompletionDisplay": "Cách hiển thị",
+    "CompletionInline": "Hoàn thành nội dòng",
+    "CompletionList": "Danh sách gợi ý",
+    "TerminalCommandSuggestions": "Tự động hoàn thành lệnh",
+    "DisableCompletionForSession": "Tắt tự động hoàn thành lệnh trong phiên này",
     "TerminalCommandSuggestionsDescription": "Hiện gợi ý từ danh mục lệnh cục bộ và lịch sử khi nhập trong terminal từ xa.",
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
@@ -1798,7 +1808,12 @@
       "commandSuggestionHistory": "Lịch sử",
       "commandSuggestionCatalog": "Danh mục",
       "space": "Phím cách",
-      "enter": "Phím Enter"
+      "enter": "Phím Enter",
+      "commandSuggestionSnippet": "Tập lệnh",
+      "commandSuggestionHint": "→ chấp nhận · {word} từ tiếp theo · ↑↓ chọn · Esc đóng",
+      "historySearch": "Tìm trong lịch sử lệnh",
+      "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
+      "historySearchEmpty": "Không có lệnh phù hợp"
     },
     "drawer": {
       "general": "Chung",
@@ -3692,7 +3707,8 @@
       "newSession": "Kết nối mới",
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
-      "lockClient": "Khóa ứng dụng khách"
+      "lockClient": "Khóa ứng dụng khách",
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",

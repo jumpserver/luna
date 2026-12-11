@@ -33,6 +33,7 @@ const usePanelPreferences = createGlobalState(() => {
   return { preferredOpen, storedWidth, narrow, openByTabId, narrowOpenByTabId };
 });
 interface TerminalPromptBinding {
+  draftOnly?: boolean;
   loginContext: string;
   resourceId: string;
   agentId: string;

@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Historique complet",
     "TourHistoryDescription": "Ce panneau affiche l’échange actuel. L’historique ouvre la conversation complète.",
     "TourCloseTitle": "Fermer",
-    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir."
+    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir.",
+    "AskCommand": "Demander à l’IA : {question}",
+    "SuggestionFailed": "Suggestions indisponibles. Appuyez sur {shortcut} pour réessayer.",
+    "NoSuggestions": "Aucune commande suggérée.",
+    "AskSelection": "Demander à l’IA",
+    "ExplainOutput": "Que signifie cette sortie du terminal et comment diagnostiquer le problème ?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gérer les cibles de diffusion",
@@ -1451,8 +1456,13 @@
     "TerminalBackspace": "Utiliser Ctrl + H pour Retour arrière dans le terminal",
     "TerminalBackspaceDescription": "Choisir si Retour arrière envoie Ctrl + H dans les sessions de terminal.",
     "TerminalRightClickPaste": "Collage rapide par clic droit",
-    "TerminalRightClickPasteDescription": "Coller le contenu du presse-papiers par clic droit dans les terminaux. Ctrl + clic droit ouvre toujours le menu.",
-    "TerminalCommandSuggestions": "Suggestions de commandes du terminal",
+    "TerminalRightClickPasteDescription": "Coller le contenu du presse-papiers par clic droit dans les terminaux. Ctrl + clic droit ouvre toujours le menu. Désactivez cette option pour interroger l’IA sur le texte sélectionné dans le terminal.",
+    "CompletionSources": "Sources de complétion",
+    "CompletionDisplay": "Mode d’affichage",
+    "CompletionInline": "Complétion en ligne",
+    "CompletionList": "Liste de suggestions",
+    "TerminalCommandSuggestions": "Complétion des commandes",
+    "DisableCompletionForSession": "Désactiver la complétion pour cette session",
     "TerminalCommandSuggestionsDescription": "Afficher les suggestions du catalogue local de commandes et de l’historique pendant la saisie dans les terminaux distants.",
     "ClearTerminalCommandHistory": "Effacer l’historique des commandes",
     "ClearTerminalCommandHistoryConfirm": "Effacer tout l’historique des commandes de terminal enregistré pour le site et le compte actuels ?",
@@ -1975,7 +1985,12 @@
       "noActiveTerminal": "Aucun terminal actif disponible",
       "commandSuggestions": "Suggestions de commandes",
       "commandSuggestionHistory": "Historique",
-      "commandSuggestionCatalog": "Catalogue"
+      "commandSuggestionCatalog": "Catalogue",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ accepter · {word} mot suivant · ↑↓ choisir · Échap fermer",
+      "historySearch": "Rechercher dans l'historique des commandes",
+      "historySearchPlaceholder": "Rechercher dans l'historique et les scripts",
+      "historySearchEmpty": "Aucune commande correspondante"
     },
     "drawer": {
       "general": "Général",
@@ -3692,7 +3707,8 @@
       "newSession": "Nouvelle connexion",
       "localShell": "Nouveau terminal local",
       "clipboardHistory": "Historique du presse-papiers",
-      "lockClient": "Verrouiller le client"
+      "lockClient": "Verrouiller le client",
+      "terminalHistorySearch": "Rechercher dans l'historique des commandes"
     },
     "Scopes": {
       "workspace": "Espace de travail · lorsqu’une session est active",

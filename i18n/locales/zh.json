@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "完整历史",
     "TourHistoryDescription": "浮层只显示当前这一轮。历史打开完整对话。",
     "TourCloseTitle": "关闭",
-    "TourCloseDescription": "随时可以关闭。再按 {shortcut} 即可打开。"
+    "TourCloseDescription": "随时可以关闭。再按 {shortcut} 即可打开。",
+    "AskCommand": "问 AI：{question}",
+    "SuggestionFailed": "获取建议失败，按{shortcut}重试。",
+    "NoSuggestions": "没有可用的命令建议。",
+    "AskSelection": "询问 AI",
+    "ExplainOutput": "这段终端输出是什么意思？我该怎么排查？"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理广播目标",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "字符终端 Backspace As Ctrl + H",
     "TerminalBackspaceDescription": "决定命令行终端中的 Backspace 键是否发送 Ctrl + H。",
     "TerminalRightClickPaste": "右键快速粘贴",
-    "TerminalRightClickPasteDescription": "在命令行终端中右键时直接粘贴剪贴板内容。Ctrl+右键仍打开菜单。",
-    "TerminalCommandSuggestions": "终端命令提示",
+    "TerminalRightClickPasteDescription": "在命令行终端中右键时直接粘贴剪贴板内容。Ctrl+右键仍打开菜单。关闭后，可选中终端输出并右键询问 AI。",
+    "CompletionSources": "补全来源",
+    "CompletionDisplay": "显示方式",
+    "CompletionInline": "行内补全",
+    "CompletionList": "候选列表",
+    "TerminalCommandSuggestions": "命令补全",
+    "DisableCompletionForSession": "关闭本次会话的命令补全",
     "TerminalCommandSuggestionsDescription": "在远程终端输入命令时显示本机词库和历史候选。",
     "ClearTerminalCommandHistory": "清空命令历史",
     "ClearTerminalCommandHistoryConfirm": "确定清空当前站点和账号保存的全部终端命令历史吗？",
@@ -1975,7 +1985,12 @@
       "commandSuggestionHistory": "历史",
       "commandSuggestionCatalog": "词库",
       "space": "空格",
-      "enter": "回车"
+      "enter": "回车",
+      "commandSuggestionSnippet": "脚本",
+      "commandSuggestionHint": "→ 采用 · {word} 采用下一个词 · ↑↓ 选择 · Esc 关闭",
+      "historySearch": "搜索命令历史",
+      "historySearchPlaceholder": "搜索历史命令和脚本",
+      "historySearchEmpty": "没有匹配的命令"
     },
     "drawer": {
       "general": "通用",
@@ -3692,7 +3707,8 @@
       "newSession": "新建连接",
       "localShell": "新建本地终端",
       "clipboardHistory": "剪贴板历史",
-      "lockClient": "锁屏"
+      "lockClient": "锁屏",
+      "terminalHistorySearch": "搜索命令历史"
     },
     "Scopes": {
       "workspace": "工作区 · 有活动会话时",

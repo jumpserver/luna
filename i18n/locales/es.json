@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Historial completo",
     "TourHistoryDescription": "Este panel muestra el turno actual. El historial abre el hilo completo.",
     "TourCloseTitle": "Cerrar",
-    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo."
+    "TourCloseDescription": "Cierre este panel cuando quiera. Pulse {shortcut} para abrirlo de nuevo.",
+    "AskCommand": "Preguntar a la IA: {question}",
+    "SuggestionFailed": "No se pudieron obtener sugerencias. Pulsa {shortcut} para reintentar.",
+    "NoSuggestions": "No hay comandos sugeridos.",
+    "AskSelection": "Preguntar a la IA",
+    "ExplainOutput": "¿Qué significa esta salida del terminal y cómo puedo investigar el problema?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gestionar destinos de difusión",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "Retroceso del terminal como Ctrl + H",
     "TerminalBackspaceDescription": "Elija si la tecla Retroceso envía Ctrl + H en las sesiones de terminal de línea de comandos.",
     "TerminalRightClickPaste": "Pegado rápido con clic derecho",
-    "TerminalRightClickPasteDescription": "Pega el portapapeles al hacer clic derecho en la terminal. Ctrl+clic derecho sigue abriendo el menú.",
-    "TerminalCommandSuggestions": "Sugerencias de comandos del terminal",
+    "TerminalRightClickPasteDescription": "Pega el portapapeles al hacer clic derecho en la terminal. Ctrl+clic derecho sigue abriendo el menú. Desactiva esta opción para preguntar a la IA por el texto seleccionado en el terminal.",
+    "CompletionSources": "Fuentes de autocompletado",
+    "CompletionDisplay": "Modo de visualización",
+    "CompletionInline": "Autocompletado en línea",
+    "CompletionList": "Lista de sugerencias",
+    "TerminalCommandSuggestions": "Autocompletado de comandos",
+    "DisableCompletionForSession": "Desactivar el autocompletado en esta sesión",
     "TerminalCommandSuggestionsDescription": "Muestre sugerencias del catálogo local de comandos y del historial mientras escribe en terminales remotos.",
     "ClearTerminalCommandHistory": "Borrar historial de comandos",
     "ClearTerminalCommandHistoryConfirm": "¿Borrar todo el historial de comandos del terminal guardado para el sitio y la cuenta actuales?",
@@ -1798,7 +1808,12 @@
       "commandSuggestionHistory": "Historial",
       "commandSuggestionCatalog": "Catálogo",
       "space": "Espacio",
-      "enter": "Intro"
+      "enter": "Intro",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ aceptar · {word} siguiente palabra · ↑↓ elegir · Esc cerrar",
+      "historySearch": "Buscar en el historial de comandos",
+      "historySearchPlaceholder": "Buscar en el historial y los scripts",
+      "historySearchEmpty": "No hay comandos coincidentes"
     },
     "drawer": {
       "general": "General",
@@ -3692,7 +3707,8 @@
       "newSession": "Nueva conexión",
       "localShell": "Nuevo terminal local",
       "clipboardHistory": "Historial del portapapeles",
-      "lockClient": "Bloquear cliente"
+      "lockClient": "Bloquear cliente",
+      "terminalHistorySearch": "Buscar en el historial de comandos"
     },
     "Scopes": {
       "workspace": "Espacio de trabajo · cuando hay una sesión activa",

@@ -1092,7 +1092,12 @@
     "TourHistoryTitle": "Полная история",
     "TourHistoryDescription": "Эта панель показывает только текущий ход. История открывает весь диалог.",
     "TourCloseTitle": "Закрыть",
-    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова."
+    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова.",
+    "AskCommand": "Спросить ИИ: {question}",
+    "SuggestionFailed": "Не удалось получить подсказки. Нажмите {shortcut} для повтора.",
+    "NoSuggestions": "Нет предложенных команд.",
+    "AskSelection": "Спросить ИИ",
+    "ExplainOutput": "Что означает этот вывод терминала и как разобраться в проблеме?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Управление целями трансляции",
@@ -1450,8 +1455,13 @@
     "TerminalBackspace": "Backspace терминала как Ctrl + H",
     "TerminalBackspaceDescription": "Определяет, должен ли Backspace отправлять Ctrl + H в сеансах командного терминала.",
     "TerminalRightClickPaste": "Быстрая вставка по правому клику",
-    "TerminalRightClickPasteDescription": "Вставляет буфер обмена по правому клику в терминале. Ctrl+правый клик по-прежнему открывает меню.",
-    "TerminalCommandSuggestions": "Подсказки команд терминала",
+    "TerminalRightClickPasteDescription": "Вставляет буфер обмена по правому клику в терминале. Ctrl+правый клик по-прежнему открывает меню. Отключите эту настройку, чтобы задавать ИИ вопросы о выделенном выводе терминала.",
+    "CompletionSources": "Источники автодополнения",
+    "CompletionDisplay": "Режим отображения",
+    "CompletionInline": "В строке",
+    "CompletionList": "Список вариантов",
+    "TerminalCommandSuggestions": "Автодополнение команд",
+    "DisableCompletionForSession": "Отключить автодополнение в этом сеансе",
     "TerminalCommandSuggestionsDescription": "Показывать локальный каталог команд и подсказки из истории при вводе в удаленных терминалах.",
     "ClearTerminalCommandHistory": "Очистить историю команд",
     "ClearTerminalCommandHistoryConfirm": "Очистить всю историю команд терминала, сохраненную для текущего сайта и учетной записи?",
@@ -1798,7 +1808,12 @@
       "commandSuggestionHistory": "История",
       "commandSuggestionCatalog": "Каталог",
       "space": "Пробел",
-      "enter": "Ввод"
+      "enter": "Ввод",
+      "commandSuggestionSnippet": "Скрипт",
+      "commandSuggestionHint": "→ принять · {word} следующее слово · ↑↓ выбор · Esc закрыть",
+      "historySearch": "Поиск по истории команд",
+      "historySearchPlaceholder": "Поиск по истории и скриптам",
+      "historySearchEmpty": "Нет подходящих команд"
     },
     "drawer": {
       "general": "Общие",
@@ -3692,7 +3707,8 @@
       "newSession": "Новое подключение",
       "localShell": "Новый локальный терминал",
       "clipboardHistory": "История буфера обмена",
-      "lockClient": "Заблокировать клиент"
+      "lockClient": "Заблокировать клиент",
+      "terminalHistorySearch": "Поиск по истории команд"
     },
     "Scopes": {
       "workspace": "Рабочая область · при активном сеансе",

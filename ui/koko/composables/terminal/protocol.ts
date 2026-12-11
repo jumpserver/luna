@@ -7,7 +7,8 @@ export enum TerminalEventType {
 }
 
 export enum TerminalMittEvent {
-  OpenSearch = "open-search"
+  OpenSearch = "open-search",
+  OpenHistorySearch = "open-history-search"
 }
 
 export enum TerminalWebSocketProtocol {
