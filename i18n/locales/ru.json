@@ -2333,6 +2333,7 @@
     "Apply": "Применить",
     "AddRow": "Добавить строку",
     "DeleteRow": "Удалить строку",
+    "DuplicateRow": "Дублировать строку",
     "UpdateRows": "Обновить строки",
     "RefreshBeforeSavingAgain": "Обновите данные перед повторным сохранением",
     "LoadingTableMetadata": "Загрузка метаданных таблицы...",

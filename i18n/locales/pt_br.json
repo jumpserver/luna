@@ -2333,6 +2333,7 @@
     "Apply": "Aplicar",
     "AddRow": "Adicionar linha",
     "DeleteRow": "Excluir linha",
+    "DuplicateRow": "Duplicar linha",
     "UpdateRows": "Atualizar linhas",
     "RefreshBeforeSavingAgain": "Atualize antes de salvar novamente",
     "LoadingTableMetadata": "Carregando metadados da tabela...",

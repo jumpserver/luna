@@ -2513,6 +2513,7 @@
     "Apply": "Apply",
     "AddRow": "Add row",
     "DeleteRow": "Delete row",
+    "DuplicateRow": "Duplicate row",
     "UpdateRows": "Update rows",
     "RefreshBeforeSavingAgain": "Refresh before saving again",
     "LoadingTableMetadata": "Loading table metadata...",
