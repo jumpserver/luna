@@ -19,19 +19,17 @@ export const useSettingsWindow = () => {
   );
   const activeApplicationId = useState("settings-active-application-id", () => "");
 
-  const openSettings = async (path = "/setting/appearance") => {
-    const [, section, protocol] =
-      path.match(
-        /^\/setting\/(user|general|advanced|session|local-ai|ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/
-      ) || [];
+  const openSettings = (path = "/setting/appearance") => {
+    const settingsPath =
+      /^\/setting\/(user|general|advanced|session|local-ai|ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/;
+    const [, section, protocol] = settingsPath.exec(path) || [];
 
-    if (section) {
-      activeSection.value =
-        section === "local-ai"
-          ? "ai"
-          : section === "general" || (section === "advanced" && !isDesktopRuntime())
-            ? "appearance"
-            : (section as SettingsSection);
+    if (section === "local-ai") {
+      activeSection.value = "ai";
+    } else if (section === "general" || (section === "advanced" && !isDesktopRuntime())) {
+      activeSection.value = "appearance";
+    } else if (section) {
+      activeSection.value = section as SettingsSection;
     }
     if (section === "application" && protocol) {
       activeApplicationProtocol.value = decodeURIComponent(protocol);
