@@ -37,11 +37,19 @@ function waitForTargets(mode: SftpTourMode, generation: number) {
   });
 }
 
-export function useSftpTour(options: { mode: () => SftpTourMode; root: () => Element | null }) {
+export function useSftpTour(options: {
+  mode: () => SftpTourMode;
+  root: () => Element | null;
+  blocked?: () => boolean;
+}) {
   const { t } = useI18n();
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
 
   const deferred = useDeferredTourStart({ root: options.root, start: startOnce });
+
+  function isBlocked() {
+    return Boolean(options.blocked?.());
+  }
 
   function clearRetryTimer() {
     if (retryTimer) clearTimeout(retryTimer);
@@ -54,13 +62,20 @@ export function useSftpTour(options: { mode: () => SftpTourMode; root: () => Ele
   }
 
   async function run() {
+    if (isBlocked()) {
+      return false;
+    }
     const generation = ++startGeneration;
     activeTour?.destroy();
     const mode = options.mode();
-    if (!(await waitForTargets(mode, generation)) || generation !== startGeneration) return false;
+    if (!(await waitForTargets(mode, generation)) || generation !== startGeneration || isBlocked()) {
+      return false;
+    }
 
     const { driver } = await import("driver.js");
-    if (generation !== startGeneration || !hasVisibleSftpTourTargets(mode)) return false;
+    if (generation !== startGeneration || !hasVisibleSftpTourTargets(mode) || isBlocked()) {
+      return false;
+    }
 
     const acknowledge = () => {
       globalThis.localStorage?.setItem(SFTP_TOUR_STORAGE_KEY, "completed");
@@ -75,6 +90,7 @@ export function useSftpTour(options: { mode: () => SftpTourMode; root: () => Ele
       smoothScroll: true,
       allowClose: true,
       allowScroll: true,
+      disableActiveInteraction: true,
       skipMissingElement: false,
       stagePadding: 6,
       stageRadius: 7,
@@ -104,7 +120,10 @@ export function useSftpTour(options: { mode: () => SftpTourMode; root: () => Ele
   }
 
   async function startOnce() {
-    if (autoStartPending || activeTour || globalThis.localStorage?.getItem(SFTP_TOUR_STORAGE_KEY)) return;
+    const alreadyHandled = autoStartPending || Boolean(activeTour);
+    if (alreadyHandled || isBlocked() || globalThis.localStorage?.getItem(SFTP_TOUR_STORAGE_KEY)) {
+      return;
+    }
     if (isWorkspaceTourActive()) {
       scheduleRetry();
       return;
@@ -118,7 +137,10 @@ export function useSftpTour(options: { mode: () => SftpTourMode; root: () => Ele
   }
 
   function scheduleOnce() {
-    if (autoStartPending || activeTour || globalThis.localStorage?.getItem(SFTP_TOUR_STORAGE_KEY)) return;
+    const alreadyHandled = autoStartPending || Boolean(activeTour);
+    if (alreadyHandled || isBlocked() || globalThis.localStorage?.getItem(SFTP_TOUR_STORAGE_KEY)) {
+      return;
+    }
     deferred.schedule();
   }
 
