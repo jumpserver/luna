@@ -1840,7 +1840,8 @@
       "commandSuggestionHint": "→ принять · {word} следующее слово · ↑↓ выбор · Esc закрыть",
       "historySearch": "Поиск по истории команд",
       "historySearchPlaceholder": "Поиск по истории и скриптам",
-      "historySearchEmpty": "Нет подходящих команд"
+      "historySearchEmpty": "Нет подходящих команд",
+      "X11Display": "Экран X11"
     },
     "drawer": {
       "general": "Общие",

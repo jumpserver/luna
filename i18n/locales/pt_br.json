@@ -1840,7 +1840,8 @@
       "commandSuggestionHint": "→ aceitar · {word} próxima palavra · ↑↓ escolher · Esc fechar",
       "historySearch": "Pesquisar histórico de comandos",
       "historySearchPlaceholder": "Pesquisar histórico e scripts",
-      "historySearchEmpty": "Nenhum comando correspondente"
+      "historySearchEmpty": "Nenhum comando correspondente",
+      "X11Display": "Tela X11"
     },
     "drawer": {
       "general": "Geral",

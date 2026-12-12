@@ -2017,7 +2017,8 @@
       "commandSuggestionHint": "→ accept · {word} next word · ↑↓ select · Esc close",
       "historySearch": "Search Command History",
       "historySearchPlaceholder": "Search history and scripts",
-      "historySearchEmpty": "No matching commands"
+      "historySearchEmpty": "No matching commands",
+      "X11Display": "X11 display"
     },
     "drawer": {
       "general": "General",

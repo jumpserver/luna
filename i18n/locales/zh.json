@@ -2017,7 +2017,8 @@
       "commandSuggestionHint": "→ 采用 · {word} 采用下一个词 · ↑↓ 选择 · Esc 关闭",
       "historySearch": "搜索命令历史",
       "historySearchPlaceholder": "搜索历史命令和脚本",
-      "historySearchEmpty": "没有匹配的命令"
+      "historySearchEmpty": "没有匹配的命令",
+      "X11Display": "X11 窗口"
     },
     "drawer": {
       "general": "通用",

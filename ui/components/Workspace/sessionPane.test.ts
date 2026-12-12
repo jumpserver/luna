@@ -83,7 +83,7 @@ function mountWorkspace() {
   const services = {
     useResizeObserver,
     sessionGroupSaveError: Vue.ref(""),
-    resolveAssetIconFromFields: () => ({ src: "", fallback: "i-lucide-terminal" }),
+    useAssetIcon: () => () => ({ src: "", fallback: "i-lucide-terminal" }),
     ...layout,
     ...broadcast,
     ...surfaces,
@@ -350,6 +350,13 @@ it.skipIf(typeof document === "undefined")(
       .querySelector<HTMLElement>(`[data-pane-id="${secondId}"] .flex-1`)!
       .dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     expect(workspace.activePaneId.value).toBe(secondId);
+    // A remote display consumes mouse events itself.
+    const canvas = document.createElement("canvas");
+    frame.querySelector<HTMLElement>(`[data-pane-id="${firstId}"] .flex-1`)!.append(canvas);
+    canvas.onmousedown = (event) => event.stopPropagation();
+    canvas.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    expect(workspace.activePaneId.value).toBe(firstId);
     expect(broadcast.useKokoTerminalBroadcast().broadcast.value?.sourceId).toBe(firstId);
     expect(frame.querySelectorAll('[role="separator"]')).toHaveLength(9);
     expect(sections[0]!.getBoundingClientRect().height).toBeCloseTo(900);

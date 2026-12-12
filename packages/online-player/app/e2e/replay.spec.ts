@@ -167,8 +167,17 @@ async function installReplayBackend(
 
     if (pathname.includes("/settings/public/")) {
       body = { SECURITY_WATERMARK_ENABLED: false };
-    } else if (pathname.includes("/users/profile/")) {
-      body = { name: "Replay Tester", username: "replay" };
+    } else if (pathname.includes("/users/profile/") || pathname === "/api/v1/profile/") {
+      body = { id: "user-1", name: "Replay Tester", username: "replay" };
+    } else if (pathname.endsWith("/web-session/status/")) {
+      body = {
+        scope: "a".repeat(40),
+        state_version: 1,
+        locked: false,
+        has_password: true,
+        idle_lock_time: 0,
+        user: { id: "user-1" }
+      };
     } else if (/\/terminal\/sessions\/[^/]+\/replay-index\/?$/.test(pathname)) {
       await route.fulfill({
         status: extra?.indexStatus || (extra?.index ? 200 : 404),
@@ -948,6 +957,38 @@ test.describe("online session replay", () => {
     await expect(page.locator("[data-rail-tab=index]")).toHaveCount(0);
     await page.locator("[data-replay-command-rail]").click();
     await expect(page.locator("[data-replay-rail]")).toContainText("ls -la /var/www");
+  });
+
+  test("switches from an SSH cast to delayed X11 video and seeks on its own clock", async ({ page }) => {
+    await installReplayBackend(page, {}, { parts: true, mp4Parts: true });
+    const start = "2026-08-20T14:32:00.000Z";
+    await page.route("**/mock.replay.json", (route) =>
+      route.fulfill({
+        json: {
+          type: "",
+          date_start: start,
+          files: [
+            { name: "session.0.part.cast.gz", start: 0, duration: 30_000, size: 100 },
+            { name: "session.1.part.mp4", start: 10_000, duration: 20_000, size: 1000 }
+          ]
+        }
+      })
+    );
+    await page.route("**/terminal/commands/**", (route) =>
+      route.fulfill({ json: { results: [{ input: "xterm", timestamp: Date.parse(start) / 1000 + 18 }] } })
+    );
+    await openReplay(page, "/replay/sid-ssh-x11");
+    await expect(page.locator(".replay-frame .ap-player")).toBeVisible();
+    await page.locator("[data-replay-command-rail]").click();
+    const rail = page.locator("[data-replay-rail]");
+    await expect(rail).toContainText("00:18");
+    await page.locator("[data-replay-parts]").click();
+    await page.locator("[data-replay-part]").nth(1).click();
+    const video = await mockMp4Seekability(page, 20, 0, 20);
+    await expect(video).toHaveAttribute("src", /session\.1\.part\.mp4/);
+    await expect(rail).toContainText("00:08");
+    await rail.getByText("xterm").click();
+    await expect(video).toHaveJSProperty("currentTime", 3);
   });
 
   test("plays an old parts manifest when CE has no replay-index route", async ({ page }) => {

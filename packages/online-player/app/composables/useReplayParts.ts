@@ -1,4 +1,4 @@
-import type { Replay, ReplayPartItem } from "#online-player/types";
+import type { Replay, ReplayPartFile, ReplayPartItem } from "#online-player/types";
 
 import prettyBytes from "pretty-bytes";
 import { fetchReplayManifest, fetchReplayPart } from "#online-player/api/replay";
@@ -17,20 +17,14 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
 
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const fetchSection = async (
-    filename: string,
-    size: number,
-    duration: number,
-    partIndex: number,
-    isFirst: boolean
-  ) => {
+  const fetchSection = async (file: ReplayPartFile, start: Date, partIndex: number, isFirst: boolean) => {
     const sid = toValue(sessionId);
     if (!sid) return isFirst;
 
     for (let attempt = 0; attempt < 40; attempt++) {
       if (activeRequest?.signal.aborted) return isFirst;
 
-      const res = await fetchReplayPart(sid, filename);
+      const res = await fetchReplayPart(sid, file.name);
       const data = resolveReplayPartPayload(res);
 
       if (res?.status === "running") {
@@ -44,9 +38,10 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
       const item: ReplayPartItem = {
         ...data,
         id: toValue(replay)?.id || sid,
-        name: filename,
-        sizeLabel: prettyBytes(size || 0),
-        durationLabel: formatDurationLabel(duration || 0, locale.value === "zh"),
+        name: file.name,
+        date_start: Number.isFinite(start.getTime()) ? start.toISOString() : data.date_start,
+        sizeLabel: prettyBytes(file.size || 0),
+        durationLabel: formatDurationLabel(file.duration || 0, locale.value === "zh"),
         partIndex
       };
 
@@ -87,9 +82,17 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
       partType.value = manifest.type || "";
       let isFirst = true;
 
-      for (const [partIndex, file] of (manifest.files || []).entries()) {
+      // Core returns the session start for every part. X11 can start after
+      // the shell, and legacy Guacamole timestamps can use a nonzero origin.
+      const files = manifest.files || [];
+      const origin = files.reduce(
+        (min, file) => (Number.isFinite(file.start) ? Math.min(min, file.start) : min),
+        Infinity
+      );
+      const base = Date.parse(manifest.date_start || currentReplay.date_start || "") - origin;
+      for (const [partIndex, file] of files.entries()) {
         if (activeRequest.signal.aborted) break;
-        isFirst = await fetchSection(file.name, file.size, file.duration, partIndex, isFirst);
+        isFirst = await fetchSection(file, new Date(base + file.start), partIndex, isFirst);
       }
     } catch (cause) {
       parts.value = [];

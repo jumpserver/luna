@@ -1840,7 +1840,8 @@
       "commandSuggestionHint": "→ chấp nhận · {word} từ tiếp theo · ↑↓ chọn · Esc đóng",
       "historySearch": "Tìm trong lịch sử lệnh",
       "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
-      "historySearchEmpty": "Không có lệnh phù hợp"
+      "historySearchEmpty": "Không có lệnh phù hợp",
+      "X11Display": "Màn hình X11"
     },
     "drawer": {
       "general": "Chung",

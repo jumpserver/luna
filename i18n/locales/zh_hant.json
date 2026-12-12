@@ -1840,7 +1840,8 @@
       "commandSuggestionHint": "→ 採用 · {word} 採用下一個詞 · ↑↓ 選擇 · Esc 關閉",
       "historySearch": "搜尋命令歷史",
       "historySearchPlaceholder": "搜尋歷史命令和指令碼",
-      "historySearchEmpty": "沒有符合的命令"
+      "historySearchEmpty": "沒有符合的命令",
+      "X11Display": "X11 視窗"
     },
     "drawer": {
       "general": "通用",

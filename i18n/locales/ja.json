@@ -1840,7 +1840,8 @@
       "commandSuggestionHint": "→ 確定 · {word} 次の単語 · ↑↓ 選択 · Esc 閉じる",
       "historySearch": "コマンド履歴を検索",
       "historySearchPlaceholder": "履歴とスクリプトを検索",
-      "historySearchEmpty": "一致するコマンドはありません"
+      "historySearchEmpty": "一致するコマンドはありません",
+      "X11Display": "X11 画面"
     },
     "drawer": {
       "general": "一般",
