@@ -67,7 +67,7 @@ export class Object {
      * @param mimetype The mimetype of the data being received.
      * @param name The name of the stream whose body has been received.
      */
-    onbody: null | ((bodyStream: InputStream, mimetype: Mimetype) => void);
+    onbody: null | ((bodyStream: InputStream, mimetype: Mimetype, name: string) => void);
 
     /**
      * Called when this object is being undefined. Once undefined, no further

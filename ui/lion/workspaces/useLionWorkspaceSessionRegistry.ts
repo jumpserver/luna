@@ -1,6 +1,7 @@
 import type { FileTransferTask, SessionShareAdapter } from "@jumpserver/connectors-core";
 import type { ComputedRef, Ref } from "vue";
 
+import type { DirectoryState } from "@/lion/hooks/useGuacamoleClient";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
 
 export interface LionWorkspaceSessionController {
@@ -12,7 +13,7 @@ export interface LionWorkspaceSessionController {
   currentFolderFiles: Ref<any[]>;
   displayUploadingFiles: Ref<LionUploadFileInfo[]>;
   driverName: Ref<string>;
-  fileSystemLoading: Ref<boolean>;
+  directoryState: Ref<DirectoryState>;
   fitPercentage: ComputedRef<number>;
   hasClipboardPermission: Ref<boolean>;
   isRemoteApp: ComputedRef<boolean>;

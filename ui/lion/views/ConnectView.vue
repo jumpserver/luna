@@ -75,7 +75,7 @@ const {
   currentFolderFiles,
   hasClipboardPermission,
   debouncedSendClipboardToRemote,
-  fileFsLoading,
+  directoryState,
   currentGuacFsObject,
   enableShare,
   action_permission,
@@ -190,7 +190,9 @@ const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder:
   signalQueued();
   if (isUploading.value) return;
   isUploading.value = true;
-  processUploadQueue().then(() => handleFolderOpen(currentFolder.value));
+  processUploadQueue().then(() => {
+    if (directoryState.value !== "unavailable") handleFolderOpen(currentFolder.value);
+  });
 };
 
 const handleRemoveFile = (file: LionUploadFileInfo) => {
@@ -444,7 +446,7 @@ const controller = {
   currentFolderFiles,
   displayUploadingFiles,
   driverName,
-  fileSystemLoading: fileFsLoading,
+  directoryState,
   fitPercentage,
   hasClipboardPermission,
   isRemoteApp,
