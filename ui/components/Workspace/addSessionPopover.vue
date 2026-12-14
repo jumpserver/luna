@@ -36,16 +36,32 @@ function flatten(nodes: AssetTreeNode[]): AssetItem[] {
   return nodes.flatMap((node) => (node.isParent ? flatten(node.children || []) : [treeNodeToAsset(node)]));
 }
 
+let searchEpoch = 0;
+
+function resetSearch() {
+  searchEpoch += 1;
+  results.value = [];
+  loading.value = false;
+}
+
 const runSearch = useDebounceFn(async (value: string) => {
-  if (!value.trim()) {
-    results.value = [];
+  const query = value.trim();
+  if (!query) {
+    resetSearch();
     return;
   }
+  const epoch = ++searchEpoch;
   loading.value = true;
   try {
-    results.value = flatten(await fetchTree("search", undefined, value.trim()));
+    const nodes = await fetchTree("search", undefined, query, { isCurrent: () => epoch === searchEpoch });
+    if (epoch !== searchEpoch) {
+      return;
+    }
+    results.value = flatten(nodes);
   } finally {
-    loading.value = false;
+    if (epoch === searchEpoch) {
+      loading.value = false;
+    }
   }
 }, 250);
 
@@ -64,9 +80,17 @@ function selectLocalShell() {
   openLocalShell(t("AddSession.LocalShell"));
 }
 
-watch(search, runSearch);
+watch(search, (value) => {
+  if (!value.trim()) {
+    resetSearch();
+  }
+  runSearch(value);
+});
 watch(open, (value) => {
-  if (!value) search.value = "";
+  if (!value) {
+    resetSearch();
+    search.value = "";
+  }
 });
 </script>
 
