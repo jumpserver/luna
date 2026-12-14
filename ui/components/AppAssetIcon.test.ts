@@ -61,7 +61,7 @@ function mountIcon(src: string) {
   return { props, root, unmount: () => app.unmount() };
 }
 
-it.each(["mysql.svg", "chrome.svg"])("falls back and recovers after a failed %s image", async (filename) => {
+it.each(["mysql.svg", "website.svg"])("falls back and recovers after a failed %s image", async (filename) => {
   const { props, root, unmount } = mountIcon(`/luna/icons/${filename}`);
   try {
     const rendered = root.children[0]!;

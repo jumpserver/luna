@@ -23,8 +23,9 @@ const iconMap: Record<string, string> = {
   db2: "/icons/db2.png",
   clickhouse: "/icons/clickhouse.svg",
   windows_ad: "/icons/windows.svg",
-  website: "/icons/chrome.svg",
-  web: "/icons/chrome.svg",
+  gateway: "/icons/gateway.svg",
+  website: "/icons/website.svg",
+  web: "/icons/website.svg",
   k8s: "/icons/kubernetes.svg",
   kubernetes: "/icons/kubernetes.svg",
   database: "",
@@ -112,6 +113,7 @@ export function resolveAssetIconFromCandidates(values: (string | undefined)[], b
   const candidates = values.map((value) => String(value || "").toLowerCase()).filter(Boolean);
   const has = (keyword: string) => candidates.some((value) => value.includes(keyword));
 
+  if (candidates.includes("gateway")) return resolve(iconMap.gateway!, "i-lucide-router");
   if (has("k8s") || has("kubernetes")) return resolve(iconMap.kubernetes!, "i-lucide-container");
   if (has("macos")) return resolve(iconMap.macos!, "i-tabler-brand-apple");
   if (has("linux") || has("unix")) return resolve(iconMap.linux!, "i-lucide-terminal");
