@@ -111,5 +111,8 @@
   "OnlineUser": "온라인 사용자",
   "Clipboard": "클립보드",
   "ShowRemoteClip": "원격 클립보드 표시",
-  "AutoPasteOnClick": "클릭 시 자동 붙여넣기"
+  "AutoPasteOnClick": "클릭 시 자동 붙여넣기",
+  "FileUploadPermissionDenied": "업로드에 실패했습니다. 대상 폴더에 쓰기 권한이 없습니다. 서버의 파일 전송 설정을 확인하세요.",
+  "FileUploadDirectoryNotFound": "업로드에 실패했습니다. 대상 폴더가 존재하지 않습니다.",
+  "FileUploadFailedRetry": "파일 업로드에 실패했습니다. 나중에 다시 시도하세요."
 }

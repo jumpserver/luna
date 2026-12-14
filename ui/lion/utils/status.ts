@@ -37,6 +37,19 @@ export const ErrorStatusCodes: Readonly<Record<number, string>> = {
   ...JMSErrorStatusCodes
 };
 
+export function getUploadErrorMessage(error: unknown, t: (key: string) => string): string {
+  const details = error && typeof error === "object" ? error : {};
+  // Guacamole ACKs carry a status object. HTTP uploads use a numeric status instead.
+  const status = "status" in details ? details.status : undefined;
+  const ackCode = status && typeof status === "object" && "code" in status ? status.code : undefined;
+  const code = ackCode ?? ("code" in details ? details.code : undefined);
+  if (code === 771) return t("FileUploadPermissionDenied");
+  if (code === 516) return t("FileUploadDirectoryNotFound");
+  // Keep existing session errors, but never describe a failed SFTP operation as a disconnected desktop.
+  if (ackCode === undefined && typeof code === "number" && ErrorStatusCodes[code]) return t(ErrorStatusCodes[code]);
+  return t("FileUploadFailedRetry");
+}
+
 export const APIErrorType: any = {
   "connect API core err": "JMSErrAPIFailed",
   "connect Panda API core err": "JMSErrAPIFailed",

@@ -111,5 +111,8 @@
   "OnlineUser": "Utilisateurs en ligne",
   "Clipboard": "Presse-papiers",
   "ShowRemoteClip": "Afficher le presse-papiers distant",
-  "AutoPasteOnClick": "Coller automatiquement au clic"
+  "AutoPasteOnClick": "Coller automatiquement au clic",
+  "FileUploadPermissionDenied": "Échec du téléversement. Vous n’avez pas le droit d’écrire dans le dossier de destination. Vérifiez les paramètres de transfert de fichiers du serveur.",
+  "FileUploadDirectoryNotFound": "Échec du téléversement. Le dossier de destination n’existe pas.",
+  "FileUploadFailedRetry": "Échec du téléversement du fichier. Réessayez plus tard."
 }

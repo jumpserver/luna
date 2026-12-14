@@ -111,5 +111,8 @@
   "OnlineUser": "在线用户",
   "Clipboard": "剪贴板",
   "ShowRemoteClip": "显示远程剪贴板",
-  "AutoPasteOnClick": "点击时自动粘贴"
+  "AutoPasteOnClick": "点击时自动粘贴",
+  "FileUploadPermissionDenied": "上传失败，目标目录无写入权限，请检查服务端文件传输设置。",
+  "FileUploadDirectoryNotFound": "上传失败，目标目录不存在。",
+  "FileUploadFailedRetry": "文件上传失败，请稍后重试。"
 }
