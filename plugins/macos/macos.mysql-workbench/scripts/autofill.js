@@ -22,7 +22,13 @@ function passwordStorageButton(window, session, save, ui) {
     const rows = children(parent);
     const i = rows.findIndex((row) => $.CFEqual(row, content));
     if (i > 0 && rows[i + 1] && find(rows[i - 1], byId("closeButton"))) {
-      const controls = ["accept", "refuse", "alternative"].map((id) => find(rows[i + 1], byId(id)));
+      // 26.10.0.1 can insert a spacer between the message and the actions.
+      // Skip only a button-free row inside this dialog, never a sibling dialog.
+      let footer = rows[i + 1];
+      if (role(parent, "AXGroup") && rows[i + 2] && !find(footer, (item) => role(item, "AXButton"))) {
+        footer = rows[i + 2];
+      }
+      const controls = ["accept", "refuse", "alternative"].map((id) => find(footer, byId(id)));
       if (controls.every((item) => item && role(item, "AXButton"))) {
         const choices = ["Yes", "No", "Never"].map((label) => controls.find((item) => named(item, [label])));
         if (choices.every(Boolean)) return choices[save ? 0 : 1];
@@ -100,13 +106,17 @@ function answerPasswordStoragePrompt(window, app, session, ui, connected) {
   const save = ObjC.unwrap(pref) === true;
   const timeout = "optional-save-prompt";
   try {
-    ui.waitFor(() => {
-      if (!app.active) return true;
-      const control = passwordStorageButton(window, session, save, ui);
-      if (!control) return connected();
-      if (app.active) ui.press(control);
-      return true;
-    }, 10, timeout);
+    ui.waitFor(
+      () => {
+        if (!app.active) return true;
+        const control = passwordStorageButton(window, session, save, ui);
+        if (!control) return connected();
+        if (app.active) ui.press(control);
+        return true;
+      },
+      10,
+      timeout
+    );
   } catch (error) {
     if (error.message === timeout) return; // Some Workbench configurations never prompt.
     throw error;

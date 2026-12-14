@@ -65,7 +65,10 @@ test("Workbench declines storage by default; only an explicit local boolean opts
   ]) {
     const f = fixture({ preference, connection: { ...session, WorkbenchSaveJumpServerPasswords: true } });
     f.run();
-    assert.deepEqual(f.pressed.map((item) => item.AXTitle), [label]);
+    assert.deepEqual(
+      f.pressed.map((item) => item.AXTitle),
+      [label]
+    );
   }
 });
 
@@ -78,6 +81,33 @@ test("matches the caption even when Workbench changes the order and meaning of a
   });
   f.run();
   assert.equal(f.pressed[0], footer.children[0]);
+});
+
+test("Workbench 26.10 places a spacer before the footer and can leave a password prompt underneath", () => {
+  for (const preference of [false, true]) {
+    const f = fixture({ preference });
+    const page = f.message.AXParent.AXParent;
+    const [, title, content, actions] = page.children;
+    const dialog = group(group(), group(), title.children[0], content, group(), actions);
+    page.children = [group(button("ok", "OK"), button("cancel", "Cancel")), dialog];
+    dialog.AXParent = page;
+    f.run();
+    assert.deepEqual(
+      f.pressed.map((item) => item.AXTitle),
+      [preference ? "Yes" : "No"]
+    );
+  }
+});
+
+test("does not combine actions from different groups or look past the dialog", () => {
+  const f = fixture({ preference: true });
+  const page = f.message.AXParent.AXParent;
+  const [, title, content, actions] = page.children;
+  const dialog = group(title, content, group(actions.children[0]), group(...actions.children.slice(1)));
+  page.children = [dialog, actions];
+  dialog.AXParent = page;
+  f.run();
+  assert.deepEqual(f.pressed, []);
 });
 
 test("other endpoints, confirmations and incomplete dialogs remain untouched", () => {
@@ -104,7 +134,10 @@ test("waits for a delayed prompt and answers it only once", () => {
     assert.equal(probe(), true);
   };
   f.run();
-  assert.deepEqual(f.pressed.map((item) => item.AXTitle), ["Yes"]);
+  assert.deepEqual(
+    f.pressed.map((item) => item.AXTitle),
+    ["Yes"]
+  );
 });
 
 test("a missing prompt is optional; a failed accessibility action is not", () => {
