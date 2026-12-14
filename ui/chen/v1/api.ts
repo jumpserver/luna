@@ -364,8 +364,7 @@ export function createChenGoApi(
   fetchImpl: typeof fetch = fetch,
   options: { mode?: "single" | "managed" } = {}
 ) {
-  // Chen authenticates with explicit tokens, never ambient Core cookies, including across endpoints.
-  // This token stays in the workspace closure: no URL, localStorage or query-string credentials.
+  // Chen authenticates with an explicit token kept in the workspace closure.
   let token = "";
   const authenticationRequestId = newChenRequestId();
   const single = options.mode === "single";
@@ -387,6 +386,14 @@ export function createChenGoApi(
       response.status
     );
   }
+  async function fetchChen(path: string, init: RequestInit) {
+    const url = chenPath(`/api/v1${path}`, endpointUrl);
+    // Only same-origin web endpoints use site-relative paths. Their gateways may require cookies.
+    const credentials = !single && url.startsWith("/") ? "same-origin" : "omit";
+    const response = await fetchImpl(url, { ...init, credentials });
+    await check(response);
+    return response;
+  }
   async function request<T>(
     path: string,
     method = "GET",
@@ -394,9 +401,8 @@ export function createChenGoApi(
     signal?: AbortSignal,
     extraHeaders: HeadersInit = {}
   ): Promise<T> {
-    const response = await fetchImpl(chenPath(`/api/v1${path}`, endpointUrl), {
+    const response = await fetchChen(path, {
       method,
-      credentials: "omit",
       signal,
       headers: {
         ...headers(method !== "GET"),
@@ -405,7 +411,6 @@ export function createChenGoApi(
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {})
     });
-    await check(response);
     if (response.status === 204) return undefined as T;
     return response.json();
   }
@@ -682,12 +687,10 @@ export function createChenGoApi(
         signal
       ),
     async events(sessionId: string, after: number, signal: AbortSignal) {
-      const response = await fetchImpl(chenPath(`/api/v1/sessions/${id(sessionId)}/events`, endpointUrl), {
-        credentials: "omit",
+      const response = await fetchChen(`/sessions/${id(sessionId)}/events`, {
         signal,
         headers: { ...headers(), Accept: "text/event-stream", ...(after ? { "Last-Event-ID": String(after) } : {}) }
       });
-      await check(response);
       if (!response.headers.get("content-type")?.includes("text/event-stream") || !response.body) {
         throw new ChenGoError("invalid_stream", "Chen event stream is unavailable", response.status);
       }
