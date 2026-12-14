@@ -37,7 +37,7 @@ const fitPercentage = computed(() => controller.value?.fitPercentage.value || 10
 const showRemoteClipboard = computed(() => Boolean(controller.value?.showRemoteClipboard.value));
 
 const sendClipboardText = useDebounceFn((target: LionWorkspaceSessionController, text: string) => {
-  target.sendClipboardText(text);
+  if (target === controller.value && !pasteDisabled.value) target.sendClipboardText(text);
 }, 300);
 
 function updateClipboardDraft(value: string | number) {
@@ -58,7 +58,7 @@ async function pasteLocalClipboard() {
   if (!target || pasteDisabled.value) return;
   try {
     const text = await readClipboardText();
-    updateClipboardDraft(text);
+    if (target === controller.value && !pasteDisabled.value) updateClipboardDraft(text);
   } catch (error) {
     console.debug("Unable to read clipboard", error);
   }

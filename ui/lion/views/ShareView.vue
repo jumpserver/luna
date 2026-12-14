@@ -23,7 +23,6 @@ const {
   connectStatusLabel,
   connectionError,
   currentUser,
-  debouncedSendClipboardToRemote,
   disconnectGuaclient,
   guaDisplay,
   loading,
@@ -44,12 +43,7 @@ const writable = computed(() => currentUser.value.writable === true);
 const displayError = computed(() => errMessage.value || connectionError.value);
 
 watch(writable, (canWrite) => {
-  if (canWrite) {
-    registerMouseAndKeyboardHandler();
-    window.addEventListener("focus", debouncedSendClipboardToRemote);
-  } else {
-    window.removeEventListener("focus", debouncedSendClipboardToRemote);
-  }
+  if (canWrite) registerMouseAndKeyboardHandler(() => writable.value);
 });
 
 const handleLunaOpen = () => {
@@ -82,7 +76,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener("focus", debouncedSendClipboardToRemote);
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.OPEN, handleLunaOpen);
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.INPUT_ACTIVE, sendInputActive);
   disconnectGuaclient();

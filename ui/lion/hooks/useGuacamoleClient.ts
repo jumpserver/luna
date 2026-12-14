@@ -137,6 +137,7 @@ export interface GuacamoleFile {
 
 interface ClipboardPolicyItem {
   enabled?: boolean;
+  perm_allowed?: boolean;
   text_limit?: number;
   file_size_limit?: number;
 }
@@ -219,6 +220,8 @@ export function useGuacamoleClient(
   const clipboardPasteTextLimit = computed(() => getClipboardTextLimit("paste"));
   let connectGeneration = 0;
   let inputCleanup: (() => void) | null = null;
+  let isActivePane = () => true;
+  const isPageActive = () => !document.hidden && document.hasFocus();
   let keyboardListening = false;
   const currentFolderFiles = ref<GuacamoleFile[]>([]);
   const currentFolder = ref<GuacamoleFile | null>(null);
@@ -315,6 +318,9 @@ export function useGuacamoleClient(
     connectionError.value = "";
     connectionErrorDetails.value = undefined;
     sessionObject.value = {};
+    action_permission.value = {};
+    hasClipboardPermission.value = false;
+    remoteClipboardText.value = "";
     const generation = connectGeneration;
     loading.value = true;
     currentWidth.value = width || window.innerWidth;
@@ -405,7 +411,8 @@ export function useGuacamoleClient(
   }
 
   function canUseClipboardDirection(direction: "copy" | "paste") {
-    return Boolean(direction === "copy" ? action_permission.value?.enable_copy : action_permission.value?.enable_paste);
+    const allowed = direction === "copy" ? action_permission.value?.enable_copy : action_permission.value?.enable_paste;
+    return Boolean(allowed) && !isClipboardDirectionDeniedByPolicy(direction);
   }
 
   function isClipboardDirectionDeniedByPolicy(direction: "copy" | "paste") {
@@ -413,6 +420,12 @@ export function useGuacamoleClient(
   }
 
   function showClipboardPermissionWarning(direction: "copy" | "paste") {
+    if (getClipboardPolicyItem(direction)?.perm_allowed === false) {
+      message.warning(
+        t(direction === "copy" ? "koko.terminal.clipboardCopyDenied" : "koko.terminal.clipboardPasteDenied")
+      );
+      return;
+    }
     if (isClipboardDirectionDeniedByPolicy(direction)) {
       message.warning(t(direction === "copy" ? "ClipboardCopyDeniedByPolicy" : "ClipboardPasteDeniedByPolicy"));
       return;
@@ -421,7 +434,7 @@ export function useGuacamoleClient(
   }
 
   function validateClipboardText(direction: "copy" | "paste", text: string) {
-    if (isClipboardDirectionDeniedByPolicy(direction) || !canUseClipboardDirection(direction)) {
+    if (!canUseClipboardDirection(direction)) {
       showClipboardPermissionWarning(direction);
       return false;
     }
@@ -434,7 +447,7 @@ export function useGuacamoleClient(
   }
 
   function validateClipboardBlob(direction: "copy" | "paste", size: number) {
-    if (isClipboardDirectionDeniedByPolicy(direction) || !canUseClipboardDirection(direction)) {
+    if (!canUseClipboardDirection(direction)) {
       showClipboardPermissionWarning(direction);
       return false;
     }
@@ -459,15 +472,6 @@ export function useGuacamoleClient(
     return true;
   }
 
-  const debouncedSendClipboardToRemote = useDebounceFn(async () => {
-    try {
-      const text = await readClipboardText();
-      if (text?.trim()) sendTextToRemote(text);
-    } catch (error) {
-      console.debug("Unable to read local clipboard", error);
-    }
-  }, 300);
-
   const registerMouseAndKeyboardHandler = (isActive: () => boolean = () => true) => {
     const client = guaClient.value;
     if (!client || !client.getDisplay) {
@@ -478,14 +482,36 @@ export function useGuacamoleClient(
     const display = client.getDisplay();
     const displayEl = display.getElement();
     const sinkEl = sink.getElement();
+    isActivePane = isActive;
     const inputEnabled = () =>
       guaClient.value === client &&
-      isActive() &&
+      isActivePane() &&
       currentUser.value.writable !== false &&
       [2, 3].includes(connectStatus.value);
-    const isPageActive = () => !document.hidden && document.hasFocus();
     const canInput = () => inputEnabled() && isPageActive();
     const canUseSink = () => canInput() && !sinkEl.disabled;
+    let focusRevision = 0;
+    const syncClipboard = useDebounceFn(async (revision: number) => {
+      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste")) return;
+      try {
+        const text = await readClipboardText();
+        if (revision === focusRevision && canInput() && text?.trim()) sendTextToRemote(text);
+      } catch (error) {
+        console.debug("Unable to read local clipboard", error);
+      }
+    }, 300);
+
+    // Guacamole types native textarea input as key events, outside the clipboard stream.
+    function guardPaste(event: ClipboardEvent | InputEvent) {
+      const input = event instanceof InputEvent;
+      if (input && !event.inputType.startsWith("insertFromPaste") && event.inputType !== "insertFromDrop") return;
+      const text = input ? event.data : event.clipboardData?.getData("text/plain");
+      if (canUseSink() && validateClipboardText("paste", text ?? "")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (input) sinkEl.value = "";
+    }
+
     const mouse = registerMouse(client, canUseSink, () => focusInput(true));
     const touchScreen = registerTouchScreen(client, canInput);
     registerKeyboard(client, canUseSink);
@@ -502,6 +528,7 @@ export function useGuacamoleClient(
       }
     };
     const suspendInput = () => {
+      focusRevision++;
       releaseInput();
       // Block Guacamole's pending/document-keydown refocusing while inactive.
       sinkEl.disabled = true;
@@ -521,8 +548,9 @@ export function useGuacamoleClient(
       if (!restoreOnFocus) suspendInput();
     };
     const handlePageFocus = (event: Event) => {
-      if (event.type === "blur" || !isPageActive()) suspendInput();
-      else if (restoreOnFocus) focusInput();
+      if (event.type === "blur" || !isPageActive()) return suspendInput();
+      if (restoreOnFocus) focusInput();
+      if (event.type === "focus" && inputEnabled()) syncClipboard(++focusRevision);
     };
     const handleMouseEnter = () => {
       display.showCursor(false);
@@ -542,6 +570,8 @@ export function useGuacamoleClient(
       useEventListener(displayEl, "mouseenter", handleMouseEnter),
       useEventListener(displayEl, "mouseleave", releaseInput),
       useEventListener(sinkEl, "blur", releaseInput),
+      useEventListener(sinkEl, "paste", guardPaste, true),
+      useEventListener(sinkEl, "input", guardPaste, true),
       useEventListener(document, "focusin", handleFocusIn),
       useEventListener(document, "visibilitychange", handlePageFocus),
       useEventListener(window, ["blur", "focus"], handlePageFocus)
@@ -1216,6 +1246,9 @@ export function useGuacamoleClient(
     }
   };
   function onclipboard(stream: Guacamole.InputStream, mimetype: string) {
+    // Other connections to the same desktop can receive the same clipboard update.
+    const generation = connectGeneration;
+    const canSync = () => generation === connectGeneration && isActivePane() && isPageActive() && !disconnected.value;
     // If the received data is text, read it as a simple string
     if (/^text\//.test(mimetype)) {
       const reader = new Guacamole.StringReader(stream);
@@ -1228,7 +1261,7 @@ export function useGuacamoleClient(
 
       // Set clipboard contents once stream is finished
       reader.onend = async () => {
-        if (!validateClipboardText("copy", data)) return;
+        if (!canSync() || !validateClipboardText("copy", data)) return;
         remoteClipboardText.value = data;
         try {
           await writeClipboardText(data);
@@ -1241,7 +1274,7 @@ export function useGuacamoleClient(
       const reader = new Guacamole.BlobReader(stream, mimetype);
       reader.onend = async () => {
         const blob = reader.getBlob();
-        if (!validateClipboardBlob("copy", blob.size)) return;
+        if (!canSync() || !validateClipboardBlob("copy", blob.size)) return;
         try {
           await writeClipboardBlob(blob);
         } catch (error) {
@@ -1280,7 +1313,6 @@ export function useGuacamoleClient(
     getSupportedGuacMimeTypes,
     onJmsEvent,
     sendTextToRemote,
-    debouncedSendClipboardToRemote,
     registerMouseAndKeyboardHandler,
     registerTouchScreen,
     registerMouse,
