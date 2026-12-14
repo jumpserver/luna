@@ -103,7 +103,8 @@ function autofill({ app, ax }, session, ui) {
 function answerPasswordStoragePrompt(window, app, session, ui, connected) {
   // Only the user's local preference can opt in to storing a JumpServer credential.
   const pref = $.CFPreferencesCopyAppValue($("WorkbenchSaveJumpServerPasswords"), $("com.jumpserver.client"));
-  const save = ObjC.unwrap(pref) === true;
+  // JXA exposes the CFPropertyListRef as a reference, even for a Boolean.
+  const save = ObjC.unwrap(ObjC.castRefToObject(pref)) === true;
   const timeout = "optional-save-prompt";
   try {
     ui.waitFor(
