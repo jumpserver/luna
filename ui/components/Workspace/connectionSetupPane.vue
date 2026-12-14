@@ -11,7 +11,6 @@ import {
 } from "~/composables/useConnectMethods";
 import { shouldShowConnectionProgress } from "~/composables/workspaceConnectionProgress";
 import { desktopInvoke } from "~/shared/desktop/bridge";
-import { useUserInfoStore } from "~/store/modules/userInfo";
 import { useConnectionSetupDrag } from "./useConnectionSetupDrag";
 
 const props = withDefaults(
@@ -69,12 +68,9 @@ const launchSummary = computed(() => {
 });
 const launchHint = computed(() => t("ConnectionSetup.LaunchHint"));
 const isSvncLaunch = computed(() => launchedProtocol.value === "svnc");
-const userInfo = useUserInfoStore();
-const downloadCenterUrl = computed(() => {
-  const path = "/core/download/";
-  if (isDesktopRuntime() && userInfo.currentSite) return userInfo.currentSite.replace(/\/+$/, "") + path;
-  return import.meta.client ? withWebSitePrefix(path) : path;
-});
+const downloadCenterUrl = computed(() =>
+  import.meta.client ? withWebSitePrefix("/core/download/") : "/core/download/"
+);
 const standaloneSessionWindow = computed(() => route.path.startsWith("/session/"));
 
 const updateExternalLaunchState = async () => {
@@ -416,7 +412,7 @@ onMounted(loadAsset);
                       </div>
                     </div>
 
-                    <div class="mt-5 flex flex-wrap gap-2">
+                    <div v-if="!isDesktopRuntime()" class="mt-5 flex flex-wrap gap-2">
                       <UButton
                         v-if="isSvncLaunch"
                         :label="t('ConnectionSetup.DownloadJumpVncViewer')"
