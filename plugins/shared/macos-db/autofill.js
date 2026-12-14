@@ -90,7 +90,7 @@ function clickPoint(element) {
 }
 
 function click(app, point) {
-  // ponytail: Swing's popup rows and Workbench's tiles lack usable AX actions.
+  // ponytail: Swing's popup rows and classic Workbench fields still need pointer input.
   // Read their current AX bounds until the clients expose native selection actions.
   if (!point || !app.active) throw new Error("Unexpected UI state");
   for (const type of [$.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {

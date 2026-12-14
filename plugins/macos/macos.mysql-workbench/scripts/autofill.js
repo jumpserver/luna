@@ -40,10 +40,15 @@ function passwordStorageButton(window, session, save, ui) {
 }
 
 function autofill({ app, ax }, session, ui) {
-  const { value, find, waitFor, windows, role, secureField, named, press, fill, clickPoint, click } = ui;
+  const { value, find, waitFor, windows, role, secureField, named, fill } = ui;
 
   function byId(root, id) {
     return find(root, (element) => value(element, "AXDOMIdentifier") === id);
+  }
+
+  function press(element) {
+    if (!app.active) throw new Error("Unexpected UI state");
+    ui.press(element);
   }
 
   const window = waitFor(() => windows(ax).find((item) => named(item, ["MySQL Workbench"])), 25, 4);
@@ -51,11 +56,8 @@ function autofill({ app, ax }, session, ui) {
   if (byId(window, "caption") || find(window, secureField)) throw new Error("Unexpected UI state");
   if (!byId(window, "newConnectionButton")) {
     const home = () => byId(window, "__workspace_home__");
-    if (!home()) click(app, clickPoint(byId(window, "workspaceSelector")));
-    click(
-      app,
-      waitFor(() => clickPoint(home()))
-    );
+    if (!home()) press(waitFor(() => byId(window, "workspaceSelector")));
+    press(waitFor(home));
   }
   press(waitFor(() => byId(window, "newConnectionButton")));
 
@@ -73,14 +75,16 @@ function autofill({ app, ax }, session, ui) {
   const tile = waitFor(() => {
     if (byId(window, "caption")) return;
     const tiles = byId(window, "tilesHost");
-    return (
-      tiles && find(tiles, (element) => role(element, "AXButton") && value(element, "AXTitle")?.startsWith(`${name} `))
-    );
+    if (!tiles) return;
+    return find(tiles, (element) => {
+      if (!role(element, "AXButton")) return false;
+      const title = value(element, "AXTitle");
+      return title === name || title?.startsWith(`${name} `);
+    });
   });
-  click(
-    app,
-    waitFor(() => clickPoint(tile))
-  );
+  // Workbench 26.x clips offscreen tiles to a one-pixel AXFrame at the window edge.
+  // AXPress activates the matching tile even when its center cannot be clicked.
+  press(tile);
 
   const connected = () => {
     const workspace = byId(window, "workspaceSelector");
@@ -93,7 +97,7 @@ function autofill({ app, ax }, session, ui) {
   const password = waitFor(() => find(window, secureField) || (connected() && true));
   if (password === true) return;
   const ok = byId(window, "ok");
-  if (!ok) throw new Error("Unexpected UI state");
+  if (!ok || !app.active) throw new Error("Unexpected UI state");
   fill(password, session.password);
   press(ok);
 

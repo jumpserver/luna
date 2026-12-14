@@ -54,7 +54,93 @@ function fixture({ text = prompt, preference, footer, active = true, connection 
       if (!probe()) throw new Error(status);
     }
   };
-  return { pressed, ui, message, run: () => answer(window, { active }, connection, ui, () => connected) };
+  return { pressed, ui, message, context, run: () => answer(window, { active }, connection, ui, () => connected) };
+}
+
+for (const { label, clipped, expanded, noPrompt, stale, blurAfter } of [
+  { label: "new tile clipped at the window edge", clipped: true },
+  { label: "expanded selector and exact title", expanded: true },
+  { label: "new workspace connects without a prompt", noPrompt: true },
+  { label: "old workspace alone cannot signal success", noPrompt: true, stale: true },
+  { label: "focus lost before opening", blurAfter: "ok" },
+  { label: "focus lost before filling the password", blurAfter: "new" }
+]) {
+  test(`Workbench second connection: ${label}`, () => {
+    const { context, ui } = fixture();
+    const autofill = vm.runInNewContext(`${source}\nautofill`, { ...context, Date: { now: () => 123 } });
+    const app = { active: true };
+    const name = `user%40mysql%20ssl%5B${"a".repeat(72)}%5D`;
+    const title = `JumpServer - ${name} - 123`;
+    const previous = `JumpServer - ${name} - 122`;
+    const selector = node("AXGroup", { AXDOMIdentifier: "workspaceSelector", AXValue: previous });
+    const status = node("AXStaticText", { AXValue: "Connected" });
+    const home = button("__workspace_home__", "Home");
+    const window = node(
+      "AXWindow",
+      { AXTitle: "MySQL Workbench" },
+      expanded ? [selector, home, status] : [selector, status]
+    );
+    const add = button("newConnectionButton", "New Connection");
+    const ok = button("ok", "OK");
+    const fields = ["caption", "hostName", "port", "userName", "defaultSchema"].map((AXDOMIdentifier) =>
+      node("AXTextField", { AXDOMIdentifier })
+    );
+    const oldTile = button("old", `${previous} A new Database Connection`);
+    const tile = button("new", expanded ? title : `${title} A new Database Connection`);
+    tile.AXFrame = { x: 1312, y: 1130, width: 270, height: clipped ? 1 : 120 };
+    const password = node("AXTextField", { AXSubrole: "AXSecureTextField" });
+    const confirm = button("ok", "OK");
+    const steps = new Map([
+      [selector, [selector, home, status]],
+      [home, [add]],
+      [add, [...fields, ok]],
+      [ok, [node("AXGroup", { AXDOMIdentifier: "tilesHost" }, [oldTile, tile])]],
+      [tile, noPrompt ? [selector, status] : [selector, status, password, confirm]],
+      [confirm, [selector, status]]
+    ]);
+    const pressed = [];
+    const driver = {
+      ...ui,
+      windows: () => [window],
+      secureField: (item) => item.AXSubrole === "AXSecureTextField",
+      waitFor(probe) {
+        const item = probe();
+        if (!item) throw new Error("Timed out");
+        return item;
+      },
+      fill: (field, text) => (field.AXValue = text),
+      clickPoint: (item) => item,
+      click: (_, item) => {
+        // A coordinate click at a clipped frame misses the actual button.
+        if (item.AXFrame?.height !== 1) driver.press(item);
+      },
+      press(item) {
+        assert.ok(steps.has(item), "Never open a previously saved connection");
+        pressed.push(item.AXDOMIdentifier);
+        window.children = steps.get(item);
+        if (item.AXDOMIdentifier === blurAfter) app.active = false;
+        if (item === confirm || (item === tile && noPrompt && !stale)) selector.AXValue = title;
+      }
+    };
+    const connection = { ...session, name, database: "test", password: "fixture" };
+    const run = () => autofill({ app }, connection, driver);
+    if (stale) assert.throws(run, /Timed out/);
+    else if (blurAfter) assert.throws(run, /Unexpected UI state/);
+    else run();
+    assert.deepEqual(
+      fields.map((item) => item.AXValue),
+      [title, session.host, session.port, session.username, "test"]
+    );
+    assert.deepEqual(pressed, [
+      ...(expanded ? [] : ["workspaceSelector"]),
+      "__workspace_home__",
+      "newConnectionButton",
+      "ok",
+      ...(blurAfter === "ok" ? [] : ["new"]),
+      ...(!noPrompt && !blurAfter ? ["ok"] : [])
+    ]);
+    assert.equal(password.AXValue, noPrompt || blurAfter ? undefined : connection.password);
+  });
 }
 
 test("Workbench declines storage by default; only an explicit local boolean opts in", () => {
