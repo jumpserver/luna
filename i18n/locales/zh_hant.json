@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "協議",
     "ConnectMethod": "連線方式",
     "OptionalAccount": "帳號",
-    "CurrentOnline": "目前在線: {count}"
+    "CurrentOnline": "目前在線: {count}",
+    "DownloadSvncFile": "下載 SVNC 檔案"
   },
   "Layout": {
     "Grid": "卡片檢視",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "預設核准方式",
     "AiDefaultApprovalHint": "套用於新的終端機和檔案 AI 工作階段，可在當前工作階段面板調整。",
     "AiDefaultExecution": "預設終端機執行方式",
-    "AiDefaultExecutionHint": "套用於新的終端機連線。連線不支援所選方式時使用自動模式。"
+    "AiDefaultExecutionHint": "套用於新的終端機連線。連線不支援所選方式時使用自動模式。",
+    "SvncFileReusable": "SVNC 檔案重複使用"
   },
   "ConnectMethodType": {
     "BuiltIn": "內建",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "未配置或未找到資料庫客戶端，請在設定中選擇路徑",
     "RdpAppFailed": "啟動 RDP 客戶端失敗",
     "VncAppFailed": "啟動 VNC 客戶端失敗",
-    "DbAppFailed": "啟動資料庫客戶端失敗"
+    "DbAppFailed": "啟動資料庫客戶端失敗",
+    "DownloadSvncFailed": "下載 SVNC 檔案失敗"
   },
   "AclDialog": {
     "SendMfaCode": "傳送驗證碼",

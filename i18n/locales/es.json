@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "Protocolo",
     "ConnectMethod": "Método de conexión",
     "OptionalAccount": "Cuenta",
-    "CurrentOnline": "En línea actualmente: {count}"
+    "CurrentOnline": "En línea actualmente: {count}",
+    "DownloadSvncFile": "Descargar archivo SVNC"
   },
   "Layout": {
     "Grid": "Vista de cuadrícula",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "Modo de aprobación predeterminado",
     "AiDefaultApprovalHint": "Se aplica a nuevas sesiones de IA de terminal y archivos. Se puede cambiar en el panel de la sesión.",
     "AiDefaultExecution": "Modo de ejecución predeterminado de la terminal",
-    "AiDefaultExecutionHint": "Se aplica a nuevas conexiones de terminal. Si el modo no es compatible, se usa el automático."
+    "AiDefaultExecutionHint": "Se aplica a nuevas conexiones de terminal. Si el modo no es compatible, se usa el automático.",
+    "SvncFileReusable": "Archivo SVNC reutilizable"
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "No se configuró ni encontró ninguna aplicación de base de datos. Defina la ruta del ejecutable en Configuración.",
     "RdpAppFailed": "Error al iniciar la aplicación RDP.",
     "VncAppFailed": "Error al iniciar la aplicación VNC.",
-    "DbAppFailed": "Error al iniciar la aplicación de base de datos."
+    "DbAppFailed": "Error al iniciar la aplicación de base de datos.",
+    "DownloadSvncFailed": "No se pudo descargar el archivo SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Enviar código",

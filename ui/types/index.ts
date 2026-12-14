@@ -554,6 +554,7 @@ export interface RdpGraphics {
   appletConnectMethod?: string;
   virtualappConnectMethod?: string;
   reusable?: boolean;
+  svnc_file_reusable?: boolean;
   token_reusable?: boolean;
   remote_microphone?: boolean;
   rdp_connection_speed?: "auto" | "low_speed_broadband" | "high_speed_broadband";

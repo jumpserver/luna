@@ -3,6 +3,7 @@ import ts from "typescript";
 import { expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
+import { canDownloadRdpFile, canDownloadSvncFile } from "~/composables/useConnectMethods";
 import { resolveAdvancedOptionFlags } from "./advancedOptionFlags";
 import advancedSource from "./connectAdvancedOptions.vue?raw";
 import fieldsSource from "./fields.vue?raw";
@@ -34,6 +35,7 @@ function mountSetup(source: string, props: () => Record<string, unknown>, servic
     selectedRdpSecurity: Ref<string>;
     rdpSecurityItems: Ref<{ label: string; value: string }[]>;
     advancedOptionOpen: Ref<boolean>;
+    selectedReusable: Ref<boolean>;
   };
   const setup = component.setup;
   component.setup = (props: unknown, context: unknown) => {
@@ -132,6 +134,8 @@ function mountFields(
       }
     }),
     {
+      canDownloadRdpFile,
+      canDownloadSvncFile,
       useSettingManager: () => ({ modernIsland: Vue.ref(false), rdpResolution: Vue.ref(local) }),
       useConnectMethods: () => ({ getMethodsForProtocol: async () => [{ value: "mstsc", component: "razor" }] }),
       parseLocalApplicationConnectMethod: (value: string) => ({ connectMethod: value }),
@@ -142,6 +146,31 @@ function mountFields(
   );
   return { ...mounted, draft, onReady };
 }
+
+it("keeps the SVNC file switch independent of RDP file reuse", async () => {
+  const options = Vue.ref({ reusable: true, svnc_file_reusable: false });
+  const { state, unmount } = mountSetup(advancedSource, () => ({
+    protocol: "svnc",
+    component: "nec",
+    connectMethod: "svnc_client",
+    hasXPack: true,
+    connectionTokenReusable: true,
+    connectOptions: options.value,
+    "onUpdate:connectOptions": (value: typeof options.value) => {
+      options.value = value;
+    }
+  }));
+  try {
+    expect(state.selectedReusable.value).toBe(false);
+    for (const reusable of [true, false]) {
+      state.selectedReusable.value = reusable;
+      await Vue.nextTick();
+      expect(options.value).toEqual({ reusable: true, svnc_file_reusable: reusable });
+    }
+  } finally {
+    unmount();
+  }
+});
 
 it.each([
   [undefined, "1600x900", "1920x1080", "1600x900"],

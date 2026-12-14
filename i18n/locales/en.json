@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "Protocol",
     "ConnectMethod": "Connect Method",
     "OptionalAccount": "Account",
-    "CurrentOnline": "Current online: {count}"
+    "CurrentOnline": "Current online: {count}",
+    "DownloadSvncFile": "Download SVNC file"
   },
   "Layout": {
     "Grid": "Grid View",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "Default approval mode",
     "AiDefaultApprovalHint": "Applies to new terminal and file AI sessions. You can override it in the session panel.",
     "AiDefaultExecution": "Default terminal execution mode",
-    "AiDefaultExecutionHint": "Applies to new terminal connections. Unsupported modes fall back to Auto."
+    "AiDefaultExecutionHint": "Applies to new terminal connections. Unsupported modes fall back to Auto.",
+    "SvncFileReusable": "Reusable SVNC file"
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "No database application configured or found. Please set the executable path in Settings.",
     "RdpAppFailed": "Failed to start the RDP application.",
     "VncAppFailed": "Failed to start the VNC application.",
-    "DbAppFailed": "Failed to start the database application."
+    "DbAppFailed": "Failed to start the database application.",
+    "DownloadSvncFailed": "Failed to download SVNC file"
   },
   "AclDialog": {
     "ReviewPartialResult": "{approved} tickets approved, {declined} not approved. Assets in unapproved tickets will be skipped.",

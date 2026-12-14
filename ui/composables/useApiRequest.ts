@@ -379,6 +379,7 @@ export async function webApiRequest<T>(
   });
 
   const text = await response.text();
+  if (response.ok && request.responseType === "text") return text as T;
   let data: any = null;
 
   if (text) {
@@ -775,6 +776,16 @@ export function getConnectionRdpFile(tokenId: string, query: Record<string, unkn
     method: "GET",
     path: `/api/v1/authentication/connection-token/${encodeURIComponent(tokenId)}/rdp-file/`,
     query,
+    orgId,
+    responseType: "text"
+  });
+}
+
+export function getConnectionSvncFile(tokenId: string, reusable: boolean, orgId?: string): Promise<string> {
+  return apiRequest<string>({
+    method: "POST",
+    path: `/api/v1/authentication/connection-token/${encodeURIComponent(tokenId)}/svnc-file/`,
+    body: { reusable },
     orgId,
     responseType: "text"
   });

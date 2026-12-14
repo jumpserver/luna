@@ -111,9 +111,10 @@ const selectedRemoteMicrophone = computed<boolean>({
   get: () => !!connectOptions.value.remote_microphone,
   set: (value) => updateConnectOption("remote_microphone", !!value)
 });
+const reuseKey = computed(() => (props.protocol === "svnc" ? "svnc_file_reusable" : "reusable"));
 const selectedReusable = computed<boolean>({
-  get: () => !!connectOptions.value.reusable,
-  set: (value) => updateConnectOption("reusable", !!value)
+  get: () => !!connectOptions.value[reuseKey.value],
+  set: (value) => updateConnectOption(reuseKey.value, !!value)
 });
 const selectedTokenReusable = computed<boolean>({
   get: () => !!connectOptions.value.token_reusable,
@@ -264,7 +265,7 @@ function onAdvancedFoldLeave(el: Element) {
           </UFormField>
           <UFormField
             v-if="flags.reusable"
-            :label="t('Setting.RdpFileReusable')"
+            :label="props.protocol === 'svnc' ? t('Setting.SvncFileReusable') : t('Setting.RdpFileReusable')"
             :description="t('ConnectionGuide.ReusableHint')"
             :ui="{ ...formFieldUi, root: 'items-center', container: 'mt-0 shrink-0' }"
             orientation="horizontal"

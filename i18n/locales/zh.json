@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "协议",
     "ConnectMethod": "连接方式",
     "OptionalAccount": "账号",
-    "CurrentOnline": "当前在线: {count}"
+    "CurrentOnline": "当前在线: {count}",
+    "DownloadSvncFile": "下载 SVNC 文件"
   },
   "Layout": {
     "Grid": "卡片视图",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "默认审批方式",
     "AiDefaultApprovalHint": "用于新的终端和文件 AI 会话。可在当前会话面板中调整。",
     "AiDefaultExecution": "默认终端执行方式",
-    "AiDefaultExecutionHint": "用于新的终端连接。连接不支持所选方式时使用自动模式。"
+    "AiDefaultExecutionHint": "用于新的终端连接。连接不支持所选方式时使用自动模式。",
+    "SvncFileReusable": "SVNC 文件复用"
   },
   "ConnectMethodType": {
     "BuiltIn": "内置",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "未配置或未找到数据库客户端，请在设置中选择路径",
     "RdpAppFailed": "启动 RDP 客户端失败",
     "VncAppFailed": "启动 VNC 客户端失败",
-    "DbAppFailed": "启动数据库客户端失败"
+    "DbAppFailed": "启动数据库客户端失败",
+    "DownloadSvncFailed": "下载 SVNC 文件失败"
   },
   "AclDialog": {
     "ReviewPartialResult": "通过 {approved} 张工单，未通过 {declined} 张。未通过工单中的资产将跳过。",

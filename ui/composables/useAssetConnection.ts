@@ -31,7 +31,7 @@ export interface ConnectionFormInfo {
   rememberSelection?: boolean;
   preserveStoredSelection?: boolean;
   connectMethod: string;
-  downloadRdp?: boolean;
+  downloadFile?: boolean;
   connectOptions?: RdpGraphics;
 
   accountId?: string;
@@ -265,7 +265,11 @@ export function useAssetConnection() {
       throw error;
     }
 
-    if (!normalized.preserveStoredSelection && !normalized.downloadRdp) {
+    if (!normalized.preserveStoredSelection && !normalized.downloadFile) {
+      if (normalized.connectOptions?.svnc_file_reusable !== undefined) {
+        normalized.connectOptions = { ...normalized.connectOptions };
+        delete normalized.connectOptions.svnc_file_reusable;
+      }
       saveConnectionPreference(asset, normalized);
       if (normalized.rememberSelection !== false) {
         saveConnectionInfo(asset, normalized);
@@ -287,7 +291,7 @@ export function useAssetConnection() {
       savePersonalCredential: normalized.savePersonalCredential,
       dynamicPassword: normalized.dynamicPassword,
       connectMethod: normalized.connectMethod,
-      downloadRdp: normalized.downloadRdp,
+      downloadFile: normalized.downloadFile,
       connectOptions: normalized.connectOptions,
       tabId: normalized.tabId,
       aclBatchId: normalized.aclBatchId,

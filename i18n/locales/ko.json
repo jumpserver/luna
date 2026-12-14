@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "프로토콜",
     "ConnectMethod": "연결 방식",
     "OptionalAccount": "계정",
-    "CurrentOnline": "현재 온라인: {count}"
+    "CurrentOnline": "현재 온라인: {count}",
+    "DownloadSvncFile": "SVNC 파일 다운로드"
   },
   "Layout": {
     "Grid": "그리드 보기",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "기본 승인 모드",
     "AiDefaultApprovalHint": "새 터미널 및 파일 AI 세션에 적용됩니다. 세션 패널에서 변경할 수 있습니다.",
     "AiDefaultExecution": "기본 터미널 실행 모드",
-    "AiDefaultExecutionHint": "새 터미널 연결에 적용됩니다. 지원되지 않는 모드는 자동으로 전환됩니다."
+    "AiDefaultExecutionHint": "새 터미널 연결에 적용됩니다. 지원되지 않는 모드는 자동으로 전환됩니다.",
+    "SvncFileReusable": "SVNC 파일 재사용"
   },
   "ConnectMethodType": {
     "BuiltIn": "내장",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "설정된 데이터베이스 애플리케이션이 없거나 찾을 수 없습니다. 설정에서 실행 파일 경로를 지정하세요.",
     "RdpAppFailed": "RDP 애플리케이션을 시작하지 못했습니다.",
     "VncAppFailed": "VNC 애플리케이션을 시작하지 못했습니다.",
-    "DbAppFailed": "데이터베이스 애플리케이션을 시작하지 못했습니다."
+    "DbAppFailed": "데이터베이스 애플리케이션을 시작하지 못했습니다.",
+    "DownloadSvncFailed": "SVNC 파일을 다운로드하지 못했습니다"
   },
   "AclDialog": {
     "SendMfaCode": "코드 전송",
