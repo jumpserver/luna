@@ -258,6 +258,8 @@ describe("sftp right-panel compact mode", () => {
   it("exposes a replayable tour in the global files workspace", () => {
     expect(fileManagementIndex).toContain(':start-tour="sftpTour.start"');
     expect(fileManagementIndex).toContain("sftpTour.scheduleOnce");
+    expect(fileManagementIndex).toContain("blocked: () => hasOpenModal.value");
+    expect(fileManagementIndex).toContain("sftpTour.destroy()");
     expect(globalWorkspaceComponent).toContain("startTour: () => void");
     expect(globalWorkspaceComponent).toContain('data-sftp-tour="remote-connect"');
     expect(globalWorkspaceComponent).toContain("koko.fileManagement.featureTour");
