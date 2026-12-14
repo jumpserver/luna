@@ -11,6 +11,7 @@ import {
 } from "#koko/composables/sftp/useFileAiSessions";
 import { compactSftpCacheIdentity, nextSftpSessionCache } from "~/components/RightPanel/sftpSessionCache";
 import SftpSessionInline from "~/components/RightPanel/sftpSessionInline.vue";
+import { useAssetTree, useAssetTreeSearch } from "~/composables/useAssetTree";
 import { SFTP_FILE_MANAGER_VALUE } from "~/composables/useConnectMethods";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -19,14 +20,12 @@ const { addErrorToast } = useErrorToast();
 const { activePaneId, activeTab, tabs } = useWorkspaceTabs();
 const { open: rightPanelOpen, activeTab: rightPanelTab } = useRightPanel();
 const { getSessionDetails } = useWorkspaceSessionDetails();
-const { fetchTree, treeNodeToAsset } = useAssetTree();
+const { treeNodeToAsset } = useAssetTree();
 const { displayUser, handleAssetConnection } = useAssetAction();
 const userInfoStore = useUserInfoStore();
 const { loggedIn, currentAccountId, currentUser } = storeToRefs(userInfoStore);
 
 const search = ref("");
-const searchLoading = ref(false);
-const searchNodes = ref<AssetTreeNode[]>([]);
 const selectedAsset = ref<AssetItem | null>(null);
 const connecting = ref(false);
 const searchPayload = ref<Record<string, unknown> | null>(null);
@@ -137,23 +136,16 @@ const reportError = (error: unknown) => {
   });
 };
 
-const searchAssets = useDebounceFn(async (keyword: string) => {
-  if (!keyword.trim() || !loggedIn.value) {
-    searchNodes.value = [];
-    return;
+const searchEnabled = computed(() => sftpTabVisible.value && showSearch.value && !searchTab.value);
+const { nodes: searchNodes, loading: searchLoading } = useAssetTreeSearch(
+  () => search.value,
+  {
+    onError: (_query, error) => reportError(error)
+  },
+  {
+    enabled: () => searchEnabled.value
   }
-
-  searchLoading.value = true;
-  try {
-    searchNodes.value = await fetchTree("search", undefined, keyword.trim());
-  } catch (error) {
-    reportError(error);
-  } finally {
-    searchLoading.value = false;
-  }
-}, 250);
-
-watch(search, (value) => searchAssets(value));
+);
 
 const selectAsset = (node: AssetTreeNode) => {
   if (node.isParent || node.chkDisabled) return;
@@ -206,6 +198,7 @@ function clearSearchSession() {
   searchPayload.value = null;
   selectedAsset.value = null;
   searchError.value = "";
+  search.value = "";
 }
 watch([currentAccountId, () => currentUser.value?.userId, () => currentUser.value?.site], clearSearchSession);
 watch(loggedIn, (value) => {

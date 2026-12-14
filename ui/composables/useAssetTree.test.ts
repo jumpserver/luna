@@ -169,9 +169,9 @@ describe("asset tree search", () => {
   const onResults = vi.fn();
   const onError = vi.fn();
 
-  const startSearch = (initialQuery = "production") => {
+  const startSearch = (initialQuery = "production", options?: { enabled?: () => boolean }) => {
     const query = ref(initialQuery);
-    const search = scope.run(() => useAssetTreeSearch(() => query.value, { onResults, onError }))!;
+    const search = scope.run(() => useAssetTreeSearch(() => query.value, { onResults, onError }, options))!;
     return { query, ...search };
   };
 
@@ -308,6 +308,49 @@ describe("asset tree search", () => {
 
     expect(onResults).not.toHaveBeenCalled();
     expect(search.nodes.value).toEqual([]);
+  });
+
+  it("cancels pending and in-flight searches while disabled and resumes when re-enabled", async () => {
+    const enabled = ref(true);
+    const firstRequest = Promise.withResolvers<unknown>();
+    getAuthorizedAssets.mockReturnValueOnce(firstRequest.promise);
+    const search = startSearch("production", { enabled: () => enabled.value });
+
+    enabled.value = false;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).not.toHaveBeenCalled();
+    expect(search.loading.value).toBe(false);
+
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledOnce();
+    expect(search.loading.value).toBe(true);
+
+    enabled.value = false;
+    await nextTick();
+    expect(search.loading.value).toBe(false);
+
+    firstRequest.resolve({ results: [{ id: "stale-asset" }], next: "/next" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getAuthorizedAssets).toHaveBeenCalledOnce();
+    expect(search.nodes.value).toEqual([]);
+
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledTimes(2);
+    expect(search.nodes.value).toMatchObject([{ id: "asset-1" }]);
+    expect(search.loading.value).toBe(false);
+
+    enabled.value = false;
+    await nextTick();
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledTimes(2);
+    expect(search.nodes.value).toMatchObject([{ id: "asset-1" }]);
   });
 
   it("requests and preserves platform icons and connection fields across search pages", async () => {

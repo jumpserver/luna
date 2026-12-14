@@ -40,7 +40,7 @@ onUnmounted(() => {
   <USlideover
     id="drawer-inner-target"
     v-model:open="drawerOpen"
-    :ui="{ content: 'w-full max-w-[min(800px,90vw)] min-w-[600px]' }"
+    :ui="{ content: 'w-full max-w-[min(800px,90vw)] min-w-[min(600px,90vw)]' }"
   >
     <template #header>
       <div class="flex w-full items-center justify-between gap-3">
