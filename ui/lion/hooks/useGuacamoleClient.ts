@@ -226,7 +226,10 @@ export function useGuacamoleClient(
   let directoryTimer: ReturnType<typeof setTimeout> | undefined;
   let directoryRevision = 0;
   const currentGuacFsObject = shallowRef<Guacamole.Object | null>(null);
-  const pendingUploads = new Map<Guacamole.OutputStream, () => void>();
+  const pendingUploads = new Map<
+    Guacamole.OutputStream,
+    { cancel: () => void; progress: (confirmed: number, total: number) => void }
+  >();
   const rejectedSftpOpens = new Set<string>();
   const getApiUrl = (path: string) => {
     const target = withLionUrl(`/api${path}`, toValue(endpointUrl) || window.location.origin);
@@ -260,7 +263,7 @@ export function useGuacamoleClient(
   );
 
   function closeFileSystem() {
-    for (const cancel of pendingUploads.values()) cancel();
+    for (const upload of pendingUploads.values()) upload.cancel();
     pendingUploads.clear();
     rejectedSftpOpens.clear();
     clearTimeout(directoryTimer);
@@ -613,6 +616,15 @@ export function useGuacamoleClient(
     }
     if (!dataObj || typeof dataObj !== "object") return;
     switch (event) {
+      case "upload_progress": {
+        const { stream_index: index, confirmed_bytes: confirmed, total_bytes: total } = dataObj;
+        if (!Number.isSafeInteger(total) || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total)
+          break;
+        for (const [stream, upload] of pendingUploads) {
+          if (String(stream.index) === index) upload.progress(confirmed, total);
+        }
+        break;
+      }
       case "session_pause": {
         const msg = `${dataObj.user} ${t("PauseSession")}`;
         toast.add({ id: "session-state", title: msg, color: "info" });
@@ -1074,7 +1086,7 @@ export function useGuacamoleClient(
     file: File,
     object: Guacamole.Object,
     streamName: string,
-    progressCallback: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void
+    progressCallback: (percentage: number) => void
   ): Promise<void> => {
     const client = guaClient.value;
     const tunnel = guaTunnel.value;
@@ -1083,13 +1095,21 @@ export function useGuacamoleClient(
     }
     const uuid = tunnel.uuid;
     const stream = object.createOutputStream(file.type, streamName);
+    // Older Koko versions only report progress through the HTTP request.
+    const uploadWeight = sessionObject.value.upload_progress === true ? 50 : 100;
     return new Promise<void>((resolve, reject) => {
       // A closed tunnel may never acknowledge the open or finish the HTTP upload.
       const xhr = new XMLHttpRequest();
-      pendingUploads.set(stream, () => {
-        stream.onack = null;
-        reject(new DOMException("Session disconnected", "AbortError"));
-        xhr.abort();
+      pendingUploads.set(stream, {
+        cancel() {
+          stream.onack = null;
+          reject(new DOMException("Session disconnected", "AbortError"));
+          xhr.abort();
+        },
+        progress(confirmed, total) {
+          if (xhr.readyState === XMLHttpRequest.UNSENT || total !== file.size || total === 0) return;
+          progressCallback(uploadWeight + (confirmed / total) * (100 - uploadWeight));
+        }
       });
       stream.onack = function beginUpload(status) {
         // Notify of any errors from the Guacamole server
@@ -1098,12 +1118,7 @@ export function useGuacamoleClient(
           reject(withErrorDetails(status.message || "Guacamole server rejected upload", { status }));
           return;
         }
-        const uploadToStream = function uploadStream(
-          tunnelId: string,
-          stream: Guacamole.OutputStream,
-          file: File,
-          progressCallback: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void
-        ) {
+        const uploadToStream = function uploadStream(tunnelId: string, stream: Guacamole.OutputStream, file: File) {
           // Build upload URL
           const url = getApiUrl(
             `/tunnels/${encodeURIComponent(tunnelId)}/streams/${encodeURIComponent(stream.index)}/${encodeURIComponent(
@@ -1112,11 +1127,9 @@ export function useGuacamoleClient(
           );
           xhr.withCredentials = true;
           // Invoke provided callback if upload tracking is supported
-          if (progressCallback && xhr.upload) {
-            xhr.upload.addEventListener("progress", (e) => {
-              progressCallback(e);
-            });
-          }
+          xhr.upload.addEventListener("progress", (e) => {
+            if (e.lengthComputable && e.total > 0) progressCallback((e.loaded / e.total) * uploadWeight);
+          });
           // Resolve/reject promise once upload has stopped
           xhr.onreadystatechange = () => {
             // Ignore state changes prior to completion
@@ -1146,7 +1159,7 @@ export function useGuacamoleClient(
           xhr.send(fd);
         };
         // Begin upload
-        uploadToStream(uuid, stream, file, progressCallback);
+        uploadToStream(uuid, stream, file);
         // Ignore all further acks
         stream.onack = null;
       };
@@ -1199,10 +1212,8 @@ export function useGuacamoleClient(
 
     const streamName = `${folder.streamName}/${sanitizeFilename(file.name).replace(/:+/g, "_")}`;
 
-    const progressCallback = (e: ProgressEvent<XMLHttpRequestEventTarget>) => {
-      if (e.lengthComputable && e.total > 0) {
-        options.file.percentage = Math.min(99, (e.loaded / e.total) * 100);
-      }
+    const progressCallback = (percentage: number) => {
+      file.percentage = Math.max(file.percentage ?? 0, Math.min(99, percentage));
     };
 
     try {
