@@ -16,7 +16,7 @@ const controller = computed(() => getLionWorkspaceSession(activeSessionId.value)
     <FileManager
       compact
       class="h-full"
-      :loading="controller.fileSystemLoading.value"
+      :directory-state="controller.directoryState.value"
       :files="controller.currentFolderFiles.value"
       :name="controller.driverName.value"
       :folder="controller.currentFolder.value"

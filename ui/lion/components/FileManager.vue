@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import type { DirectoryState } from "@/lion/hooks/useGuacamoleClient";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
 import { useElementSize } from "@vueuse/core";
 import prettyBytes from "pretty-bytes";
@@ -17,7 +18,7 @@ const props = defineProps<{
   files: RowData[];
   name: string;
   folder: any;
-  loading: boolean;
+  directoryState: DirectoryState;
   displayUploadingFiles: LionUploadFileInfo[];
   downloadDisabled?: boolean;
   uploadDisabled?: boolean;
@@ -96,6 +97,7 @@ const dataList = computed(() => {
   );
 });
 
+const loading = computed(() => props.directoryState === "loading");
 const disabledBack = computed(() => !props.folder?.parent);
 const disabledForward = computed(() => storeBackFolders.value.length === 0);
 const totalHeight = computed(() => dataList.value.length * ROW_HEIGHT);
@@ -347,6 +349,16 @@ onUnmounted(() => {
               <USkeleton class="h-3" :class="row % 3 === 0 ? 'w-2/5' : row % 2 === 0 ? 'w-3/5' : 'w-1/2'" />
             </div>
           </div>
+          <UEmpty
+            v-else-if="directoryState === 'unavailable'"
+            role="status"
+            class="px-4 py-8"
+            icon="i-lucide-folder-lock"
+            size="sm"
+            variant="naked"
+            :title="t('FileListUnavailable')"
+            :description="uploadDisabled ? undefined : t('FileListWriteOnlyHint')"
+          />
           <div v-else-if="!dataList.length" class="grid h-24 place-items-center text-sm text-muted">
             {{ t("Common.NoData") }}
           </div>
@@ -379,6 +391,7 @@ onUnmounted(() => {
         </div>
 
         <div
+          v-if="directoryState !== 'unavailable'"
           class="sftp-file-table__status flex h-8.75 shrink-0 items-center border-t border-(--app-border) bg-(--app-panel-bg) px-3.5 font-ui-mono text-[10.5px] text-(--app-muted)"
         >
           {{ t("koko.fileManagement.items", { count: dataList.length }) }}

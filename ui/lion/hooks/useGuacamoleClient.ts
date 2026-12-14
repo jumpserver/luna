@@ -2,9 +2,9 @@ import type { SessionShareOnlineUser } from "@jumpserver/connectors-core";
 import type { MaybeRefOrGetter } from "vue";
 import type { LionUploadCustomRequestOptions } from "@/lion/types/upload";
 import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
-import { useDebounceFn, useEventListener } from "@vueuse/core";
-
 import Guacamole from "@jumpserver/guacamole";
+
+import { useDebounceFn, useEventListener } from "@vueuse/core";
 import { computed, ref, shallowRef, toValue, watch } from "vue";
 import { LUNA_MESSAGE_TYPE } from "@/lion/types/postmessage.type";
 import { withLionUrl } from "@/lion/utils/base";
@@ -124,6 +124,8 @@ const withErrorDetails = (message: string, details: Record<string, unknown> = {}
   return Object.assign(new Error(message), details);
 };
 
+export type DirectoryState = "loading" | "ready" | "unavailable";
+
 export interface GuacamoleFile {
   mimetype?: string;
   streamName?: string;
@@ -177,7 +179,6 @@ export function useGuacamoleClient(
   const guaClient = shallowRef<Guacamole.Client | null>(null);
   const guaTunnel = shallowRef<Guacamole.WebSocketTunnel | null>(null);
   const guaDisplay = shallowRef<Guacamole.Display | null>(null);
-  const fsObject = shallowRef<Guacamole.Object | null>(null);
   const driverName = ref<string>("");
   // Guacamole tunnel state code (0-5). Kept as a code so it doubles as the
   // internal state machine (e.g. "Disconnected" == 5) while the UI renders a
@@ -219,11 +220,10 @@ export function useGuacamoleClient(
   let inputCleanup: (() => void) | null = null;
   let keyboardListening = false;
   const currentFolderFiles = ref<GuacamoleFile[]>([]);
-  const current_files = ref<Record<string, GuacamoleFile>>({});
   const currentFolder = ref<GuacamoleFile | null>(null);
-  const currentFolderObject = shallowRef<Guacamole.Object | GuacamoleFile | null>(null);
-  const fileFsLoading = ref(false);
-  const enableFilesystem = ref(false);
+  const directoryState = ref<DirectoryState>("ready");
+  let directoryTimer: ReturnType<typeof setTimeout> | undefined;
+  let directoryRevision = 0;
   const currentGuacFsObject = shallowRef<Guacamole.Object | null>(null);
   const rejectedSftpOpens = new Set<string>();
   const getApiUrl = (path: string) => {
@@ -258,6 +258,13 @@ export function useGuacamoleClient(
   function disconnectGuaclient() {
     connectGeneration += 1;
     rejectedSftpOpens.clear();
+    clearTimeout(directoryTimer);
+    directoryRevision++;
+    currentGuacFsObject.value = null;
+    currentFolder.value = null;
+    currentFolderFiles.value = [];
+    directoryState.value = "ready";
+    driverName.value = "";
     clearPermissionWarning();
     inputCleanup?.();
     inputCleanup = null;
@@ -889,11 +896,24 @@ export function useGuacamoleClient(
       return;
     }
 
-    enableFilesystem.value = true;
-    fsObject.value = obj;
-    currentFolderObject.value = obj;
     driverName.value = t(name);
     currentGuacFsObject.value = obj;
+    currentFolderFiles.value = [];
+    // guacd can omit the body entirely when SFTP denies listing. Dispatch indexes
+    // by path so retries don't queue behind callbacks that will never run.
+    const onbody = obj.onbody;
+    obj.onbody = (stream, mimetype, path) => {
+      if (mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
+        onbody?.(stream, mimetype, path);
+        return;
+      }
+      const folder = currentFolder.value;
+      if (obj !== currentGuacFsObject.value || !folder || path !== folder.streamName) {
+        stream.sendAck("Directory no longer requested", Guacamole.Status.Code.RESOURCE_CLOSED);
+        return;
+      }
+      readDirectory(stream, folder, path);
+    };
     const defaultFolder: GuacamoleFile = {
       mimetype: Guacamole.Object.STREAM_INDEX_MIMETYPE,
       streamName: Guacamole.Object.ROOT_STREAM,
@@ -902,7 +922,6 @@ export function useGuacamoleClient(
       name: t(name),
       parent: null
     };
-    currentFolder.value = defaultFolder;
     handleFolderOpen(defaultFolder);
   }
 
@@ -925,44 +944,72 @@ export function useGuacamoleClient(
     }; // 重新请求音频流
   }
 
+  function waitForDirectory() {
+    clearTimeout(directoryTimer);
+    directoryState.value = "loading";
+    // A slow listing may still arrive after the UI stops waiting.
+    directoryTimer = setTimeout(() => {
+      currentFolderFiles.value = [];
+      directoryState.value = "unavailable";
+    }, 5000);
+  }
+
   function handleFolderOpen(row: GuacamoleFile | null) {
-    if (!row || !row.is_dir) {
-      console.warn("Cannot open folder, row is not a directory:", row);
-      return;
-    }
+    const fs = currentGuacFsObject.value;
+    if (!fs || !row?.is_dir || !row.streamName) return;
+    if (currentFolder.value?.streamName !== row.streamName) currentFolderFiles.value = [];
     currentFolder.value = row;
-    currentFolderObject.value = row;
-    fileFsLoading.value = true;
-    RefreshFileSystem(currentGuacFsObject.value, row)
-      .then((files) => {
-        current_files.value = files;
-        currentFolderFiles.value = [];
-        for (const [fileName, file] of Object.entries(files)) {
-          currentFolderFiles.value.push({
-            name: fileName,
-            type: file.type,
-            is_dir: file.type === "DIRECTORY",
-            mimetype: file.mimetype,
-            streamName: file.streamName,
-            parent: row
+    directoryRevision++;
+    waitForDirectory();
+    fs.requestInputStream(row.streamName);
+  }
+
+  function readDirectory(stream: Guacamole.InputStream, folder: GuacamoleFile, path: string) {
+    const revision = ++directoryRevision;
+    const reader = new Guacamole.JSONReader(stream);
+    waitForDirectory();
+    reader.onprogress = () => {
+      if (revision !== directoryRevision) {
+        stream.sendAck("Directory no longer requested", Guacamole.Status.Code.RESOURCE_CLOSED);
+        return;
+      }
+      waitForDirectory();
+      stream.sendAck("Received", Guacamole.Status.Code.SUCCESS);
+    };
+    reader.onend = () => {
+      if (revision !== directoryRevision) return;
+      clearTimeout(directoryTimer);
+      try {
+        const index = reader.getJSON();
+        if (!index || typeof index !== "object" || Array.isArray(index)) {
+          throw new Error("Invalid Guacamole directory stream index");
+        }
+        const prefix = path.endsWith("/") ? path : `${path}/`;
+        const files: GuacamoleFile[] = [];
+        for (const [streamName, mimetype] of Object.entries(index)) {
+          if (typeof mimetype !== "string") throw new Error("Invalid Guacamole directory stream mimetype");
+          if (!streamName.startsWith(prefix)) continue;
+          const isDir = mimetype === Guacamole.Object.STREAM_INDEX_MIMETYPE;
+          files.push({
+            name: streamName.slice(prefix.length),
+            type: isDir ? FileType.DIRECTORY : FileType.NORMAL,
+            is_dir: isDir,
+            mimetype,
+            streamName,
+            parent: folder
           });
         }
-        currentFolderFiles.value.sort((a: GuacamoleFile, b: GuacamoleFile) => {
-          if (a.is_dir && !b.is_dir) {
-            return -1; // Directories first
-          } else if (!a.is_dir && b.is_dir) {
-            return 1; // Files after directories
-          }
-          return a.name.localeCompare(b.name); // Sort alphabetically
-        });
-      })
-      .catch((error: any) => {
+        currentFolderFiles.value = files.sort((a, b) =>
+          a.is_dir === b.is_dir ? a.name.localeCompare(b.name) : a.is_dir ? -1 : 1
+        );
+        directoryState.value = "ready";
+      } catch (error) {
         console.error("Error refreshing folder:", error);
-        message.error(`${t("FileSystemError")}: ${error.message}`);
-      })
-      .finally(() => {
-        fileFsLoading.value = false;
-      });
+        currentFolderFiles.value = [];
+        directoryState.value = "unavailable";
+      }
+    };
+    stream.sendAck("Ready", Guacamole.Status.Code.SUCCESS);
   }
 
   function clientFileReceived(stream: Guacamole.InputStream, _mimetype: string, filename: string) {
@@ -1185,94 +1232,6 @@ export function useGuacamoleClient(
     }
   }
 
-  function RefreshFileSystem(
-    guacFsObject: Guacamole.Object | null,
-    file: GuacamoleFile
-  ): Promise<Record<string, GuacamoleFile>> {
-    if (!guacFsObject || !guacFsObject.requestInputStream || !file) {
-      return Promise.reject(new Error("Guacamole guacFsObject is not initialized"));
-    }
-    const streamName = file.streamName;
-    if (!streamName) return Promise.reject(new Error("Guacamole file stream name is missing"));
-    return new Promise<Record<string, GuacamoleFile>>((resolve, reject) => {
-      // Do not attempt to refresh the contents of directories
-      if (file.mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
-        reject(new Error(`Cannot refresh contents of file: ${file.name}`));
-        return;
-      }
-      // Request contents of given file
-      guacFsObject.requestInputStream(streamName, (stream, mimetype) => {
-        // Ignore stream if mimetype is wrong
-        if (mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
-          stream.sendAck("Unexpected mimetype", Guacamole.Status.Code.UNSUPPORTED);
-          reject(new Error(`Unexpected mimetype: ${mimetype} for file: ${file.name}`));
-          return;
-        }
-
-        // Signal server that data is ready to be received
-        stream.sendAck("Ready", Guacamole.Status.Code.SUCCESS);
-
-        // Read stream as JSON
-        const reader = new Guacamole.JSONReader(stream);
-
-        // Acknowledge received JSON blobs
-        reader.onprogress = function onprogress() {
-          stream.sendAck("Received", Guacamole.Status.Code.SUCCESS);
-        };
-
-        // Reset contents of directory
-        reader.onend = function jsonReady() {
-          // Empty contents
-          const files: Record<string, GuacamoleFile> = {};
-
-          // Determine the expected filename prefix of each stream
-          let expectedPrefix = streamName;
-          if (expectedPrefix.charAt(expectedPrefix.length - 1) !== "/") {
-            expectedPrefix += "/";
-          }
-
-          // For each received stream name
-          let mimetypes: unknown;
-          try {
-            mimetypes = reader.getJSON();
-          } catch (error) {
-            reject(withErrorDetails("Error reading JSON from Guacamole stream", { cause: error }));
-            return;
-          }
-          if (!mimetypes || typeof mimetypes !== "object" || Array.isArray(mimetypes)) {
-            reject(new Error("Invalid Guacamole directory stream index"));
-            return;
-          }
-          for (const [name, mimetype] of Object.entries(mimetypes)) {
-            if (typeof mimetype !== "string") {
-              reject(new Error("Invalid Guacamole directory stream mimetype"));
-              return;
-            }
-            // Assert prefix is correct
-            if (name.substring(0, expectedPrefix.length) !== expectedPrefix) {
-              continue;
-            }
-
-            // Extract filename from stream name
-            const filename = name.substring(expectedPrefix.length);
-            // Deduce type from mimetype
-            const type = mimetype === Guacamole.Object.STREAM_INDEX_MIMETYPE ? FileType.DIRECTORY : FileType.NORMAL;
-
-            // Add file entry
-            files[filename] = {
-              mimetype,
-              streamName: name,
-              type,
-              parent: file,
-              name: filename
-            };
-          }
-          resolve(files);
-        };
-      });
-    });
-  }
-
   const sendInputActive = () => {
     if (!guaTunnel.value) {
       return;
@@ -1312,7 +1271,6 @@ export function useGuacamoleClient(
     handleFolderOpen,
     clientFileReceived,
     onclipboard,
-    RefreshFileSystem,
     loading,
     resizeGuaScale,
     sendKeyEvent,
@@ -1324,7 +1282,7 @@ export function useGuacamoleClient(
     driverName,
     currentFolder,
     currentFolderFiles,
-    fileFsLoading,
+    directoryState,
     currentGuacFsObject,
     remoteClipboardText,
     clipboardPasteTextLimit,

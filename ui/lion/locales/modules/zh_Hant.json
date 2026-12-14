@@ -114,5 +114,7 @@
   "AutoPasteOnClick": "點擊時自動貼上",
   "FileUploadPermissionDenied": "上傳失敗，目標目錄無寫入權限，請檢查伺服器的檔案傳輸設定。",
   "FileUploadDirectoryNotFound": "上傳失敗，目標目錄不存在。",
-  "FileUploadFailedRetry": "檔案上傳失敗，請稍後再試。"
+  "FileUploadFailedRetry": "檔案上傳失敗，請稍後再試。",
+  "FileListUnavailable": "無法查看檔案清單",
+  "FileListWriteOnlyHint": "如果目錄為唯寫，仍可直接上傳檔案。"
 }
