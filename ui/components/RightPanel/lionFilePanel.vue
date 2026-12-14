@@ -12,7 +12,10 @@ const controller = computed(() => getLionWorkspaceSession(activeSessionId.value)
 </script>
 
 <template>
-  <div v-if="controller?.driverName.value" class="h-full min-h-0 overflow-hidden">
+  <div v-if="controller?.disconnected.value" class="grid h-full place-items-center p-4 text-center">
+    <UEmpty icon="i-lucide-unplug" size="sm" variant="naked" :title="t('ConnectError.SessionClosed')" />
+  </div>
+  <div v-else-if="controller?.driverName.value" class="h-full min-h-0 overflow-hidden">
     <FileManager
       compact
       class="h-full"

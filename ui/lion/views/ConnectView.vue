@@ -5,7 +5,7 @@ import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
 import type { ConnectorSessionContext } from "~/shared/connectors/types/session";
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 import { useDebounceFn } from "@vueuse/core";
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSftpTransferUi } from "#koko/composables/sftp/useSftpTransferUi";
 import Osk from "@/lion/components/Osk.vue";
@@ -19,7 +19,11 @@ import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
 import { getUploadErrorMessage } from "@/lion/utils/status";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
-import { registerLionWorkspaceSession } from "@/lion/workspaces/useLionWorkspaceSessionRegistry";
+import {
+  closeLionUploads,
+  registerLionWorkspaceSession,
+  useLionUploadHistory
+} from "@/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { getLunaPreferences } from "~/composables/useApiRequest";
 import { useSettingManager } from "~/composables/useSettingManager";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -31,7 +35,7 @@ const emit = defineEmits<{
   disconnected: [message: string, details?: GuacamoleConnectionErrorDetails, dismissible?: boolean];
 }>();
 
-const { activePaneId, setActivePane } = useWorkspaceTabs();
+const { activePaneId, setActivePane, tabs } = useWorkspaceTabs();
 const isInputActive = () => !props.tabId || activePaneId.value === props.tabId;
 const activateInputPane = () => {
   if (props.tabId) setActivePane(props.tabId);
@@ -54,6 +58,7 @@ const {
   guaDisplay,
   connectToGuacamole,
   connectStatus,
+  disconnected,
   connectionError,
   connectionErrorDetails,
   connectStatusLabel,
@@ -120,7 +125,8 @@ interface UploadItem {
 
 const uploadingFiles = ref<Array<UploadItem>>([]);
 const isUploading = ref(false);
-const displayUploadingFiles = ref<Array<LionUploadFileInfo>>([]);
+const pane = tabs.value.flatMap((tab) => tab.panes).find((item) => item.id === props.tabId);
+const displayUploadingFiles = useLionUploadHistory(pane);
 const showOsk = ref<boolean>(false);
 const clipboardDraft = ref("");
 const showRemoteClipboard = ref(false);
@@ -171,16 +177,12 @@ const refreshConnectTicket = async () => {
 };
 
 const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder: any) => {
+  if (disconnected.value) return;
   if (action_permission.value && !action_permission.value.enable_upload) {
     toast.add({ title: `${t("koko.actions.upload")} ${t("NoPermission")}`, color: "warning" });
     return;
   }
-  try {
-    await refreshConnectTicket();
-  } catch (error) {
-    addErrorToast({ title: error instanceof Error ? error.message : String(error) });
-    return;
-  }
+  if (!currentGuacFsObject.value) return;
   const item = { uploadOptions: options, folder: folder || currentFolder.value };
   options.file.destinationLabel = sessionObject.value?.asset?.name || driverName.value;
   options.file.destinationPath = item.folder?.streamName;
@@ -190,9 +192,8 @@ const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder:
   signalQueued();
   if (isUploading.value) return;
   isUploading.value = true;
-  processUploadQueue().then(() => {
-    if (directoryState.value !== "unavailable") handleFolderOpen(currentFolder.value);
-  });
+  await processUploadQueue();
+  if (directoryState.value !== "unavailable") handleFolderOpen(currentFolder.value);
 };
 
 const handleRemoveFile = (file: LionUploadFileInfo) => {
@@ -203,6 +204,20 @@ const handleRemoveFile = (file: LionUploadFileInfo) => {
   displayUploadingFiles.value = displayUploadingFiles.value.filter((item) => item.id !== file.id);
 };
 
+function stopUploads() {
+  uploadingFiles.value = [];
+  closeLionUploads(displayUploadingFiles.value);
+}
+
+watch(
+  disconnected,
+  (closed) => {
+    if (closed) stopUploads();
+  },
+  { flush: "sync" }
+);
+onBeforeUnmount(stopUploads);
+
 async function processUploadQueue() {
   while (isUploading.value && uploadingFiles.value.length > 0) {
     const uploadItem = uploadingFiles.value.shift();
@@ -212,9 +227,12 @@ async function processUploadQueue() {
     try {
       uploadOptions.file.status = "uploading";
       await refreshConnectTicket();
+      if (!currentGuacFsObject.value) break;
       await uploadFile(uploadOptions, folder);
+      if (!currentGuacFsObject.value) break;
       uploadOptions.file.status = "finished";
     } catch (error) {
+      if (!currentGuacFsObject.value) break;
       uploadOptions.file.status = "error";
       const msg = getUploadErrorMessage(error, t);
       uploadOptions.file.error = msg;
@@ -378,7 +396,7 @@ const handleScreenKeyboard = (name: "keydown" | "keyup", keysym: number) => {
 };
 
 const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFile["streamName"] }) => {
-  if (!file?.streamName) return;
+  if (!currentGuacFsObject.value || !file?.streamName) return;
   if (action_permission.value && !action_permission.value.enable_download) {
     toast.add({ title: t("FileDownloadDenied"), color: "warning" });
     return;
@@ -439,6 +457,7 @@ const shareAdapter = useLionSessionShareAdapter({
 
 const controller = {
   actionPermission: action_permission,
+  disconnected,
   autoFit,
   clipboardDraft,
   clipboardPasteTextLimit,

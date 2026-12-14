@@ -184,6 +184,7 @@ export function useGuacamoleClient(
   // internal state machine (e.g. "Disconnected" == 5) while the UI renders a
   // localized label via connectStatusLabel.
   const connectStatus = ref(1);
+  const disconnected = computed(() => connectStatus.value >= 4);
   const connectionError = shallowRef("");
   const connectionErrorDetails = shallowRef<GuacamoleConnectionErrorDetails>();
   const CONNECT_STATUS_KEYS: Record<number, string> = {
@@ -225,6 +226,7 @@ export function useGuacamoleClient(
   let directoryTimer: ReturnType<typeof setTimeout> | undefined;
   let directoryRevision = 0;
   const currentGuacFsObject = shallowRef<Guacamole.Object | null>(null);
+  const pendingUploads = new Map<Guacamole.OutputStream, () => void>();
   const rejectedSftpOpens = new Set<string>();
   const getApiUrl = (path: string) => {
     const target = withLionUrl(`/api${path}`, toValue(endpointUrl) || window.location.origin);
@@ -248,15 +250,18 @@ export function useGuacamoleClient(
   }
 
   watch(
-    connectStatus,
-    (state) => {
-      if (state >= 4) clearPermissionWarning();
+    disconnected,
+    (closed) => {
+      if (!closed) return;
+      clearPermissionWarning();
+      closeFileSystem();
     },
     { flush: "sync" }
   );
 
-  function disconnectGuaclient() {
-    connectGeneration += 1;
+  function closeFileSystem() {
+    for (const cancel of pendingUploads.values()) cancel();
+    pendingUploads.clear();
     rejectedSftpOpens.clear();
     clearTimeout(directoryTimer);
     directoryRevision++;
@@ -264,6 +269,12 @@ export function useGuacamoleClient(
     currentFolder.value = null;
     currentFolderFiles.value = [];
     directoryState.value = "ready";
+  }
+
+  function disconnectGuaclient() {
+    connectGeneration += 1;
+    closeFileSystem();
+    // Keep the Files tab available for the disconnect message until teardown.
     driverName.value = "";
     clearPermissionWarning();
     inputCleanup?.();
@@ -891,6 +902,7 @@ export function useGuacamoleClient(
   }
 
   function onFileSystem(obj: Guacamole.Object, name: string) {
+    if (disconnected.value) return;
     if (!obj || !Guacamole.Object) {
       console.warn("Guacamole file system object or name is not provided.");
       return;
@@ -1013,6 +1025,7 @@ export function useGuacamoleClient(
   }
 
   function clientFileReceived(stream: Guacamole.InputStream, _mimetype: string, filename: string) {
+    if (disconnected.value || !guaTunnel.value) return;
     // Build download URL
     const uuid = guaTunnel.value?.uuid || "";
     const url = getApiUrl(
@@ -1065,12 +1078,19 @@ export function useGuacamoleClient(
   ): Promise<void> => {
     const client = guaClient.value;
     const tunnel = guaTunnel.value;
-    if (!client || !tunnel?.uuid) {
+    if (disconnected.value || !client || !tunnel?.uuid) {
       return Promise.reject(new Error("Guacamole client or tunnel is not initialized"));
     }
     const uuid = tunnel.uuid;
     const stream = object.createOutputStream(file.type, streamName);
     return new Promise<void>((resolve, reject) => {
+      // A closed tunnel may never acknowledge the open or finish the HTTP upload.
+      const xhr = new XMLHttpRequest();
+      pendingUploads.set(stream, () => {
+        stream.onack = null;
+        reject(new DOMException("Session disconnected", "AbortError"));
+        xhr.abort();
+      });
       stream.onack = function beginUpload(status) {
         // Notify of any errors from the Guacamole server
         if (status.isError()) {
@@ -1090,7 +1110,6 @@ export function useGuacamoleClient(
               sanitizeFilename(file.name)
             )}`
           );
-          const xhr = new XMLHttpRequest();
           xhr.withCredentials = true;
           // Invoke provided callback if upload tracking is supported
           if (progressCallback && xhr.upload) {
@@ -1131,7 +1150,7 @@ export function useGuacamoleClient(
         // Ignore all further acks
         stream.onack = null;
       };
-    });
+    }).finally(() => pendingUploads.delete(stream));
   };
 
   const uploadFile = async (options: LionUploadCustomRequestOptions, folder: GuacamoleFile) => {
@@ -1191,7 +1210,7 @@ export function useGuacamoleClient(
       onFinish?.();
       file.percentage = 100;
     } catch (error) {
-      console.error("Error uploading file:", error);
+      if (!disconnected.value && guaClient.value) console.error("Error uploading file:", error);
       onError?.();
       throw error; // 重新抛出异常，让调用者知道上传失败
     }
@@ -1245,6 +1264,7 @@ export function useGuacamoleClient(
     guaDisplay,
     connectToGuacamole,
     connectStatus,
+    disconnected,
     connectionError,
     connectionErrorDetails,
     connectStatusLabel,

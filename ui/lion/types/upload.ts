@@ -1,6 +1,7 @@
 export interface LionUploadFileInfo {
   id: string;
   name: string;
+  size?: number;
   batchId?: string;
   percentage?: number | null;
   type?: string;

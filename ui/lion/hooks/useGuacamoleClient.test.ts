@@ -3,6 +3,44 @@ import { describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 
 describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
+  it.each([false, true])("cancels uploads on session loss (open acknowledged: %s)", async (opened) => {
+    vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {});
+    const abort = vi.spyOn(XMLHttpRequest.prototype, "abort");
+    try {
+      const tunnel = new Guacamole.WebSocketTunnel("ws://localhost/");
+      tunnel.uuid = "test";
+      session.guaTunnel.value = tunnel;
+      session.guaClient.value = new Guacamole.Client(tunnel);
+      session.connectStatus.value = 3;
+      const fs = new Guacamole.Object(session.guaClient.value!, 0);
+      session.onFileSystem(fs, "drive");
+      const pending = session.uploadGuacamoleFile(new File(["test"], "test.txt"), fs, "/test.txt", vi.fn());
+      const ack = () => tunnel.oninstruction!("ack", ["0", "File opened", "0"]);
+      if (opened) ack();
+      session.connectStatus.value = opened ? 4 : 5;
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" });
+      expect(abort).toHaveBeenCalledOnce();
+      if (!opened) ack();
+      expect(send).toHaveBeenCalledTimes(opened ? 1 : 0);
+      session.onFileSystem(fs, "stale");
+      expect(session.driverName.value).toBe("drive");
+      expect(session.currentGuacFsObject.value).toBeNull();
+      expect(session.currentFolder.value).toBeNull();
+      expect(session.currentFolderFiles.value).toEqual([]);
+    } finally {
+      session.disconnectGuaclient();
+      scope.stop();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("ends a silent directory request, accepts a retry and keeps file downloads working", async () => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
