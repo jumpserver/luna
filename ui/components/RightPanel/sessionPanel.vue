@@ -161,7 +161,7 @@ const canShare = computed(() => {
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-y-auto">
+  <div class="session-panel flex h-full min-h-0 flex-col overflow-y-auto">
     <div v-if="!activeSession" class="grid min-h-0 flex-1 place-items-center px-4 text-center">
       <UEmpty
         icon="i-lucide-terminal"
@@ -179,14 +179,14 @@ const canShare = computed(() => {
           variant="ghost"
           size="xs"
           block
-          class="h-8 cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
+          class="min-h-[calc(32*var(--app-ui-unit))] cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
           :aria-label="t('RightPanel.BasicInfo')"
         >
-          <UIcon name="i-lucide-info" class="size-3.5 shrink-0 text-primary" />
+          <UIcon name="i-lucide-info" class="size-(--sidebar-icon-size) shrink-0 text-primary" />
           <span>{{ t("RightPanel.BasicInfo") }}</span>
           <UIcon
             name="i-lucide-chevron-right"
-            class="ml-auto size-3.5 shrink-0 transition-transform duration-150"
+            class="ml-auto size-(--sidebar-icon-size) shrink-0 transition-transform duration-150"
             :class="basicInfoOpen ? 'rotate-90' : ''"
           />
         </UButton>
@@ -195,14 +195,15 @@ const canShare = computed(() => {
           <div class="space-y-3 px-3 pb-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="truncate text-[13px] font-medium text-highlighted">
+                <div class="truncate text-(length:--app-ui-font-size) font-medium text-highlighted">
                   {{ activeSession.assetName }}
                 </div>
-                <div class="truncate font-ui-mono text-[10px] text-muted">
+                <div class="truncate font-ui-mono text-(length:--app-ui-font-2xs) text-muted">
                   {{ activeSession.address }}
                 </div>
               </div>
               <UBadge
+                class="text-(length:--session-badge-font-size) leading-normal"
                 size="xs"
                 :color="
                   activeSession.status === 'connected'
@@ -221,7 +222,7 @@ const canShare = computed(() => {
               <div
                 v-for="row in sessionRows"
                 :key="row.label"
-                class="grid grid-cols-[88px_minmax(0,1fr)] gap-2 text-[11px]"
+                class="grid grid-cols-[min(8em,42%)_minmax(0,1fr)] gap-2 text-(length:--app-ui-font-xs)"
               >
                 <dt class="text-muted">{{ row.label }}</dt>
                 <dd class="min-w-0 truncate text-highlighted">{{ row.value || "-" }}</dd>
@@ -245,39 +246,48 @@ const canShare = computed(() => {
               variant="ghost"
               size="xs"
               block
-              class="h-8 cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
+              class="session-monitor-heading min-h-[calc(32*var(--app-ui-unit))] cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
               :aria-label="t('RightPanel.MonitorInfo')"
             >
-              <UIcon name="i-lucide-activity" class="size-3.5 shrink-0 text-primary" />
+              <UIcon name="i-lucide-activity" class="size-(--sidebar-icon-size) shrink-0 text-primary" />
               <span>{{ t("RightPanel.MonitorInfo") }}</span>
-              <div v-if="metrics" class="ml-auto flex min-w-0 items-center gap-1.5 text-[10px] font-normal text-muted">
-                <UBadge v-if="metricsState?.cached" size="xs" color="neutral" variant="subtle">
+              <div
+                v-if="metrics"
+                class="session-monitor-status ml-auto flex min-w-0 flex-wrap items-center gap-1.5 text-(length:--app-ui-font-2xs) font-normal text-muted"
+              >
+                <UBadge
+                  v-if="metricsState?.cached"
+                  class="text-(length:--session-badge-font-size) leading-normal"
+                  size="xs"
+                  color="neutral"
+                  variant="subtle"
+                >
                   {{ t("RightPanel.MetricsCached") }}
                 </UBadge>
                 <span class="inline-flex shrink-0 items-center gap-1 font-ui-mono">
-                  <UIcon name="i-lucide-radio" class="size-3" />
+                  <UIcon name="i-lucide-radio" class="size-(--sidebar-icon-size-sm)" />
                   Koko {{ metricsState?.latencyMs == null ? "--" : `${metricsState.latencyMs} ms` }}
                 </span>
               </div>
               <UIcon
                 name="i-lucide-chevron-right"
-                class="size-3.5 shrink-0 transition-transform duration-150"
+                class="size-(--sidebar-icon-size) shrink-0 transition-transform duration-150"
                 :class="[metricsOpen ? 'rotate-90' : '', metrics ? '' : 'ml-auto']"
               />
             </UButton>
 
             <template #content>
               <div v-if="metrics" class="space-y-2 px-3 pb-3">
-                <div class="grid grid-cols-2 gap-2 text-[10px] text-muted">
+                <div class="grid grid-cols-2 gap-2 text-(length:--app-ui-font-2xs) text-muted [overflow-wrap:anywhere]">
                   <span class="truncate">{{ metrics.hostname }} · {{ metrics.kernel }}</span>
                   <span class="text-right">
                     {{ metrics.architecture }} · {{ metrics.cpuCores }} CPU · {{ formatUptime(metrics.uptimeSeconds) }}
                   </span>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9em),1fr))] gap-2">
                   <div class="rounded-lg border border-default bg-elevated/40 p-2">
-                    <div class="flex items-center justify-between text-[11px]">
+                    <div class="flex flex-wrap items-center justify-between text-(length:--app-ui-font-xs)">
                       <span class="text-muted">CPU</span>
                       <span class="font-ui-mono font-medium text-highlighted">
                         {{ formatPercent(metrics.cpuPercent) }}
@@ -286,25 +296,25 @@ const canShare = computed(() => {
                     <RightPanelMetricSparkline :primary="cpuHistory" :fixed-max="100" />
                   </div>
                   <div class="rounded-lg border border-default bg-elevated/40 p-2">
-                    <div class="flex items-center justify-between gap-1 text-[11px]">
+                    <div class="flex flex-wrap items-center justify-between gap-1 text-(length:--app-ui-font-xs)">
                       <span class="text-muted">{{ t("RightPanel.MetricsMemory") }}</span>
                       <span class="font-ui-mono font-medium text-highlighted">
                         {{ formatPercent(metrics.memoryPercent) }}
                       </span>
                     </div>
                     <RightPanelMetricSparkline :primary="memoryHistory" :fixed-max="100" />
-                    <div class="truncate text-[9px] text-muted">
+                    <div class="truncate text-[length:calc(9*var(--app-ui-unit))] text-muted">
                       {{ formatBytes(metrics.memoryUsedBytes) }} / {{ formatBytes(metrics.memoryTotalBytes) }}
                     </div>
                   </div>
                 </div>
 
                 <div class="rounded-lg border border-default bg-elevated/40 p-2">
-                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-(length:--app-ui-font-xs)">
                     <span class="text-muted">
                       {{ t("RightPanel.MetricsDisk") }} · {{ formatPercent(metrics.diskPercent) }}
                     </span>
-                    <span class="font-ui-mono text-[10px] text-highlighted">
+                    <span class="font-ui-mono text-(length:--app-ui-font-2xs) text-highlighted">
                       R {{ formatRate(metrics.diskReadBytesPerSecond) }} · W
                       {{ formatRate(metrics.diskWriteBytesPerSecond) }}
                     </span>
@@ -313,9 +323,9 @@ const canShare = computed(() => {
                 </div>
 
                 <div class="rounded-lg border border-default bg-elevated/40 p-2">
-                  <div class="flex items-center justify-between gap-2 text-[11px]">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-(length:--app-ui-font-xs)">
                     <span class="text-muted">{{ t("RightPanel.MetricsNetwork") }}</span>
-                    <span class="font-ui-mono text-[10px] text-highlighted">
+                    <span class="font-ui-mono text-(length:--app-ui-font-2xs) text-highlighted">
                       ↓ {{ formatRate(metrics.networkRxBytesPerSecond) }} · ↑
                       {{ formatRate(metrics.networkTxBytesPerSecond) }}
                     </span>
@@ -326,14 +336,14 @@ const canShare = computed(() => {
 
               <div
                 v-else-if="metricsState?.status === 'unavailable'"
-                class="mx-3 mb-3 flex items-start gap-2 rounded-lg bg-elevated p-2 text-[11px] text-muted"
+                class="mx-3 mb-3 flex items-start gap-2 rounded-lg bg-elevated p-2 text-(length:--app-ui-font-xs) text-muted"
               >
-                <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0" />
+                <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-(--sidebar-icon-size) shrink-0" />
                 <span>{{ metricsState.message || t("RightPanel.MetricsUnavailable") }}</span>
               </div>
 
-              <div v-else class="flex items-center gap-2 px-3 pb-3 text-[11px] text-muted">
-                <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
+              <div v-else class="flex items-center gap-2 px-3 pb-3 text-(length:--app-ui-font-xs) text-muted">
+                <UIcon name="i-lucide-loader-circle" class="size-(--sidebar-icon-size) animate-spin" />
                 {{ t("RightPanel.MetricsLoading") }}
               </div>
             </template>
@@ -345,14 +355,14 @@ const canShare = computed(() => {
               variant="ghost"
               size="xs"
               block
-              class="h-8 cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
+              class="min-h-[calc(32*var(--app-ui-unit))] cursor-pointer justify-start rounded-none px-3 text-xs font-semibold"
               :aria-label="t('RightPanel.ShareInfo')"
             >
-              <UIcon name="i-lucide-share-2" class="size-3.5 shrink-0 text-primary" />
+              <UIcon name="i-lucide-share-2" class="size-(--sidebar-icon-size) shrink-0 text-primary" />
               <span>{{ t("RightPanel.ShareInfo") }}</span>
               <UIcon
                 name="i-lucide-chevron-right"
-                class="ml-auto size-3.5 shrink-0 transition-transform duration-150"
+                class="ml-auto size-(--sidebar-icon-size) shrink-0 transition-transform duration-150"
                 :class="shareInfoOpen ? 'rotate-90' : ''"
               />
             </UButton>
@@ -383,3 +393,25 @@ const canShare = computed(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.session-panel {
+  container-type: inline-size;
+  --text-xs: var(--app-ui-font-sm);
+  --session-badge-font-size: calc(8 * var(--app-ui-unit));
+}
+
+@container (width < 21em) {
+  .session-monitor-heading {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    text-align: start;
+  }
+
+  .session-monitor-status {
+    grid-column: 2 / -1;
+    order: 1;
+    margin-inline-start: 0;
+  }
+}
+</style>

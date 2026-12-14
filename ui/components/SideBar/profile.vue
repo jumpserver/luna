@@ -44,7 +44,7 @@ const downloadCenterUrl = computed(() =>
   import.meta.client ? withWebSitePrefix("/core/download/") : "/core/download/"
 );
 const headerIconButtonClass =
-  "grid size-6 shrink-0 place-items-center rounded-[length:var(--app-radius)] p-0 text-[var(--app-text-secondary)] transition-colors hover:bg-[var(--app-hover-soft)] hover:text-[var(--app-fg)]";
+  "workspace-header-button grid shrink-0 place-items-center rounded-[length:var(--app-radius)] p-0 text-[var(--app-text-secondary)] transition-colors hover:bg-[var(--app-hover-soft)] hover:text-[var(--app-fg)]";
 const headerIconButtonActiveClass = "bg-[var(--app-hover-soft)] text-[var(--app-fg)]";
 
 const desktopLogin = useDesktopLogin();
@@ -374,7 +374,10 @@ onBeforeUnmount(() => {
         @pointerdown="profileOpenedByPointer = true"
         @keydown="profileOpenedByPointer = false"
       >
-        <UIcon :name="loggedIn ? 'i-lucide-circle-user-round' : 'i-lucide-menu'" class="size-4" />
+        <UIcon
+          :name="loggedIn ? 'i-lucide-circle-user-round' : 'i-lucide-menu'"
+          class="size-[calc(16*var(--app-ui-unit))]"
+        />
       </UButton>
     </UTooltip>
 
