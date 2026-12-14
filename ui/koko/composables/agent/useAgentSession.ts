@@ -11,7 +11,8 @@ import type {
 } from "./types";
 import type { EffectScope, Ref } from "vue";
 import { effectScope, reactive, watch } from "vue";
-import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
+import { useAiPreferences } from "~/shared/aiPreferences";
+import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { useDesktopCodexSession } from "./localCodexClient";
 import type { AgentSessionClient } from "./localCodexClient";
@@ -641,7 +642,7 @@ export function useAgentSession(options: AgentSessionOptions): AgentSessionContr
 }
 
 function createAgentSession(options: AgentSessionOptions): AgentSessionController {
-  const enabled = options.enabled || serverWorkspaceAiEnabled;
+  const enabled = options.enabled || workspaceAiEnabled;
   const client = options.client || agentClient;
   const createSse = options.createSse || ((sseOptions) => new DefaultAgentSseConnection(sseOptions));
   const toolResultMaxAttempts = Math.max(1, Math.floor(options.toolResultRetry?.maxAttempts || 4));
@@ -665,6 +666,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     errorCode: "",
     errorText: ""
   });
+  let sessionApprovalMode: AgentApprovalMode | undefined;
   let generation = 0;
   let lifecycleTail = Promise.resolve();
   let attachFlight: { key: string; promise: Promise<void> } | null = null;
@@ -776,6 +778,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   function applyApprovalMode(value: unknown) {
     const mode = String(value || "");
     if (mode !== "always" && mode !== "auto" && mode !== "never") return;
+    sessionApprovalMode = mode;
     state.approvalMode = mode;
     options.onApprovalMode?.(mode);
   }
@@ -1068,7 +1071,10 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     state.errorText = "";
     setAvailable(false);
     if (retainedResourceId !== manifest.resourceSessionId) {
-      if (retainedResourceId) client.releaseResource(retainedResourceId);
+      if (retainedResourceId) {
+        sessionApprovalMode = undefined;
+        client.releaseResource(retainedResourceId);
+      }
       retainedResourceId = manifest.resourceSessionId;
       client.retainResource(retainedResourceId);
     }
@@ -1092,14 +1098,24 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
         if (generation !== currentGeneration) return;
       }
       const bootstrap = await client.bootstrap(manifest.resourceSessionId, replacesSession);
-      const createPanel = () =>
-        client.createSession(manifest, state.approvalMode, {
+      const createPanel = async () => {
+        const preferred = useAiPreferences().approvalMode.value;
+        const configurable = options.domain === "terminal" || options.domain === "file";
+        const selected =
+          sessionApprovalMode ??
+          (configurable && (preferred === "always" || preferred === "never") ? preferred : "auto");
+        const mode =
+          options.allowedApprovalModes && !options.allowedApprovalModes.includes(selected) ? "auto" : selected;
+        const created = await client.createSession(manifest, mode, {
           ...(expiredSessionId ? { previousSessionId: expiredSessionId } : {}),
           onExpired: (error) => {
             if (generation !== currentGeneration) return;
             void recoverExpiredPanel(error, state.agentSessionId, currentGeneration).catch(() => undefined);
           }
         });
+        if (generation === currentGeneration) applyApprovalMode(mode);
+        return created;
+      };
       let agentSessionId = expiredSessionId ? "" : String(bootstrap.session_id || "");
       acquiredSessionId = agentSessionId;
       if (generation !== currentGeneration) return;
@@ -1562,6 +1578,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     await cancel().catch(() => undefined);
     // Force the normal replacement path so the old remote history is deleted
     // before a fresh session is created for the same resource and manifest.
+    sessionApprovalMode = undefined;
     committedManifestKey = `${committedManifestKey}:new-session`;
     await attachManifest(manifest);
   }
@@ -1573,15 +1590,13 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     }
     if (attachFlight) await attachFlight.promise;
     if (!state.agentSessionId || !state.resourceSessionId) {
-      state.approvalMode = mode;
-      options.onApprovalMode?.(mode);
+      applyApprovalMode(mode);
       return;
     }
     await withPanelRecovery((sessionId, resourceSessionId) =>
       client.setApprovalMode(sessionId, resourceSessionId, { mode })
     );
-    state.approvalMode = mode;
-    options.onApprovalMode?.(mode);
+    applyApprovalMode(mode);
   }
 
   function dispose() {
@@ -1616,6 +1631,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     presentedUserMessageIds.clear();
     const deleteReleasedSession = retainedResourceId ? client.releaseResource(retainedResourceId) : false;
     retainedResourceId = "";
+    sessionApprovalMode = undefined;
     state.status = "closed";
     state.agentSessionId = "";
     state.resourceSessionId = "";

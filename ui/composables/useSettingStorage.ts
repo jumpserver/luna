@@ -1,3 +1,4 @@
+import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
 import type { ThemePresetId } from "~/composables/useThemePresets";
@@ -81,6 +82,8 @@ export interface UserSettingPersistedState {
   rdpResolution: ResolutionType;
   backspaceAsCtrlH: boolean;
   rightClickQuickPaste: boolean;
+  terminalCompletionSources: CompletionSources;
+  terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
   keyboardLayout: string;
   rdpClientOption: string[];
@@ -127,6 +130,8 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   rdpResolution: "auto",
   backspaceAsCtrlH: false,
   rightClickQuickPaste: true,
+  terminalCompletionSources: {},
+  terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],

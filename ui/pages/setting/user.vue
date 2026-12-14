@@ -437,6 +437,12 @@ watch(
           </SettingsGroup>
         </SettingsSection>
 
+        <SettingsClientLogin
+          v-if="isDesktopRuntime() && !loading && !loadError && profile"
+          :key="currentAccountId"
+          @ready="clientLoginReady = true"
+        />
+
         <SettingsSection v-if="isDesktopRuntime()" :title="t('UserProfile.SiteManagement')">
           <template #title>
             <UButton
@@ -669,7 +675,6 @@ watch(
               </div>
             </SettingsGroup>
           </SettingsSection>
-          <SettingsClientLogin v-if="isDesktopRuntime()" :key="currentAccountId" @ready="clientLoginReady = true" />
         </template>
       </template>
     </div>

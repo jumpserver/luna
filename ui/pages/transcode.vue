@@ -224,7 +224,7 @@ const beginTranscode = () => {
 const handleStartTranscode = async () => {
   await refreshFfmpegStatus();
   if (!ffmpegInstalled.value) {
-    await openApplicationSettings("/setting/general");
+    await openApplicationSettings("/setting/advanced");
     return;
   }
   if ((!outputDir.value || !outputDirAuthorized.value) && !(await pickOutputDir())) return;
@@ -260,7 +260,7 @@ const startLabel = computed(() =>
             label: t('Transcode.OpenPluginSettings'),
             color: 'warning',
             variant: 'soft',
-            onClick: () => openApplicationSettings('/setting/general')
+            onClick: () => openApplicationSettings('/setting/advanced')
           }
         ]"
       />

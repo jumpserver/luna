@@ -42,7 +42,10 @@ const native = vi.hoisted(() => ({
   store: {} as any
 }));
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => native.store }));
-vi.mock("~/utils/runtime", () => ({ isDesktopRuntime: () => native.desktop }));
+vi.mock("~/utils/runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("~/utils/runtime")>()),
+  isDesktopRuntime: () => native.desktop
+}));
 vi.mock("~/shared/desktop/bridge", () => ({
   desktopInvoke: native.invoke,
   desktopListen: async (_name: string, handler: (event: any) => void) => {

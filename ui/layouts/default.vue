@@ -6,10 +6,11 @@ import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
 import {
   SettingsAboutPage,
+  SettingsAdvancedPage,
+  SettingsAiPage,
   SettingsAppearancePage,
   SettingsApplicationPage,
-  SettingsGeneralPage,
-  SettingsLocalAiPage,
+  SettingsSessionPage,
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
@@ -53,8 +54,9 @@ const { open: settingsOpen, activeSection: activeSettingsSection, openSettings, 
 const { recentConnections } = useRecentConnections();
 const settingsSectionPages = {
   user: SettingsUserPage,
-  general: SettingsGeneralPage,
-  "local-ai": SettingsLocalAiPage,
+  advanced: SettingsAdvancedPage,
+  session: SettingsSessionPage,
+  ai: SettingsAiPage,
   shortcuts: SettingsShortcutsPage,
   appearance: SettingsAppearancePage,
   application: SettingsApplicationPage,

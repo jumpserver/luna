@@ -349,7 +349,7 @@ function getSnippetTitle(snippet: Snippet) {
     .join("\n");
 }
 
-function handleSnippetDoubleClick(snippet: Snippet) {
+function editSnippet(snippet: Snippet) {
   openScriptEditor({
     id: snippet.id,
     name: snippet.name,
@@ -380,6 +380,11 @@ async function copySnippet(snippet: Snippet) {
 
 function snippetActionItems(snippet: Snippet): DropdownMenuItem[] {
   return [
+    {
+      label: t("Snippets.Edit"),
+      icon: "i-lucide-pencil",
+      onSelect: () => editSnippet(snippet)
+    },
     {
       label: t("Common.Delete"),
       icon: "i-lucide-trash-2",
@@ -700,7 +705,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
               type="button"
               class="flex min-w-0 flex-1 cursor-default items-center gap-1.5 text-left"
               :title="getSnippetTitle(snippet)"
-              @dblclick="handleSnippetDoubleClick(snippet)"
+              @dblclick="editSnippet(snippet)"
             >
               <UIcon :name="getSnippetIcon(snippet)" class="sidebar-icon shrink-0" />
               <span class="min-w-0 flex-1">

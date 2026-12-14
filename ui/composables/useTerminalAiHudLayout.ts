@@ -15,6 +15,9 @@ import {
 } from "~/utils/terminalAiCommand";
 
 // A user-resized HUD should only be bounded by the viewport; auto-fit content should not.
+const hintedDocuments = new WeakSet<Document>();
+const HINT_DURATION_MS = 5000;
+
 const AI_HUD_MIN_WIDTH = 280;
 const AI_HUD_MAX_WIDTH = 640;
 const AI_HUD_MIN_HEIGHT = 160;
@@ -88,6 +91,7 @@ export function useTerminalAiHudLayout(options: {
   const activeXterm = shallowRef<HTMLElement | null>(null);
   const anchorRect = shallowRef<TerminalCursorAnchor | null>(null);
   const hintVisible = ref(false);
+  let hintExpiry: ReturnType<typeof setTimeout> | undefined;
   const hintIdle = ref(true);
   const panelPosition = ref({ left: 8, top: 8, width: 520, maxHeight: 260, height: 0 });
   const hintPosition = ref({ left: 0, top: 0, maxWidth: 0 });
@@ -274,7 +278,8 @@ export function useTerminalAiHudLayout(options: {
   }
 
   function hideHint() {
-    if (hintVisible.value) hintVisible.value = false;
+    clearTimeout(hintExpiry);
+    hintVisible.value = false;
   }
 
   const hintWindow = computed(() => hostRef.value?.ownerDocument.defaultView);
@@ -292,6 +297,7 @@ export function useTerminalAiHudLayout(options: {
       return;
     }
     const host = hostRef.value;
+    if (host && hintedDocuments.has(host.ownerDocument) && !hintVisible.value) return;
     const anchor = getKokoTerminalCursorAnchor(options.paneId());
     // Full-screen terminal apps own the content around their cursor.
     if (!host || !anchor || !canOpenTerminalAiCommand(anchor)) {
@@ -300,6 +306,11 @@ export function useTerminalAiHudLayout(options: {
     }
     const xterm = getKokoTerminalElement(options.paneId()) || findXtermForAnchor(anchor) || activeXterm.value;
     if (!xterm || !xterm.ownerDocument.hasFocus() || !xterm.contains(xterm.ownerDocument.activeElement)) {
+      hideHint();
+      return;
+    }
+    // Command completion draws ghost text right after the caret; the hint would cover it.
+    if (xterm.closest("[data-command-suggestions]")) {
       hideHint();
       return;
     }
@@ -316,7 +327,11 @@ export function useTerminalAiHudLayout(options: {
     if (current.left !== next.left || current.top !== next.top || current.maxWidth !== next.maxWidth) {
       hintPosition.value = next;
     }
-    if (hintVisible.value !== visible) hintVisible.value = visible;
+    if (visible && !hintVisible.value) {
+      hintedDocuments.add(host.ownerDocument);
+      hintVisible.value = true;
+      hintExpiry = setTimeout(hideHint, HINT_DURATION_MS);
+    } else if (!visible && hintVisible.value) hideHint();
   }
 
   async function positionPanel() {
@@ -379,6 +394,10 @@ export function useTerminalAiHudLayout(options: {
   }
 
   function noteTypingActivity() {
+    if (hostRef.value && hintedDocuments.has(hostRef.value.ownerDocument)) {
+      hideHint();
+      return;
+    }
     if (hintIdle.value) {
       hintIdle.value = false;
       hideHint();
@@ -437,6 +456,8 @@ export function useTerminalAiHudLayout(options: {
   }
 
   async function reveal(xterm: HTMLElement) {
+    hintedDocuments.add(xterm.ownerDocument);
+    hideHint();
     livePinned = true;
     lastLiveScrollTop = 0;
     activeXterm.value = xterm;
@@ -463,7 +484,7 @@ export function useTerminalAiHudLayout(options: {
     lastLiveScrollTop = 0;
     clearHintIdleTimer();
     options.open.value = false;
-    hintVisible.value = false;
+    hideHint();
     hintIdle.value = true;
     activeXterm.value = null;
     stopUserInputSubscription();
@@ -471,6 +492,7 @@ export function useTerminalAiHudLayout(options: {
   }
 
   function dispose() {
+    hideHint();
     stopDragging();
     stopResizing();
     layoutObserver?.disconnect();

@@ -14,6 +14,7 @@ import {
 } from "../agent/agentChatStream";
 import { AgentToolRelay } from "../agent/agentToolRelay";
 import { isRecord, kokoMcpWireMessage, manifestFromFrame, parseKokoMcpFrame } from "../agent/types";
+import { useAiPreferences } from "~/shared/aiPreferences";
 import { useAgentSession } from "../agent/useAgentSession";
 
 export type TerminalAiEventData = Record<string, any>;
@@ -429,7 +430,7 @@ function createSession(
     backgroundReasonCode: "",
     approvalThreshold: 2,
     approvalMode: "auto",
-    executionMode: "auto",
+    executionMode: terminalExecutionMode(useAiPreferences().executionMode.value),
     inputLocked: false,
     taskActive: false,
     draft: "",
