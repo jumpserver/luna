@@ -1,6 +1,13 @@
 import Guacamole from "@jumpserver/guacamole";
 import { describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
+import { readClipboardText, writeClipboardText } from "@/lion/utils/clipboard";
+
+vi.mock("@/lion/utils/clipboard", () => ({
+  readClipboardText: vi.fn(),
+  writeClipboardText: vi.fn(),
+  writeClipboardBlob: vi.fn()
+}));
 
 describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
   it.each([false, true])("cancels uploads on session loss (open acknowledged: %s)", async (opened) => {
@@ -121,6 +128,151 @@ describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
       session.disconnectGuaclient();
       scope.stop();
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe.skipIf(typeof document === "undefined")("Lion desktop clipboard", () => {
+  async function desktop() {
+    const add = vi.fn();
+    vi.stubGlobal("useToast", () => ({ add, remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    const client = new Guacamole.Client(new Guacamole.Tunnel());
+    const display = client.getDisplay().getElement();
+    const active = ref(true);
+    document.body.append(display);
+    session.guaClient.value = client;
+    session.connectStatus.value = 3;
+    scope.run(() => session.registerMouseAndKeyboardHandler(() => active.value));
+    await nextTick();
+    const sink = display.querySelector("textarea")!;
+    sink.focus();
+    return {
+      client,
+      sink,
+      active,
+      session,
+      add,
+      close() {
+        session.disconnectGuaclient();
+        scope.stop();
+        display.remove();
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+      }
+    };
+  }
+
+  it("checks native paste before Guacamole can type it as keystrokes without blocking IME input", async () => {
+    const { client, session, sink, add, close } = await desktop();
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const paste = (text: string) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.setData("text/plain", text);
+      return sink.dispatchEvent(new ClipboardEvent("paste", { clipboardData, cancelable: true, bubbles: true }));
+    };
+    const input = (data: string, inputType = "insertFromPaste") =>
+      sink.dispatchEvent(new InputEvent("input", { inputType, data, bubbles: true }));
+    try {
+      session.action_permission.value = {
+        enable_copy: true,
+        enable_paste: false,
+        clipboard_policy: { paste: { enabled: false, perm_allowed: false } }
+      };
+      expect(paste("blocked")).toBe(false);
+      expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: "koko.terminal.clipboardPasteDenied" }));
+      input("blocked");
+      session.action_permission.value = { enable_paste: true, clipboard_policy: { paste: { enabled: false } } };
+      expect(paste("blocked")).toBe(false);
+      expect(add).toHaveBeenLastCalledWith(expect.objectContaining({ title: "ClipboardPasteDeniedByPolicy" }));
+      input("blocked");
+      input("blocked", "insertFromDrop");
+      expect(key).not.toHaveBeenCalled();
+      sink.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }));
+      expect(key).toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("applies the paste length limit to native input before typing it", async () => {
+    const { client, session, sink, close } = await desktop();
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const input = (data: string) =>
+      sink.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste", data, bubbles: true }));
+    try {
+      session.action_permission.value = { enable_paste: true, clipboard_policy: { paste: { text_limit: 2 } } };
+      input("超出限制");
+      expect(key).not.toHaveBeenCalled();
+      input("中文");
+      expect(key).toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("keeps background or copy-restricted sessions from replacing the local clipboard", async () => {
+    const { client, session, active, close } = await desktop();
+    const copy = () => {
+      const stream = new Guacamole.InputStream(client, 0);
+      session.onclipboard(stream, "text/plain");
+      stream.onblob?.(btoa("remote"));
+      stream.onend?.();
+    };
+    try {
+      session.action_permission.value = { enable_copy: false, enable_paste: true };
+      copy();
+      active.value = false;
+      session.action_permission.value = { enable_copy: true, enable_paste: false };
+      copy();
+      expect(writeClipboardText).not.toHaveBeenCalled();
+      active.value = true;
+      copy();
+      expect(writeClipboardText).toHaveBeenCalledWith("remote");
+    } finally {
+      close();
+    }
+  });
+
+  it("only syncs the focused writable desktop and discards late clipboard reads after a pane switch", async () => {
+    const { client, session, active, close } = await desktop();
+    const stream = vi.spyOn(client, "createClipboardStream");
+    const read = vi.mocked(readClipboardText).mockResolvedValue("allowed");
+    vi.useFakeTimers();
+    const focus = async () => {
+      window.dispatchEvent(new Event("focus"));
+      await vi.advanceTimersByTimeAsync(350);
+    };
+    try {
+      session.action_permission.value = { enable_paste: false };
+      await focus();
+      session.action_permission.value = { enable_paste: true };
+      session.currentUser.value.writable = false;
+      await focus();
+      session.currentUser.value.writable = true;
+      active.value = false;
+      await focus();
+      expect(read).not.toHaveBeenCalled();
+      active.value = true;
+      const pending = Promise.withResolvers<string>();
+      read.mockReturnValueOnce(pending.promise);
+      await focus();
+      expect(read).toHaveBeenCalledOnce();
+      active.value = false;
+      active.value = true;
+      pending.resolve("stale");
+      await nextTick();
+      expect(stream).not.toHaveBeenCalled();
+      await focus();
+      expect(stream).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+      read.mockReset();
+      close();
     }
   });
 });

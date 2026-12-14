@@ -79,7 +79,6 @@ const {
   currentFolder,
   currentFolderFiles,
   hasClipboardPermission,
-  debouncedSendClipboardToRemote,
   directoryState,
   currentGuacFsObject,
   enableShare,
@@ -372,7 +371,6 @@ onMounted(async () => {
   displayEl.addEventListener("contextmenu", preventDefault, false);
 
   registerMouseAndKeyboardHandler(isInputActive);
-  window.addEventListener("focus", debouncedSendClipboardToRemote);
 });
 
 onUnmounted(() => {
@@ -387,7 +385,6 @@ onUnmounted(() => {
   disconnectGuaclient();
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.INPUT_ACTIVE, handleLunaInputActive);
   lunaCommunicator.sendLuna(LUNA_MESSAGE_TYPE.CLOSE, "");
-  window.removeEventListener("focus", debouncedSendClipboardToRemote);
 });
 
 const handleScreenKeyboard = (name: "keydown" | "keyup", keysym: number) => {
