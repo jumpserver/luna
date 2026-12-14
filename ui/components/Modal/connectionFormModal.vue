@@ -24,7 +24,7 @@ const {
 const currentAsset = ref<AssetItem | null>(null);
 const loading = ref(false);
 const formReady = ref(false);
-const downloadingRdp = shallowRef(false);
+const downloadingFile = shallowRef(false);
 const headerActionTarget = shallowRef<HTMLElement | null>(null);
 let loadSequence = 0;
 
@@ -66,24 +66,28 @@ const confirm = () => {
     clearEnteredSecrets();
   }
 };
-const downloadRdp = async (connectMethod: string) => {
-  if (!currentAsset.value || downloadingRdp.value) return;
-  downloadingRdp.value = true;
+const downloadFile = async (connectMethod: string) => {
+  if (!currentAsset.value || downloadingFile.value) return;
+  downloadingFile.value = true;
   try {
     await confirmConnection(currentAsset.value, {
       ...buildConnectionInfo(currentAsset.value),
       connectMethod,
-      downloadRdp: true,
+      downloadFile: true,
       onSessionReady: () => {
-        downloadingRdp.value = false;
+        downloadingFile.value = false;
       },
       onSessionError: () => {
-        downloadingRdp.value = false;
+        downloadingFile.value = false;
       }
     });
   } catch (error) {
-    downloadingRdp.value = false;
-    addErrorToast({ title: t("ConnectError.DownloadRdpFailed"), description: String(error) });
+    downloadingFile.value = false;
+    addErrorToast({
+      title:
+        draft.value.protocol === "svnc" ? t("ConnectError.DownloadSvncFailed") : t("ConnectError.DownloadRdpFailed"),
+      description: String(error)
+    });
   }
 };
 const cancel = () => {
@@ -103,7 +107,7 @@ watch(
 
 <template>
   <UModal
-    :open="!!activeRequest && !(downloadingRdp && isAclOpen)"
+    :open="!!activeRequest && !(downloadingFile && isAclOpen)"
     :unmount-on-hide="false"
     :dismissible="false"
     :title="modalTitle"
@@ -130,13 +134,13 @@ watch(
           :personal-credentials-loaded="personalCredentialsLoaded"
           :personal-credentials-load-failed="personalCredentialsLoadFailed"
           :submit-label="t('Common.Connect')"
-          :submitting="downloadingRdp"
-          :downloading-rdp="downloadingRdp"
+          :submitting="downloadingFile"
+          :downloading-file="downloadingFile"
           :header-action-target="headerActionTarget"
           asset-type="assets"
           @ready="formReady = true"
           @submit="confirm"
-          @download-rdp="downloadRdp"
+          @download-file="downloadFile"
         />
       </div>
     </template>

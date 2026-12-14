@@ -47,6 +47,9 @@ export const canDownloadRdpFile = (
   !method.disabled &&
   (method.component === "razor" || (method.type === "applet" && options.appletConnectMethod === "client"));
 
+export const canDownloadSvncFile = (method: ConnectMethod | undefined, protocol: string) =>
+  protocol === "svnc" && method?.value === "svnc_client" && method.component === "nec" && !method.disabled;
+
 const LOCAL_APPLICATION_METHOD_PREFIX = "native_app:";
 
 export const createLocalApplicationConnectMethod = (connectMethod: string, clientName: string) =>

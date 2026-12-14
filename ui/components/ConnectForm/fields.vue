@@ -7,6 +7,7 @@ import ConnectForm from "~/components/ConnectForm/connectForm.vue";
 import { getLunaPreferences, getPublicSettings, getSessionOnlineNum } from "~/composables/useApiRequest";
 import {
   canDownloadRdpFile,
+  canDownloadSvncFile,
   parseLocalApplicationConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
@@ -25,7 +26,7 @@ const props = withDefaults(
     personalCredentialsLoadFailed?: boolean;
     submitLabel: string;
     submitting?: boolean;
-    downloadingRdp?: boolean;
+    downloadingFile?: boolean;
     headerActionTarget?: HTMLElement | null;
   }>(),
   {
@@ -39,7 +40,7 @@ const props = withDefaults(
     submitting: false
   }
 );
-const emit = defineEmits<{ submit: []; downloadRdp: [connectMethod: string]; ready: [] }>();
+const emit = defineEmits<{ submit: []; downloadFile: [connectMethod: string]; ready: [] }>();
 const draft = defineModel<ConnectionFormDraft>("draft", { required: true });
 
 const { t } = useI18n();
@@ -99,11 +100,12 @@ const submitDisabled = computed(
 const patchConnectOptions = (options: Record<string, string | boolean>) => {
   draft.value = { ...draft.value, connectOptions: { ...draft.value.connectOptions, ...options } };
 };
-const rdpDownloadMethod = computed(() => {
+const fileDownloadMethod = computed(() => {
   if (!hasXPack.value) return;
   const current = selectedMethod.value;
   if (current?.type === "applet" && !appletClientEnabled.value) return;
-  if (canDownloadRdpFile(current, draft.value.connectOptions)) return current;
+  if (canDownloadSvncFile(current, draft.value.protocol) || canDownloadRdpFile(current, draft.value.connectOptions))
+    return current;
 });
 
 let connectionPreference: ReturnType<typeof getLunaPreferences> | undefined;
@@ -173,8 +175,8 @@ const downloadDisabled = computed(() => credentialsDisabled.value);
 const submit = () => {
   if (!submitDisabled.value) emit("submit");
 };
-const downloadRdp = () => {
-  if (!downloadDisabled.value && rdpDownloadMethod.value) emit("downloadRdp", rdpDownloadMethod.value.value);
+const downloadFile = () => {
+  if (!downloadDisabled.value && fileDownloadMethod.value) emit("downloadFile", fileDownloadMethod.value.value);
 };
 
 watch(
@@ -269,7 +271,7 @@ watchDebounced(
     <Teleport v-if="headerActionTarget" :to="headerActionTarget">
       <UButton
         :label="props.submitLabel"
-        :loading="props.submitting && !props.downloadingRdp"
+        :loading="props.submitting && !props.downloadingFile"
         :disabled="submitDisabled"
         color="primary"
         variant="outline"
@@ -322,7 +324,7 @@ watchDebounced(
       <div class="connection-form-actions mt-6 mb-2 flex flex-wrap gap-2">
         <UButton
           :label="submitLabel"
-          :loading="props.submitting && !props.downloadingRdp"
+          :loading="props.submitting && !props.downloadingFile"
           :disabled="submitDisabled"
           :size="modernIsland ? 'md' : 'lg'"
           class="connection-form-submit flex-1 justify-center"
@@ -330,18 +332,18 @@ watchDebounced(
           @click="submit"
         />
         <UButton
-          v-if="rdpDownloadMethod"
+          v-if="fileDownloadMethod"
           type="button"
           icon="i-lucide-download"
           color="neutral"
           variant="outline"
-          :label="t('EditModal.DownloadRdpFile')"
-          :loading="props.downloadingRdp"
+          :label="draft.protocol === 'svnc' ? t('EditModal.DownloadSvncFile') : t('EditModal.DownloadRdpFile')"
+          :loading="props.downloadingFile"
           :disabled="downloadDisabled"
           :size="modernIsland ? 'md' : 'lg'"
           class="flex-1 justify-center"
           @keydown.enter.stop
-          @click="downloadRdp"
+          @click="downloadFile"
         />
       </div>
     </ConnectForm>

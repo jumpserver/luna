@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "Giao thức",
     "ConnectMethod": "Phương thức kết nối",
     "OptionalAccount": "Tài khoản",
-    "CurrentOnline": "Đang trực tuyến: {count}"
+    "CurrentOnline": "Đang trực tuyến: {count}",
+    "DownloadSvncFile": "Tải tệp SVNC"
   },
   "Layout": {
     "Grid": "Dạng lưới",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "Chế độ phê duyệt mặc định",
     "AiDefaultApprovalHint": "Áp dụng cho phiên AI mới của terminal và tệp. Có thể thay đổi trong bảng điều khiển của phiên.",
     "AiDefaultExecution": "Chế độ thực thi terminal mặc định",
-    "AiDefaultExecutionHint": "Áp dụng cho kết nối terminal mới. Nếu không được hỗ trợ, chế độ sẽ chuyển về tự động."
+    "AiDefaultExecutionHint": "Áp dụng cho kết nối terminal mới. Nếu không được hỗ trợ, chế độ sẽ chuyển về tự động.",
+    "SvncFileReusable": "Tái sử dụng tệp SVNC"
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "Chưa cấu hình hoặc không tìm thấy ứng dụng cơ sở dữ liệu. Hãy đặt đường dẫn tệp thực thi trong Cài đặt.",
     "RdpAppFailed": "Không thể khởi động ứng dụng RDP.",
     "VncAppFailed": "Không thể khởi động ứng dụng VNC.",
-    "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu."
+    "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu.",
+    "DownloadSvncFailed": "Không thể tải tệp SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Gửi mã",

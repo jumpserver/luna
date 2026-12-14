@@ -1158,7 +1158,8 @@
     "OptionalProtocol": "プロトコル",
     "ConnectMethod": "接続方法",
     "OptionalAccount": "アカウント",
-    "CurrentOnline": "現在オンライン: {count}"
+    "CurrentOnline": "現在オンライン: {count}",
+    "DownloadSvncFile": "SVNC ファイルをダウンロード"
   },
   "Layout": {
     "Grid": "グリッド表示",
@@ -1579,7 +1580,8 @@
     "AiDefaultApproval": "既定の承認モード",
     "AiDefaultApprovalHint": "新しいターミナルとファイルの AI セッションに適用されます。セッションのパネルで変更できます。",
     "AiDefaultExecution": "既定のターミナル実行モード",
-    "AiDefaultExecutionHint": "新しいターミナル接続に適用されます。未対応のモードでは自動に戻ります。"
+    "AiDefaultExecutionHint": "新しいターミナル接続に適用されます。未対応のモードでは自動に戻ります。",
+    "SvncFileReusable": "SVNC ファイルの再利用"
   },
   "ConnectMethodType": {
     "BuiltIn": "内蔵",
@@ -1635,7 +1637,8 @@
     "DbAppMissing": "設定済みまたは利用可能なデータベースアプリケーションがありません。設定で実行ファイルのパスを指定してください。",
     "RdpAppFailed": "RDP アプリケーションを起動できませんでした。",
     "VncAppFailed": "VNC アプリケーションを起動できませんでした。",
-    "DbAppFailed": "データベースアプリケーションを起動できませんでした。"
+    "DbAppFailed": "データベースアプリケーションを起動できませんでした。",
+    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました"
   },
   "AclDialog": {
     "SendMfaCode": "コードを送信",
