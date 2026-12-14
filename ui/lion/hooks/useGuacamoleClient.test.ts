@@ -10,6 +10,54 @@ vi.mock("@/lion/utils/clipboard", () => ({
 }));
 
 describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
+  it.each([true, false])("reserves completion for HTTP success (guacd progress: %s)", async (supported) => {
+    vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    const send = vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(() => {});
+    try {
+      session.connectToGuacamole("ws://localhost/", {}, 640, 480, true);
+      const tunnel = session.guaTunnel.value!;
+      tunnel.connect = vi.fn();
+      tunnel.uuid = "test";
+      const event = (name: string, data: object) => tunnel.oninstruction!("jms_event", [name, JSON.stringify(data)]);
+      event("session", supported ? { upload_progress: true } : {});
+      session.onFileSystem(new Guacamole.Object(session.guaClient.value!, 0), "drive");
+      const file = { id: "1", name: "test.txt", file: new File(["test"], "test.txt"), percentage: 0 };
+      const pending = session.uploadFile({ file }, session.currentFolder.value!);
+      tunnel.oninstruction!("ack", ["0", "File opened", "0"]);
+      const xhr = send.mock.contexts[0] as XMLHttpRequest;
+      const sent = () =>
+        xhr.upload.dispatchEvent(new ProgressEvent("progress", { lengthComputable: true, loaded: 8, total: 8 }));
+      sent();
+      expect(file.percentage).toBe(supported ? 50 : 99);
+      if (supported) {
+        const progress = (index: string, bytes: number) =>
+          event("upload_progress", { stream_index: index, confirmed_bytes: bytes, total_bytes: 4 });
+        progress("1", 4);
+        expect(file.percentage).toBe(50);
+        progress("0", 2);
+        sent();
+        progress("0", 1);
+        expect(file.percentage).toBe(75);
+        progress("0", 4);
+        expect(file.percentage).toBe(99);
+      }
+      Object.defineProperties(xhr, { readyState: { value: 4 }, status: { value: 200 } });
+      xhr.dispatchEvent(new Event("readystatechange"));
+      await pending;
+      expect(file.percentage).toBe(100);
+    } finally {
+      session.disconnectGuaclient();
+      scope.stop();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it.each([false, true])("cancels uploads on session loss (open acknowledged: %s)", async (opened) => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
