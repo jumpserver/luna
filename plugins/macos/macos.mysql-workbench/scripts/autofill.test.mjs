@@ -34,10 +34,11 @@ function fixture({ text = prompt, preference, footer, active = true, connection 
     CFPreferencesCopyAppValue: (key, domain) => {
       assert.equal(key, "WorkbenchSaveJumpServerPasswords");
       assert.equal(domain, "com.jumpserver.client");
-      return preference;
+      // JXA returns a CFPropertyListRef, not the unwrapped JavaScript value.
+      return { pointee: preference };
     }
   });
-  const context = { $, ObjC: { unwrap: (v) => v } };
+  const context = { $, ObjC: { castRefToObject: (ref) => ref.pointee, unwrap: (v) => v } };
   const answer = vm.runInNewContext(`${source}\nanswerPasswordStoragePrompt`, context);
   const pressed = [];
   const ui = {
@@ -60,6 +61,7 @@ test("Workbench declines storage by default; only an explicit local boolean opts
   for (const [preference, label] of [
     [undefined, "No"],
     [false, "No"],
+    [1, "No"],
     ["true", "No"],
     [true, "Yes"]
   ]) {
