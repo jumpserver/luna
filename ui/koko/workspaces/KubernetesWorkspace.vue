@@ -492,6 +492,19 @@ function sendVirtualKeyboardData(data: string) {
   return true;
 }
 
+function reorderTabs(sourceId: string, targetId: string, placement: "before" | "after") {
+  const source = terminalTabs.value.find((item) => item.id === sourceId);
+  if (!source || sourceId === targetId) return;
+
+  const tabs = terminalTabs.value.filter((item) => item.id !== sourceId);
+  const targetIndex = tabs.findIndex((item) => item.id === targetId);
+  if (targetIndex === -1) return;
+
+  tabs.splice(targetIndex + (placement === "after" ? 1 : 0), 0, source);
+  terminalTabs.value = tabs;
+  focusActiveTerminal();
+}
+
 function closeTab(tabItem: TerminalTab) {
   if (terminalSocket.connected.value && globalTerminalId.value) {
     terminalSocket.closeTerminal(globalTerminalId.value, tabItem.id);
@@ -828,7 +841,9 @@ onUnmounted(() => {
         <WorkspaceSubTabStrip
           :tabs="subTabs"
           :active-id="activeTabId"
+          reorderable
           @select="activeTabId = $event"
+          @reorder="reorderTabs"
           @close="
             (id) => {
               const item = terminalTabs.find((tab) => tab.id === id);

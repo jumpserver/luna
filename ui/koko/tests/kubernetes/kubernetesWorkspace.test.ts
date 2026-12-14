@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import kubernetesWorkspace from "../../workspaces/KubernetesWorkspace.vue?raw";
 
 describe("kubernetes workspace click typing", () => {
+  it("enables drag reordering on the terminal tab strip", () => {
+    const strip = kubernetesWorkspace.match(/<WorkspaceSubTabStrip\b[\s\S]*?\/>/)?.[0];
+    expect(strip).toContain("reorderable");
+    expect(strip).toContain('@reorder="reorderTabs"');
+  });
+
   it("wraps UButton assignment clicks so they do not return boolean", () => {
     expect(kubernetesWorkspace).toContain('@click="void (resourceTreeOpen = false)"');
     expect(kubernetesWorkspace).toContain('@click="void (resourceTreeOpen = true)"');
