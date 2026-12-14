@@ -111,5 +111,10 @@
   "OnlineUser": "オンラインユーザー",
   "Clipboard": "クリップボード",
   "ShowRemoteClip": "リモートクリップボードを表示",
-  "AutoPasteOnClick": "クリック時に自動で貼り付け"
+  "AutoPasteOnClick": "クリック時に自動で貼り付け",
+  "FileUploadPermissionDenied": "アップロードに失敗しました。保存先フォルダーへの書き込み権限がありません。サーバーのファイル転送設定を確認してください。",
+  "FileUploadDirectoryNotFound": "アップロードに失敗しました。保存先フォルダーが存在しません。",
+  "FileUploadFailedRetry": "ファイルのアップロードに失敗しました。しばらくしてから再試行してください。",
+  "FileListUnavailable": "ファイル一覧を表示できません",
+  "FileListWriteOnlyHint": "書き込み専用のフォルダーでもファイルをアップロードできます。"
 }

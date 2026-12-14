@@ -28,6 +28,7 @@ import { programInvocationSignature } from "./programInvocation";
 import type { GoSqlEditorSnapshot } from "./sqlAi";
 import type {
   ChenWorkspaceTab,
+  CloseReceipt,
   ExportTaskAction,
   GoResultLoadingSettings,
   ObjectWorkspaceSection,
@@ -145,6 +146,7 @@ interface SubmittedProgram {
   createdRef?: GoProgramRef;
   draftAtSubmit: string;
   submitted: string;
+  rollbackBaseline?: GoProgramDefinition | null;
 }
 const submittedPrograms = new WeakMap<ProgramWorkspaceTab, SubmittedProgram>();
 interface ProgramSaveFollowup {
@@ -1824,6 +1826,7 @@ function applyObjectPlan(query: QueryWorkspaceTab, plan: GoProgramPlan, consoleI
         consoleId,
         planId: plan.plan_id,
         ...(creating ? { createdRef: plan.ref } : {}),
+        rollbackBaseline: stagedPrograms.get(owner)?.rollbackBaseline ?? owner.source.baseline,
         draftAtSubmit: owner.source.draft,
         submitted: draft.definition || owner.source.draft
       });
@@ -2273,15 +2276,26 @@ async function readAppliedProgram(tab: ProgramWorkspaceTab) {
       ].join(" · ");
   }
 }
-function finishProgramTransaction(tab: ProgramWorkspaceTab, outcome: string) {
+function finishProgramTransaction(tab: ProgramWorkspaceTab, outcome: string, closeReceipt = false) {
   if (tab.dropState === "staged" && outcome === "rolled_back") tab.dropState = undefined;
-  if (tab.data.closeActivity === "rollback") return;
+  if (tab.data.closeActivity === "rollback" && !closeReceipt) return;
   const staged = stagedPrograms.get(tab);
   if (!staged || staged.consoleId !== tab.data.console?.id) return;
   stagedPrograms.delete(tab);
   const createdSource = createdInTransaction.get(tab);
   createdInTransaction.delete(tab);
   if (outcome === "rolled_back") {
+    // Closing does not replace the visible execution. Resolve its pending steps
+    // without rewriting the original execution in the run history.
+    const shown = tab.data.execution;
+    const plan = shown?.object_plan;
+    if (shown?.console_id === staged.consoleId && plan?.plan_id === staged.planId && plan.outcome === "staged") {
+      tab.data.execution = { ...shown, object_plan: {
+        ...plan,
+        outcome,
+        steps: plan.steps.map(step => step.durability === "pending" ? { ...step, durability: outcome } : step)
+      } };
+    }
     if (!programDirty(tab) || tab.source.draft === staged.draftAtSubmit) tab.source.draft = staged.submitted;
     if (createdSource !== undefined) {
       const { database, schema, kind, table } = tab.object.ref;
@@ -2310,6 +2324,16 @@ function finishProgramTransaction(tab: ProgramWorkspaceTab, outcome: string) {
       tab.createState = "draft";
       tab.readError = "";
       tab.section = "definition";
+      tab.revision++;
+      return;
+    }
+    // The connection can disappear immediately after a confirmed close rollback.
+    // Restore the pre-transaction baseline without racing a final metadata request.
+    if (closeReceipt && staged.rollbackBaseline) {
+      sourceReads.delete(tab);
+      tab.source.baseline = staged.rollbackBaseline;
+      panelState(tab).effectiveVersion = staged.rollbackBaseline.version;
+      tab.readError = "";
       tab.revision++;
       return;
     }
@@ -2756,7 +2780,7 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
                   !!pending.planNumber,
                   pending.transaction,
                   query.kind === "console" && !pending.planNumber && !pending.transaction?.action,
-                  true
+                  session.value?.exclusive_execution === true
                 );
     if (!ownsRequest() || query.pending?.id !== pending.id || value.console_id !== ownerId) return;
     query.pending = null;
@@ -2811,7 +2835,7 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
         query.objectDraft.submissionRejected = true;
       query.pending = null;
       query.pendingLoading = null;
-    } else if (query.pending && pending.objectPlanId) pending.submissionUnknown = true;
+    } else if (query.pending === pending) pending.submissionUnknown = true;
     query.error = query.pending ? `${t("Chen.GoV1SubmissionUnknown")} ${failureText(cause)}` : failureText(cause);
     const record = query.runs?.find((item) => item.key === recordId && item.consoleId === query.console?.id);
     if (record && !record.executionId) {
@@ -3133,7 +3157,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
     if (identity) messages.push(identity);
   }
-  if (options.target === "reconnect") messages.unshift(t("Chen.CloseLifecycle.ReconnectKeep"));
+  if (options.target === "reconnect") messages.unshift(t(preserving
+    ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
   if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
     warnings.sql = false;
   const rollbacks: QueryWorkspaceTab[] = [];
@@ -3142,7 +3167,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const c = query.console!;
     const state = states.get(c.id) ?? c.transaction?.state;
     const lost = c.state !== "ready" || session.value?.state === "closed";
-    const unknown = state === "unknown" || query.closeReceipt?.outcome === "unknown";
+    const unknown = state === "unknown" ||
+      (query.closeReceipt?.outcome === "unknown" && !(state === "active" && retryableRollback(query)));
     if (unknown || lost && state === "active") messages.push(t("Chen.CloseLifecycle.PendingVerification", { connection: c.id }));
     if (!lost && !unknown && (state === "active" || state === "failed")) {
       messages.push(t("Chen.CloseLifecycle.ActiveTransaction", { connection: c.id }));
@@ -3164,6 +3190,15 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
       const activity = q.closeActivity;
       try {
         if (!draftsCurrent() || !(await rollbackForClose(q))) return false;
+        // Account only for edits made by our own rollback, never for edits during the await.
+        const unchanged = draftsCurrent();
+        const index = programs.findIndex(tab => tab.data === q);
+        const owner = programs[index];
+        if (owner) {
+          finishProgramTransaction(owner, "rolled_back", true);
+          programDrafts[index] = owner.source.draft;
+        }
+        if (!unchanged) return false;
       } finally {
         q.closeActivity = activity;
       }
@@ -3176,21 +3211,56 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     : options.target === "reconnect" ? rollbacks.length ? "Chen.CloseLifecycle.RollbackReconnect" : "Chen.GoV1NewConnection"
     : rollbacks.length ? hasDraft ? "Chen.CloseLifecycle.DiscardRollback" : "Chen.CloseLifecycle.RollbackClose"
     : "Chen.CloseLifecycle.DiscardClose";
-  return { messages: [...new Set(messages)], current, finalize, confirm };
+  return { messages: [...new Set(messages)], current, draftsCurrent, finalize, confirm };
 }
 
 const ambiguousCloseErrors = new Set(["transaction_outcome_unknown", "transaction_state_unknown", "connection_lost", "session_closed", "console_closed"]);
+
+// A negative lookup is a point-in-time observation. The original POST can still arrive.
+function retryableRollback(query: QueryWorkspaceTab) {
+  const receipt = query.closeReceipt;
+  const c = query.console;
+  return receipt?.outcome === "unknown" && receipt.notReceived && !receipt.executionId &&
+    receipt.sessionId === session.value?.id && c?.id === receipt.consoleId && c.state === "ready" &&
+    c.transaction?.manual && c.transaction.state === "active" && c.transaction.revision === receipt.revision;
+}
+
+// Apply the same identity and transaction checks to the POST response and a later lookup.
+function settleRollback(query: QueryWorkspaceTab, receipt: CloseReceipt, result: GoExecution) {
+  const tx = result.transaction;
+  if (!result.id || (receipt.executionId && result.id !== receipt.executionId) ||
+      result.console_id !== receipt.consoleId || (tx?.action && tx.action !== "rollback")) {
+    receipt.outcome = "unknown";
+    return false;
+  }
+  receipt.executionId = result.id;
+  if (result.status === "succeeded" && tx?.outcome === "rolled_back" &&
+      tx.state === "idle" && tx.revision > receipt.revision) {
+    receipt.outcome = "rolled_back";
+    receipt.error = undefined;
+    query.error = "";
+    acceptConsole(query, { ...query.console!, transaction: tx });
+    appendLog(query.id, query.title, "info", t("Chen.Transaction.RolledBack"));
+    return true;
+  }
+  receipt.outcome = result.status === "failed" && tx?.outcome !== "unknown" &&
+    !ambiguousCloseErrors.has(result.error?.code || "") ? "failed" : "unknown";
+  receipt.error = result.error?.message;
+  return false;
+}
 
 // A close intent sends one rollback. Only GET may be repeated while waiting for that receipt.
 async function rollbackForClose(query: QueryWorkspaceTab): Promise<boolean> {
   const c = query.console;
   if (!c || c.state !== "ready" || !c.transaction || query.pending || query.busy ||
-      executionActive(query.execution) || query.closeReceipt?.outcome === "unknown") return false;
+      executionActive(query.execution)) return false;
+  const retry = query.closeReceipt?.outcome === "unknown";
+  if (retry && !retryableRollback(query)) return false;
   const sessionId = session.value?.id;
   if (!sessionId) return false;
   const scope = connection;
   query.closeReceipt = { sessionId, consoleId: c.id, revision: c.transaction.revision,
-    requestId: newChenRequestId(), outcome: "pending" };
+    requestId: retry ? query.closeReceipt!.requestId : newChenRequestId(), outcome: "pending" };
   const receipt = query.closeReceipt;
   query.closeActivity = "rollback";
   const current = () => isCurrent(query) && session.value?.id === sessionId && session.value.state !== "closed" &&
@@ -3201,25 +3271,18 @@ async function rollbackForClose(query: QueryWorkspaceTab): Promise<boolean> {
   let submitted = false;
   try {
     let result = await closeApi.execute(c.id, "ROLLBACK", 0, receipt.requestId, false, false, false,
-      { action: "rollback", revision: receipt.revision }, false, true, signal);
+      { action: "rollback", revision: receipt.revision }, false, session.value?.exclusive_execution === true, signal);
     submitted = true;
+    if (!result.id || result.console_id !== c.id) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
     receipt.executionId = result.id;
     while (current() && executionActive(result) && !signal.aborted) {
       await new Promise(resolve => setTimeout(resolve, 150));
       result = await closeApi.execution(receipt.executionId, signal);
     }
-    if (!current() || !receipt.executionId || result.id !== receipt.executionId || result.console_id !== c.id || signal.aborted)
-      throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
-    if (result.transaction) acceptConsole(query, { ...query.console!, transaction: result.transaction });
-    if (result.status === "succeeded" && result.transaction?.outcome === "rolled_back") {
-      receipt.outcome = "rolled_back";
-      appendLog(query.id, query.title, "info", t("Chen.Transaction.RolledBack"));
-      return true;
-    }
-    receipt.outcome = result.status === "failed" && result.transaction?.outcome !== "unknown" && !ambiguousCloseErrors.has(result.error?.code || "") ? "failed" : "unknown";
-    receipt.error = result.error?.message;
+    if (!current() || signal.aborted) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
+    if (settleRollback(query, receipt, result)) return true;
   } catch (cause) {
-    receipt.outcome = !submitted && cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 &&
+    receipt.outcome = !retry && !submitted && cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 &&
       ![404, 410].includes(cause.status) && !ambiguousCloseErrors.has(cause.code) ? "failed" : "unknown";
     receipt.error = failureText(cause);
   }
@@ -3232,24 +3295,38 @@ async function rollbackForClose(query: QueryWorkspaceTab): Promise<boolean> {
 
 async function verifyCloseReceipt(query: QueryWorkspaceTab) {
   const receipt = query.closeReceipt;
-  if (!receipt?.executionId || receipt.outcome !== "unknown" || query.busy || query.console?.id !== receipt.consoleId ||
+  if (receipt?.outcome !== "unknown" || query.busy || query.closeActivity || query.console?.id !== receipt.consoleId ||
       session.value?.id !== receipt.sessionId || !sessionReady.value) return;
+  const scope = connection;
+  const current = () => isCurrent(query) && scope === connection && sessionReady.value &&
+    query.closeReceipt === receipt && session.value?.id === receipt.sessionId &&
+    query.console?.id === receipt.consoleId && query.console.state === "ready";
   query.busy = true;
+  receipt.notReceived = false;
   try {
-    const result = await api.execution(receipt.executionId, AbortSignal.timeout(4000));
-    if (!isCurrent(query) || query.closeReceipt !== receipt || session.value?.id !== receipt.sessionId ||
-        result.id !== receipt.executionId || result.console_id !== receipt.consoleId) return;
-    if (result.status === "succeeded" && result.transaction?.outcome === "rolled_back") {
-      receipt.outcome = "rolled_back";
-      query.error = "";
-      acceptConsole(query, { ...query.console!, transaction: result.transaction });
-      appendLog(query.id, query.title, "info", t("Chen.Transaction.RolledBack"));
-    } else if (result.status === "failed" && result.transaction?.outcome !== "unknown" && !ambiguousCloseErrors.has(result.error?.code || "")) {
-      receipt.outcome = "failed";
+    const signal = AbortSignal.timeout(4000);
+    const lookup: { execution?: GoExecution; not_received?: boolean } = receipt.executionId
+      ? { execution: await api.execution(receipt.executionId, signal) }
+      : await api.rollbackReceipt(receipt.consoleId, receipt.requestId, receipt.revision, signal);
+    if (!current()) return;
+    const result = lookup.execution;
+    if (!result) {
+      if (lookup.not_received === true && !receipt.executionId &&
+          query.console.transaction?.revision === receipt.revision &&
+          query.console.transaction.manual && query.console.transaction.state === "active") {
+        receipt.notReceived = true;
+        query.error = "";
+      }
+      return;
+    }
+    if (settleRollback(query, receipt, result)) {
+      const owner = programOwner(query);
+      if (owner) finishProgramTransaction(owner, "rolled_back", true);
+    } else if (query.closeReceipt?.outcome !== "unknown") {
       query.error = [t("Chen.CloseLifecycle.RollbackFailed"), result.error?.message].filter(Boolean).join(" · ");
     }
   } catch (cause) {
-    if (isCurrent(query)) query.error = failureText(cause);
+    if (current()) query.error = failureText(cause);
   } finally {
     if (isCurrent(query)) query.busy = false;
   }
@@ -3347,7 +3424,19 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
 async function closeTabs(list: ChenWorkspaceTab[]) {
   const queries = workspaceQueries(list);
   if (queries.some((query) => query.busy) || !(await confirmClose(queries, { target: "tabs" }))) return;
-  for (const tab of list) await closeTab(tab, true);
+  // Another tab can change while a preceding console is being released.
+  const targets = list.map(tab => ({ tab, unchanged: tabDraftGuard(tab) }));
+  for (const { tab, unchanged } of targets) {
+    if (!unchanged()) break;
+    await closeTab(tab, true);
+  }
+}
+function tabDraftGuard(tab: ChenWorkspaceTab) {
+  const query = workspaceQuery(tab);
+  const sql = query?.sql;
+  const definition = tab.kind === "program" ? tab.source.draft : undefined;
+  return () => query === workspaceQuery(tab) && query?.sql === sql &&
+    (tab.kind !== "program" || tab.source.draft === definition);
 }
 async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
@@ -3374,6 +3463,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       query.error = t("Chen.GoV1CloseCancelUnsupported");
       return;
     }
+    const unchanged = tabDraftGuard(tab);
     query.busy = true;
     const queryApi = api;
     try {
@@ -3389,6 +3479,12 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       return;
     }
     if (!isCurrent(query)) return;
+    if (!unchanged()) {
+      // The server released the console, but the user edited the buffer after confirming.
+      for (const item of [query, ...query.pinnedResults]) closeWorkspaceQuery(item);
+      query.error = t("Chen.GoV1SessionClosedDraft");
+      return;
+    }
     for (const item of [query, ...query.pinnedResults]) {
       item.closed = true;
       item.loadGeneration++;
@@ -3466,18 +3562,23 @@ async function replaceConnection(nextEndpoint: string, nextCredential: string, f
   const identity = JSON.stringify([nextEndpoint, nextCredential]);
   const request = ++replacement;
   if (!nextCredential || (!force && connection?.identity === identity)) return;
+  // The managed identity belongs to Core. A different gateway can serve the same
+  // authorized asset. Standalone selectors, in contrast, are local to one endpoint.
+  const tab = props.tab;
+  const assetKey = single ? identity : tab?.assetId && tab.account
+    ? JSON.stringify([userInfo?.currentSite, userInfo?.currentAccountId, tab.orgId || "", tab.assetId, tab.account, tab.protocol])
+    : "";
+  const sameAsset = !!assetKey && connection?.assetKey === assetKey;
   if (connection) {
-    const confirmation = (replacementConfirmation ||= confirmClose(queries.value, { preserveSqlDrafts: true, includeSchema: true, target: "reconnect" }));
+    const confirmation = (replacementConfirmation ||= confirmClose(queries.value, {
+      preserveSqlDrafts: sameAsset, includeSchema: true, target: "reconnect"
+    }));
     const confirmed = await confirmation;
     if (replacementConfirmation === confirmation) replacementConfirmation = null;
     if (!confirmed || disposed || request !== replacement) return;
   }
   const previous = connection?.session;
-  const sameEndpoint = connection && JSON.parse(connection.identity)[0] === nextEndpoint;
-  const managedTab = props.tab;
-  const assetKey = single ? nextCredential : managedTab?.assetId && managedTab.account
-    ? JSON.stringify([managedTab.orgId || "", managedTab.assetId, managedTab.account, managedTab.protocol]) : "";
-  const sameAsset = !!assetKey && connection?.assetKey === assetKey;
+  const previousIdentity = sameAsset ? previous ?? connection?.previous : undefined;
   retireConnection(connection);
   closeSqlAi();
   if (previous) {
@@ -3496,7 +3597,7 @@ async function replaceConnection(nextEndpoint: string, nextCredential: string, f
   api = createChenGoApi(nextEndpoint, fetch, { mode: single ? "single" : "managed" });
   eventController = new AbortController();
   connection = { identity, assetKey, credential: nextCredential, api, controller: eventController, session: null,
-    previous: sameEndpoint && sameAsset && previous ? previous : undefined };
+    previous: previousIdentity };
   await startSession();
 }
 function startSession(): Promise<void> {

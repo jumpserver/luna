@@ -202,6 +202,7 @@ export const useAssetAction = () => {
   const {
     getSessionConnectionAttempt,
     markSessionFailed,
+    markInitialReviewDeclined,
     markSessionTokenCreated,
     openSession,
     setSessionConnectMethod,
@@ -585,6 +586,9 @@ export const useAssetAction = () => {
         orgId: meta?.orgId,
         assetName: meta?.asset?.name || meta?.assetId || body.asset,
         scopeId: tabId,
+        onReviewDeclined: () => {
+          if (tabId && isCurrentConnectionAttempt()) markInitialReviewDeclined(tabId);
+        },
         batchId: meta?.aclBatchId,
         admin: meta?.admin
       });
@@ -748,6 +752,9 @@ export const useAssetAction = () => {
         orgId: meta.orgId,
         assetName: meta.assetName || meta.assetId,
         scopeId: meta.tabId,
+        onReviewDeclined: () => {
+          if (meta.tabId && isCurrentConnectionAttempt()) markInitialReviewDeclined(meta.tabId);
+        },
         batchId: meta.aclBatchId,
         admin: meta.admin
       });

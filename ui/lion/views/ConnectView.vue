@@ -17,7 +17,7 @@ import { withLionWsUrl } from "@/lion/utils/base";
 import { getCurrentConnectParams } from "@/lion/utils/common";
 import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
-import { ErrorStatusCodes } from "@/lion/utils/status";
+import { getUploadErrorMessage } from "@/lion/utils/status";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
 import { registerLionWorkspaceSession } from "@/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { getLunaPreferences } from "~/composables/useApiRequest";
@@ -75,7 +75,7 @@ const {
   currentFolderFiles,
   hasClipboardPermission,
   debouncedSendClipboardToRemote,
-  fileFsLoading,
+  directoryState,
   currentGuacFsObject,
   enableShare,
   action_permission,
@@ -190,7 +190,9 @@ const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder:
   signalQueued();
   if (isUploading.value) return;
   isUploading.value = true;
-  processUploadQueue().then(() => handleFolderOpen(currentFolder.value));
+  processUploadQueue().then(() => {
+    if (directoryState.value !== "unavailable") handleFolderOpen(currentFolder.value);
+  });
 };
 
 const handleRemoveFile = (file: LionUploadFileInfo) => {
@@ -212,15 +214,9 @@ async function processUploadQueue() {
       await refreshConnectTicket();
       await uploadFile(uploadOptions, folder);
       uploadOptions.file.status = "finished";
-    } catch (statusError: any) {
+    } catch (error) {
       uploadOptions.file.status = "error";
-      let msg = statusError.message as string;
-      const errorKey = statusError.code ? ErrorStatusCodes[statusError.code] : undefined;
-      if (errorKey) {
-        msg = t(errorKey);
-      } else {
-        msg = `${t("FileTransfer.Status.failed")}: ${uploadOptions.file.name}`;
-      }
+      const msg = getUploadErrorMessage(error, t);
       uploadOptions.file.error = msg;
       addErrorToast({ title: msg });
     }
@@ -450,7 +446,7 @@ const controller = {
   currentFolderFiles,
   displayUploadingFiles,
   driverName,
-  fileSystemLoading: fileFsLoading,
+  directoryState,
   fitPercentage,
   hasClipboardPermission,
   isRemoteApp,

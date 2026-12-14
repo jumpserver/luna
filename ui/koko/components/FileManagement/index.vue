@@ -38,10 +38,6 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const workspaceRef = shallowRef<HTMLElement | null>(null);
-const sftpTour = useSftpTour({
-  mode: () => (props.global ? "global" : "session"),
-  root: () => workspaceRef.value
-});
 const { addErrorToast: showErrorToast } = useErrorToast();
 const translate = (key: string, params?: Record<string, unknown>) => String(params ? t(key, params) : t(key));
 
@@ -121,6 +117,19 @@ watch(
   },
   { immediate: true }
 );
+
+const hasOpenModal = computed(() => workspace.connectModalOpen.value || transfer.sendModalOpen.value);
+const sftpTour = useSftpTour({
+  mode: () => (props.global ? "global" : "session"),
+  root: () => workspaceRef.value,
+  blocked: () => hasOpenModal.value
+});
+
+watch(hasOpenModal, (open) => {
+  if (open) {
+    sftpTour.destroy();
+  }
+});
 
 const primaryTourReady = computed(() => Boolean(unref(primaryPaneRef.value?.manager.connected)));
 

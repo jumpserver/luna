@@ -3,6 +3,8 @@ export interface WorkspaceSessionDetails {
   /** Account used on the asset, as resolved by the connector (never the login user). */
   account?: string;
   shareAllowed?: boolean;
+  sftpParent?: string;
+  endpointUrl?: string;
   requestFileToken?: () => Promise<string>;
 }
 

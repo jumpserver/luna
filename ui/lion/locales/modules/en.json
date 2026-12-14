@@ -111,5 +111,10 @@
   "OnlineUser": "Online users",
   "Clipboard": "Clipboard",
   "ShowRemoteClip": "Show remote clipboard",
-  "AutoPasteOnClick": "Paste automatically when clicked"
+  "AutoPasteOnClick": "Paste automatically when clicked",
+  "FileUploadPermissionDenied": "Upload failed. You don't have write access to the destination folder. Check the server's file transfer settings.",
+  "FileUploadDirectoryNotFound": "Upload failed. The destination folder doesn't exist.",
+  "FileUploadFailedRetry": "File upload failed. Try again later.",
+  "FileListUnavailable": "Can’t list files",
+  "FileListWriteOnlyHint": "If this folder is write-only, you can still upload files."
 }

@@ -1,10 +1,16 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
+import type { ConnectionFormInfo } from "~/composables/useAssetConnection";
 import type { ConnectMethod } from "~/composables/useConnectMethods";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
-import type { AssetDetail, AssetItem, RdpGraphics } from "~/types";
+import type { AssetDetail, AssetItem, ConnectionInfo, RdpGraphics } from "~/types";
 import { favoriteAssetsToFolder, getAssetDetailRequest } from "~/composables/useApiRequest";
 import { isAssetNameTaken } from "~/composables/useAssetTree";
-import { isExternalClientConnectMethod, pickConnectMethod, useConnectMethods } from "~/composables/useConnectMethods";
+import {
+  isConnectMethodAvailable,
+  isExternalClientConnectMethod,
+  pickConnectMethod,
+  useConnectMethods
+} from "~/composables/useConnectMethods";
 import { findFavoriteAssetFolderId, getFavoriteRootAssetCount } from "~/composables/useFavoriteFolders";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { writeClipboardText } from "~/utils/clipboard";
@@ -14,6 +20,25 @@ import {
   isSavedConnectionAvailable
 } from "~/utils/connection";
 import { hasItemName, isItemNameTooLong } from "~/utils/itemName";
+
+const toSavedFormInfo = (saved: ConnectionInfo): ConnectionFormInfo => ({
+  protocol: saved.protocol,
+  account: saved.username,
+  accountId: saved.accountId,
+  accountMode: saved.accountMode || "hosted",
+  manualUsername: saved.manualUsername || "",
+  manualPassword: "",
+  personalCredentialId: saved.personalCredentialId,
+  personalCredentialVersion: saved.personalCredentialVersion,
+  personalCredentialSecretType: saved.personalCredentialSecretType || "password",
+  savePersonalCredential: false,
+  dynamicPassword: saved.dynamicPassword || "",
+  rememberSecret: !!saved.rememberSecret,
+  rememberSelection: true,
+  connectMethod: saved.connectMethod || "",
+  connectOptions: saved.connectOptions || {},
+  availableProtocols: saved.availableProtocols || []
+});
 
 const liveAssetConnect = {
   withSelection: (_asset: AssetItem) => {},
@@ -124,24 +149,19 @@ export function useSidebarAssetActions() {
     });
 
     await confirmConnection(connectAsset, {
-      protocol: saved.protocol,
-      account: saved.username,
-      accountId: saved.accountId,
-      accountMode: (saved.accountMode as any) || "hosted",
-      manualUsername: saved.manualUsername || "",
-      manualPassword: "",
-      personalCredentialId: saved.personalCredentialId,
-      personalCredentialVersion: saved.personalCredentialVersion,
-      personalCredentialSecretType: saved.personalCredentialSecretType || "password",
-      savePersonalCredential: false,
-      dynamicPassword: saved.dynamicPassword || "",
-      rememberSecret: !!saved.rememberSecret,
-      rememberSelection: true,
-      connectMethod: saved.connectMethod || "",
-      connectOptions: saved.connectOptions || {},
-      availableProtocols: saved.availableProtocols || [],
+      ...toSavedFormInfo(saved),
       tabId: session.id
     });
+  };
+
+  const getBatchSavedInfo = async (asset: AssetItem) => {
+    const saved = asset.savedConnection;
+    if (!saved?.connectMethod || !hasReusableSavedConnection(asset) || !isSavedConnectionAvailable(asset)) return null;
+
+    const methods = await getMethodsForProtocol(saved.protocol, asset.id).catch(() => []);
+    return isConnectMethodAvailable(saved.connectMethod, methods, saved.protocol, appConfig.value)
+      ? toSavedFormInfo(saved)
+      : null;
   };
 
   const handleOpenMultipleAssets = async (assets: AssetItem[]) => {
@@ -150,11 +170,11 @@ export function useSidebarAssetActions() {
       savedConnection: userInfoStore.getConnectionInfoForAsset(asset.id) || asset.savedConnection
     }));
     const details = await Promise.allSettled(selected.map((asset) => loadAssetConnectionDetails(asset)));
-    const connectableAssets = details.flatMap((result) =>
-      result.status === "fulfilled" && getVisibleConnectionProtocols(result.value.permedProtocols).length
-        ? [result.value]
-        : []
-    );
+    const connectableAssets = details.flatMap((result) => {
+      if (result.status !== "fulfilled") return [];
+      const permedProtocols = getVisibleConnectionProtocols(result.value.permedProtocols);
+      return permedProtocols.length ? [{ ...result.value, permedProtocols }] : [];
+    });
 
     if (connectableAssets.length === 0) {
       const failed = details.find((result) => result.status === "rejected");
@@ -177,12 +197,12 @@ export function useSidebarAssetActions() {
       return;
     }
 
+    const savedInfos = await Promise.all(connectableAssets.map(getBatchSavedInfo));
+    const total = savedInfos.filter((info) => !info).length;
+    let position = 0;
     const configured = [];
     for (const [index, asset] of connectableAssets.entries()) {
-      const info = await configure(asset, {
-        position: index + 1,
-        total: connectableAssets.length
-      });
+      const info = savedInfos[index] ?? (await configure(asset, { position: ++position, total }));
       if (!info) return;
       configured.push({ asset, info });
     }

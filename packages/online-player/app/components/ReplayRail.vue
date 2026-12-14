@@ -340,7 +340,12 @@ useInfiniteScroll(
           :class="{ 'is-active': marker.offsetMs === activeMarkerOffset }"
           @click="emit('selectMarker', marker)"
         >
-          <span class="min-w-0 flex-1 break-words text-xs">{{ marker.label || formatClock(marker.offsetMs) }}</span>
+          <span
+            class="min-w-0 flex-1 break-words text-xs"
+            :class="{ 'text-error': marker.label.startsWith('ERROR ·') }"
+          >
+            {{ marker.label || formatClock(marker.offsetMs) }}
+          </span>
           <span class="shrink-0 font-mono text-[10.5px] tabular text-[var(--replay-muted)]">
             {{ formatClock(marker.offsetMs) }}
           </span>

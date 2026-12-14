@@ -65,6 +65,7 @@ export interface CloseReceipt {
   revision: number;
   executionId?: string;
   outcome: "pending" | "failed" | "unknown" | "rolled_back";
+  notReceived?: boolean;
   error?: string;
 }
 

@@ -41,6 +41,11 @@ export interface ReplayCommand {
   offsetMs: number;
 }
 
+export type ReplayCommandPayload = Pick<ReplayCommand, "timestamp" | "id"> & {
+  input?: string;
+  risk_level?: number | { value: number; label?: string };
+};
+
 export interface ReplayIndexEvent {
   ordinal: number;
   kind: string;

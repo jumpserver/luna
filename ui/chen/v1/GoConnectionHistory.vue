@@ -9,7 +9,8 @@ const { t } = useI18n();
 <template>
   <div v-if="query.closeReceipt?.outcome === 'unknown'" role="alert" class="shrink-0 border-b border-warning/40 px-3 py-2 text-xs">
     <p>{{ t("Chen.CloseLifecycle.PendingVerification", { connection: query.closeReceipt.consoleId }) }} · ROLLBACK</p>
-    <UButton v-if="query.closeReceipt.executionId" size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.CloseLifecycle.VerifyReceipt')" @click="$emit('verify')" />
+    <p v-if="query.closeReceipt.notReceived">{{ t("Chen.CloseLifecycle.RollbackNotReceived") }}</p>
+    <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.CloseLifecycle.VerifyReceipt')" @click="$emit('verify')" />
     <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.GoV1NewConnection')" @click="$emit('reconnect')" />
   </div>
   <details v-if="query.history?.length" class="max-h-44 shrink-0 overflow-auto border-b border-default px-3 py-1 text-xs">

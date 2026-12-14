@@ -13,14 +13,12 @@ export function useKokoZmodemTransfer(options: {
   onAbortSession: () => void;
 }) {
   let lastPercent = -1;
-  let messageShown = false;
   let uploadController: AbortController | null = null;
 
   const resetTransferState = () => {
     uploadController?.abort();
     uploadController = null;
     lastPercent = -1;
-    messageShown = false;
   };
 
   const writeUploadProgress = (file: File, transfer: KokoZmodemTransfer, terminal: Terminal) => {
@@ -36,11 +34,6 @@ export function useKokoZmodemTransfer(options: {
       percent,
       progress: progressBar
     });
-
-    if (percent === 100 && !messageShown) {
-      options.toast.add({ title: options.t("koko.terminal.uploadComplete"), color: "info" });
-      messageShown = true;
-    }
 
     terminal.write(`\r${message}`);
     lastPercent = percent;

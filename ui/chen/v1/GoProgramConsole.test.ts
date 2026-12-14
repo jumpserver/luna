@@ -45,7 +45,7 @@ function controls(root: Vue.VNode, tag: string): Vue.VNode[] {
 }
 
 // Run the real workspace setup and navigation, with session startup and all network access replaced.
-function fixture() {
+function fixture(tab?: { id: string; orgId: string; assetId: string; account: string; protocol: string }) {
   const console = {
     id: "console-a",
     database: "test",
@@ -56,6 +56,10 @@ function fixture() {
   let consoles = 0;
   const api = {
     authenticateSelector: vi.fn(),
+    authenticate: vi.fn(),
+    closeSession: vi.fn(async () => {}),
+    events: vi.fn(() => new Promise(() => {})),
+    rollbackReceipt: vi.fn(),
     openConsole: vi.fn(async (_session: string, context: { database: string; schema: string }) => ({
       ...console,
       ...context,
@@ -90,6 +94,9 @@ function fixture() {
       useIntervalFn: vi.fn()
     },
     "./api": { ChenGoError, executionActive, createChenGoApi: () => api },
+    "~/composables/useWorkspaceTabs": { registerWorkspaceSessionCloseGuard: vi.fn() },
+    "~/store/modules/userInfo": { useUserInfoStore: () => ({ currentSite: "site", currentAccountId: "operator" }) },
+    "~/chen/composables/useChenSqlAiSessions": { unregisterChenSqlAiSession: vi.fn() },
     "./programRunRecord": runs,
     "./requestId": { newChenRequestId: (() => { let id = 0; return () => `mock-request-${++id}`; })() },
     "./catalogIdentity": identity,
@@ -106,6 +113,8 @@ function fixture() {
   const dependencies = {
     require: (name: string) => imports[name] ?? {},
     useToast: () => ({ add: vi.fn() }),
+    useAiPanel: () => ({}),
+    useWorkspaceTabs: () => ({ markSessionConnected: vi.fn(), markSessionDisconnected: vi.fn() }),
     isDesktopRuntime: () => false,
     window: { location: { origin: "http://localhost" } },
     document: { getElementById },
@@ -116,7 +125,7 @@ function fixture() {
     ...Object.keys(dependencies),
     `const exports = {};\n${setupScript}\nreturn exports.default;`
   )(...Object.values(dependencies));
-  const state = component.setup({ selector: "test" }, { expose: vi.fn() });
+  const state = component.setup(tab ? { tab } : { selector: "test" }, { expose: vi.fn() });
   state.session.value = {
     id: "session",
     state: "ready",
@@ -447,6 +456,84 @@ describe("native MySQL trigger consoles", () => {
   });
 });
 
+describe("submission compatibility and connection identity", () => {
+  it.each([false, true])("negotiates exclusive execution before submitting and never retries a 400 (new=%s)", async modern => {
+    const { state, api, item } = fixture();
+    await Vue.nextTick();
+    if (modern) state.session.value.exclusive_execution = true;
+    const independent = await state.newQuery();
+    api.execute.mockRejectedValue(new ChenGoError("invalid_request", "invalid request", 400));
+    for (const q of [independent, item.data]) {
+      await state.submit(q, "select 1", 1);
+      expect(q.pending).toBeNull();
+      expect(q.runs[0].status).toBe("failed");
+    }
+    expect(api.execute.mock.calls.map(args => [args[0], args[9]])).toEqual([
+      [independent.console.id, modern], [item.data.console!.id, modern]
+    ]);
+    expect(independent.console.id).not.toBe(item.data.console!.id);
+  });
+
+  it.each(["bound", "independent"])("a refused recovery cannot establish failure of a lost %s submission", async kind => {
+    const { state, item, api } = fixture();
+    await Vue.nextTick();
+    const q = kind === "bound" ? item.data : await state.newQuery();
+    api.execute.mockRejectedValueOnce(new TypeError("response lost"))
+      .mockRejectedValueOnce(new ChenGoError("session_closed", "expired", 410));
+    await state.submit(q, "update sample set counter = counter + 1", 1);
+    const original = q.pending.id;
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    await state.recoverSubmission(q);
+    expect(api.execute.mock.calls.map(args => args[3])).toEqual([original, original]);
+    expect(q.pending).toMatchObject({ id: original, submissionUnknown: true });
+    expect(q.runs).toMatchObject([{ key: original, status: "unknown" }]);
+    expect(q.error).toContain("Chen.GoV1SubmissionUnknown");
+  });
+
+  it.each(["gateway", "account", "asset", "organization", "dialect", "serverAccount"])(
+    "rebinds managed drafts only to the same authenticated identity (%s)", async change => {
+      const tab = { id: "pane", orgId: "org", assetId: "db", account: "reader", protocol: "postgresql" };
+      const { state, api } = fixture(tab);
+      const original = { ...state.session.value, asset: "sample", account: "reader" };
+      api.authenticate.mockResolvedValueOnce(original);
+      await state.replaceConnection("https://a.example", "first");
+      const independent = state.activeTab.value;
+      independent.sql = "select current_date";
+      const owner = state.openProgram({ label: "f", ref: { database: "test", schema: "public", kind: "function", name: "f" } });
+      await Vue.nextTick();
+      owner.source.draft = "edited function";
+      owner.data.sql = "select f()";
+      const consoleId = owner.data.console.id;
+      if (change === "account") tab.account = "another";
+      if (change === "asset") tab.assetId = "another-db";
+      if (change === "organization") tab.orgId = "another-org";
+      api.authenticate.mockResolvedValueOnce({ ...original, id: "second",
+        account: change === "serverAccount" ? "other" : tab.account,
+        dialect: change === "dialect" ? "mysql" : "postgresql" });
+      for (const q of [independent, owner.data]) q.console.transaction = { supported: true, manual: false, state: "idle", revision: 1 };
+      api.transactionState.mockResolvedValue({ state: "idle" });
+      const reconnect = state.replaceConnection("https://b.example", "next");
+      await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+      if (["account", "organization", "asset"].includes(change))
+        expect(state.closeDialog.value.messages).toContain("Chen.CloseLifecycle.ReconnectDiscard");
+      state.finishClose(true);
+      await reconnect;
+      expect(state.session.value?.id).toBe("second");
+      const tabs = state.tabs.value;
+      if (change === "gateway") {
+        expect(tabs[0].sql).toBe("select current_date");
+        expect(tabs[1].source.draft).toBe("edited function");
+        expect(tabs[1].data.sql).toBe("select f()");
+        expect(tabs[1].data.console.id).not.toBe(consoleId);
+      } else {
+        expect(tabs).toHaveLength(1);
+        expect(tabs[0].sql).toBe("");
+        expect(tabs[0].history?.length || 0).toBe(0);
+      }
+      expect(api.execute).not.toHaveBeenCalled();
+    });
+});
+
 describe("one close intent on the pinned object console", () => {
   async function loaded() {
     const h = fixture();
@@ -472,6 +559,163 @@ describe("one close intent on the pinned object console", () => {
     expect(review.confirm).toBe("Chen.CloseLifecycle.DiscardRollback");
     return { done };
   }
+  async function lostRollback() {
+    const h = await loaded();
+    h.state.session.value.exclusive_execution = true;
+    h.api.execute.mockRejectedValueOnce(new TypeError("lost first reply"));
+    const { done } = await reviewed(h);
+    h.state.finishClose(true);
+    await done;
+    const receipt = h.item.data.closeReceipt!;
+    expect(receipt.outcome).toBe("unknown");
+    expect(receipt.executionId).toBeUndefined();
+    return { ...h, receipt };
+  }
+
+  it("checks an unacknowledged rollback by request ID and follows its existing execution without posting again", async () => {
+    const { state, item, c, receipt, api } = await lostRollback();
+    api.rollbackReceipt.mockResolvedValueOnce({ execution: { id: "r", console_id: c.id, status: "running" } });
+    await state.verifyCloseReceipt(item.data);
+    expect(api.rollbackReceipt).toHaveBeenCalledWith(c.id, receipt.requestId, 3, expect.any(AbortSignal));
+    expect(receipt).toMatchObject({ outcome: "unknown", executionId: "r" });
+    api.execution.mockResolvedValueOnce({ id: "r", console_id: c.id, status: "succeeded",
+      transaction: { ...c.transaction, action: "rollback", state: "idle", revision: 4, outcome: "rolled_back" } });
+    await state.verifyCloseReceipt(item.data);
+    expect(receipt.outcome).toBe("rolled_back");
+    expect(item.data.console?.transaction?.revision).toBe(4);
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    expect(api.closeConsole).not.toHaveBeenCalled();
+    expect(item.source.draft).toBe("changed definition");
+  });
+
+  it("keeps ambiguous, foreign and stale lookups locked and never replays the rollback", async () => {
+    const { state, item, c, receipt, api } = await lostRollback();
+    api.rollbackReceipt.mockRejectedValueOnce(new ChenGoError("console_busy", "busy", 409))
+      .mockResolvedValueOnce({ execution: { id: "foreign", console_id: "elsewhere", status: "succeeded" } })
+      .mockResolvedValueOnce({ not_received: true });
+    await state.verifyCloseReceipt(item.data);
+    await state.verifyCloseReceipt(item.data);
+    c.transaction!.revision++;
+    await state.verifyCloseReceipt(item.data);
+    await state.closeTab(item);
+    expect(receipt).toMatchObject({ outcome: "unknown", notReceived: false });
+    expect(receipt.executionId).toBeUndefined();
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    expect(api.closeConsole).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale rollback revision even when the request lookup succeeds", async () => {
+    const { state, item, c, receipt, api } = await lostRollback();
+    api.rollbackReceipt.mockResolvedValueOnce({ execution: { id: "r", console_id: c.id, status: "succeeded",
+      transaction: { ...c.transaction, action: "rollback", state: "idle", revision: 3, outcome: "rolled_back" } } });
+    await state.verifyCloseReceipt(item.data);
+    expect(receipt.outcome).toBe("unknown");
+    expect(item.data.console?.transaction?.state).toBe("active");
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    expect(api.closeConsole).not.toHaveBeenCalled();
+  });
+
+  it("requires fresh consent and the original ID and revision after a negative lookup", async () => {
+    const h = await lostRollback();
+    const { api, item, c, receipt, state } = h;
+    api.rollbackReceipt.mockResolvedValue({ not_received: true });
+    await state.verifyCloseReceipt(item.data);
+    expect(receipt.notReceived).toBe(true);
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    const cancel = await reviewed(h);
+    state.finishClose(false);
+    await cancel.done;
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    api.execute.mockResolvedValueOnce({ id: "r", console_id: c.id, status: "succeeded",
+      transaction: { ...c.transaction, action: "rollback", state: "idle", revision: 4, outcome: "rolled_back" } });
+    const retry = await reviewed(h);
+    state.finishClose(true);
+    await retry.done;
+    expect(api.execute).toHaveBeenCalledTimes(2);
+    expect(api.execute.mock.calls[1]!.slice(0, 10)).toEqual(api.execute.mock.calls[0]!.slice(0, 10));
+    expect(api.closeConsole.mock.calls).toEqual([[c.id, 4]]);
+  });
+
+  it.each([false, true])("restores a rolled-back PostgreSQL CREATE as an editable draft (delayed receipt=%s)", async delayed => {
+    const { state, item, api, c } = await loaded();
+    const create = "CREATE FUNCTION public.check_total() RETURNS int LANGUAGE SQL AS 'SELECT 1'";
+    item.object.oid = 42;
+    const text = create.replace("CREATE", "CREATE OR REPLACE");
+    item.source = { draft: text, baseline: { ...item.object, text, source: "pg_get_functiondef", status: "complete", version: "v1" } };
+    state.stagedPrograms.set(item, { consoleId: c.id, draftAtSubmit: create, submitted: create,
+      planId: "create-plan", createdRef: item.object.ref });
+    state.createdInTransaction.set(item, create);
+    const original = { plan_id: "create-plan", action: "create" as const, ref: item.object.ref, outcome: "staged",
+      steps: [{ status: "succeeded", durability: "pending" }] };
+    item.data.execution = { id: "create", console_id: c.id, status: "succeeded", object_plan: original,
+      result_ids: [], statement_results: [], audit_status: "recorded" };
+    const result = { id: "r", console_id: c.id, status: "succeeded",
+      transaction: { ...c.transaction, action: "rollback", state: "idle", revision: 4, outcome: "rolled_back" } };
+    if (delayed) api.execute.mockRejectedValueOnce(new TypeError("reply lost"));
+    else api.execute.mockResolvedValueOnce(result);
+    const leave = state.confirmClose([item.data], { disconnect: true });
+    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+    state.finishClose(true);
+    expect(await leave).toBe(!delayed);
+    if (delayed) {
+      expect(item.data.execution?.object_plan?.outcome).toBe("staged");
+      api.rollbackReceipt.mockResolvedValue({ execution: result });
+      await state.verifyCloseReceipt(item.data);
+    }
+    state.closeWorkspaceQuery(item.data);
+    expect(state.stagedPrograms.has(item)).toBe(false);
+    expect(item).toMatchObject({ createState: "draft", readError: "", section: "definition" });
+    expect(item.object.oid).toBeUndefined();
+    expect(item.object.ref.name).toBe("");
+    expect(item.source).toEqual({ baseline: null, draft: create });
+    expect(item.data.execution?.object_plan).toMatchObject({ outcome: "rolled_back",
+      steps: [{ status: "succeeded", durability: "rolled_back" }] });
+    expect(original.outcome).toBe("staged");
+    expect(original.steps[0]!.durability).toBe("pending");
+    expect(item.data.sql).toBe("select changed draft");
+    expect(api.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("restores the earlier baseline after rollback while preserving later text, even if another pane fails", async () => {
+    const { state, item, c, api } = await loaded();
+    const old = { ...item.object, status: "complete", source: "pg_get_functiondef", text: "original", version: "v1" };
+    state.stagedPrograms.set(item, { consoleId: c.id, planId: "edit", submitted: "saved", draftAtSubmit: "saved", rollbackBaseline: old });
+    api.execute.mockResolvedValueOnce({ id: "r", console_id: c.id, status: "succeeded",
+      transaction: { ...c.transaction, state: "idle", revision: 4, outcome: "rolled_back" } })
+      .mockRejectedValueOnce(new TypeError("other connection unavailable"));
+    const review = await state.reviewClose(state.queries.value, { includeSchema: true });
+    expect(await review.finalize()).toBe(false);
+    expect(item.source).toEqual({ baseline: old, draft: "changed definition" });
+    expect(state.stagedPrograms.has(item)).toBe(false);
+    expect(state.tabs.value).toHaveLength(2);
+  });
+
+  it.each(["releasing", "waiting"])("protects text typed in a %s tab during batch release", async target => {
+    const { state, item, api } = await loaded();
+    const other = state.tabs.value[1];
+    api.transactionState.mockResolvedValue({ state: "idle" });
+    let release!: () => void;
+    api.closeConsole.mockImplementationOnce(() => new Promise<void>(resolve => { release = resolve; }));
+    const batch = state.closeTabs([item, other]);
+    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+    state.finishClose(true);
+    await vi.waitFor(() => expect(api.closeConsole).toHaveBeenCalledTimes(1));
+    if (target === "waiting") other.sql = "select later";
+    else item.source.draft = "newer definition";
+    release();
+    await batch;
+    if (target === "waiting") {
+      expect(state.tabs.value).toContain(other);
+      expect(other.sql).toBe("select later");
+      expect(api.closeConsole).toHaveBeenCalledTimes(1);
+    } else {
+      expect(state.tabs.value).toContain(item);
+      expect(item.source.draft).toBe("newer definition");
+      expect(item.data.console?.state).toBe("closed");
+      expect(item.data.busy).toBe(false);
+    }
+  });
+
   it("cancels the single summary, preserving both drafts, original transaction and independent query", async () => {
     const h = await loaded();
     const { done } = await reviewed(h);

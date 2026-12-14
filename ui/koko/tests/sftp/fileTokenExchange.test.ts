@@ -35,6 +35,7 @@ function createHandlers(overrides: {
     followAppTheme: computed(() => true),
     sessionCtxRef: computed(() => ({
       tabId: "ssh-tab-1",
+      endpointUrl: "https://terminal.test",
       tokenId: overrides.tokenId
     })),
     t: ((key: string) => key) as never,
@@ -74,12 +75,16 @@ describe("sSH session file-token exchange for right-panel SFTP", () => {
       id: "1",
       type: MESSAGE_TYPE.TERMINAL_SESSION,
       data: JSON.stringify({
+        sftpParent: "parent-1",
         session: { id: "session-1", asset: "Asset A", ip: "10.0.0.1", user: "root" },
         permission: { actions: ["upload", "download"] }
       })
     });
 
-    expect(setSessionDetails).toHaveBeenCalledOnce();
+    expect(setSessionDetails).toHaveBeenCalledWith(
+      "ssh-tab-1",
+      expect.objectContaining({ sftpParent: "parent-1", endpointUrl: "https://terminal.test" })
+    );
     const details = setSessionDetails.mock.calls[0]?.[1] as {
       requestFileToken?: () => Promise<string>;
     };

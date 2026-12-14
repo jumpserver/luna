@@ -361,7 +361,11 @@ watch(
 
 <template>
   <div class="space-y-8">
-    <SettingsGroup :divided="false">
+    <SettingsGroup>
+      <SettingsRow :title="t('Common.Language')">
+        <LanguageSelect />
+      </SettingsRow>
+
       <SettingsRow :title="t('Common.Theme')">
         <div @pointerdown="onThemePointerDown">
           <UTabs

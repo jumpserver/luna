@@ -21,6 +21,22 @@ export interface SnippetVariableDefinition {
 
 export const isTerminalSnippetModule = (module: string) => ["shell", "raw", "win_shell", "python"].includes(module);
 
+const TERMINAL_PROFILE_SNIPPET_MODULES: Record<string, string[]> = {
+  linux: ["shell", "raw"],
+  windows: ["win_shell", "raw"],
+  mysql: ["mysql", "mariadb"],
+  postgresql: ["postgresql"],
+  sqlserver: ["sqlserver"],
+  oracle: ["oracle"],
+  dameng: ["dameng"]
+};
+
+/** Whether a snippet of `module` can be typed into a terminal of the given command profile. */
+export const snippetMatchesTerminalProfile = (module: string, profile: string) =>
+  TERMINAL_PROFILE_SNIPPET_MODULES[profile]?.includes(module) ?? false;
+
+export const snippetHasVariables = (command: string) => /\{\{\s*jms_\w+\s*\}\}/.test(command);
+
 export const renderSnippetCommand = (command: string, values: Record<string, string>) =>
   command.replace(/\{\{\s*(\w+)\s*\}\}/g, (placeholder, variableName: string) => {
     if (!variableName.startsWith("jms_")) return placeholder;

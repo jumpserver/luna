@@ -118,6 +118,7 @@ export function createKokoTerminalMessageHandlers(options: {
   sessionCtxRef: Ref<{
     tabId?: string;
     tokenId?: string;
+    endpointUrl?: string;
     terminalThemeName?: string;
     wsQuery?: { type?: string };
   } | null>;
@@ -296,6 +297,7 @@ export function createKokoTerminalMessageHandlers(options: {
     [MESSAGE_TYPE.TERMINAL_SESSION]: (message) => {
       const sessionInfo = parseJson<{
         session: { id: string; asset?: string; user?: string; account?: string };
+        sftpParent?: string;
         permission?: ClipboardPermission | null;
         clipboard_policy?: ClipboardPolicy | null;
         backspaceAsCtrlH?: boolean;
@@ -316,6 +318,10 @@ export function createKokoTerminalMessageHandlers(options: {
         // there is no `ip` field at all).
         options.hostAdapter.setSessionDetails(tabId, {
           sessionId: sessionInfo.session.id,
+          ...(sessionInfo.sftpParent && {
+            sftpParent: sessionInfo.sftpParent,
+            endpointUrl: options.sessionCtxRef.value?.endpointUrl
+          }),
           account: sessionInfo.session.account,
           shareAllowed: sessionInfo.permission?.actions?.includes("share"),
           requestFileToken

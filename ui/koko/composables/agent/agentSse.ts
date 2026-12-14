@@ -1,5 +1,5 @@
-import type { DesktopUnlistenFn } from "~/shared/desktop/bridge";
 import type { AgentEvent, AgentEventType } from "./types";
+import type { DesktopUnlistenFn } from "~/shared/desktop/bridge";
 import { desktopInvoke, desktopListen } from "~/shared/desktop/bridge";
 import { getWebApiHeaders, isDesktopRuntime, withWebSitePrefix } from "~/utils/runtime";
 import { AGENT_SESSIONS_ROOT, isRecord } from "./types";
@@ -231,7 +231,17 @@ interface DesktopApiStreamEvent {
   error?: string;
 }
 
-async function openDesktopStream(options: OpenAgentStreamOptions) {
+export async function readDesktopApiStream(
+  request: {
+    method: string;
+    path: string;
+    service: string;
+    body?: unknown;
+    query?: object;
+    headers?: Record<string, string>;
+  },
+  options: Pick<OpenAgentStreamOptions, "signal" | "onChunk" | "onOpen">
+) {
   const streamId = globalThis.crypto?.randomUUID?.() || `agent-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   let settle!: () => void;
   let reject!: (error: Error) => void;
@@ -259,15 +269,6 @@ async function openDesktopStream(options: OpenAgentStreamOptions) {
       onAbort();
       return await completion;
     }
-    const request = {
-      method: "GET",
-      path: eventPath(options.sessionId),
-      service: "kael",
-      query: { after: options.after },
-      headers: {
-        "Last-Event-ID": String(options.after)
-      }
-    };
     await Promise.all([
       desktopInvoke("api_stream_start", { streamId, request }).then(() => {
         if (!options.signal.aborted) options.onOpen();
@@ -282,7 +283,20 @@ async function openDesktopStream(options: OpenAgentStreamOptions) {
 }
 
 export const openAgentStream: AgentStreamOpener = (options) =>
-  isDesktopRuntime() ? openDesktopStream(options) : openBrowserStream(options);
+  isDesktopRuntime()
+    ? readDesktopApiStream(
+        {
+          method: "GET",
+          path: eventPath(options.sessionId),
+          service: "kael",
+          query: { after: options.after },
+          headers: {
+            "Last-Event-ID": String(options.after)
+          }
+        },
+        options
+      )
+    : openBrowserStream(options);
 
 export type AgentSseState = "connecting" | "connected" | "reconnecting" | "unavailable" | "closed";
 

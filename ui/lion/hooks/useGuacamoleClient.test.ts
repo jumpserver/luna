@@ -2,6 +2,91 @@ import Guacamole from "@jumpserver/guacamole";
 import { describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 
+describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
+  it("ends a silent directory request, accepts a retry and keeps file downloads working", async () => {
+    vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    const client = new Guacamole.Client(new Guacamole.Tunnel());
+    const fs = new Guacamole.Object(client, 0);
+    const list = (path: string, files: Record<string, string>) => {
+      const stream = new Guacamole.InputStream(client, 1);
+      fs.onbody!(stream, Guacamole.Object.STREAM_INDEX_MIMETYPE, path);
+      stream.onblob?.(btoa(JSON.stringify(files)));
+      stream.onend?.();
+    };
+    vi.useFakeTimers();
+    try {
+      session.onFileSystem(fs, "/");
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(session.directoryState.value).toBe("unavailable");
+      expect(session.currentFolder.value?.streamName).toBe("/");
+      expect(session.currentGuacFsObject.value).toBe(fs);
+
+      session.handleFolderOpen(session.currentFolder.value);
+      list("/", { "/docs": Guacamole.Object.STREAM_INDEX_MIMETYPE, "/readme": "text/plain" });
+      expect(session.directoryState.value).toBe("ready");
+      expect(session.currentFolderFiles.value.map((file) => file.name)).toEqual(["docs", "readme"]);
+      const download = vi.fn();
+      fs.requestInputStream("/readme", download);
+      fs.onbody!(new Guacamole.InputStream(client, 2), "text/plain", "/readme");
+      expect(download).toHaveBeenCalledOnce();
+
+      session.handleFolderOpen(session.currentFolderFiles.value[0]!);
+      list("/", { "/stale": "text/plain" });
+      expect(session.currentFolderFiles.value).toEqual([]);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(session.directoryState.value).toBe("unavailable");
+      list("/docs", {});
+      expect(session.directoryState.value).toBe("ready");
+      expect(session.currentFolderFiles.value).toEqual([]);
+    } finally {
+      session.disconnectGuaclient();
+      scope.stop();
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("uses the new file's open ACK when guacd closes a previously rejected stream on reuse", async () => {
+    vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    try {
+      session.connectToGuacamole("ws://localhost/", {}, 640, 480, true);
+      const tunnel = session.guaTunnel.value!;
+      tunnel.connect = vi.fn();
+      tunnel.uuid = "test";
+      const fs = new Guacamole.Object(session.guaClient.value!, 0);
+      const upload = (name: string) => session.uploadGuacamoleFile(new File(["test"], name), fs, name, vi.fn());
+      const ack = (reason: string, code: number) => tunnel.oninstruction!("ack", ["0", reason, String(code)]);
+
+      const first = upload("first.txt");
+      ack("SFTP: Open failed", 771);
+      await expect(first).rejects.toMatchObject({ status: { code: 771 } });
+
+      const second = upload("second.txt");
+      ack("SFTP: Close failed", 512);
+      ack("SFTP: Open failed", 516);
+      await expect(second).rejects.toMatchObject({ status: { code: 516 } });
+
+      const third = upload("third.txt");
+      ack("SFTP: Open failed", 512);
+      await expect(third).rejects.toMatchObject({ status: { code: 512 } });
+    } finally {
+      session.disconnectGuaclient();
+      scope.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe.skipIf(typeof document === "undefined")("Lion desktop keyboard focus", () => {
   it("delivers the first key after a click only to the active, writable desktop", async () => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));

@@ -111,5 +111,10 @@
   "OnlineUser": "Người dùng trực tuyến",
   "Clipboard": "Bảng nhớ tạm",
   "ShowRemoteClip": "Hiển thị bảng nhớ tạm từ xa",
-  "AutoPasteOnClick": "Tự động dán khi nhấp"
+  "AutoPasteOnClick": "Tự động dán khi nhấp",
+  "FileUploadPermissionDenied": "Tải lên thất bại. Bạn không có quyền ghi vào thư mục đích. Hãy kiểm tra cài đặt truyền tệp trên máy chủ.",
+  "FileUploadDirectoryNotFound": "Tải lên thất bại. Thư mục đích không tồn tại.",
+  "FileUploadFailedRetry": "Tải tệp lên thất bại. Vui lòng thử lại sau.",
+  "FileListUnavailable": "Không thể liệt kê tệp",
+  "FileListWriteOnlyHint": "Nếu thư mục chỉ cho phép ghi, bạn vẫn có thể tải tệp lên."
 }

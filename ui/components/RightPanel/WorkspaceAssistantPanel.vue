@@ -234,7 +234,7 @@ watch(
   [available, busy, pendingTerminalPrompt],
   async () => {
     const request = pendingTerminalPrompt.value;
-    if (!request || !session.value || !available.value || busy.value) return;
+    if (!request || !session.value || (!request.draftOnly && (!available.value || busy.value))) return;
     const userInfo = assistantRuntime.userInfoStore;
     if (request.loginContext !== JSON.stringify([userInfo.currentSite, userInfo.currentAccountId, userInfo.orgId])) {
       takeTerminalPrompt(request.id);
@@ -247,6 +247,18 @@ watch(
         ? resolveWorkspaceTerminalTarget(terminalTargets.value, original.paneId)
         : null;
     takeTerminalPrompt(request.id);
+    if (request.draftOnly) {
+      if (
+        original &&
+        original.agent.state.resourceSessionId === request.resourceId &&
+        original.agent.state.agentSessionId === request.agentId &&
+        (activePaneId.value === original.ownerId || activePaneId.value === original.paneId)
+      ) {
+        draft.value = [draft.value, request.text].filter(Boolean).join("\n\n");
+        if (target?.available) selectedTarget.value = target.target_id;
+      }
+      return;
+    }
     draft.value = request.text;
     if (!target?.available) {
       session.value.errorText = t("RightPanel.LunaAiTargetChanged");

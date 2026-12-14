@@ -1,9 +1,17 @@
-export type SettingsSection = "user" | "general" | "local-ai" | "appearance" | "shortcuts" | "application" | "about";
+export type SettingsSection =
+  | "user"
+  | "advanced"
+  | "session"
+  | "ai"
+  | "appearance"
+  | "shortcuts"
+  | "application"
+  | "about";
 
 export const useSettingsWindow = () => {
   const route = useRoute();
   const open = useState("settings-open", () => false);
-  const activeSection = useState<SettingsSection>("settings-active-section", () => "general");
+  const activeSection = useState<SettingsSection>("settings-active-section", () => "appearance");
   const activeApplicationProtocol = useState("settings-active-application-protocol", () => "ssh");
   const activeApplicationView = useState<"applications" | "protocols">(
     "settings-active-application-view",
@@ -11,11 +19,16 @@ export const useSettingsWindow = () => {
   );
   const activeApplicationId = useState("settings-active-application-id", () => "");
 
-  const openSettings = async (path = "/setting/general") => {
-    const [, section, protocol] =
-      path.match(/^\/setting\/(user|general|local-ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/) || [];
+  const openSettings = (path = "/setting/appearance") => {
+    const settingsPath =
+      /^\/setting\/(user|general|advanced|session|local-ai|ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/;
+    const [, section, protocol] = settingsPath.exec(path) || [];
 
-    if (section) {
+    if (section === "local-ai") {
+      activeSection.value = "ai";
+    } else if (section === "general" || (section === "advanced" && !isDesktopRuntime())) {
+      activeSection.value = "appearance";
+    } else if (section) {
       activeSection.value = section as SettingsSection;
     }
     if (section === "application" && protocol) {

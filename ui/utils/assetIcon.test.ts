@@ -27,6 +27,16 @@ describe("asset icon URLs", () => {
     });
   });
 
+  it.each(["website.98c13c2599cd.png", "gateway.dd3fb0c64fc8.png"])(
+    "keeps the server URL for %s even when a local fallback exists",
+    (filename) => {
+      const icon_url = `/jms/static/img/platforms/${filename}?v=1`;
+      const platform = filename.split(".")[0];
+      const icon = resolveAssetIconFromFields({ icon_url, platform }, "/jms/luna/", [], "https://example.org");
+      expect(icon.src).toBe(`https://example.org${icon_url}`);
+    }
+  );
+
   it("resolves the same server path against each desktop site without an API request", () => {
     const path = "/static/img/platforms/ruijie.123456abcdef.svg";
     expect(resolveSiteAssetIconSrc(path, "https://one.example")).toBe(`https://one.example${path}`);
@@ -79,7 +89,9 @@ describe("asset icon URLs", () => {
     ["macOS", "macos.svg"],
     ["Windows", "windows.svg"],
     ["Windows_AD", "windows.svg"],
-    ["Website", "chrome.svg"],
+    ["Website", "website.svg"],
+    ["Web", "website.svg"],
+    ["Gateway", "gateway.svg"],
     ["Kubernetes", "kubernetes.svg"],
     ["K8s", "kubernetes.svg"]
   ])("uses the same icon for %s in asset and favorite trees", (platform, filename) => {

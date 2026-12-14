@@ -19,6 +19,8 @@ import {
 } from "#koko/composables/terminal/useTerminalAiSessions";
 import { installAgentSessionHarness } from "#koko/tests/agent/sessionHarness";
 
+import { buildAiPanelViewItems } from "~/components/RightPanel/ai/buildViewItems";
+import { terminalStepRunning } from "~/components/RightPanel/ai/presentation";
 import { terminalAiPanelDomain } from "~/components/RightPanel/ai/domains/terminal/adapter";
 
 const paneIds: string[] = [];
@@ -42,6 +44,56 @@ function createSession(paneId: string, readyState: number = WebSocket.OPEN) {
 function enableSession(paneId: string) {
   return agentHarness.attach(handleKokoTerminalAiWireMessage, paneId, "terminal");
 }
+
+it.each(["missing", "failed", "completed", "async"] as const)(
+  "settles only unconfirmed shell results at run end (%s)",
+  async (mode) => {
+    const session = createSession("shell-status");
+    const resource = await enableSession(session.paneId);
+    await submitKokoTerminalAiPrompt(session.paneId, "Show the working directory");
+    const refs = { run_id: "run", tool_call_id: "shell" };
+    agentHarness.emit(resource, { type: "run.started", run_id: refs.run_id });
+    agentHarness.emit(resource, {
+      type: "tool.call",
+      ...refs,
+      payload: { tool_name: "execute_shell", arguments: { command: "pwd" } }
+    });
+    agentHarness.emit(resource, {
+      type: "tool.result",
+      ...refs,
+      payload: { status: "running", done: false, result: { output: "partial" } }
+    });
+    if (mode === "completed" || mode === "async") {
+      const result =
+        mode === "async"
+          ? { execution_id: "job", tool_call_id: "shell", process_finished: false, status: "running" }
+          : { exit_code: 0, output: "/home" };
+      agentHarness.emit(resource, { type: "tool.result", ...refs, payload: { status: "success", done: true, result } });
+    }
+    agentHarness.emit(resource, {
+      type: mode === "failed" ? "run.failed" : mode === "missing" ? "run.cancelled" : "run.completed",
+      run_id: refs.run_id,
+      payload: mode === "missing" ? { error_code: "run_timeout" } : {}
+    });
+    await vi.waitFor(() => expect(session.chat.status.value).toBe(mode === "failed" ? "error" : "ready"));
+    const items = buildAiPanelViewItems({
+      messages: session.chat.messages.value,
+      metadataApproval: null,
+      terminalMetadataApproval: true,
+      executionPlanLabel: "",
+      stepLabel: String
+    });
+    const step = items.find((item) => item.kind === "terminal-step")!.step;
+    expect(terminalStepRunning(step)).toBe(false);
+    expect(step.executions[0]?.result).toMatchObject({
+      outcome: mode === "completed" ? "success" : "unknown",
+      output: mode === "completed" ? "/home" : "partial"
+    });
+    if (mode === "async") expect(step.executions[0]?.operations?.[0]?.data.status).toBe("success");
+    if (mode === "missing" || mode === "failed")
+      expect(items.find((item) => item.kind === "agent-tool")).toMatchObject({ data: { status: "unknown" } });
+  }
+);
 
 it("relays approval progress before completion and exposes the ACL wait without a local approval", async () => {
   const session = createSession("acl-review");

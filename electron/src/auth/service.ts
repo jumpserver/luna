@@ -419,21 +419,21 @@ export class DesktopAuthService {
     // Supported servers must provide the current policy before saved credentials can be restored.
     const policy = validateClientLoginPolicy(config.client_login_policy);
     config.client_login_policy = policy;
-    await this.applyClientLoginPolicy(site, sessionId, policy);
+    await this.applyClientLoginPolicy(site, sessionId, policy, this.restoredSessionIds.has(sessionId));
     return config;
   }
 
-  async applyClientLoginPolicy(site, sessionId, policy) {
+  async applyClientLoginPolicy(site, sessionId, policy, restorePreflight = false) {
     let changed = false;
     const stored = this.tokens[sessionId];
     if (stored) {
       changed =
         stored.origin !== site ||
         JSON.stringify(stored.client_login_policy) !== JSON.stringify(policy) ||
-        this.restoredSessionIds.has(sessionId);
+        restorePreflight;
       stored.origin = site;
       stored.client_login_policy = policy;
-      if (policy.reauth_on_exit && this.restoredSessionIds.has(sessionId)) delete this.tokens[sessionId];
+      if (policy.reauth_on_exit && restorePreflight) delete this.tokens[sessionId];
     }
     if (changed) {
       await this.persistTokens();
@@ -441,7 +441,6 @@ export class DesktopAuthService {
       this.emitEvent("client-lock-changed");
       this.emitEvent("client-login-policy", { sessionId, policy }, "main");
     }
-    this.restoredSessionIds.delete(sessionId);
     return changed;
   }
 
@@ -1085,7 +1084,12 @@ export class DesktopAuthService {
         };
       }
       const approved = this.approveConnection(attempt, sessionId, payload);
-      if (approved.connection_id) this.pendingConnection.loginBinding = this.sessionBinding(sessionId);
+      if (approved.connection_id) {
+        const binding = this.sessionBinding(sessionId);
+        this.pendingConnection.loginBinding = binding;
+        // Keep the restore marker through retries until Core confirms the effective account policy.
+        if (this.restoredSessionIds.delete(sessionId)) this.lockSession(binding);
+      }
       return {
         ...approved,
         client_locked: Boolean(
@@ -1501,7 +1505,7 @@ export class DesktopAuthService {
   async unlockSession(binding: ClientSessionBinding | null | undefined, { password }, validateAccess?: () => void) {
     validateAccess?.();
     this.requireLockedSession(binding);
-    if (typeof password !== "string" || !password || password.length > 128) {
+    if (typeof password !== "string" || !password) {
       throw new Error("Client lock password is required");
     }
     const state = binding as ClientSessionBindingState;
@@ -1732,7 +1736,7 @@ export class DesktopAuthService {
     const headers = {
       ...requestHeaders(request),
       ...clientLoginSessionHeaders(request.service === "kael" ? undefined : this.tokens?.[session.sessionKey], bearer),
-      Accept: "text/event-stream",
+      Accept: request.headers?.Accept || "text/event-stream",
       "X-TZ": timezoneOffset(),
       Referer: url.origin,
       Authorization: `Bearer ${bearer}`

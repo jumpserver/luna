@@ -195,6 +195,7 @@ export interface WorkspaceCloseReview {
   finalize?: () => Promise<boolean>;
   messages: string[];
   current: () => boolean;
+  draftsCurrent?: () => boolean;
 }
 
 interface SessionCloseGuard {
@@ -789,11 +790,11 @@ export const useWorkspaceTabs = () => {
     return true;
   }
 
-  async function canCloseTabs(targets: WorkspaceSessionTab[]) {
+  async function closeReviewedTabs(targets: WorkspaceSessionTab[], remove: () => boolean) {
     const panes = targets.flatMap((tab) =>
       tab.panes.map((pane) => ({ tab, pane, guard: sessionCloseGuards.get(pane.id) }))
     );
-    if (panes.length === 1) return canCloseWorkspaceSession(panes[0]!.pane.id);
+    if (panes.length === 1) return (await canCloseWorkspaceSession(panes[0]!.pane.id)) && remove();
     if (workspaceCloseSummary.value) return false;
     // Connectors with an interactive-only guard keep their existing close checks.
     for (const { pane, guard } of panes) {
@@ -846,7 +847,9 @@ export const useWorkspaceTabs = () => {
     for (const review of reviews) {
       if (review && review.finalize && !(await review.finalize())) return false;
     }
-    return stillOpen();
+    // Rollback can change transaction revisions. Only drafts and pane identity must still match here.
+    if (!stillOpen() || reviews.some(review => review && review.draftsCurrent?.() === false)) return false;
+    return remove();
   }
 
   async function closeSession(id: string, assertCurrent: () => void = () => {}) {
@@ -858,15 +861,16 @@ export const useWorkspaceTabs = () => {
     const tab = tabs.value[index]!;
     if (aiTaskTabCloseConfirm && !(await aiTaskTabCloseConfirm([tab.id]))) return false;
     const originalPanes = [...tab.panes];
-    if (!(await canCloseTabs([tab]))) return false;
-    assertCurrent();
-    if (
-      tabs.value.find((item) => item.id === id) !== tab ||
-      tab.panes.length !== originalPanes.length ||
-      tab.panes.some((pane, index) => pane !== originalPanes[index])
-    )
-      return false;
-    return removeSession(tab);
+    return closeReviewedTabs([tab], () => {
+      assertCurrent();
+      if (
+        tabs.value.find((item) => item.id === id) !== tab ||
+        tab.panes.length !== originalPanes.length ||
+        tab.panes.some((pane, index) => pane !== originalPanes[index])
+      )
+        return false;
+      return removeSession(tab);
+    });
   }
 
   async function closePane(paneId: string, assertCurrent: () => void = () => {}) {
@@ -901,9 +905,10 @@ export const useWorkspaceTabs = () => {
   const closeTabs = async (targets: WorkspaceSessionTab[]) => {
     if (aiTaskTabCloseConfirm && targets.length && !(await aiTaskTabCloseConfirm(targets.map((tab) => tab.id))))
       return false;
-    if (!(await canCloseTabs(targets))) return false;
-    for (const tab of targets) removeSession(tab);
-    return true;
+    return closeReviewedTabs(targets, () => {
+      for (const tab of targets) removeSession(tab);
+      return true;
+    });
   };
 
   const closeAllSessions = async (options?: { force?: boolean }) => {
@@ -1476,6 +1481,7 @@ export const useWorkspaceTabs = () => {
     markSessionDisconnected: connectionProgress.markSessionDisconnected,
     setSessionConnectMethod,
     markSessionFailed: connectionProgress.markSessionFailed,
+    markInitialReviewDeclined: connectionProgress.markInitialReviewDeclined,
     resumeConnectionSetup: connectionProgress.resumeConnectionSetup,
     openLocalShell,
     openScriptEditor,

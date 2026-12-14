@@ -35,6 +35,48 @@ it("keeps download tickets on the selected KoKo endpoint in the browser and Elec
   }
 });
 
+it.each([true, false])("serializes the negotiated execution protocol once (exclusive=%s)", async modern => {
+  vi.stubGlobal("isElectronRuntime", () => false);
+  vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ error: { code: "invalid_request" } }, { status: 400 }));
+  const api = createChenGoApi("", transport, { mode: "single" });
+  await expect(api.execute("c", "select 1", 2, "req", false, false, false, undefined, false, modern))
+    .rejects.toMatchObject({ status: 400 });
+  expect(transport).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(String(transport.mock.calls[0]![1]?.body))).toEqual({
+    sql: "select 1", request_id: "req", document_version: 2, ...(modern ? { exclusive: true } : {})
+  });
+});
+
+it("keeps the Access policy for receipt checks on managed web, standalone and desktop", async () => {
+  vi.stubGlobal("withWebSitePrefix", (path: string) => `/site${path}`);
+  vi.stubGlobal("getWebApiHeaders", () => ({}));
+  for (const [mode, endpoint, desktop, credentials] of [
+    ["managed", "", false, "same-origin"],
+    ["single", "", false, "omit"],
+    ["managed", "https://connector.example", false, "omit"],
+    ["managed", "", true, "omit"]
+  ] as const) {
+    vi.stubGlobal("isElectronRuntime", () => desktop);
+    const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ not_received: true }));
+    await createChenGoApi(endpoint, transport, { mode }).rollbackReceipt("c", "req", 3, new AbortController().signal);
+    expect(transport).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ method: "GET", credentials }));
+  }
+});
+
+it("checks missing rollback receipts by GET on the same console without sending SQL", async () => {
+  vi.stubGlobal("isElectronRuntime", () => false);
+  vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+  const transport = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ not_received: true }));
+  const api = createChenGoApi("", transport, { mode: "single" });
+  await expect(api.rollbackReceipt("old", "req", 3, new AbortController().signal)).resolves.toEqual({ not_received: true });
+  const [url, options] = transport.mock.calls[0]!;
+  expect(String(url)).toContain("/consoles/old/rollback-receipt?request_id=req&transaction_revision=3");
+  expect(options?.method).toBe("GET");
+  expect(options?.body).toBeUndefined();
+  expect(transport).toHaveBeenCalledTimes(1);
+});
+
 it("lists relations using the original objects wire contract", async () => {
   vi.stubGlobal("isElectronRuntime", () => false);
   vi.stubGlobal("withWebSitePrefix", (path: string) => path);

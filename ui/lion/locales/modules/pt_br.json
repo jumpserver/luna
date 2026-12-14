@@ -111,5 +111,10 @@
   "OnlineUser": "Usuários online",
   "Clipboard": "Área de transferência",
   "ShowRemoteClip": "Mostrar área de transferência remota",
-  "AutoPasteOnClick": "Colar automaticamente ao clicar"
+  "AutoPasteOnClick": "Colar automaticamente ao clicar",
+  "FileUploadPermissionDenied": "Falha no envio. Você não tem permissão de gravação na pasta de destino. Verifique as configurações de transferência de arquivos do servidor.",
+  "FileUploadDirectoryNotFound": "Falha no envio. A pasta de destino não existe.",
+  "FileUploadFailedRetry": "Falha no envio do arquivo. Tente novamente mais tarde.",
+  "FileListUnavailable": "Não foi possível listar os arquivos",
+  "FileListWriteOnlyHint": "Se a pasta for somente para gravação, você ainda pode enviar arquivos."
 }

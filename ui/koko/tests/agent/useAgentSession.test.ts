@@ -7,6 +7,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { agentEventLifecycle } from "#koko/composables/agent/agentChatStream";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
 import { agentEventToUiMessage, useAgentSession } from "#koko/composables/agent/useAgentSession";
+import { useAiPreferences } from "~/shared/aiPreferences";
 import { setWorkspaceAiEnabled } from "~/shared/aiAvailability";
 
 beforeEach(() => setWorkspaceAiEnabled(true));
@@ -287,6 +288,28 @@ it("stores and presents the tool names supplied for the Agent session", async ()
 
   await controller.actions.dispose();
   expect(controller.state.toolNames).toEqual([]);
+});
+
+it("applies the device approval default to new conversations and keeps existing sessions independent", async () => {
+  const { approvalMode, enabled } = useAiPreferences();
+  const { controller, client } = panelRecoveryHarness();
+  try {
+    approvalMode.value = "always";
+    await controller.actions.attachManifest(manifest());
+    expect(controller.state.approvalMode).toBe("always");
+    expect(client.createSession.mock.calls[0]?.[1]).toBe("always");
+    approvalMode.value = "auto";
+    expect(controller.state.approvalMode).toBe("always");
+    await controller.actions.newSession();
+    expect(controller.state.approvalMode).toBe("auto");
+    enabled.value = false;
+    expect(controller.state.available).toBe(false);
+    expect(controller.state.status).toBe("closed");
+  } finally {
+    await controller.actions.dispose();
+    approvalMode.value = "auto";
+    enabled.value = true;
+  }
 });
 
 it("replaces the remote conversation when starting a new session", async () => {
