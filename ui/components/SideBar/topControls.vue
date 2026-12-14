@@ -9,7 +9,7 @@ const { uiWorkspaceMode } = useWorkspaceMode();
 const isMacClient = computed(() => isDesktopRuntime() && isMacOS.value);
 const showHeaderLogo = computed(() => !isDesktopRuntime());
 const headerIconButtonClass =
-  "grid size-6 shrink-0 place-items-center rounded-lg p-0 text-gray-500 transition-colors hover:bg-black/6 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white";
+  "workspace-header-button grid shrink-0 place-items-center rounded-lg p-0 text-gray-500 transition-colors hover:bg-black/6 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-white/10 dark:hover:text-white";
 
 const workspaceModes = computed(() => {
   return [
@@ -63,7 +63,7 @@ const previewSidebar = () => {
               headerIconButtonClass,
               uiWorkspaceMode === mode.key ? 'bg-black/6 text-gray-800 dark:bg-white/10 dark:text-white' : ''
             ]"
-            :ui="{ leadingIcon: 'm-0 size-4' }"
+            :ui="{ leadingIcon: 'm-0 size-[calc(16*var(--app-ui-unit))]' }"
             @click="setMode(mode.key)"
           />
         </UTooltip>
@@ -76,7 +76,7 @@ const previewSidebar = () => {
             :class="headerIconButtonClass"
             icon="i-proicons-panel-left"
             :aria-label="t('Sidebar.Collapse')"
-            :ui="{ leadingIcon: 'm-0 size-4.5' }"
+            :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
             @click="toggleSidebar"
           />
         </UTooltip>
@@ -91,7 +91,7 @@ const previewSidebar = () => {
         :class="headerIconButtonClass"
         icon="i-proicons-panel-left-expand"
         :aria-label="t('Sidebar.Expand')"
-        :ui="{ leadingIcon: 'm-0 size-4.5' }"
+        :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
         @pointerenter="previewSidebar"
         @pointerleave="scheduleHoverPreviewClose"
         @click="toggleSidebar"

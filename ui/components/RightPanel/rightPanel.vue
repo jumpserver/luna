@@ -182,7 +182,7 @@ watch(activeTab, (tab) => {
 <style scoped>
 .right-panel-tab-strip {
   display: flex;
-  gap: 0.5rem;
+  gap: calc(8 * var(--app-ui-unit));
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -194,12 +194,14 @@ watch(activeTab, (tab) => {
 .right-panel-tab-button {
   position: relative;
   display: inline-flex;
+  flex-shrink: 0;
   min-width: 0;
+  max-width: 100%;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.375rem;
-  padding: 0.625rem 0.5rem;
-  font-size: 0.75rem;
+  gap: calc(6 * var(--app-ui-unit));
+  padding: calc(10 * var(--app-ui-unit)) calc(8 * var(--app-ui-unit));
+  font-size: var(--app-ui-font-sm);
   line-height: 1;
   font-weight: 600;
   color: color-mix(in srgb, var(--app-fg) 52%, transparent);
@@ -239,8 +241,8 @@ watch(activeTab, (tab) => {
 
 .right-panel-tab-icon {
   flex-shrink: 0;
-  width: 0.875rem;
-  height: 0.875rem;
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
   opacity: 0.88;
 }
 </style>

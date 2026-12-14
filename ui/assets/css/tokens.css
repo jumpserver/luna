@@ -1,5 +1,10 @@
 :root {
   --app-ui-font-size: 13px;
+  /* One design pixel at the default 13px interface font size. */
+  --app-ui-unit: calc(var(--app-ui-font-size) / 13);
+  --app-ui-font-sm: calc(12 * var(--app-ui-unit));
+  --app-ui-font-xs: calc(11 * var(--app-ui-unit));
+  --app-ui-font-2xs: calc(10 * var(--app-ui-unit));
   --app-code-font-size: 13px;
   --ui-color-primary-500: #1a73e8;
   --ui-color-elevated-500: #303237;
@@ -194,11 +199,9 @@
   --sidebar-divider-dark: var(--app-border);
   --sidebar-surface-light: var(--app-sidebar-bg);
   --sidebar-surface-dark: var(--app-sidebar-bg);
-  --sidebar-icon-size: 0.875rem;
-  --sidebar-icon-size-sm: 0.75rem;
-  --app-tree-font-size: clamp(10px, var(--app-ui-font-size), 15px);
-  --app-tree-icon-size: calc(var(--app-ui-font-size) + 1px);
-  --app-tree-toggle-icon-size: calc(var(--app-ui-font-size) - 1px);
+  --sidebar-icon-size: calc(14 * var(--app-ui-unit));
+  --sidebar-icon-size-sm: calc(12 * var(--app-ui-unit));
+  --app-tree-font-size: var(--app-ui-font-size);
   --app-tree-row-height: calc(var(--app-tree-font-size) * 2);
   --app-tree-label-min-width: calc(var(--app-tree-font-size) * 8);
   --sidebar-icon-color: color-mix(in srgb, var(--app-text-primary) 64%, transparent);

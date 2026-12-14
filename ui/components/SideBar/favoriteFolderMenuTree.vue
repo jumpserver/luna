@@ -187,7 +187,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
 
 <template>
   <UContextMenu :items="folderMenuItems" :modal="false" size="sm" :ui="{ content: 'min-w-40' }">
-    <div class="app-tree w-max min-w-full py-1 leading-[18px] text-default" role="tree">
+    <div class="app-tree w-max min-w-full py-1 leading-[1.385] text-default" role="tree">
       <button
         type="button"
         class="app-tree-row sidebar-row flex w-max min-w-full cursor-pointer items-center gap-1 pr-1 text-left font-medium"
@@ -269,7 +269,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
             size="xs"
             class="w-36"
             :maxlength="FAVORITE_FOLDER_NAME_MAX_LENGTH"
-            :ui="{ base: 'h-5 py-0 px-1 text-xs' }"
+            :ui="{ base: 'min-h-5 py-0 px-1 text-(length:--app-ui-font-sm) leading-tight' }"
             @click.stop
             @pointerdown.stop
             @keydown.enter.prevent="finishRenameFolder(folder)"

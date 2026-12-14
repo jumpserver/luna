@@ -189,6 +189,14 @@ html[data-focus-input="pointer"] :is(button, a[href], [role="button"]):not([cont
   @apply overflow-hidden border-none shadow-none;
 }
 
+/* Both workspace toolbars share a button scale; the native title bar has less height. */
+.workspace-header-button {
+  --button-size: clamp(24px, calc(24 * var(--app-ui-unit)), var(--workspace-header-button-limit, 38px));
+  --workspace-header-icon-size: min(calc(18 * var(--app-ui-unit)), var(--button-size));
+  width: var(--button-size);
+  height: var(--button-size);
+}
+
 .header-bg {
   background-color: var(--app-header-bg);
 }
