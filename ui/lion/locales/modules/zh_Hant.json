@@ -111,5 +111,8 @@
   "OnlineUser": "線上使用者",
   "Clipboard": "剪貼簿",
   "ShowRemoteClip": "顯示遠端剪貼簿",
-  "AutoPasteOnClick": "點擊時自動貼上"
+  "AutoPasteOnClick": "點擊時自動貼上",
+  "FileUploadPermissionDenied": "上傳失敗，目標目錄無寫入權限，請檢查伺服器的檔案傳輸設定。",
+  "FileUploadDirectoryNotFound": "上傳失敗，目標目錄不存在。",
+  "FileUploadFailedRetry": "檔案上傳失敗，請稍後再試。"
 }

@@ -225,6 +225,7 @@ export function useGuacamoleClient(
   const fileFsLoading = ref(false);
   const enableFilesystem = ref(false);
   const currentGuacFsObject = shallowRef<Guacamole.Object | null>(null);
+  const rejectedSftpOpens = new Set<string>();
   const getApiUrl = (path: string) => {
     const target = withLionUrl(`/api${path}`, toValue(endpointUrl) || window.location.origin);
     const auth = requestAuth ? toValue(requestAuth) : undefined;
@@ -256,6 +257,7 @@ export function useGuacamoleClient(
 
   function disconnectGuaclient() {
     connectGeneration += 1;
+    rejectedSftpOpens.clear();
     clearPermissionWarning();
     inputCleanup?.();
     inputCleanup = null;
@@ -316,6 +318,11 @@ export function useGuacamoleClient(
 
     const oninstruction = tunnel.oninstruction;
     tunnel.oninstruction = (opcode, argv) => {
+      // guacd can close a rejected SFTP stream when its index is reused. Its stale
+      // close ACK would make Guacamole.Client discard the new stream before its open ACK.
+      if (opcode === "ack" && argv[0] && rejectedSftpOpens.delete(argv[0])) {
+        if (argv[1] === "SFTP: Close failed" && argv[2] === "512") return;
+      }
       if (oninstruction) {
         oninstruction(opcode, argv);
       }
@@ -1020,6 +1027,7 @@ export function useGuacamoleClient(
       stream.onack = function beginUpload(status) {
         // Notify of any errors from the Guacamole server
         if (status.isError()) {
+          if (status.message === "SFTP: Open failed") rejectedSftpOpens.add(String(stream.index));
           reject(withErrorDetails(status.message || "Guacamole server rejected upload", { status }));
           return;
         }

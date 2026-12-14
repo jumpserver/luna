@@ -111,5 +111,8 @@
   "OnlineUser": "Usuarios en línea",
   "Clipboard": "Portapapeles",
   "ShowRemoteClip": "Mostrar portapapeles remoto",
-  "AutoPasteOnClick": "Pegar automáticamente al hacer clic"
+  "AutoPasteOnClick": "Pegar automáticamente al hacer clic",
+  "FileUploadPermissionDenied": "No se pudo subir el archivo. No tienes permiso de escritura en la carpeta de destino. Revisa la configuración de transferencia de archivos del servidor.",
+  "FileUploadDirectoryNotFound": "No se pudo subir el archivo. La carpeta de destino no existe.",
+  "FileUploadFailedRetry": "No se pudo subir el archivo. Inténtalo de nuevo más tarde."
 }
