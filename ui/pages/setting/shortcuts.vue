@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { DropdownMenuItem } from "@nuxt/ui";
 import type { ShortcutId } from "~/shared/shortcuts";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import {
@@ -102,6 +103,10 @@ function save() {
   stopRecording();
 }
 
+function disable(id: ShortcutId) {
+  setShortcutOverrides({ ...shortcutOverrides.value, [id]: null });
+}
+
 function restore(id: ShortcutId) {
   const restored = { ...shortcutOverrides.value };
   delete restored[id];
@@ -115,6 +120,14 @@ function restore(id: ShortcutId) {
     return;
   }
   setShortcutOverrides(restored);
+}
+
+function shortcutActions(id: ShortcutId): DropdownMenuItem[] {
+  const action = t(`Shortcuts.Actions.${id}`);
+  return [
+    { label: t("Shortcuts.Disable", { action }), icon: "i-lucide-ban", onSelect: () => disable(id) },
+    { label: t("Shortcuts.Restore", { action }), icon: "i-lucide-undo-2", onSelect: () => restore(id) }
+  ];
 }
 
 function resetAll() {
@@ -152,6 +165,7 @@ onBeforeUnmount(stopRecording);
       <SettingsRow
         v-for="definition in definitions"
         :key="definition.id"
+        class="shortcut-row"
         :title="t(`Shortcuts.Actions.${definition.id}`)"
         :description="t(`Shortcuts.Scopes.${definition.scope}`)"
       >
@@ -174,6 +188,7 @@ onBeforeUnmount(stopRecording);
           />
           <UButton
             v-if="shortcutOverrides[definition.id] === undefined"
+            class="shortcut-action"
             size="sm"
             icon="i-lucide-ban"
             color="neutral"
@@ -181,10 +196,11 @@ onBeforeUnmount(stopRecording);
             :aria-label="t('Shortcuts.Disable', { action: t(`Shortcuts.Actions.${definition.id}`) })"
             :title="t('Shortcuts.Disable', { action: t(`Shortcuts.Actions.${definition.id}`) })"
             :disabled="!isHydrated"
-            @click="setShortcutOverrides({ ...shortcutOverrides, [definition.id]: null })"
+            @click="disable(definition.id)"
           />
           <UButton
-            v-else
+            v-else-if="shortcutOverrides[definition.id] === null"
+            class="shortcut-action"
             size="sm"
             icon="i-lucide-undo-2"
             color="neutral"
@@ -194,6 +210,23 @@ onBeforeUnmount(stopRecording);
             :disabled="!isHydrated"
             @click="restore(definition.id)"
           />
+          <UDropdownMenu
+            v-else
+            :items="shortcutActions(definition.id)"
+            :content="{ align: 'end' }"
+            :disabled="!isHydrated"
+          >
+            <UButton
+              class="shortcut-action"
+              size="sm"
+              icon="i-lucide-ellipsis"
+              color="neutral"
+              variant="ghost"
+              :aria-label="`${t(`Shortcuts.Actions.${definition.id}`)} ${t('Common.More')}`"
+              :title="t('Common.More')"
+              :disabled="!isHydrated"
+            />
+          </UDropdownMenu>
         </div>
       </SettingsRow>
       <p v-if="!definitions.length" class="p-4 text-sm text-muted">{{ t("Shortcuts.NoResults") }}</p>
@@ -251,3 +284,11 @@ onBeforeUnmount(stopRecording);
     </UModal>
   </div>
 </template>
+
+<style scoped>
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .shortcut-row:not(:hover):not(:focus-within) .shortcut-action:not([aria-expanded="true"]) {
+    opacity: 0;
+  }
+}
+</style>
