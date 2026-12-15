@@ -174,7 +174,6 @@ export function useGuacamoleClient(
   const message = {
     info: (text: string) => toast.add({ title: text, color: "info" }),
     success: (text: string) => toast.add({ title: text, color: "success" }),
-    warning: (text: string) => toast.add({ title: text, color: "warning" }),
     error: (text: string, opts?: { duration?: number }) => addErrorToast({ title: text, duration: opts?.duration })
   };
   const guaClient = shallowRef<Guacamole.Client | null>(null);
@@ -204,7 +203,7 @@ export function useGuacamoleClient(
   const currentUser = ref<any>({});
   const shareId = ref<string | null>(null);
   const onlineUsersMap = ref<Record<string, SessionShareOnlineUser>>({});
-  const warningIntervalId = ref<number | null>(null);
+  const permissionWarning = shallowRef<{ title: string; shown: boolean }>();
   const loading = ref(true);
   const scale = ref(1);
   const currentWidth = ref(window.innerWidth);
@@ -247,19 +246,30 @@ export function useGuacamoleClient(
     }
   };
 
-  function clearPermissionWarning(dismiss = true) {
-    if (warningIntervalId.value !== null) {
-      window.clearInterval(warningIntervalId.value);
-      warningIntervalId.value = null;
+  // Lion reports changes in permission. A background session can wait until its pane is selected.
+  watch(
+    () => (permissionWarning.value && isActivePane() ? permissionWarning.value : undefined),
+    (warning, _, onCleanup) => {
+      if (!warning || warning.shown) return;
+      warning.shown = true;
+      const session = sessionObject.value;
+      const id = `lion-permission-${session?.id || ""}`;
+      const asset = typeof session?.asset === "string" ? session.asset : session?.asset?.name;
+      toast.add({
+        id,
+        title: warning.title,
+        description: `${globalT("RightPanel.SessionAsset")}: ${asset || "—"} · ${globalT("RightPanel.SessionId")}: ${session?.id || "—"}`,
+        color: "warning"
+      });
+      onCleanup(() => toast.remove(id));
     }
-    if (dismiss) toast.remove(`lion-permission-${sessionObject.value?.id || ""}`);
-  }
+  );
 
   watch(
     disconnected,
     (closed) => {
       if (!closed) return;
-      clearPermissionWarning();
+      permissionWarning.value = undefined;
       closeFileSystem();
     },
     { flush: "sync" }
@@ -282,7 +292,7 @@ export function useGuacamoleClient(
     closeFileSystem();
     // Keep the Files tab available for the disconnect message until teardown.
     driverName.value = "";
-    clearPermissionWarning();
+    permissionWarning.value = undefined;
     inputCleanup?.();
     inputCleanup = null;
     keyboard.reset();
@@ -422,18 +432,28 @@ export function useGuacamoleClient(
     return getClipboardPolicyItem(direction)?.enabled === false;
   }
 
+  function warnClipboard(direction: "copy" | "paste", title: string) {
+    // Native paste/input events and remote clipboard streams can describe the same action.
+    if (!isActivePane() || disconnected.value) return;
+    toast.add({ id: `lion-clipboard-${direction}`, title, color: "warning" });
+  }
+
   function showClipboardPermissionWarning(direction: "copy" | "paste") {
     if (getClipboardPolicyItem(direction)?.perm_allowed === false) {
-      message.warning(
+      warnClipboard(
+        direction,
         t(direction === "copy" ? "koko.terminal.clipboardCopyDenied" : "koko.terminal.clipboardPasteDenied")
       );
       return;
     }
     if (isClipboardDirectionDeniedByPolicy(direction)) {
-      message.warning(t(direction === "copy" ? "ClipboardCopyDeniedByPolicy" : "ClipboardPasteDeniedByPolicy"));
+      warnClipboard(
+        direction,
+        t(direction === "copy" ? "ClipboardCopyDeniedByPolicy" : "ClipboardPasteDeniedByPolicy")
+      );
       return;
     }
-    message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("NoPermission")}`);
+    warnClipboard(direction, `${t(direction === "copy" ? "Copy" : "Paste")} ${t("NoPermission")}`);
   }
 
   function validateClipboardText(direction: "copy" | "paste", text: string) {
@@ -443,7 +463,10 @@ export function useGuacamoleClient(
     }
     const limit = getClipboardTextLimit(direction);
     if (limit > 0 && getTextLength(text) > limit) {
-      message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardTextLimitExceeded")}: ${limit}`);
+      warnClipboard(
+        direction,
+        `${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardTextLimitExceeded")}: ${limit}`
+      );
       return false;
     }
     return true;
@@ -456,14 +479,17 @@ export function useGuacamoleClient(
     }
     const limit = getClipboardFileSizeLimit(direction);
     if (limit > 0 && size > limit * BYTES_PER_MEGABYTE) {
-      message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardFileSizeLimitExceeded")}: ${limit}`);
+      warnClipboard(
+        direction,
+        `${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardFileSizeLimitExceeded")}: ${limit}`
+      );
       return false;
     }
     return true;
   }
 
   function sendTextToRemote(text: string) {
-    if (!validateClipboardText("paste", text)) return false;
+    if (!isActivePane() || disconnected.value || !validateClipboardText("paste", text)) return false;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
       return false;
@@ -699,30 +725,13 @@ export function useGuacamoleClient(
         break;
       }
       case "perm_expired": {
-        const warningMsg = `${t("PermissionExpired")}: ${dataObj.detail}`;
-        clearPermissionWarning(false);
-        if (connectStatus.value >= 4 || !guaClient.value) break;
-        const showWarning = () => {
-          if (connectStatus.value >= 4 || !guaClient.value) {
-            clearPermissionWarning();
-            return;
-          }
-          const session = sessionObject.value;
-          const asset = typeof session?.asset === "string" ? session.asset : session?.asset?.name;
-          toast.add({
-            id: `lion-permission-${session?.id || ""}`,
-            title: warningMsg,
-            description: `${globalT("RightPanel.SessionAsset")}: ${asset || "—"} · ${globalT("RightPanel.SessionId")}: ${session?.id || "—"}`,
-            color: "warning"
-          });
-        };
-        showWarning();
-        warningIntervalId.value = window.setInterval(showWarning, 1000 * 31);
+        if (disconnected.value || !guaClient.value || permissionWarning.value) break;
+        permissionWarning.value = { title: `${t("PermissionExpired")}: ${dataObj.detail}`, shown: false };
         break;
       }
       case "perm_valid": {
-        clearPermissionWarning();
-        message.success(t("PermissionValid"));
+        if (permissionWarning.value?.shown && isActivePane()) message.success(t("PermissionValid"));
+        permissionWarning.value = undefined;
         break;
       }
       default:
@@ -1319,7 +1328,6 @@ export function useGuacamoleClient(
     currentUser,
     shareId,
     onlineUsersMap,
-    warningIntervalId,
     sanitizeFilename,
     getSupportedGuacMimeTypes,
     onJmsEvent,
