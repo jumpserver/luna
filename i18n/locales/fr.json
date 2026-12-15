@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "suspendre / reprendre",
     "ShortcutFullscreen": "basculer en mode plein écran",
     "ShortcutKeystrokeOverlay": "afficher ou masquer les frappes clavier",
-    "ShortcutHelp": "afficher cette fenêtre d’aide"
+    "ShortcutHelp": "afficher cette fenêtre d’aide",
+    "SplitView": "Vue partagée",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "PageTitle": "Lecteur vidéo",

@@ -1,6 +1,8 @@
 import type { OfflineMediaType } from "~/utils/offlineMedia";
 import type { ArchivedRecordingEntry } from "~/utils/browserRecordingArchive";
+import type { X11Timeline } from "#online-player/utils/x11Timeline";
 import { gunzipSync } from "fflate";
+import { resolveX11Timeline } from "#online-player/utils/x11Timeline";
 import { importRecordingArchive, removeRecordingArchive, streamArchiveEntry } from "~/utils/browserRecordingArchive";
 import {
   assignPartTotals,
@@ -37,6 +39,7 @@ export interface VideoPlayerMeta {
 
 export interface VideoPlayerFileMeta {
   name?: string;
+  track?: string;
   start?: number;
   end?: number;
   duration?: number;
@@ -61,6 +64,7 @@ export interface VideoPlayerItem {
   castData?: string;
   recordingBlob?: Blob;
   recordingEntry?: ArchivedRecordingEntry;
+  x11?: { video: VideoPlayerItem; timeline: X11Timeline };
 }
 
 interface ParseResult {
@@ -124,6 +128,21 @@ function formatMillisDuration(millis?: number) {
   const seconds = totalSeconds % 60;
 
   return `${hours}:${`${minutes}`.padStart(2, "0")}:${`${seconds}`.padStart(2, "0")}`;
+}
+
+// Only pair entries from one archive. The terminal owns the shared recording lifetime.
+function pairX11Tracks(items: VideoPlayerItem[], files?: VideoPlayerFileMeta[]) {
+  if (items.length !== 2) return items;
+  const timeline = resolveX11Timeline(files);
+  if (!timeline) return items;
+  const terminal = items.find((item) => item.type === "cast" && item.name === timeline.terminalName);
+  const video = items.find((item) => item.type === "mp4" && item.name === timeline.videoName);
+  if (!terminal || !video) return items;
+
+  terminal.x11 = { video, timeline };
+  terminal.meta.duration = formatMillisDuration(timeline.durationMs);
+  if (timeline.videoEndMs > timeline.terminalEndMs) terminal.meta.date_end = video.meta.date_end;
+  return [terminal];
 }
 
 function resolveItemMeta(meta: VideoPlayerMeta | null, entryName: string): EffectiveItemMeta {
@@ -352,7 +371,7 @@ export function useVideoPlayerParser() {
         metas.flatMap((meta) => meta.files || [])
       );
       if (!items.length) await removeRecordingArchive(archive.archiveId);
-      return { items };
+      return { items: pairX11Tracks(items, metas.length === 1 ? metas[0]?.files : undefined) };
     } catch (error) {
       await removeRecordingArchive(archive.archiveId);
       throw error;
@@ -440,6 +459,8 @@ export function useVideoPlayerParser() {
         const manifest = await importRecording(filePath);
         importedRecordingIds.push(manifest.recording_id);
         const clocks = manifest.entries.map((item) => ({
+          name: item.source_name,
+          track: item.track,
           start: item.start_ms,
           end: item.end_ms,
           duration: item.duration_ms
@@ -478,7 +499,7 @@ export function useVideoPlayerParser() {
           })
         );
 
-        items.push(...importedItems);
+        items.push(...pairX11Tracks(importedItems, clocks));
       }
 
       return mergeSidecarMeta(items, sidecars);

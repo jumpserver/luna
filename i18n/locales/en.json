@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "pause / resume",
     "ShortcutFullscreen": "toggle fullscreen mode",
     "ShortcutKeystrokeOverlay": "toggle keystroke overlay",
-    "ShortcutHelp": "show this help popup"
+    "ShortcutHelp": "show this help popup",
+    "SplitView": "Split view",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "PageTitle": "Video Player",

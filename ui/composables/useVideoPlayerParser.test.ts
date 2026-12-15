@@ -28,7 +28,51 @@ function archiveFile(entries: Array<{ name: string; data: Uint8Array }>) {
   return new File(parts, "session.tar");
 }
 
-describe("Guacamole file import", () => {
+describe("Offline recording import", () => {
+  it.each([
+    ["legacy", { source_name: "s.0.part.cast.gz" }, { source_name: "s.1.part.mp4" }],
+    ["tagged", { source_name: "s.cast.gz", track: "terminal" }, { source_name: "s.mp4", track: "x11" }]
+  ] as const)("pairs %s desktop tracks within one recording only", async (_, terminal, x11) => {
+    const cast = { ...terminal, media_type: "cast", start_ms: 0, duration_ms: 2000 };
+    const video = { ...x11, media_type: "mp4", start_ms: 1000, duration_ms: 3000 };
+    vi.stubGlobal("useOfflineRecording", () => ({
+      importRecording: (id: string) => ({
+        recording_id: id,
+        metadata: { id: "s" },
+        entries: id === "pair.tar" ? [video, cast] : id === "cast.tar" ? [cast] : [video]
+      }),
+      getEntryUrl: (id: string) => id
+    }));
+    const items = await useVideoPlayerParser().parsePaths(["pair.tar", "cast.tar", "video.tar"]);
+    expect(items.map((item) => item.type)).toEqual(["cast", "cast", "mp4"]);
+    expect(items[0]?.x11?.timeline).toMatchObject({ videoStartMs: 1000, durationMs: 4000 });
+    expect(items[0]?.x11?.video.source).toBe("pair.tar");
+    expect(items[1]?.x11).toBeUndefined();
+  });
+
+  it.skipIf(typeof indexedDB === "undefined")("keeps both SSH tracks in one lazy archive item", async () => {
+    vi.stubGlobal("useOfflineRecording", () => ({}));
+    const encode = (value: string) => new TextEncoder().encode(value);
+    const files = [
+      { name: "s.0.part.cast.gz", track: "terminal", start: 0, duration: 2000 },
+      { name: "s.1.part.mp4", track: "x11", start: 1000, duration: 3000 }
+    ];
+    const file = archiveFile([
+      { name: "s.replay.json", data: encode(JSON.stringify({ id: "s", files })) },
+      { name: "s.0.part.cast.gz", data: gzipSync(encode('{"version":2}\n')) },
+      { name: "s.1.part.mp4", data: encode("video") }
+    ]);
+    const items = await useVideoPlayerParser().parseFiles([file]);
+    try {
+      expect(items).toHaveLength(1);
+      expect(items[0]?.meta.duration).toBe("0:00:04");
+      expect(items[0]?.x11?.video.recordingEntry?.archiveId).toBe(items[0]?.recordingId);
+      expect(items[0]?.x11?.video.source).toBe("");
+    } finally {
+      await releaseBrowserVideoPlayerItems(items);
+    }
+  });
+
   it("retains original files without reading or decompressing whole parts", async () => {
     vi.stubGlobal("useOfflineRecording", () => ({}));
     const content = new TextEncoder().encode("4.sync,1.0;4.sync,4.1000;");

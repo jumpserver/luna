@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "일시정지 / 재개",
     "ShortcutFullscreen": "전체 화면 모드 전환",
     "ShortcutKeystrokeOverlay": "키 입력 오버레이 전환",
-    "ShortcutHelp": "이 도움말 표시"
+    "ShortcutHelp": "이 도움말 표시",
+    "SplitView": "분할 보기",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "재생 목록",

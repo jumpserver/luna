@@ -6,6 +6,7 @@ const props = defineProps<{
   src: string;
   speed: number;
   startAtMs?: number;
+  controlled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -246,7 +247,7 @@ onBeforeUnmount(() => {
   stopPendingSeek(new DOMException("Player unmounted", "AbortError"));
 });
 
-defineExpose(handle);
+defineExpose({ ...handle, positionMs: () => (videoRef.value?.currentTime || 0) * 1000 });
 </script>
 
 <template>
@@ -254,7 +255,9 @@ defineExpose(handle);
     ref="videoRef"
     class="h-full w-full object-contain"
     :src="props.src"
-    autoplay
+    :autoplay="!controlled"
+    :muted="controlled"
+    playsinline
     @playing="
       if (pendingSeek) {
         videoRef?.pause();

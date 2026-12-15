@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "пауза / продолжить",
     "ShortcutFullscreen": "переключить полноэкранный режим",
     "ShortcutKeystrokeOverlay": "переключить оверлей нажатий",
-    "ShortcutHelp": "показать это окно справки"
+    "ShortcutHelp": "показать это окно справки",
+    "SplitView": "Разделённый экран",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "Плейлист",

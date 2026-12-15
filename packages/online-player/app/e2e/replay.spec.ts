@@ -959,8 +959,8 @@ test.describe("online session replay", () => {
     await expect(page.locator("[data-replay-rail]")).toContainText("ls -la /var/www");
   });
 
-  test("switches from an SSH cast to delayed X11 video and seeks on its own clock", async ({ page }) => {
-    await installReplayBackend(page, {}, { parts: true, mp4Parts: true });
+  test("keeps the SSH session clock across terminal, delayed X11 and split views", async ({ page }) => {
+    await installReplayBackend(page, {}, { parts: true, mp4Parts: true, castBody: `${CAST_BODY}[22,"o","done"]\n` });
     const start = "2026-08-20T14:32:00.000Z";
     await page.route("**/mock.replay.json", (route) =>
       route.fulfill({
@@ -968,7 +968,7 @@ test.describe("online session replay", () => {
           type: "",
           date_start: start,
           files: [
-            { name: "session.0.part.cast.gz", start: 0, duration: 30_000, size: 100 },
+            { name: "session.0.part.cast.gz", start: 0, duration: 22_000, size: 100 },
             { name: "session.1.part.mp4", start: 10_000, duration: 20_000, size: 1000 }
           ]
         }
@@ -982,13 +982,51 @@ test.describe("online session replay", () => {
     await page.locator("[data-replay-command-rail]").click();
     const rail = page.locator("[data-replay-rail]");
     await expect(rail).toContainText("00:18");
-    await page.locator("[data-replay-parts]").click();
-    await page.locator("[data-replay-part]").nth(1).click();
-    const video = await mockMp4Seekability(page, 20, 0, 20);
-    await expect(video).toHaveAttribute("src", /session\.1\.part\.mp4/);
-    await expect(rail).toContainText("00:08");
+    const video = await mockMp4Seekability(page, 20, 0, 0);
+    const terminal = page.locator(".replay-frame .ap-player");
+    const controls = page.locator("[data-replay-controls]");
+    await expect(controls).toContainText("00:30");
+    await expect(page.locator("[data-replay-parts]")).toHaveCount(0);
+    await expect(page.locator('[data-x11-view="split"]')).toBeVisible();
+    await expect(video).toBeHidden();
+    await controls.locator(".replay-play-button").click();
+    await rail.getByText("xterm").click();
+    await page
+      .locator(".replay-seek")
+      .getByRole("button", { name: /Cancel|取消/ })
+      .click();
+    await expect(video).toBeHidden();
+    await expect(controls).toContainText("00:00");
+    await mockMp4Seekability(page, 20, 0, 20);
     await rail.getByText("xterm").click();
     await expect(video).toHaveJSProperty("currentTime", 3);
+    await video.dispatchEvent("seeked");
+    await expect(controls).toContainText("00:13");
+    await expect(terminal).toBeVisible();
+    await expect(video).toBeVisible();
+    await controls.locator('[data-x11-mode="x11"]').click();
+    await expect(terminal).toBeHidden();
+    await expect(rail).toContainText("00:18");
+    await controls.locator('[data-x11-mode="terminal"]').click();
+    await expect(video).toBeHidden();
+    await controls.locator('[data-x11-mode="split"]').click();
+    await expect(video).toHaveJSProperty("currentTime", 3);
+    await expect(video).toHaveJSProperty("paused", true);
+    await controls.locator("[data-replay-speed]").click();
+    await page.getByText("2.0×", { exact: true }).click();
+    await expect(video).toHaveJSProperty("playbackRate", 2);
+    const progress = controls.locator("[data-replay-progress]");
+    await expect(progress.getByRole("slider")).toBeEnabled();
+    const bar = (await progress.boundingBox())!;
+    await page.mouse.move(bar.x + bar.width * 0.4, bar.y + 3);
+    await page.mouse.down();
+    await page.mouse.move(bar.x + bar.width * 0.9, bar.y + 3, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(17, 0);
+    await video.dispatchEvent("seeked");
+    await controls.locator(".replay-restart-button").click();
+    await expect(video).toBeHidden();
+    await expect(controls).toContainText("00:00");
   });
 
   test("plays an old parts manifest when CE has no replay-index route", async ({ page }) => {

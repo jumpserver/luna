@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "暫停 / 繼續",
     "ShortcutFullscreen": "切換全螢幕",
     "ShortcutKeystrokeOverlay": "切換按鍵浮層",
-    "ShortcutHelp": "顯示此說明彈窗"
+    "ShortcutHelp": "顯示此說明彈窗",
+    "SplitView": "分割畫面",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "播放列表",
