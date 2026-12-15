@@ -215,29 +215,59 @@ try {
       window.popup = window.open("/popup");
     });
     await strip.waitFor();
-    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 2, "Popup tab missing");
+    const tabs = strip.locator("button[aria-pressed]");
+    await waitFor(async () => (await tabs.count()) === 2, "Popup tab missing");
     const popup = await waitFor(() => pages().find((p) => p.url().endsWith("/popup")), "Popup not loaded");
     assert.equal(await popup.evaluate(() => !!opener), true);
+    await tabs.first().locator("svg path").first().waitFor({ state: "attached" });
+    const stripBox = await strip.boundingBox();
+    assert.ok(stripBox.y + stripBox.height <= (await address.boundingBox()).y, "Tabs must sit above the address");
+    const longTitle = "Monitoring dashboard for production services and infrastructure";
+    await popup.evaluate((title) => (document.title = title), longTitle);
+    await waitFor(async () => (await tabs.last().getAttribute("title")) === longTitle, "Missing full popup title");
     for (const width of [1000, 380]) {
       await strip.evaluate((element, width) => {
         element.style.maxWidth = `${width}px`;
       }, width);
       await delay(200);
-      const widths = await strip
-        .locator("button[aria-pressed]")
-        .evaluateAll((buttons) => buttons.map((b) => b.parentElement.getBoundingClientRect().width));
-      assert.ok(Math.abs(widths[0] - widths[1]) < 2, "tabs must shrink evenly");
-      assert.ok(widths.every((w) => w >= 99 && w <= 221));
+      const [first, second] = await tabs.evaluateAll((buttons) =>
+        buttons.map((button) => button.parentElement.getBoundingClientRect().toJSON())
+      );
+      assert.ok(Math.abs(first.width - second.width) < 2, "Tabs must shrink evenly");
+      assert.ok(first.width >= 99 && first.width <= 221);
+      assert.ok(second.left - first.right >= 4, "Leave space between tabs");
+      const title = tabs.last().locator("span.truncate");
+      assert.ok(await title.evaluate((el) => el.scrollWidth > el.clientWidth), "Long titles should truncate");
+      const text = await title.boundingBox();
+      const close = await strip.locator("button:not([aria-pressed])").boundingBox();
+      const gap = close.x - text.x - text.width;
+      assert.ok(gap >= 8 && gap <= 12, `Unexpected gap between title and close button: ${gap}px`);
     }
     await page.evaluate(() => {
       for (let i = 0; i < 8; i++) window.open(`/popup-${i}`);
     });
-    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 10, "Popup tabs missing");
+    await waitFor(async () => (await tabs.count()) === 10, "Popup tabs missing");
     assert.ok(await strip.evaluate((e) => e.scrollWidth > e.clientWidth), "many tabs must overflow horizontally");
-    await strip.locator("button[aria-pressed]").first().click();
+    await waitFor(
+      () =>
+        strip.evaluate(
+          (e) =>
+            e.scrollLeft > 0 &&
+            e.querySelector('[aria-pressed="true"]').getBoundingClientRect().right <= e.getBoundingClientRect().right
+        ),
+      "Active popup should scroll into view"
+    );
+    await strip.hover();
+    await shell.mouse.wheel(0, -1000);
+    await waitFor(() => strip.evaluate((e) => e.scrollLeft === 0), "Wheel did not reveal the first page");
+    await tabs.first().click();
     await waitFor(async () => (await address.inputValue()) === target, "Parent tab did not restore its address");
     await popup.evaluate(() => window.close());
-    await waitFor(async () => (await strip.locator("button[aria-pressed]").count()) === 9, "Script-closed tab remains");
+    await waitFor(async () => (await tabs.count()) === 9, "Script-closed tab remains");
+    const closeButtons = strip.locator("button:not([aria-pressed])");
+    assert.equal(await closeButtons.count(), 8, "Root page must stay open");
+    await closeButtons.first().click();
+    await waitFor(async () => (await tabs.count()) === 8, "Close button did not remove the popup");
     console.info(
       "WebLite popup UI: parent/opener, one/two/shrinking/overflow states, switching and script close passed"
     );

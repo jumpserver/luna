@@ -39,6 +39,7 @@ const emit = defineEmits<{ reconnect: []; connected: []; fatal: [message: string
 const { t } = useI18n({ useScope: "local", messages: webProxyMessages, fallbackLocale: "en" });
 const formatMessage = (message: string) => formatWebProxyMessage(message, t);
 const desktopWebProxy = props.bridge;
+const pageStrip = ref<HTMLElement>();
 const toolbarRef = ref<HTMLElement>();
 const contentRef = ref<HTMLElement>();
 const addressValue = ref("");
@@ -276,6 +277,19 @@ function handleState(state: WebProxyState) {
   }
   if (state.initialPageReady && !state.loading && !state.error && !state.autofillPending) emit("connected");
 }
+
+function scrollPages(event: WheelEvent) {
+  const strip = pageStrip.value;
+  if (!strip || strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  strip.scrollLeft += event.deltaY;
+}
+
+watch(
+  activePageId,
+  () => pageStrip.value?.querySelector(".is-active")?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+  { flush: "post" }
+);
 
 async function pageAction(id: number, close = false) {
   if (navigationDisabled.value) return;
@@ -611,13 +625,67 @@ defineExpose({ focus, close: closeView });
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-hidden bg-default">
     <div
+      v-if="pages.length > 1"
+      data-desktop-drag-region
+      class="shrink-0 bg-(--app-selected-soft) pt-1.5"
+      :class="{ 'pl-20': props.macInset }"
+    >
+      <div
+        ref="pageStrip"
+        data-testid="web-proxy-pages"
+        role="group"
+        class="flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]"
+        :aria-label="t('WebProxy.Pages')"
+        @wheel="scrollPages"
+      >
+        <div
+          v-for="page in pages"
+          :key="page.id"
+          class="web-proxy-tab relative flex h-8 w-[220px] min-w-[100px] items-center rounded-t-[10px]"
+          :class="
+            page.id === activePageId
+              ? 'is-active z-10 bg-default'
+              : !navigationDisabled && 'hover:rounded-b-[10px] hover:bg-default/50'
+          "
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="h-full min-w-0 flex-1 cursor-default gap-2 rounded-full pr-2.5 pl-3 text-xs font-normal hover:bg-transparent active:bg-transparent"
+            :title="page.title || page.url || t('WebProxy.NewPage')"
+            :aria-pressed="page.id === activePageId"
+            :disabled="navigationDisabled"
+            @click="pageAction(page.id)"
+          >
+            <img v-if="page.favicon" :src="page.favicon" alt="" class="size-4 shrink-0" draggable="false" />
+            <UIcon v-else name="i-lucide-globe" class="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
+          </UButton>
+          <UButton
+            v-if="page.closable"
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="mr-1.5 size-5 shrink-0 cursor-default justify-center rounded-full p-0 hover:bg-(--app-hover-strong)"
+            :aria-label="t('WebProxy.ClosePage')"
+            :disabled="navigationDisabled"
+            @click="pageAction(page.id, true)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div
       ref="toolbarRef"
       data-desktop-drag-region
       class="flex h-[var(--workspace-toolbar-height)] shrink-0 items-center gap-1.5 border-b border-default bg-default px-2"
-      :class="props.macInset ? 'pl-22' : ''"
+      :class="props.macInset && pages.length <= 1 ? 'pl-22' : ''"
     >
       <UButton
         icon="i-lucide-arrow-left"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -627,6 +695,7 @@ defineExpose({ focus, close: closeView });
       />
       <UButton
         icon="i-lucide-arrow-right"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -636,6 +705,7 @@ defineExpose({ focus, close: closeView });
       />
       <UButton
         icon="i-lucide-rotate-cw"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -647,6 +717,7 @@ defineExpose({ focus, close: closeView });
       <form class="relative min-w-0 flex-1" @submit.prevent="navigate">
         <UInput
           v-model="addressValue"
+          :ui="{ base: 'rounded-full bg-(--app-selected-soft)/55 ring-0 focus-visible:bg-default' }"
           :icon="props.browsable ? 'i-lucide-globe-2' : 'i-lucide-lock-keyhole'"
           size="sm"
           class="w-full"
@@ -660,7 +731,7 @@ defineExpose({ focus, close: closeView });
         />
         <div
           v-if="autofillPending && !error"
-          class="absolute inset-0 flex min-w-0 items-center gap-2 rounded-md border border-default bg-default px-2 text-xs text-muted"
+          class="absolute inset-0 flex min-w-0 items-center gap-2 rounded-full bg-(--app-selected-soft)/55 px-3 text-xs text-muted"
           data-desktop-drag-region="false"
         >
           <UIcon name="i-lucide-loader-circle" class="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
@@ -702,59 +773,12 @@ defineExpose({ focus, close: closeView });
           color="neutral"
           variant="ghost"
           size="sm"
-          class="size-7 shrink-0 cursor-help justify-center"
+          class="size-7 shrink-0 cursor-help justify-center rounded-full"
           data-testid="web-proxy-session-status"
           :data-status="autofillStatus || 'pending'"
           :aria-label="t('WebProxy.SessionStatus', { status: statusSummary })"
         />
       </UTooltip>
-    </div>
-
-    <div
-      v-if="pages.length > 1"
-      data-testid="web-proxy-pages"
-      role="group"
-      class="shrink-0 overflow-x-auto border-b border-default bg-default"
-      :aria-label="t('WebProxy.Pages')"
-    >
-      <div class="flex max-w-full" :style="{ width: `${pages.length * 220}px`, minWidth: `${pages.length * 100}px` }">
-        <div
-          v-for="page in pages"
-          :key="page.id"
-          class="flex min-w-0 flex-1 items-center border-r border-default transition-colors"
-          :class="
-            page.id === activePageId
-              ? 'bg-elevated inset-shadow-[0_-2px_0] inset-shadow-primary/50'
-              : !navigationDisabled && 'hover:bg-(--app-hover-soft)'
-          "
-        >
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            class="min-w-0 flex-1 cursor-default gap-1.5 rounded-none px-2 py-2 hover:bg-transparent active:bg-transparent"
-            :title="page.title || page.url || t('WebProxy.NewPage')"
-            :aria-pressed="page.id === activePageId"
-            :disabled="navigationDisabled"
-            @click="pageAction(page.id)"
-          >
-            <img v-if="page.favicon" :src="page.favicon" alt="" class="size-4 shrink-0" draggable="false" />
-            <UIcon v-else name="i-lucide-globe" class="size-4 shrink-0 text-muted" aria-hidden="true" />
-            <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
-          </UButton>
-          <UButton
-            v-if="page.closable"
-            icon="i-lucide-x"
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            class="mr-1 shrink-0 cursor-default opacity-60 hover:bg-transparent hover:opacity-100 active:bg-transparent"
-            :aria-label="t('WebProxy.ClosePage')"
-            :disabled="navigationDisabled"
-            @click="pageAction(page.id, true)"
-          />
-        </div>
-      </div>
     </div>
 
     <UAlert
@@ -884,6 +908,36 @@ defineExpose({ focus, close: closeView });
 </template>
 
 <style scoped>
+.web-proxy-tab:not(.is-active, :hover) + .web-proxy-tab:not(.is-active, :hover)::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  position: absolute;
+  left: -3px;
+  background: var(--app-border-strong);
+}
+
+/* Join the active page to the toolbar without covering adjacent click targets. */
+.web-proxy-tab.is-active::before,
+.web-proxy-tab.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  background: radial-gradient(circle at top left, transparent 7.5px, var(--ui-bg) 8px);
+}
+
+.web-proxy-tab.is-active::before {
+  right: 100%;
+}
+
+.web-proxy-tab.is-active::after {
+  left: 100%;
+  transform: scaleX(-1);
+}
+
 .web-proxy-login-overlay {
   background: color-mix(in srgb, var(--workspace-surface-background) 35%, transparent);
 }
