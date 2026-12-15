@@ -45,7 +45,6 @@ const toast = useToast();
 const { addErrorToast } = useErrorToast();
 const { t } = useI18n();
 const { signalQueued } = useSftpTransferUi();
-const containerRef = shallowRef<HTMLElement | null>(null);
 const displayRef = shallowRef<HTMLElement | null>(null);
 const sessionContext = inject(connectorSessionKey, ref<ConnectorSessionContext | null>(null));
 const endpointUrl = useLionEndpoint(() => unref(sessionContext)?.endpointUrl);
@@ -68,8 +67,10 @@ const {
   sendKeyEvent,
   uploadFile,
   clientFileReceived,
-  resizeGuaScale,
+  fitToViewport,
   sendGuaSize,
+  autoFit,
+  setScalePercentage,
   scale,
   handleFolderOpen,
   driverName,
@@ -88,32 +89,38 @@ const {
   sendInputActive
 } = useGuacamoleClient(t, endpointUrl, () => ({ ticket: activeTicket.value, token: activeToken.value }));
 
-const autoFit = ref<boolean>(true);
-
 const resolveVisibleContainerSize = () => {
-  const rect = containerRef.value?.getBoundingClientRect();
-  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-
-  return {
-    width: Math.max(Math.floor(rect.width), 640),
-    height: Math.max(Math.floor(rect.height), 480)
-  };
+  const rect = displayRef.value?.getBoundingClientRect();
+  if (!rect || rect.width < 1 || rect.height < 1) return null;
+  return { width: Math.floor(rect.width), height: Math.floor(rect.height) };
 };
+
+// The server's minimum resolution must not enlarge a smaller local viewport.
+const remoteSize = (size: { width: number; height: number }) => ({
+  width: Math.max(size.width, 640),
+  height: Math.max(size.height, 480)
+});
 
 let remoteWidth = 0;
 let remoteHeight = 0;
 
-const debouncedResize = useDebounceFn(() => {
+const sendRemoteSize = useDebounceFn(() => {
   const size = resolveVisibleContainerSize();
-  if (!size) return;
+  if (!autoFit.value || !size) return;
 
-  const { width, height } = size;
-  resizeGuaScale(width, height);
-  if (!autoFit.value || (width === remoteWidth && height === remoteHeight)) return;
+  const { width, height } = remoteSize(size);
+  if (width === remoteWidth && height === remoteHeight) return;
   sendGuaSize(width, height);
   remoteWidth = width;
   remoteHeight = height;
 }, 300);
+
+const resizeDisplay = () => {
+  const size = resolveVisibleContainerSize();
+  if (!autoFit.value || !size) return;
+  fitToViewport(size.width, size.height);
+  sendRemoteSize();
+};
 
 let resizeObserver: ResizeObserver | null = null;
 
@@ -153,7 +160,6 @@ async function getKeyboardLayout() {
 }
 
 const keyboardLayout = shallowRef("en-us-qwerty");
-const shouldEnableScroll = ref(false);
 
 const refreshConnectTicket = async () => {
   if (!activeToken.value) return activeTicket.value;
@@ -333,9 +339,12 @@ onMounted(async () => {
   activeToken.value = token;
   activeTicket.value = ticket;
   ticketCreatedAt = ticket ? Date.now() : 0;
-  const initialSize = resolveVisibleContainerSize();
-  const width = initialSize?.width || Math.max(window.innerWidth, 640);
-  const height = initialSize?.height || Math.max(window.innerHeight, 480);
+  const { width, height } = remoteSize(
+    resolveVisibleContainerSize() ?? {
+      width: window.innerWidth,
+      height: window.innerHeight
+    }
+  );
   connectToGuacamole(
     ws,
     {
@@ -359,11 +368,9 @@ onMounted(async () => {
   displayElement = displayEl;
   displayEl.appendChild(guaDisplay.value.getElement());
 
-  if (containerRef.value) {
-    resizeObserver = new ResizeObserver(() => debouncedResize());
-    resizeObserver.observe(containerRef.value);
-    debouncedResize();
-  }
+  resizeObserver = new ResizeObserver(resizeDisplay);
+  resizeObserver.observe(displayEl);
+  resizeDisplay();
 
   displayEl.addEventListener("dragenter", preventDefault, false);
   displayEl.addEventListener("dragover", preventDefault, false);
@@ -409,7 +416,7 @@ const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFi
   });
 };
 
-const fitPercentage = computed(() => Math.floor(scale.value * 100));
+const fitPercentage = computed(() => Math.round(scale.value * 100));
 
 watch([connectStatus, connectionError], ([status]) => {
   if (status === 3) emit("connected");
@@ -418,27 +425,12 @@ watch([connectStatus, connectionError], ([status]) => {
   }
 });
 
-watch(
-  autoFit,
-  () => {
-    if (autoFit.value) debouncedResize();
-  },
-  { immediate: true }
-);
+watch(autoFit, resizeDisplay, { flush: "post" });
 
 const handleCombineKeys = (keys: string[]) => {
   const keysyms = keys.map(Number);
   keysyms.forEach((keysym) => sendKeyEvent(1, keysym));
   setTimeout(() => keysyms.forEach((keysym) => sendKeyEvent(0, keysym)), 100);
-};
-
-const scaleGuaDisplay = (value: number) => {
-  if (value <= 0 || !guaDisplay.value) return;
-  const newScale = value / 100;
-  if (newScale > scale.value) shouldEnableScroll.value = true;
-  else if (newScale <= 1) shouldEnableScroll.value = false;
-  guaDisplay.value.scale(newScale);
-  scale.value = newScale;
 };
 
 const isRemoteApp = computed(() => Boolean(sessionObject.value?.remote_app));
@@ -482,10 +474,7 @@ const controller = {
   setAutoFit: (value: boolean) => {
     autoFit.value = value;
   },
-  setScalePercentage: (value: number) => {
-    autoFit.value = false;
-    scaleGuaDisplay(value);
-  },
+  setScalePercentage,
   uploadFile: handleUploadFile
 };
 
@@ -499,7 +488,7 @@ watch(
 </script>
 
 <template>
-  <div ref="containerRef" class="relative flex h-full w-full min-h-0 flex-col">
+  <div class="relative flex h-full w-full min-h-0 flex-col">
     <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-default/80">
       <div class="flex flex-col items-center gap-2 text-sm text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
@@ -509,8 +498,8 @@ watch(
 
     <div
       ref="displayRef"
-      class="relative flex h-full w-full min-h-0 justify-center"
-      :class="[shouldEnableScroll ? 'overflow-auto' : 'overflow-hidden']"
+      class="relative flex h-full w-full min-h-0 *:m-auto *:shrink-0 *:overflow-clip"
+      :class="autoFit ? 'overflow-hidden' : 'overflow-auto'"
       @pointerdown.capture="activateInputPane"
     />
 
