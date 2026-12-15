@@ -113,9 +113,15 @@ export function useSidebarAssetActions() {
     };
   };
 
+  // A list or batch selection can outlive a settings reset.
+  const withCurrentConnection = (asset: AssetItem) => ({
+    ...asset,
+    savedConnection: userInfoStore.getConnectionInfoForAsset(asset.id) || undefined
+  });
+
   const connectWithSavedConnection = async (asset: AssetItem) => {
-    const remembered = userInfoStore.getConnectionInfoForAsset(asset.id) || asset.savedConnection;
-    const rememberedAsset = { ...asset, savedConnection: remembered || undefined };
+    const rememberedAsset = withCurrentConnection(asset);
+    const remembered = rememberedAsset.savedConnection;
 
     if (!remembered || !hasReusableSavedConnection(rememberedAsset)) {
       openSetupSession(rememberedAsset);
@@ -165,10 +171,7 @@ export function useSidebarAssetActions() {
   };
 
   const handleOpenMultipleAssets = async (assets: AssetItem[]) => {
-    const selected = assets.map((asset) => ({
-      ...asset,
-      savedConnection: userInfoStore.getConnectionInfoForAsset(asset.id) || asset.savedConnection
-    }));
+    const selected = assets.map(withCurrentConnection);
     const details = await Promise.allSettled(selected.map((asset) => loadAssetConnectionDetails(asset)));
     const connectableAssets = details.flatMap((result) => {
       if (result.status !== "fulfilled") return [];
@@ -322,9 +325,9 @@ export function useSidebarAssetActions() {
 
   const handleAssetOpenInNewWindow = async (asset: AssetItem) => {
     contextMenuVisible.value = false;
-    const saved = userInfoStore.getConnectionInfoForAsset(asset.id) || asset.savedConnection;
+    const rememberedAsset = withCurrentConnection(asset);
+    const saved = rememberedAsset.savedConnection;
     const preference = userInfoStore.getConnectionPreferenceForAsset(asset.id);
-    const rememberedAsset = { ...asset, savedConnection: saved || undefined };
     const selection = { ...(preference || {}), ...(saved || {}) };
     const protocol = selection.protocol || "";
     const dispatchProtocol = protocol || asset.permedProtocols?.[0]?.name || "";
@@ -482,8 +485,8 @@ export function useSidebarAssetActions() {
   };
 
   const assetContextMenuItems = computed<DropdownMenuItem[]>(() => {
-    const asset = contextMenuAsset.value;
-    if (!asset) return [];
+    if (!contextMenuAsset.value) return [];
+    const asset = withCurrentConnection(contextMenuAsset.value);
 
     const isFavorited = !!asset.isFavorite;
     const currentFolderId = findFavoriteAssetFolderId(asset.id, favoriteFolders.value, favoriteRootAssets.value);

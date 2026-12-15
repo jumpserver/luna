@@ -53,9 +53,12 @@ const userInfoStore = useUserInfoStore();
 const { currentAccountId, currentSite, currentUser, loggedIn, orgId } = storeToRefs(userInfoStore);
 const sessionReady = useClientSessionReady(() => currentAccountId.value);
 const assetAccessReady = computed(() => loggedIn.value && sessionReady.value);
-const treeContext = computed(() => JSON.stringify([currentAccountId.value, currentSite.value, orgId.value]));
+const { assetTreeOrder } = useSettingManager();
+const treeContext = computed(() =>
+  JSON.stringify([currentAccountId.value, currentSite.value, orgId.value, assetTreeOrder.value])
+);
 const { fetchAuthorizationTreeMetrics, fetchAuthorizationTreePage, fetchTree, fetchTypeTreePage, treeNodeToAsset } =
-  useAssetTree();
+  useAssetTree(assetTreeOrder);
 const {
   clearRecentConnections,
   recentConnections,
@@ -745,19 +748,23 @@ const {
   nodes: searchNodes,
   loading: searchLoading,
   completedQuery: completedSearchQuery
-} = useAssetTreeSearch(() => props.search, {
-  onResults(query, nodes) {
-    reportWorkspaceSearchResults(query, collectAssetCandidates(nodes));
-    respondToWorkspaceUiCommand();
-  },
-  onError(query, error) {
-    reportError(error);
-    const command = workspaceUiCommand.value;
-    if (command?.status === "pending" && command.type === "set-search" && command.query === query) {
-      rejectWorkspaceUiCommand(command.id, "search_failed", error instanceof Error ? error.message : String(error));
+} = useAssetTreeSearch(
+  () => props.search,
+  {
+    onResults(query, nodes) {
+      reportWorkspaceSearchResults(query, collectAssetCandidates(nodes));
+      respondToWorkspaceUiCommand();
+    },
+    onError(query, error) {
+      reportError(error);
+      const command = workspaceUiCommand.value;
+      if (command?.status === "pending" && command.type === "set-search" && command.query === query) {
+        rejectWorkspaceUiCommand(command.id, "search_failed", error instanceof Error ? error.message : String(error));
+      }
     }
-  }
-});
+  },
+  { orderBy: assetTreeOrder }
+);
 
 function respondToWorkspaceUiCommand() {
   const command = workspaceUiCommand.value;

@@ -169,7 +169,7 @@ describe("asset tree search", () => {
   const onResults = vi.fn();
   const onError = vi.fn();
 
-  const startSearch = (initialQuery = "production", options?: { enabled?: () => boolean }) => {
+  const startSearch = (initialQuery = "production", options?: Parameters<typeof useAssetTreeSearch>[2]) => {
     const query = ref(initialQuery);
     const search = scope.run(() => useAssetTreeSearch(() => query.value, { onResults, onError }, options))!;
     return { query, ...search };
@@ -201,6 +201,7 @@ describe("asset tree search", () => {
     expect(getAuthorizedAssets).toHaveBeenCalledExactlyOnceWith(
       {
         search: "production",
+        order: "name",
         limit: 999,
         offset: 0,
         fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes,icon_url"
@@ -418,6 +419,43 @@ describe("asset tree search", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(getAuthorizedAssets).toHaveBeenCalledOnce();
     expect(search.nodes.value).toEqual([]);
+  });
+
+  it("repeats the current search when the sidebar order changes", async () => {
+    const orderBy = ref<"name" | "address">("name");
+    const search = startSearch("web", { orderBy });
+    await vi.advanceTimersByTimeAsync(250);
+    orderBy.value = "address";
+    await nextTick();
+    expect(search.completedQuery.value).toBe("");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "web", order: "address", offset: 0 }),
+      undefined
+    );
+    expect(search.completedQuery.value).toBe("web");
+  });
+
+  it("requests the selected order for each asset page in both sidebar trees", async () => {
+    const { fetchAuthorizationTreePage, fetchTypeTreePage } = useAssetTree(ref("address"));
+    const parent = { id: "1", name: "Servers", isParent: true };
+    getAssetTree.mockResolvedValue({ results: [] });
+    for (const offset of [0, 100]) {
+      const page = { phase: "assets" as const, assetOffset: offset };
+      await fetchAuthorizationTreePage(parent, page);
+      await fetchTypeTreePage(parent, page);
+      for (const kind of ["authorization", "type"]) {
+        expect(getAssetTree).toHaveBeenCalledWith(
+          kind,
+          expect.objectContaining({
+            asset_order_by: "address",
+            asset_page_size: 100,
+            ...(offset ? { asset_offset: offset } : {})
+          }),
+          undefined
+        );
+      }
+    }
   });
 
   it("loads authorization nodes before the first direct asset page", async () => {

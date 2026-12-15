@@ -3,6 +3,7 @@ import type { AssetTreeCheckState } from "~/composables/useAssetTree";
 import type { AssetItem, AssetTreeKind, AssetTreeNode } from "~/types";
 import { useAssetIcon } from "~/composables/useAssetIcon";
 import { assetTreeAssetId, canCheckAssetTreeNode, isAssetTreeBranch } from "~/composables/useAssetTree";
+import { sidebarAssetLabel } from "~/composables/useSettingManager";
 
 defineOptions({ name: "AssetTreeNode" });
 
@@ -260,7 +261,9 @@ watch(
             class="inline-flex flex-1 items-center font-medium"
             :class="[searchMode ? 'min-w-0' : 'min-w-min', !isParent ? 'tracking-[0.01em]' : '']"
           >
-            <span class="sidebar-tree-label truncate" :title="isParent ? node.name : undefined">{{ node.name }}</span>
+            <span class="sidebar-tree-label truncate" :title="isParent ? node.name : undefined">
+              {{ isParent ? node.name : sidebarAssetLabel(node.name, node.meta?.data?.address) }}
+            </span>
             <span
               v-if="isParent && node.assetCount != null"
               class="ml-1 shrink-0"

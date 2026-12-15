@@ -3,9 +3,11 @@ import type {
   AssetTreeKind,
   AssetTreeNextPage,
   AssetTreeNode,
+  AssetTreeOrder,
   PermedAccount,
   PermedProtocol
 } from "~/types";
+import type { Ref } from "vue";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -191,7 +193,7 @@ export function isAssetNameTaken(name: string, excludeId?: string) {
   return false;
 }
 
-export const useAssetTree = () => {
+export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   const userInfoStore = useUserInfoStore();
 
   const buildQuery = (kind: AssetTreeKind, parent?: AssetTreeNode, search?: string): TreeQuery => {
@@ -222,6 +224,7 @@ export const useAssetTree = () => {
             include_nodes: false,
             include_assets: true,
             asset_page_size: AUTHORIZATION_ASSET_PAGE_SIZE,
+            asset_order_by: orderBy?.value,
             ...(nextPage.assetOffset ? { asset_offset: nextPage.assetOffset } : {})
           }
         : {
@@ -276,6 +279,7 @@ export const useAssetTree = () => {
     const query = {
       ...buildQuery("type", parent),
       asset_page_size: TYPE_TREE_ASSET_PAGE_SIZE,
+      asset_order_by: orderBy?.value,
       ...(nextPage?.assetOffset ? { asset_offset: nextPage.assetOffset } : {})
     };
     const response: any = await getAssetTree("type", query, options?.orgId);
@@ -324,6 +328,7 @@ export const useAssetTree = () => {
         const page = await getAuthorizedAssets(
           {
             search: search || "",
+            order: orderBy?.value ?? "name",
             limit: 999 - assets.length,
             offset: assets.length,
             fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes,icon_url"
@@ -400,11 +405,12 @@ export const useAssetTreeSearch = (
   },
   options?: {
     enabled?: () => boolean;
+    orderBy?: Ref<AssetTreeOrder>;
   }
 ) => {
   const userInfoStore = useUserInfoStore();
   const sessionReady = useClientSessionReady(() => userInfoStore.currentAccountId);
-  const { fetchTree } = useAssetTree();
+  const { fetchTree } = useAssetTree(options?.orderBy);
   const nodes = ref<AssetTreeNode[]>([]);
   const loading = shallowRef(false);
   const completedQuery = shallowRef("");
@@ -417,15 +423,17 @@ export const useAssetTreeSearch = (
       () => userInfoStore.currentSite,
       () => userInfoStore.currentAccountId,
       () => sessionReady.value,
-      () => options?.enabled?.() ?? true
+      () => options?.enabled?.() ?? true,
+      () => options?.orderBy?.value
     ],
-    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled], previous, onCleanup) => {
+    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled, order], previous, onCleanup) => {
       const contextChanged =
         previous?.[0] !== query ||
         previous?.[1] !== loggedIn ||
         previous?.[2] !== orgId ||
         previous?.[3] !== site ||
-        previous?.[4] !== accountId;
+        previous?.[4] !== accountId ||
+        previous?.[7] !== order;
       if (contextChanged) {
         nodes.value = [];
         completedQuery.value = "";

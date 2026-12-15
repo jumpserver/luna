@@ -101,6 +101,23 @@ function mountPanels(settings: Settings, visible = true, hideChrome = false) {
   return { state, props, loadFavorites, loadSnippets };
 }
 
+it("persists sidebar ordering and formats addresses only when requested", async () => {
+  const settings = await loadSettings();
+  const { sidebarAssetLabel } = await import("~/composables/useSettingManager");
+  expect(settings.assetTreeOrder.value).toBe("name");
+  expect(sidebarAssetLabel("server", "192.0.2.1")).toBe("server");
+  settings.setAssetTreeOrder("address");
+  settings.setShowAssetAddress(true);
+  expect(sidebarAssetLabel("server", "192.0.2.1")).toBe("server (192.0.2.1)");
+  expect(sidebarAssetLabel("server", " ")).toBe("server");
+  expect(sidebarAssetLabel("server", "server")).toBe("server");
+  await vi.waitFor(() => expect(disk.value).toMatchObject({ assetTreeOrder: "address", showAssetAddress: true }));
+  vi.resetModules();
+  const restored = await loadSettings();
+  expect(restored.assetTreeOrder.value).toBe("address");
+  expect(restored.showAssetAddress.value).toBe(true);
+});
+
 it("keeps the previous defaults for users without saved panel state", async () => {
   const settings = await loadSettings();
   const panels = mountPanels(settings);

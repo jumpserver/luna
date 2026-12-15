@@ -11,6 +11,7 @@ import type {
   RdpGraphics,
   UserData
 } from "~/types/index";
+import { useBroadcastChannel } from "@vueuse/core";
 import { acceptHMRUpdate, defineStore, getActivePinia } from "pinia";
 import { useClientCompatibility } from "~/composables/useClientCompatibility";
 import { useClientLockState } from "~/composables/useClientLockState";
@@ -18,6 +19,8 @@ import { desktopInvoke } from "~/shared/desktop/bridge";
 import { normalizeClientLoginReason, restoreMissingCurrentAccount, serializeUserInfo } from "~/utils/clientLoginPolicy";
 import { getDefaultOrganization } from "~/utils/organization";
 import { isDesktopRuntime } from "~/utils/runtime";
+
+const USER_INFO_KEY = "userInfoV2";
 
 export type SiteUserData = UserData & {
   sessionExpired?: boolean;
@@ -69,13 +72,33 @@ const areConnectionInfoValuesEqual = (left: unknown, right: unknown): boolean =>
   );
 };
 
-const normalizeStoredConnections = (state: {
+type ConnectionScope = Pick<UserData, "accountId" | "userId" | "site">;
+
+type ConnectionState = {
   currentAccountId?: string;
   userMap?: Record<string, SiteUserData>;
   currentUser?: SiteUserData | null;
   currentConnectionInfoMap?: Record<string, ConnectionInfo>;
   currentConnectionPreferenceMap?: Record<string, ConnectionPreferenceInfo>;
-}) => {
+};
+
+const hasSavedConnections = (state: ConnectionState) => {
+  const hasEntries = (map?: object) => !!map && Object.keys(map).length > 0;
+  const hasUserData = (user?: SiteUserData | null) =>
+    hasEntries(user?.connectionInfoMap) ||
+    hasEntries(user?.connectionPreferenceMap) ||
+    hasEntries(user?.protocolConnectionPreferenceMap) ||
+    Object.values(user?.connectionInfo || {}).some(Boolean);
+
+  return (
+    hasUserData(state.userMap?.[state.currentAccountId || ""]) ||
+    hasUserData(state.currentUser) ||
+    hasEntries(state.currentConnectionInfoMap) ||
+    hasEntries(state.currentConnectionPreferenceMap)
+  );
+};
+
+const normalizeStoredConnections = (state: ConnectionState) => {
   restoreMissingCurrentAccount(state);
   const clearSite = (site?: SiteUserData | null) => {
     if (!site) return;
@@ -106,6 +129,16 @@ export const useUserInfoStore = defineStore(
     const currentRdpClientOption = ref<RdpGraphics>({});
     const currentConnectionInfoMap = ref<Record<string, ConnectionInfo>>({});
     const currentConnectionPreferenceMap = ref<Record<string, ConnectionPreferenceInfo>>({});
+    const hasSavedAssetConnections = computed(() =>
+      hasSavedConnections({
+        currentAccountId: currentAccountId.value,
+        userMap: userMap.value,
+        currentUser: currentUser.value,
+        currentConnectionInfoMap: currentConnectionInfoMap.value,
+        currentConnectionPreferenceMap: currentConnectionPreferenceMap.value
+      })
+    );
+
     let accountSwitchGeneration = 0;
     let sessionActivation = Promise.resolve(true);
 
@@ -657,6 +690,57 @@ export const useUserInfoStore = defineStore(
       currentConnectionInfoMap.value = { ...siteData.connectionInfoMap };
     };
 
+    // Hydration can leave currentUser and userMap with separate copies of the same account.
+    const resetAssetConnections = () => {
+      for (const user of [userMap.value[currentAccountId.value], currentUser.value as SiteUserData | null]) {
+        if (!user) continue;
+        user.connectionInfo = { protocol: "", username: "" };
+        user.connectionInfoMap = {};
+        user.connectionPreferenceMap = {};
+        user.protocolConnectionPreferenceMap = {};
+      }
+      currentConnectionInfoMap.value = {};
+      currentConnectionPreferenceMap.value = {};
+    };
+
+    // Other open windows must not write the old selections back on their next store update.
+    const cleared = useBroadcastChannel<ConnectionScope, ConnectionScope>({ name: "luna-clear-asset-connections" });
+    watch(cleared.data, (scope) => {
+      if (
+        scope?.accountId &&
+        scope.accountId === currentAccountId.value &&
+        scope.site === currentSite.value &&
+        scope.userId === currentUser.value?.userId
+      ) {
+        resetAssetConnections();
+      }
+    });
+
+    const clearSavedAssetConnections = async () => {
+      const accountId = currentAccountId.value;
+      const user = userMap.value[accountId];
+      if (
+        !loggedIn.value ||
+        !accountId ||
+        !user ||
+        !currentUser.value ||
+        user.userId !== currentUser.value.userId ||
+        user.site !== currentSite.value
+      )
+        return false;
+      resetAssetConnections();
+      cleared.post({ accountId, userId: user.userId, site: user.site });
+
+      // The persistence plugin swallows write failures. Verify before reporting success.
+      await nextTick();
+      try {
+        const saved = JSON.parse(localStorage.getItem(USER_INFO_KEY) || "{}") as ConnectionState;
+        return saved.currentAccountId === accountId && !hasSavedConnections(saved);
+      } catch {
+        return false;
+      }
+    };
+
     /**
      * @description 设置资产连接偏好
      * @param assetId
@@ -760,6 +844,8 @@ export const useUserInfoStore = defineStore(
       getConnectionInfoForAsset,
       setConnectionInfoForAsset,
       deleteConnectionInfoForAsset,
+      hasSavedAssetConnections,
+      clearSavedAssetConnections,
       getConnectionPreferenceForAsset,
       setConnectionPreferenceForAsset,
       getConnectionPreferenceForProtocol,
@@ -768,7 +854,7 @@ export const useUserInfoStore = defineStore(
   },
   {
     persist: typeof localStorage !== "undefined" && {
-      key: "userInfoV2",
+      key: USER_INFO_KEY,
       storage: localStorage,
       serializer: { serialize: serializeUserInfo, deserialize: JSON.parse },
       afterHydrate: ({ store }) => {

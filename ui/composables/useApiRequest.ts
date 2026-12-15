@@ -1,6 +1,7 @@
 import type {
   AssetDetail,
   AssetTreeKind,
+  AssetTreeOrder,
   ConnectionTokenReuseResponse,
   PermedAccount,
   PermedProtocol,
@@ -63,6 +64,7 @@ export interface AssetTreeParams {
   node_cursor?: string;
   asset_page_size?: number;
   asset_offset?: number;
+  asset_order_by?: AssetTreeOrder;
   key?: string;
   n?: string;
   lv?: number;
@@ -536,14 +538,14 @@ export function getUserAssetTreeMetrics(
 }
 
 export function getAuthorizedAssets(
-  params: { search?: string; limit: number; offset: number; fields?: string },
+  params: { search?: string; limit: number; offset: number; fields?: string; order?: AssetTreeOrder },
   orgId?: string
 ): Promise<{ count: number; next: string | null; results: Record<string, unknown>[] }> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/perms/users/self/assets/",
     // Request only display fields; fields also makes the backend count the filtered assets exactly.
-    query: { fields: "id,name,address,org_id,is_active", ...params, order: "name" },
+    query: { fields: "id,name,address,org_id,is_active", order: "name", ...params },
     orgId
   });
 }

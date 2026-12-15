@@ -4,6 +4,7 @@ import type { CompletionSource } from "~/shared/terminalCompletion";
 import type { UiRadius, UserSettingPersistedState } from "~/composables/useSettingStorage";
 import type {
   AppConfigType,
+  AssetTreeOrder,
   CharsetType,
   LanguagePreference,
   LayoutsType,
@@ -191,6 +192,11 @@ const persist = (partial: Partial<UserSettingPersistedState>) => {
       console.error("persist user setting failed", err);
     });
 };
+
+export function sidebarAssetLabel(name: string, address?: string) {
+  const value = address?.trim();
+  return state.showAssetAddress && value && value !== name ? `${name} (${value})` : name;
+}
 
 export const useSettingManager = () => {
   if (!initialized) {
@@ -455,6 +461,14 @@ export const useSettingManager = () => {
     setSidebarOpenPanel: (panel: UserSettingPersistedState["sidebarOpenPanel"]) => {
       state.sidebarOpenPanel = panel;
       persist({ sidebarOpenPanel: panel });
+    },
+    setAssetTreeOrder: (order: AssetTreeOrder) => {
+      state.assetTreeOrder = order;
+      persist({ assetTreeOrder: order });
+    },
+    setShowAssetAddress: (show: boolean) => {
+      state.showAssetAddress = show;
+      persist({ showAssetAddress: show });
     },
     setSidebarSections,
     resetSidebarSections

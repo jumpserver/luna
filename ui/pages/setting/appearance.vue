@@ -2,6 +2,7 @@
 import type { UiRadius } from "~/composables/useSettingStorage";
 import type { CodeMirrorThemePresetId } from "~/shared/theme/presets/codemirror";
 import type { ThemePresetId } from "~/types";
+import { settingsTabsUi } from "~/components/Settings/tabs";
 import { useSettingManager } from "~/composables/useSettingManager";
 
 import { MAX_FONT_SIZE, MIN_FONT_SIZE, UI_RADIUS_PX } from "~/composables/useSettingStorage";
@@ -362,10 +363,6 @@ watch(
 <template>
   <div class="space-y-8">
     <SettingsGroup>
-      <SettingsRow :title="t('Common.Language')">
-        <LanguageSelect />
-      </SettingsRow>
-
       <SettingsRow :title="t('Common.Theme')">
         <div @pointerdown="onThemePointerDown">
           <UTabs
@@ -376,13 +373,7 @@ watch(
             color="neutral"
             variant="pill"
             size="xs"
-            :ui="{
-              root: 'w-auto shrink-0',
-              list: 'w-auto rounded-[length:var(--app-radius)] bg-[var(--app-surface-canvas)] p-1 ring-1 ring-[var(--app-border)]',
-              indicator: 'rounded-[length:var(--app-radius)] bg-[var(--app-state-hover-strong)] shadow-sm',
-              trigger:
-                'grow-0 rounded-[length:var(--app-radius)] px-3 data-[state=active]:text-highlighted focus-visible:outline-[var(--app-focus-ring)]'
-            }"
+            :ui="settingsTabsUi"
           />
         </div>
       </SettingsRow>

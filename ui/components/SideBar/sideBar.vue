@@ -1,21 +1,14 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
-import type { AssetDetailField, SidebarSectionKey } from "~/types";
+import type { AssetDetailField } from "~/types";
 
-import { SIDEBAR_SECTION_KEYS } from "~/composables/useSidebarSections";
+import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { ITEM_NAME_MAX_LENGTH } from "~/utils/itemName";
 
 const { t } = useI18n();
 const localePath = useLocalePath();
-const {
-  collapse,
-  sidebarSections,
-  setSidebarSections,
-  sidebarAssetsOpen: assetTreeOpen,
-  setSidebarAssetsOpen,
-  modernIsland
-} = useSettingManager();
+const { collapse, sidebarAssetsOpen: assetTreeOpen, setSidebarAssetsOpen, modernIsland } = useSettingManager();
 const { hoverPreviewOpen } = useSidebarLayout();
 const visuallyCollapsed = computed(() => collapse.value && !hoverPreviewOpen.value);
 const { activeWorkspaceMode } = useWorkspaceMode();
@@ -84,19 +77,9 @@ const {
   resetForContext: resetWorkspaceUiContext,
   searchQuery: workspaceSearchQuery
 } = workspaceUiAutomationHost;
-const sidebarSectionLabels = computed<Record<SidebarSectionKey, string>>(() => ({
-  assets: t("Menu.AuthorizedTree"),
-  favorites: t("Menu.Favorite"),
-  snippets: t("Menu.Snippets")
-}));
-const sidebarSectionIcons: Record<SidebarSectionKey, string> = {
-  assets: "i-lucide-folder-tree",
-  favorites: "i-lucide-star",
-  snippets: "i-lucide-scroll-text"
-};
+const { effectiveSidebarSections, sectionItems } = useSidebarSectionControls();
 const userInfoStore = useUserInfoStore();
 const { currentAccountId, currentSite, currentUser, loggedIn, orgId } = storeToRefs(userInfoStore);
-const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 
 watch(showAssetSearch, (open) => {
   if (!open) sidebarSearch.value = "";
@@ -141,22 +124,6 @@ watch(
 );
 
 const contentBackgroundColor = "var(--app-sidebar-bg)";
-const availableSidebarSectionKeys = computed(() =>
-  SIDEBAR_SECTION_KEYS.filter((key) => key !== "snippets" || commandExecutionEnabled.value)
-);
-const effectiveSidebarSections = computed(() => {
-  const sections = {
-    assets: sidebarSections.value.assets,
-    favorites: sidebarSections.value.favorites,
-    snippets: sidebarSections.value.snippets && commandExecutionEnabled.value
-  };
-
-  if (!Object.values(sections).some(Boolean)) sections.assets = true;
-  return sections;
-});
-const visibleSectionCount = computed(
-  () => availableSidebarSectionKeys.value.filter((key) => effectiveSidebarSections.value[key]).length
-);
 const showAssetSection = computed(() => effectiveSidebarSections.value.assets);
 const visibleShelfPanels = computed(() => ({
   favorites: effectiveSidebarSections.value.favorites,
@@ -172,39 +139,8 @@ const shouldShowOrganizationSelector = computed(() => {
   return currentUser.value?.xpackLicenseValid !== false;
 });
 
-function updateSidebarSection(section: SidebarSectionKey, visible: boolean) {
-  if (!visible && visibleSectionCount.value <= 1) {
-    useToast().add({
-      title: t("Sidebar.AtLeastOneSection"),
-      color: "warning",
-      icon: "i-lucide-circle-alert"
-    });
-    return;
-  }
-
-  setSidebarSections({
-    [section]: visible
-  });
-}
-
 const organizationMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [
-    {
-      label: t("Sidebar.ManageSections"),
-      type: "label" as const
-    },
-    ...availableSidebarSectionKeys.value.map((key) => ({
-      label: sidebarSectionLabels.value[key],
-      icon: sidebarSectionIcons[key],
-      type: "checkbox" as const,
-      checked: effectiveSidebarSections.value[key],
-      disabled: effectiveSidebarSections.value[key] && visibleSectionCount.value <= 1,
-      onUpdateChecked: (checked: boolean) => {
-        if (checked === sidebarSections.value[key]) return;
-        updateSidebarSection(key, checked);
-      }
-    }))
-  ]
+  [{ label: t("Sidebar.ManageSections"), type: "label" }, ...sectionItems.value]
 ]);
 
 watch(showAssetSection, (visible) => {
@@ -413,7 +349,6 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       :ui="{
         content: 'max-h-[85dvh] sm:max-w-lg',
         header: 'relative min-h-12 shrink-0',
-        title: 'text-[length:calc(var(--app-ui-font-size)+3px)] leading-snug',
         close: 'top-1/2 -translate-y-1/2',
         body: 'min-h-0 overflow-y-auto'
       }"

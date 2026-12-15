@@ -1,5 +1,6 @@
 export type SettingsSection =
   | "user"
+  | "general"
   | "advanced"
   | "session"
   | "ai"
@@ -26,7 +27,7 @@ export const useSettingsWindow = () => {
 
     if (section === "local-ai") {
       activeSection.value = "ai";
-    } else if (section === "general" || (section === "advanced" && !isDesktopRuntime())) {
+    } else if (section === "advanced" && !isDesktopRuntime()) {
       activeSection.value = "appearance";
     } else if (section) {
       activeSection.value = section as SettingsSection;

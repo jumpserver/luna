@@ -4,6 +4,7 @@ import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { AssetItem } from "~/types";
 import { useAssetIcon } from "~/composables/useAssetIcon";
 import { FAVORITE_FOLDER_NAME_MAX_LENGTH } from "~/composables/useFavoriteFolders";
+import { sidebarAssetLabel } from "~/composables/useSettingManager";
 
 defineOptions({ name: "FavoriteTreeNode" });
 const props = defineProps<{
@@ -123,7 +124,7 @@ watch(
       <UTooltip
         v-for="asset in folder.assets"
         :key="`${folder.id}-${asset.id}`"
-        :text="asset.name"
+        :text="sidebarAssetLabel(asset.name, asset.address)"
         :delay-duration="150"
       >
         <button
@@ -136,7 +137,7 @@ watch(
           <span class="app-tree-icon-slot grid shrink-0 place-items-center" />
           <AppAssetIcon :src="resolveAssetIcon(asset).src" :fallback="resolveAssetIcon(asset).fallback" />
           <span class="sidebar-tree-label truncate font-medium tracking-[0.01em]">
-            {{ asset.name }}
+            {{ sidebarAssetLabel(asset.name, asset.address) }}
           </span>
         </button>
       </UTooltip>

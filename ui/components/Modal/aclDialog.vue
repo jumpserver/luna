@@ -35,8 +35,7 @@ const handleSubmit = () => {
     :ui="{
       content:
         'w-[calc(100vw-3rem)] max-w-[640px] max-h-[calc(100dvh-2rem)] bg-(--workspace-surface-panel) divide-(--app-border) ring-(--app-border)',
-      header: 'h-11 min-h-11 bg-(--workspace-surface-header) px-4 py-0 sm:px-4 sm:py-0',
-      title: 'text-sm leading-5',
+      header: 'min-h-11 bg-(--workspace-surface-header) px-4 py-0 sm:px-4 sm:py-0',
       body: 'min-h-0 max-h-[min(65dvh,36rem)] overflow-y-auto bg-(--app-surface-panel-strong) px-6 py-4 sm:px-6 sm:py-4',
       footer: 'flex-wrap justify-end gap-2 bg-(--workspace-surface-footer) px-5 py-3 sm:px-5 sm:py-3'
     }"

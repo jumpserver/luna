@@ -73,7 +73,17 @@ export const workspaceOperationTools: AgentMcpTool[] = [
         "asset"
       ),
       id,
-      section: choice("user", "appearance", "ai", "session", "shortcuts", "application", "advanced", "about"),
+      section: choice(
+        "user",
+        "general",
+        "appearance",
+        "ai",
+        "session",
+        "shortcuts",
+        "application",
+        "advanced",
+        "about"
+      ),
       visible: { type: "boolean" }
     },
     ["target"]
