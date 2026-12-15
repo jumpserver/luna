@@ -156,9 +156,14 @@ export async function runTranscodeChecks() {
     color(pixel(6, 35, 24), [220, 20, 30], "do not leave the old cursor behind when switching capture paths");
     assert.equal(BrowserWindow.getAllWindows().length, 0, "release hidden renderers after each file");
 
-    const scaledReplay = replay
-      .replace(instruction("size", 0, 64, 48), instruction("size", 0, 80, 400))
-      .replace(instruction("rect", 0, 0, 0, 64, 48), instruction("rect", 0, 0, 0, 80, 400));
+    // guacd can synchronize the mouse before the first display size is available.
+    const scaledReplay =
+      instruction("mouse", 12, 14, 0, 1000) +
+      instruction("sync", 1000, 0) +
+      replay
+        .replace(instruction("sync", 1000), instruction("sync", 1100))
+        .replace(instruction("size", 0, 64, 48), instruction("size", 0, 80, 400))
+        .replace(instruction("rect", 0, 0, 0, 64, 48), instruction("rect", 0, 0, 0, 80, 400));
     const scaledArchivePath = path.join(temporaryRoot, "scaled.tar");
     const scaledArchive = createTarPack();
     const scaledWriting = finished(scaledArchive.pipe(createWriteStream(scaledArchivePath)));
@@ -190,6 +195,9 @@ export async function runTranscodeChecks() {
       { timeout: 10_000, maxBuffer: 1024 * 1024 }
     );
     assert.equal(scaledPixels.length, 7 * 72 * 360 * 4, "downscale both memory and compositor frames");
+    color([...scaledPixels.subarray(0, 3)], [0, 0, 0], "keep the interval before the first display black");
+    const firstDisplay = 72 * 360 * 4;
+    color([...scaledPixels.subarray(firstDisplay, firstDisplay + 3)], [220, 20, 30], "show the display at its sync");
     const cursorOffset = (2 * 72 * 360 + 12 * 72 + 11) * 4;
     color(
       [...scaledPixels.subarray(cursorOffset, cursorOffset + 3)],
