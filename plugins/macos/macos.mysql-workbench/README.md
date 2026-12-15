@@ -2,7 +2,7 @@
 
 在 macOS「隐私与安全性 → 辅助功能」中允许 JumpServer，然后在客户端的数据库插件设置里启用 MySQL Workbench 并确认应用路径。若 Workbench 已经在运行且无法代填，退出 Workbench 后从 JumpServer 重新连接。
 
-支持 MySQL 和 MariaDB。Workbench 会保留连接条目，插件通过连接提示框填写密码。Workbench 8.0 连接 MySQL 8.4 时，登录后若出现版本兼容性提示，可点击「Continue Anyway」进入 SQL 编辑器。
+支持 MySQL 和 MariaDB。Workbench 会保留连接条目，插件通过连接提示框填写密码。经典版 Workbench 8.0 连接 MySQL 8.4 或 MariaDB 时，登录后可能出现版本兼容性提示。插件会把选择留给你。点击「Continue Anyway」可进入 SQL 编辑器，无需重新发起连接。
 
 Workbench 26.x 首次询问是否保存本次连接密码时，插件默认选 **No**：继续连接，但不保存 JumpServer 临时凭据。如果希望自动选 **Yes**，可在本机终端执行：
 

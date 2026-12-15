@@ -128,6 +128,31 @@ function answerPasswordStoragePrompt(window, app, session, ui, connected) {
   }
 }
 
+function classicVersionWarning(ax, name, ui) {
+  const { attribute, value, find, windows, role, named, children } = ui;
+  const titles = [`Connection Warning (${name})`, `连接警告 (${name})`];
+  const actions = ["Continue Anyway", "仍然继续"];
+  const matches = (item, labels) => named(item, labels) || labels.includes(value(item, "AXValue"));
+  const warning = (window) => {
+    // 8.0.47 can expose an untitled system alert with the connection name and
+    // action in child elements, even while the password dialog is still listed.
+    if (named(window, ["MySQL Workbench", "Connect to MySQL Server", "连接到 MySQL 服务器"])) {
+      return children(window).some((item) => role(item, "AXSheet") && warning(item));
+    }
+    if (!find(window, (item) => matches(item, actions))) return false;
+    const title = find(window, (item) =>
+      ["AXTitle", "AXDescription", "AXValue"].some((key) => {
+        const text = value(item, key);
+        return typeof text === "string" && /^(Connection Warning|连接警告) \(/.test(text);
+      })
+    );
+    if (title) return matches(title, titles);
+    return role(window, "AXWindow") && value(window, "AXSubrole") === "AXDialog";
+  };
+  const focused = attribute(ax, "AXFocusedWindow");
+  return (focused && warning(focused)) || windows(ax).some(warning);
+}
+
 function autofillClassic({ app, ax }, session, ui) {
   const {
     attribute,
@@ -223,17 +248,14 @@ function autofillClassic({ app, ax }, session, ui) {
     const window = main();
     return window && find(window, (item) => role(item, "AXSplitGroup") && named(item, ["Query Panel"]));
   };
-  const versionWarning = () =>
-    windows(ax).some(
-      (window) =>
-        role(window, "AXWindow") &&
-        value(window, "AXSubrole") === "AXDialog" &&
-        find(window, (item) => named(item, ["Continue Anyway", "仍然继续"]))
-    );
+  // Leave the compatibility decision to the user, including when the alert
+  // overlays the just-submitted password dialog.
+  const versionWarning = () => classicVersionWarning(ax, name, ui);
   const opened = waitFor(() => {
+    if (versionWarning()) return {};
     const prompt = passwordPrompt();
     if (prompt) return { prompt };
-    if (versionWarning() || editor()) return {};
+    if (editor()) return {};
   });
   if (!opened.prompt) return;
   const remember = find(opened.prompt, (item) => role(item, "AXCheckBox"));
@@ -241,5 +263,5 @@ function autofillClassic({ app, ax }, session, ui) {
   const password = find(opened.prompt, secureField);
   fill(password, session.password);
   openModal(button(opened.prompt, ["OK"]));
-  waitFor(() => !passwordPrompt() && (versionWarning() || editor()));
+  waitFor(() => versionWarning() || (!passwordPrompt() && editor()));
 }
