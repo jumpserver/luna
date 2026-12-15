@@ -205,6 +205,7 @@ export function useGuacamoleClient(
   const onlineUsersMap = ref<Record<string, SessionShareOnlineUser>>({});
   const permissionWarning = shallowRef<{ title: string; shown: boolean }>();
   const loading = ref(true);
+  const autoFit = ref(true);
   const scale = ref(1);
   const currentWidth = ref(window.innerWidth);
   const currentHeight = ref(window.innerHeight);
@@ -633,11 +634,18 @@ export function useGuacamoleClient(
     };
   };
 
-  const resizeGuaScale = useDebounceFn((width: number, height: number) => {
+  function fitToViewport(width: number, height: number) {
     currentWidth.value = width || window.innerWidth;
     currentHeight.value = height || window.innerHeight;
     updateScale();
-  }, 300);
+  }
+
+  function setScalePercentage(value: number) {
+    if (!guaDisplay.value || value <= 0) return;
+    autoFit.value = false;
+    scale.value = value / 100;
+    guaDisplay.value.scale(scale.value);
+  }
 
   const sendGuaSize = (width: number, height: number) => {
     if (guaClient.value && guaDisplay.value) {
@@ -645,6 +653,7 @@ export function useGuacamoleClient(
     }
   };
   function updateScale() {
+    if (!autoFit.value) return;
     if (!guaDisplay.value || !guaClient.value) {
       console.warn("Guacamole display is not initialized yet.");
       return;
@@ -1343,12 +1352,16 @@ export function useGuacamoleClient(
     clientFileReceived,
     onclipboard,
     loading,
-    resizeGuaScale,
+    fitToViewport,
+    // Shared and monitored sessions keep their existing resize delay.
+    resizeGuaScale: useDebounceFn(fitToViewport, 300),
     sendKeyEvent,
     disconnectGuaclient,
     uploadGuacamoleFile,
     uploadFile,
     sendGuaSize,
+    autoFit,
+    setScalePercentage,
     scale,
     driverName,
     currentFolder,

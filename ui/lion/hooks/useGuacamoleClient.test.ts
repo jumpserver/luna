@@ -9,6 +9,48 @@ vi.mock("@/lion/utils/clipboard", () => ({
   writeClipboardBlob: vi.fn()
 }));
 
+describe.skipIf(typeof document === "undefined")("Lion desktop scaling", () => {
+  it("keeps the selected zoom across viewport and remote resizes until auto-fit is restored", async () => {
+    vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useErrorToast", () => ({ addErrorToast: vi.fn() }));
+    const { useGuacamoleClient } = await import("./useGuacamoleClient");
+    const scope = effectScope();
+    const session = scope.run(() => useGuacamoleClient((key: string) => key))!;
+    try {
+      session.connectToGuacamole("ws://localhost/", {}, 1200, 800);
+      session.guaTunnel.value!.connect = vi.fn();
+      const display = session.guaDisplay.value!;
+      const resizeRemote = (width: number, height: number) => {
+        display.resize(display.getDefaultLayer(), width, height);
+        display.flush(() => {});
+      };
+      resizeRemote(1600, 900);
+      expect(display.getScale()).toBe(0.75);
+      session.autoFit.value = false;
+      session.fitToViewport(800, 800);
+      expect(display.getScale()).toBe(0.75);
+
+      session.autoFit.value = true;
+      session.fitToViewport(800, 800);
+      expect(display.getScale()).toBe(0.5);
+      session.setScalePercentage(85);
+      expect(session.autoFit.value).toBe(false);
+      resizeRemote(1920, 1080);
+      session.fitToViewport(960, 270);
+      expect(display.getScale()).toBe(0.85);
+
+      session.autoFit.value = true;
+      session.fitToViewport(960, 270);
+      expect(display.getScale()).toBe(0.25);
+    } finally {
+      session.disconnectGuaclient();
+      scope.stop();
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
 describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
   it.each([true, false])("reserves completion for HTTP success (guacd progress: %s)", async (supported) => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
