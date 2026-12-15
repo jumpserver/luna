@@ -241,3 +241,100 @@ test("a missing prompt is optional; a failed accessibility action is not", () =>
   };
   assert.throws(f.run, /AXPress failed/);
 });
+
+for (const scenario of [
+  "8.0.47 focused alert over the password dialog",
+  "version sheet",
+  "version sheet attached to the password dialog",
+  "legacy dialog",
+  "ready editor",
+  "other connection",
+  "server error",
+  "another password prompt"
+]) {
+  test(`Classic Workbench: ${scenario}`, () => {
+    const { ui } = fixture();
+    const home = node("AXMenuItem", { AXTitle: "Home" });
+    const ax = { AXMenuBar: group(home) };
+    const add = button("add", "Add Connection");
+    const main = node("AXWindow", { AXTitle: "MySQL Workbench" }, [add]);
+    const setup = node("AXWindow", { AXTitle: "Setup New Connection" });
+    const password = node("AXTextField", { AXSubrole: "AXSecureTextField" });
+    const submit = button("submit", "OK");
+    const prompt = node("AXWindow", { AXTitle: "Connect to MySQL Server" }, [password, submit]);
+    const tile = button("tile", "JMS-3f demo");
+    const alert = node("AXWindow", { AXSubrole: "AXSystemDialog", AXDescription: "alert" }, [
+      group(
+        node("AXUnknown", { AXValue: "Connection Warning (JMS-3f demo)" }),
+        node("AXUnknown", { AXIdentifier: "action-button-1", AXValue: "Continue Anyway" })
+      )
+    ]);
+    let windows = [main];
+    const pressed = [];
+    const $ = Object.assign((s) => s, {
+      NSThread: { sleepForTimeInterval() {} },
+      CGEventCreateKeyboardEvent() {},
+      CGEventSetFlags() {},
+      CGEventPost() {},
+      AXUIElementPerformAction(item) {
+        pressed.push(item);
+        if (item === add) windows = [setup, main];
+        else if (item === tile) windows = [prompt, main];
+        else if (item === submit) {
+          windows = [main];
+          if (scenario.startsWith("8.0.47")) {
+            windows.unshift(prompt);
+            ax.AXFocusedWindow = alert;
+          } else if (scenario === "version sheet") {
+            main.children = [node("AXSheet", {}, alert.children)];
+          } else if (scenario === "version sheet attached to the password dialog") {
+            windows.unshift(prompt);
+            prompt.children.push(node("AXSheet", {}, alert.children));
+          } else if (scenario === "legacy dialog") {
+            windows.unshift(node("AXWindow", { AXSubrole: "AXDialog" }, [button("continue", "仍然继续")]));
+          } else if (scenario === "ready editor") {
+            main.children = [node("AXSplitGroup", { AXTitle: "Query Panel" })];
+          } else if (scenario === "other connection") {
+            alert.AXSubrole = "AXDialog";
+            alert.children[0].children[0].AXValue = "Connection Warning (JMS-other demo)";
+            windows.unshift(alert);
+          } else if (scenario === "server error") {
+            windows.unshift(node("AXWindow", { AXSubrole: "AXDialog" }, [button("ok", "OK")]));
+          } else windows.unshift(prompt);
+        }
+        return -25204;
+      }
+    });
+    const autofill = vm.runInNewContext(`${source}\nautofillClassic`, { $, Date: { now: () => 123 } });
+    const driver = {
+      ...ui,
+      windows: () => windows,
+      button: (root) => (root === main ? add : root === prompt ? submit : button("ok", "OK")),
+      field: () => node("AXTextField"),
+      clickPoint() {},
+      click() {},
+      secureField: (item) => item.AXSubrole === "AXSecureTextField",
+      fill: (item, text) => (item.AXValue = text),
+      press() {
+        main.children.push(tile);
+        windows = [main];
+      },
+      waitFor(probe) {
+        const result = probe();
+        if (!result) throw new Error("Timed out");
+        return result;
+      }
+    };
+    const run = () =>
+      autofill(
+        { app: { active: true }, ax },
+        { ...session, name: "demo", password: "fixture", database: "fixture" },
+        driver
+      );
+    if (["other connection", "server error", "another password prompt"].includes(scenario)) {
+      assert.throws(run, /Timed out/);
+    } else run();
+    assert.equal(password.AXValue, "fixture");
+    assert.deepEqual(pressed, [add, tile, submit]);
+  });
+}
