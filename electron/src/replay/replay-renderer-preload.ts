@@ -61,6 +61,8 @@ async function render() {
   document.body.appendChild(element);
   client.connect();
   const canvas = document.createElement("canvas");
+  canvas.width = dimensions.width;
+  canvas.height = dimensions.height;
   const context = canvas.getContext("2d", { alpha: false, willReadFrequently: true })!;
   const memoryFrame = () => {
     const layer = display.getDefaultLayer();
@@ -74,10 +76,6 @@ async function render() {
       layer.matrix.some((value, index) => value !== [1, 0, 0, 1, 0, 0][index])
     )
       return;
-    if (canvas.width !== dimensions.width || canvas.height !== dimensions.height) {
-      canvas.width = dimensions.width;
-      canvas.height = dimensions.height;
-    }
     context.fillStyle = "black";
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.save();
@@ -105,19 +103,23 @@ async function render() {
   const emitFrames = async (end: number) => {
     if (frameIndex >= end) return;
     let pixels: Uint8ClampedArray | undefined;
-    if (changed) {
-      await new Promise<void>((resolve) => display.flush(resolve));
+    if (changed) await new Promise<void>((resolve) => display.flush(resolve));
+    const renderDisplay = changed && display.getWidth() > 0 && display.getHeight() > 0;
+    if (renderDisplay) {
       pixels = memoryFrame();
       element.style.transformOrigin = "0 0";
       element.style.transform = `scale(${dimensions.width / display.getWidth()}, ${dimensions.height / display.getHeight()})`;
       if (!pixels) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
       }
+    } else if (frameIndex === 0) {
+      // guacd may send sync before size. Cache the initial black frame until the display is ready.
+      pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
     }
     await ipcRenderer.invoke(channel, "frame", {
       index: frameIndex,
       count: end - frameIndex,
-      capture: changed && !pixels,
+      capture: renderDisplay && !pixels,
       pixels
     });
     frameIndex = end;
