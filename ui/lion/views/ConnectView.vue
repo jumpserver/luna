@@ -144,11 +144,13 @@ const createUploadId = () => {
 };
 
 const user = useUserInfoStore();
+const { state: webSession } = useWebSessionLock();
 const { keyboardLayout: localKeyboardLayout, hydrationPromise } = useSettingManager();
 
 async function getKeyboardLayout() {
   await hydrationPromise.value;
-  if (user.loggedIn) {
+  // A connection token can load a profile without a Web session for user preferences.
+  if (user.loggedIn && !webSession.value.missingSession) {
     try {
       const preferences = await getLunaPreferences();
       return resolveKeyboardLayout(preferences.graphics?.keyboard_layout || localKeyboardLayout.value);
