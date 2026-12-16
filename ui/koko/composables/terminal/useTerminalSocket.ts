@@ -204,6 +204,8 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   }, 200);
 
   const terminalInputLocked = (data = "") => {
+    // The socket can be open before Koko assigns this pane a terminal ID.
+    if (!terminalId.value) return true;
     if (unref(sessionCtxRef)?.wsQuery?.type === "monitor") return true;
     const paneId = unref(sessionCtxRef)?.tabId || "";
     return data !== "\x03" && Boolean(paneId && isKokoTerminalAiInputLocked(paneId));
