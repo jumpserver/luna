@@ -913,7 +913,7 @@
     "OutputTitle": "Répertoire de sortie",
     "OutputHint": "Les fichiers MP4 générés seront enregistrés dans ce répertoire.",
     "OutputDirectory": "Répertoire de sortie",
-    "OutputDirPlaceholder": "Aucun répertoire de sortie sélectionné",
+    "OutputDirPlaceholder": "Choisissez un dossier pour les fichiers MP4",
     "SelectOutputDir": "Sélectionner le répertoire de sortie",
     "Start": "Démarrer le transcodage",
     "Running": "Transcodage",
@@ -933,8 +933,8 @@
     "CompletedSummaryWithErrors": "{success} réussites, {failed} échecs",
     "StartFailed": "Impossible de démarrer le transcodage",
     "SelectArchivesFirst": "Sélectionnez d’abord des archives d’enregistrements",
-    "SelectOutputDirFirst": "Le répertoire de sortie n’est pas défini. Ouvrir les paramètres maintenant ?",
-    "OutputDirRequired": "Veuillez sélectionner un répertoire de sortie",
+    "SelectOutputDirFirst": "Veuillez confirmer le dossier de destination des fichiers MP4.",
+    "OutputDirRequired": "Sélectionner le dossier de destination des fichiers MP4",
     "SelectArchivesFailed": "Impossible de sélectionner les archives d’enregistrements",
     "SelectOutputDirFailed": "Impossible de sélectionner le répertoire de sortie",
     "StatusPending": "En attente",
@@ -974,7 +974,10 @@
     "PowerFull": "Vitesse maximale (tous les CPU)",
     "PowerFast": "Rapide (3/4 du CPU)",
     "PowerMedium": "Moyenne (1/2 du CPU)",
-    "PowerLow": "Faible (1/4 du CPU)"
+    "PowerLow": "Faible (1/4 du CPU)",
+    "SelectAndStart": "Choisir le dossier et démarrer",
+    "ConfirmAndStart": "Confirmer le dossier et démarrer",
+    "OutputDirUnavailable": "Impossible d’enregistrer les fichiers MP4 ici. Choisissez un autre dossier."
   },
   "AssetCard": {
     "Organization": "Organisation",

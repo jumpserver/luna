@@ -912,7 +912,7 @@
     "OutputTitle": "Выходной каталог",
     "OutputHint": "Сгенерированные файлы MP4 будут записаны в этот каталог.",
     "OutputDirectory": "Выходной каталог",
-    "OutputDirPlaceholder": "Выходной каталог не выбран",
+    "OutputDirPlaceholder": "Выберите папку для файлов MP4",
     "SelectOutputDir": "Выбрать выходной каталог",
     "Start": "Начать перекодирование",
     "Running": "Идет перекодирование",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "Успешно: {success}, ошибок: {failed}",
     "StartFailed": "Не удалось запустить перекодирование",
     "SelectArchivesFirst": "Сначала выберите архивы записей",
-    "SelectOutputDirFirst": "Выходной каталог не задан. Перейти в настройки сейчас?",
-    "OutputDirRequired": "Выберите выходной каталог",
+    "SelectOutputDirFirst": "Подтвердите папку для сохранения файлов MP4.",
+    "OutputDirRequired": "Выберите папку для сохранения файлов MP4",
     "SelectArchivesFailed": "Не удалось выбрать архивы записей",
     "SelectOutputDirFailed": "Не удалось выбрать выходной каталог",
     "StatusPending": "Ожидает",
@@ -974,7 +974,10 @@
     "PowerFast": "Быстро (3/4 CPU)",
     "PowerMedium": "Средне (1/2 CPU)",
     "PowerLow": "Низко (1/4 CPU)",
-    "ReplayArchiveFile": "Архив записи"
+    "ReplayArchiveFile": "Архив записи",
+    "SelectAndStart": "Выбрать папку и начать",
+    "ConfirmAndStart": "Подтвердить папку и начать",
+    "OutputDirUnavailable": "Не удалось сохранить файлы MP4 в этой папке. Выберите другую папку."
   },
   "AssetCard": {
     "Organization": "Организация",

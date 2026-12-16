@@ -912,7 +912,7 @@
     "OutputTitle": "輸出目錄",
     "OutputHint": "轉碼後的 MP4 檔案會輸出到該目錄下。",
     "OutputDirectory": "輸出目錄",
-    "OutputDirPlaceholder": "尚未選擇輸出目錄",
+    "OutputDirPlaceholder": "請選擇 MP4 儲存目錄",
     "SelectOutputDir": "選擇目錄",
     "Start": "開始轉碼",
     "Running": "轉碼中",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "成功 {success} 個，失敗 {failed} 個",
     "StartFailed": "啟動轉碼失敗",
     "SelectArchivesFirst": "請先選擇錄影壓縮檔案",
-    "SelectOutputDirFirst": "未設定輸出目錄，是否立即去設定？",
-    "OutputDirRequired": "請選擇輸出目錄",
+    "SelectOutputDirFirst": "請重新確認 MP4 儲存目錄",
+    "OutputDirRequired": "請選擇 MP4 檔案的儲存目錄",
     "SelectArchivesFailed": "選擇錄影壓縮檔案失敗",
     "SelectOutputDirFailed": "選擇輸出目錄失敗",
     "StatusPending": "待開始",
@@ -974,7 +974,10 @@
     "PowerFast": "極速（3/4 CPU）",
     "PowerMedium": "中等（1/2 CPU）",
     "PowerLow": "低速（1/4 CPU）",
-    "ReplayArchiveFile": "錄影封存檔"
+    "ReplayArchiveFile": "錄影封存檔",
+    "SelectAndStart": "選擇目錄並開始轉碼",
+    "ConfirmAndStart": "確認目錄並開始轉碼",
+    "OutputDirUnavailable": "無法在此目錄儲存 MP4 檔案，請選擇其他目錄。"
   },
   "AssetCard": {
     "Organization": "所屬組織",

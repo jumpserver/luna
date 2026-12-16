@@ -912,7 +912,7 @@
     "OutputTitle": "出力ディレクトリ",
     "OutputHint": "生成された MP4 ファイルはこのディレクトリに保存されます。",
     "OutputDirectory": "出力ディレクトリ",
-    "OutputDirPlaceholder": "出力ディレクトリが選択されていません",
+    "OutputDirPlaceholder": "MP4 の保存先を選択してください",
     "SelectOutputDir": "出力ディレクトリを選択",
     "Start": "トランスコードを開始",
     "Running": "トランスコード中",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} 件成功、{failed} 件失敗",
     "StartFailed": "トランスコードを開始できませんでした",
     "SelectArchivesFirst": "先にリプレイアーカイブを選択してください",
-    "SelectOutputDirFirst": "出力ディレクトリが設定されていません。今すぐ設定しますか？",
-    "OutputDirRequired": "出力ディレクトリを選択してください",
+    "SelectOutputDirFirst": "MP4 の保存先をもう一度確認してください。",
+    "OutputDirRequired": "MP4 ファイルの保存先を選択",
     "SelectArchivesFailed": "リプレイアーカイブを選択できませんでした",
     "SelectOutputDirFailed": "出力ディレクトリを選択できませんでした",
     "StatusPending": "保留中",
@@ -974,7 +974,10 @@
     "PowerFast": "高速（CPU の 3/4）",
     "PowerMedium": "標準（CPU の 1/2）",
     "PowerLow": "低速（CPU の 1/4）",
-    "ReplayArchiveFile": "録画アーカイブ"
+    "ReplayArchiveFile": "録画アーカイブ",
+    "SelectAndStart": "保存先を選択して開始",
+    "ConfirmAndStart": "保存先を確認して開始",
+    "OutputDirUnavailable": "このフォルダーに MP4 ファイルを保存できません。別のフォルダーを選択してください。"
   },
   "AssetCard": {
     "Organization": "組織",

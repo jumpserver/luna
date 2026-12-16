@@ -56,6 +56,30 @@ describe("transcode output directory authorization", () => {
     expect(store.outputDirAuthorized).toBe(true);
   });
 
+  it("keeps the same archive pending until a usable output directory is selected", async () => {
+    const store = useTranscodeStore();
+    const input = "/recordings/session.tar";
+    store.setArchives([input]);
+    store.setOutputDir("/unavailable");
+    mocks.desktopInvoke.mockResolvedValueOnce({ error: "outputDirUnavailable" });
+
+    await store.startTranscode();
+
+    expect(store.outputDirStatus).toBe("unavailable");
+    expect(store.outputDirAuthorized).toBe(false);
+    expect(store.canStart).toBe(true);
+
+    store.setOutputDir("/output");
+    mocks.desktopInvoke.mockResolvedValueOnce([{ input, output: "/output/session.mp4", success: true }]);
+    await store.startTranscode();
+
+    expect(mocks.desktopInvoke).toHaveBeenLastCalledWith(
+      "transcode_replays",
+      expect.objectContaining({ tarPaths: [input], outputDir: "/output" })
+    );
+    expect(store.taskItems[0]?.status).toBe("success");
+  });
+
   it("keeps a completed archive when it is added again", async () => {
     const store = useTranscodeStore();
     const archivePath = "/tmp/session.tar";

@@ -912,7 +912,7 @@
     "OutputTitle": "输出目录",
     "OutputHint": "转码后的 MP4 文件会输出到该目录下。",
     "OutputDirectory": "输出目录",
-    "OutputDirPlaceholder": "尚未选择输出目录",
+    "OutputDirPlaceholder": "请选择 MP4 保存目录",
     "SelectOutputDir": "选择目录",
     "Start": "开始转码",
     "Running": "转码中",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "成功 {success} 个，失败 {failed} 个",
     "StartFailed": "启动转码失败",
     "SelectArchivesFirst": "请先选择录像压缩文件",
-    "SelectOutputDirFirst": "未设置输出目录，是否立即去设置？",
-    "OutputDirRequired": "请选择输出目录",
+    "SelectOutputDirFirst": "请重新确认 MP4 保存目录",
+    "OutputDirRequired": "请选择 MP4 文件的保存目录",
     "SelectArchivesFailed": "选择录像压缩文件失败",
     "SelectOutputDirFailed": "选择输出目录失败",
     "StatusPending": "待开始",
@@ -974,7 +974,10 @@
     "PowerFast": "极速（3/4 CPU）",
     "PowerMedium": "中等（1/2 CPU）",
     "PowerLow": "低速（1/4 CPU）",
-    "ReplayArchiveFile": "录像归档"
+    "ReplayArchiveFile": "录像归档",
+    "SelectAndStart": "选择目录并开始转码",
+    "ConfirmAndStart": "确认目录并开始转码",
+    "OutputDirUnavailable": "无法在此目录保存 MP4 文件，请选择其他目录。"
   },
   "AssetCard": {
     "Organization": "所属组织",

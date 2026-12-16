@@ -913,7 +913,7 @@
     "OutputTitle": "Output directory",
     "OutputHint": "Generated MP4 files will be written to this directory.",
     "OutputDirectory": "Output directory",
-    "OutputDirPlaceholder": "No output directory selected",
+    "OutputDirPlaceholder": "Choose a folder for MP4 files",
     "SelectOutputDir": "Select output directory",
     "Start": "Start transcoding",
     "Running": "Transcoding",
@@ -933,8 +933,8 @@
     "CompletedSummaryWithErrors": "{success} succeeded, {failed} failed",
     "StartFailed": "Failed to start transcoding",
     "SelectArchivesFirst": "Select replay archives first",
-    "SelectOutputDirFirst": "Output directory not set. Go to settings now?",
-    "OutputDirRequired": "Please select an output directory",
+    "SelectOutputDirFirst": "Confirm the folder where MP4 files will be saved.",
+    "OutputDirRequired": "Select the MP4 output folder",
     "SelectArchivesFailed": "Failed to select replay archives",
     "SelectOutputDirFailed": "Failed to select output directory",
     "StatusPending": "Pending",
@@ -974,7 +974,10 @@
     "PowerFull": "Full speed (all CPUs)",
     "PowerFast": "Fast (3/4 CPU)",
     "PowerMedium": "Medium (1/2 CPU)",
-    "PowerLow": "Low (1/4 CPU)"
+    "PowerLow": "Low (1/4 CPU)",
+    "SelectAndStart": "Choose folder and start",
+    "ConfirmAndStart": "Confirm folder and start",
+    "OutputDirUnavailable": "Cannot save MP4 files here. Choose another folder."
   },
   "AssetCard": {
     "Organization": "Organization",

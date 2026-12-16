@@ -912,7 +912,7 @@
     "OutputTitle": "출력 디렉터리",
     "OutputHint": "생성된 MP4 파일이 이 디렉터리에 저장됩니다.",
     "OutputDirectory": "출력 디렉터리",
-    "OutputDirPlaceholder": "출력 디렉터리가 선택되지 않음",
+    "OutputDirPlaceholder": "MP4 저장 폴더를 선택하세요",
     "SelectOutputDir": "출력 디렉터리 선택",
     "Start": "트랜스코딩 시작",
     "Running": "트랜스코딩 중",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success}개 성공, {failed}개 실패",
     "StartFailed": "트랜스코딩 시작 실패",
     "SelectArchivesFirst": "먼저 리플레이 아카이브를 선택하세요",
-    "SelectOutputDirFirst": "출력 디렉터리가 설정되지 않았습니다. 지금 설정으로 이동할까요?",
-    "OutputDirRequired": "출력 디렉터리를 선택하세요",
+    "SelectOutputDirFirst": "MP4 저장 폴더를 다시 확인하세요.",
+    "OutputDirRequired": "MP4 파일을 저장할 폴더 선택",
     "SelectArchivesFailed": "리플레이 아카이브 선택 실패",
     "SelectOutputDirFailed": "출력 디렉터리 선택 실패",
     "StatusPending": "대기 중",
@@ -974,7 +974,10 @@
     "PowerFast": "빠름(CPU 3/4)",
     "PowerMedium": "보통(CPU 1/2)",
     "PowerLow": "낮음(CPU 1/4)",
-    "ReplayArchiveFile": "녹화 아카이브"
+    "ReplayArchiveFile": "녹화 아카이브",
+    "SelectAndStart": "폴더 선택 후 시작",
+    "ConfirmAndStart": "폴더 확인 후 시작",
+    "OutputDirUnavailable": "이 폴더에 MP4 파일을 저장할 수 없습니다. 다른 폴더를 선택하세요."
   },
   "AssetCard": {
     "Organization": "조직",
