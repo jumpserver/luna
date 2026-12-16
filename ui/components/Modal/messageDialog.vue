@@ -28,7 +28,8 @@ function focusContent(event: Event) {
       header: 'shrink-0 px-5 py-4 pe-12 sm:px-5 sm:pe-12',
       body: 'min-h-0 flex-1 p-5 sm:p-5',
       title: 'break-all',
-      footer: 'shrink-0 justify-end gap-2 px-5 py-4 sm:px-5',
+      footer:
+        'shrink-0 flex-wrap justify-end gap-2 px-5 py-4 sm:px-5 [&>button]:min-h-8 [&>button]:min-w-16 [&>button]:justify-center',
       ...ui
     }"
   >

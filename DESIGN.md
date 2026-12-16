@@ -32,7 +32,8 @@ This document defines a unification plan: protocol handling converges into `koko
 
 ## UI Rules
 
-- dropdown, popover, and modal typography should stay aligned with the page's primary text size instead of appearing larger than the surrounding UI
+- dropdown, popover, and modal body text should match the page's primary text size
+- use the shared modal title style, semibold and 3px larger than the interface font, for all dialog headings
 - menus should prefer compact vertical spacing by default so utility operations feel lightweight and scan quickly
 - toolbar overflow actions should sit adjacent to the control they extend; for example, a section-management `...` belongs next to search when it configures the same header area
 - theme implementation should follow a three-layer model: preset seed tokens, semantic app tokens, and component consumption

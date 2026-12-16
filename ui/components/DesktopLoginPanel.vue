@@ -30,7 +30,7 @@ function updateOpen(open: boolean) {
       }"
     >
       <template v-if="!browserAuthUrl" #header>
-        <component :is="inline ? 'h1' : 'h2'" class="min-w-0 flex-1 text-base leading-5 font-semibold text-(--app-fg)">
+        <component :is="inline ? 'h1' : 'h2'" class="min-w-0 flex-1" :class="appConfig.ui.modal.slots.title">
           {{ title }}
         </component>
         <UButton

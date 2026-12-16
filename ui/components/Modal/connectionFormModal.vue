@@ -114,7 +114,7 @@ watch(
     :ui="{
       content: `connection-form-modal w-[calc(100vw-3rem)] max-w-2xl ${loading || !formReady ? 'invisible' : ''}`,
       header: 'min-h-12 p-3 sm:px-4',
-      title: 'connection-form-modal-title text-sm leading-5',
+      title: 'connection-form-modal-title',
       close: 'connection-form-modal-close top-2 end-2 size-7 p-1',
       body: 'connection-form-modal-body pt-1 sm:pt-1'
     }"

@@ -2,6 +2,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import type { LangType } from "../../i18n/language";
 
 export type ActionType = "action" | "select";
+export type AssetTreeOrder = "name" | "address";
 export type SortType = "name" | "-name" | "-date_updated" | "date_updated";
 export type ThemeType = "light" | "dark" | "withSystem" | "";
 export type ThemePresetId =

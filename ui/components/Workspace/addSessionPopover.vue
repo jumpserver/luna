@@ -71,7 +71,7 @@ function selectAsset(asset: AssetItem) {
   results.value = [];
   useEventBus().emit("workspaceConnectAsset", {
     ...asset,
-    savedConnection: asset.savedConnection || userInfoStore.getConnectionInfoForAsset(asset.id) || undefined
+    savedConnection: userInfoStore.getConnectionInfoForAsset(asset.id) || undefined
   });
 }
 

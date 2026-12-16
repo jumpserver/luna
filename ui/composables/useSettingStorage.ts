@@ -6,6 +6,7 @@ import type { DesktopStore, DesktopUnlistenFn } from "~/shared/desktop/bridge";
 import type { CodeMirrorThemePresetId } from "~/shared/theme/presets/codemirror";
 import type {
   AppConfigType,
+  AssetTreeOrder,
   CharsetType,
   LanguagePreference,
   ResolutionType,
@@ -93,6 +94,8 @@ export interface UserSettingPersistedState {
   hiddenRecentSites: string[];
   sidebarWidth: number;
   sidebarSections: SidebarSectionVisibility;
+  assetTreeOrder: AssetTreeOrder;
+  showAssetAddress: boolean;
   sidebarAssetsOpen: boolean;
   sidebarOpenPanel: "favorites" | "snippets" | null;
   modernIsland: boolean;
@@ -141,6 +144,8 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   hiddenRecentSites: [],
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarSections: DEFAULT_SIDEBAR_SECTIONS,
+  assetTreeOrder: "name",
+  showAssetAddress: false,
   sidebarAssetsOpen: true,
   sidebarOpenPanel: null,
   modernIsland: false,

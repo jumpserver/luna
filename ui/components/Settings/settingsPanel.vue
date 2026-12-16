@@ -40,6 +40,15 @@ const sectionDefs = computed(() => {
       authenticatedOnly: true
     },
     {
+      key: "general" as const,
+      label: t("Common.General"),
+      description: t("Setting.GeneralDescription"),
+      icon: "i-lucide-sliders-horizontal",
+      routeName: "setting-general",
+      desktopOnly: false,
+      authenticatedOnly: false
+    },
+    {
       key: "appearance" as const,
       label: t("Common.Appearance"),
       description: t("Setting.AppearanceDescription"),
@@ -52,7 +61,7 @@ const sectionDefs = computed(() => {
       key: "session" as const,
       label: t("Setting.SessionSettings"),
       description: t("Setting.SessionDescription"),
-      icon: "i-lucide-monitor",
+      icon: "i-lucide-square-terminal",
       routeName: "setting-session",
       desktopOnly: false,
       authenticatedOnly: false
