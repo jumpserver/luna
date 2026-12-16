@@ -338,7 +338,12 @@
     "VariableOptionsHint": "한 줄에 하나씩, label:value 형식",
     "VariableTips": "도움말",
     "VariableInvalid": "스크립트 변수가 완전하지 않습니다",
-    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요."
+    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요.",
+    "TerminalVariablesTitle": "변수 입력: {name}",
+    "TerminalVariablesDescription": "명령을 터미널로 보내기 전에 변수가 입력값으로 바뀝니다.",
+    "TerminalUnavailable": "활성 터미널이 지금은 입력을 받을 수 없습니다",
+    "InsertToTerminal": "활성 터미널에 붙여넣기",
+    "RunInTerminal": "활성 터미널에서 실행"
   },
   "RecentConnections": {
     "Empty": "최근 연결 없음",
@@ -839,7 +844,16 @@
     "AIToolArguments": "인수",
     "AIToolResult": "결과",
     "MoveVirtualKeyboard": "가상 키보드 이동",
-    "AIApprovalModeUpdateFailed": "승인 모드를 업데이트하지 못했습니다"
+    "AIApprovalModeUpdateFailed": "승인 모드를 업데이트하지 못했습니다",
+    "Commands": "명령",
+    "CommandsSnippets": "스크립트",
+    "CommandsHistory": "기록",
+    "CommandsSearch": "명령 검색",
+    "CommandsSnippetsEmpty": "이 터미널에서 사용할 스크립트가 없습니다",
+    "CommandsHistoryEmpty": "이 자산에서 기록된 명령이 아직 없습니다",
+    "CommandsInsert": "명령줄에 붙여넣기",
+    "CommandsRun": "실행",
+    "CommandsBroadcast": "이 명령은 터미널 {count}개로 전송됩니다."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "원격 SFTP 연결",

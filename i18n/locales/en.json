@@ -338,7 +338,12 @@
     "VariableOptionsHint": "One per line in label:value format",
     "VariableTips": "Help text",
     "VariableInvalid": "Script variables are incomplete",
-    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options."
+    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options.",
+    "TerminalVariablesTitle": "Fill in variables: {name}",
+    "TerminalVariablesDescription": "The values replace the variables before the command is sent to the terminal.",
+    "TerminalUnavailable": "The active terminal cannot take input right now",
+    "InsertToTerminal": "Paste to Active Terminal",
+    "RunInTerminal": "Run in Active Terminal"
   },
   "RecentConnections": {
     "Empty": "No recent connections",
@@ -839,7 +844,16 @@
     "BatchCommandSentDesc": "Command dispatched to {count} terminal(s)",
     "BatchCommandSendResult": "Batch send result",
     "BatchCommandSendResultDesc": "Sent to {sent}/{total} terminal(s); {failed} not sent",
-    "BatchPanelClose": "Close batch command panel"
+    "BatchPanelClose": "Close batch command panel",
+    "Commands": "Commands",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "History",
+    "CommandsSearch": "Search commands",
+    "CommandsSnippetsEmpty": "No scripts for this terminal",
+    "CommandsHistoryEmpty": "No commands recorded on this asset yet",
+    "CommandsInsert": "Paste to Command Line",
+    "CommandsRun": "Run",
+    "CommandsBroadcast": "This command will be sent to {count} terminals."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connect remote SFTP",

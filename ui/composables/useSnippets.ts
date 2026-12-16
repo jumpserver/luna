@@ -1,5 +1,8 @@
 import type { CommandSnippetPayload } from "~/composables/useApiRequest";
 import type { SnippetVariableDefinition } from "~/utils/snippetVariables";
+import { writeKokoTerminalCommand } from "#koko";
+import { useKokoTerminalBroadcast } from "#koko/composables/terminal/useTerminalBroadcast";
+import TerminalSnippetVariablesModal from "~/components/Modal/terminalSnippetVariables.vue";
 import {
   createCommandSnippet,
   deleteSqlSnippet as deleteCommandSnippet,
@@ -7,7 +10,11 @@ import {
   updateCommandSnippet
 } from "~/composables/useApiRequest";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { normalizeSnippetVariableDefinitions, normalizeSnippetVariableFields } from "~/utils/snippetVariables";
+import {
+  normalizeSnippetVariableDefinitions,
+  normalizeSnippetVariableFields,
+  snippetHasVariables
+} from "~/utils/snippetVariables";
 
 export interface SnippetModule {
   value: string;
@@ -91,4 +98,44 @@ export const useSnippets = () => {
   });
 
   return { snippets, loading, saving, load, save, remove, loadVariableForm };
+};
+
+/** History entries are literal commands, even when they contain template syntax. */
+export const useTerminalSnippetWriter = () => {
+  const { t } = useI18n();
+  const toast = useToast();
+  const overlay = useOverlay();
+  const { broadcast } = useKokoTerminalBroadcast();
+  const { activePaneId } = useWorkspaceTabs();
+
+  return async (snippet: Pick<Snippet, "name" | "args" | "variable"> | string, paneId: string, run: boolean) => {
+    const script = typeof snippet === "string" ? null : snippet;
+    let command = typeof snippet === "string" ? snippet : snippet.args;
+    const group = broadcast.value;
+    const count = group?.sourceId === paneId ? group.targetIds.length + 1 : 1;
+    const hasVariables = script && (script.variable.length > 0 || snippetHasVariables(command));
+    const riskyPaste =
+      !run &&
+      Array.from(command.replace(/\r?\n$/, "")).some((char) => {
+        const code = char.charCodeAt(0);
+        return code < 32 || code === 127;
+      });
+    if (hasVariables || count > 1 || riskyPaste) {
+      const modal = overlay.create(TerminalSnippetVariablesModal, { destroyOnClose: true });
+      const rendered = await modal.open({
+        name: hasVariables ? script.name : "",
+        command,
+        variables: script?.variable ?? [],
+        count,
+        run,
+        riskyPaste
+      }).result;
+      if (rendered == null) return false;
+      command = rendered;
+    }
+    if (activePaneId.value === paneId && group === broadcast.value && writeKokoTerminalCommand(paneId, command, run))
+      return true;
+    toast.add({ title: t("Snippets.TerminalUnavailable"), color: "warning", icon: "i-lucide-circle-alert" });
+    return false;
+  };
 };

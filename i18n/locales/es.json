@@ -338,7 +338,12 @@
     "VariableOptionsHint": "Una por línea en formato etiqueta:valor",
     "VariableTips": "Texto de ayuda",
     "VariableInvalid": "Las variables del script están incompletas",
-    "VariableInvalidHint": "Revise los nombres para mostrar, los nombres de variable, los duplicados y las opciones."
+    "VariableInvalidHint": "Revise los nombres para mostrar, los nombres de variable, los duplicados y las opciones.",
+    "TerminalVariablesTitle": "Completar variables: {name}",
+    "TerminalVariablesDescription": "Los valores sustituyen a las variables antes de enviar el comando al terminal.",
+    "TerminalUnavailable": "El terminal activo no puede recibir entrada ahora",
+    "InsertToTerminal": "Pegar en el terminal activo",
+    "RunInTerminal": "Ejecutar en el terminal activo"
   },
   "RecentConnections": {
     "Empty": "No hay conexiones recientes",
@@ -839,7 +844,16 @@
     "AIToolArguments": "Argumentos",
     "AIToolResult": "Resultado",
     "MoveVirtualKeyboard": "Mover teclado virtual",
-    "AIApprovalModeUpdateFailed": "No se pudo actualizar el modo de aprobación"
+    "AIApprovalModeUpdateFailed": "No se pudo actualizar el modo de aprobación",
+    "Commands": "Comandos",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "Historial",
+    "CommandsSearch": "Buscar comandos",
+    "CommandsSnippetsEmpty": "No hay scripts para este terminal",
+    "CommandsHistoryEmpty": "Aún no hay comandos registrados en este activo",
+    "CommandsInsert": "Pegar en la línea de comandos",
+    "CommandsRun": "Ejecutar",
+    "CommandsBroadcast": "Este comando se enviará a {count} terminales."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Conectar SFTP remoto",

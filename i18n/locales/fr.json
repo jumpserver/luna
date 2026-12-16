@@ -338,7 +338,12 @@
     "VariableOptionsHint": "Une par ligne, au format libellé:valeur",
     "VariableTips": "Texte d'aide",
     "VariableInvalid": "Les variables du script sont incomplètes",
-    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection."
+    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection.",
+    "TerminalVariablesTitle": "Renseigner les variables : {name}",
+    "TerminalVariablesDescription": "Les valeurs remplacent les variables avant l'envoi de la commande au terminal.",
+    "TerminalUnavailable": "Le terminal actif ne peut pas recevoir de saisie pour le moment",
+    "InsertToTerminal": "Coller dans le terminal actif",
+    "RunInTerminal": "Exécuter dans le terminal actif"
   },
   "RecentConnections": {
     "Empty": "Aucune connexion récente",
@@ -839,7 +844,16 @@
     "BatchCommandSentDesc": "Commande envoyée à {count} terminal(aux)",
     "BatchCommandSendResult": "Résultat de l’envoi par lot",
     "BatchCommandSendResultDesc": "Envoyé à {sent}/{total} terminal(aux) ; {failed} non envoyés",
-    "BatchPanelClose": "Fermer le panneau de commandes par lot"
+    "BatchPanelClose": "Fermer le panneau de commandes par lot",
+    "Commands": "Commandes",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "Historique",
+    "CommandsSearch": "Rechercher des commandes",
+    "CommandsSnippetsEmpty": "Aucun script pour ce terminal",
+    "CommandsHistoryEmpty": "Aucune commande enregistrée sur cet actif",
+    "CommandsInsert": "Coller dans la ligne de commande",
+    "CommandsRun": "Exécuter",
+    "CommandsBroadcast": "Cette commande sera envoyée à {count} terminaux."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connecter un serveur SFTP distant",

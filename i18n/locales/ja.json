@@ -338,7 +338,12 @@
     "VariableOptionsHint": "1 行につき 1 つ、label:value 形式",
     "VariableTips": "ヘルプテキスト",
     "VariableInvalid": "スクリプト変数が不完全です",
-    "VariableInvalidHint": "表示名、変数名、重複、選択オプションを確認してください。"
+    "VariableInvalidHint": "表示名、変数名、重複、選択オプションを確認してください。",
+    "TerminalVariablesTitle": "変数を入力: {name}",
+    "TerminalVariablesDescription": "コマンドを端末に送る前に、変数が入力値に置き換えられます。",
+    "TerminalUnavailable": "アクティブな端末は現在入力を受け付けられません",
+    "InsertToTerminal": "アクティブな端末に貼り付け",
+    "RunInTerminal": "アクティブな端末で実行"
   },
   "RecentConnections": {
     "Empty": "最近の接続はありません",
@@ -839,7 +844,16 @@
     "AIToolArguments": "引数",
     "AIToolResult": "結果",
     "MoveVirtualKeyboard": "仮想キーボードを移動",
-    "AIApprovalModeUpdateFailed": "承認モードの更新に失敗しました"
+    "AIApprovalModeUpdateFailed": "承認モードの更新に失敗しました",
+    "Commands": "コマンド",
+    "CommandsSnippets": "スクリプト",
+    "CommandsHistory": "履歴",
+    "CommandsSearch": "コマンドを検索",
+    "CommandsSnippetsEmpty": "この端末で使えるスクリプトはありません",
+    "CommandsHistoryEmpty": "この資産で記録されたコマンドはまだありません",
+    "CommandsInsert": "コマンドラインに貼り付け",
+    "CommandsRun": "実行",
+    "CommandsBroadcast": "このコマンドは {count} 個の端末に送信されます。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "リモート SFTP に接続",
