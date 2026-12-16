@@ -264,7 +264,6 @@ function updateRenameModal(open: boolean) {
 function handleTabDragStart(event: DragEvent, tabId: string) {
   draggedTabId.value = tabId;
   event.dataTransfer?.setData("application/x-workspace-tab", tabId);
-  event.dataTransfer?.setData("text/plain", tabId);
   if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
 }
 
