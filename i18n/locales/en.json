@@ -3865,7 +3865,8 @@
       "RollbackReconnect": "Roll back and reconnect",
       "Removed": "The object was deleted. This execution record is still available.",
       "Snapshot": "Historical snapshot",
-      "VerifyReceipt": "Check original receipt"
+      "VerifyReceipt": "Check original receipt",
+      "FinishSqlTransaction": "Before closing, run COMMIT or ROLLBACK on the original connection ({connection})."
     },
     "ProgramSignatureLabel": "Signature",
     "InvocationImplicitIdle": "The session is idle. This operation may commit implicitly. Committed changes cannot be rolled back.",

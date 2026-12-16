@@ -981,7 +981,7 @@ defineExpose({
         :api="api"
         :console="query.console"
         :dialect="session.dialect"
-        :disabled="!visible || !canRun || query.kind !== 'query' || !!query.console.transaction?.manual"
+        :disabled="!visible || !canRun || query.kind !== 'query' || !!querySource?.bound || !!query.console.transaction?.manual"
         @select="emit('run', $event, editor?.snapshot().revision ?? 0)"
       />
       <UPopover v-model:open="historyOpen">

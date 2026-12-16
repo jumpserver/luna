@@ -390,6 +390,15 @@ export function closeQuerySession(query: QueryWorkspaceTab) {
   query.loadingRows = false;
   interruptQueryPlans(query);
 }
+// The database receipt can precede the final audit status, including a failed audit.
+export function committedObjectChange(execution?: GoExecution | null) {
+  const plan = execution?.object_plan;
+  return (
+    (execution?.status === "succeeded" || execution?.status === "failed") &&
+    plan?.outcome === "committed" &&
+    ["create", "edit", "drop", "rename", "setState"].includes(plan.action)
+  );
+}
 export function recoverableObjectDraft(query: QueryWorkspaceTab) {
   const draft = query.objectDraft;
   if (
@@ -400,8 +409,9 @@ export function recoverableObjectDraft(query: QueryWorkspaceTab) {
     executionActive(query.execution)
   )
     return;
-  if (draft.submissionRejected) return draft;
   const execution = query.execution;
+  if (execution?.object_plan?.plan_id === draft.planId && committedObjectChange(execution)) return;
+  if (draft.submissionRejected) return draft;
   if (execution?.object_plan?.plan_id === draft.planId && ["failed", "unknown", "canceled"].includes(execution.status))
     return draft;
 }
@@ -448,6 +458,9 @@ export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecutio
     if (result.execution.id === value.id) result.execution = reconcileExecution(result.execution, value);
   }
   if (query.resultExecution?.id === value.id) query.resultExecution = reconcileExecution(query.resultExecution, value);
+  // The close flow tracks its own receipt, including events that arrive before the POST response.
+  if (query.closeReceipt?.executionId === value.id ||
+      (query.closeActivity === "rollback" && value.transaction?.action === "rollback")) return false;
   if (query.pending || (query.execution && value.id !== query.execution.id)) return false;
   const execution = reconcileExecution(query.execution, value);
   query.execution = execution;
@@ -494,6 +507,7 @@ export function archiveConnection(query: QueryWorkspaceTab, sessionId: string) {
   const existing = history.find((item) => item.consoleId === console.id && item.sessionId === sessionId);
   if (existing) {
     existing.uncertain ||= uncertain;
+    if (query.closeReceipt) existing.rollback = { ...query.closeReceipt };
     return;
   }
   history.push({

@@ -195,7 +195,6 @@ export interface WorkspaceCloseReview {
   finalize?: () => Promise<boolean>;
   messages: string[];
   current: () => boolean;
-  draftsCurrent?: () => boolean;
 }
 
 interface SessionCloseGuard {
@@ -835,20 +834,19 @@ export const useWorkspaceTabs = () => {
       });
       if (!accepted) return false;
     }
-    const stillOpen = () => (
+    const current = () => (
       targets.every((tab) => tabs.value.includes(tab)) &&
       targets.reduce((count, tab) => count + tab.panes.length, 0) === panes.length &&
       panes.every(
         ({ tab, pane, guard }) =>
           tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard
-      )
+      ) &&
+      reviews.every(review => !review || review.current())
     );
-    if (!stillOpen() || reviews.some(review => review && !review.current())) return false;
+    if (!current()) return false;
     for (const review of reviews) {
-      if (review && review.finalize && !(await review.finalize())) return false;
+      if (review && review.finalize && (!(await review.finalize()) || !current())) return false;
     }
-    // Rollback can change transaction revisions. Only drafts and pane identity must still match here.
-    if (!stillOpen() || reviews.some(review => review && review.draftsCurrent?.() === false)) return false;
     return remove();
   }
 

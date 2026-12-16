@@ -147,16 +147,19 @@ function showSnapshot(run: ProgramRunRecord) {
   selectedRun.value = run.key;
   emit("panel", "results");
 }
-async function reuseRun(index?: number) {
-  if (!record.value?.draft || !reusable.value) return;
+function restoreRunDraft() {
+  if (!record.value?.draft || !reusable.value) return false;
   emit("invokeDraft", copyInvokeDraft(record.value.draft));
   emit("panel", "parameters");
+  return true;
+}
+async function reuseRun(index?: number) {
+  if (!restoreRunDraft()) return;
   await nextTick();
   await invokePanel.value?.focusArgument(index ?? 0);
 }
 async function rerun() {
-  if (!props.ready || props.actionBusy || !props.invokeAllowed || !reusable.value) return;
-  emit("panel", "parameters");
+  if (!props.ready || props.actionBusy || !props.invokeAllowed || !restoreRunDraft()) return;
   await nextTick();
   await invokePanel.value?.prepare();
 }
@@ -511,7 +514,8 @@ watch(
       if (signal.aborted || !acceptsReadback(value.ref)) return;
       oversized.value = value.status === "truncated";
       definition.value = value;
-      if (editsSource.value && value.status === "complete") emit("definition", value);
+      if (editsSource.value && (value.status === "complete" || (mysqlSourceEditor.value && value.status === "truncated")))
+        emit("definition", value);
     } catch (cause) {
       if (!signal.aborted) {
         definition.value = undefined;

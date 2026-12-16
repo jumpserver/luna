@@ -3865,7 +3865,8 @@
       "RollbackReconnect": "Annuler la transaction et se reconnecter",
       "Removed": "L’objet a été supprimé. Son historique d’exécution reste disponible.",
       "Snapshot": "Instantané historique",
-      "VerifyReceipt": "Vérifier l’accusé de réception initial"
+      "VerifyReceipt": "Vérifier l’accusé de réception initial",
+      "FinishSqlTransaction": "Avant de fermer, exécutez COMMIT ou ROLLBACK sur la connexion d’origine ({connection})."
     },
     "ProgramSignatureLabel": "Signature",
     "InvocationImplicitIdle": "La session est inactive. Cette opération peut valider implicitement les modifications. Les modifications validées ne peuvent plus être annulées.",

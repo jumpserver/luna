@@ -3682,7 +3682,8 @@
       "RollbackReconnect": "Reverter e reconectar",
       "Removed": "O objeto foi excluído. O registro de execução continua disponível.",
       "Snapshot": "Instantâneo histórico",
-      "VerifyReceipt": "Verificar a confirmação original"
+      "VerifyReceipt": "Verificar a confirmação original",
+      "FinishSqlTransaction": "Antes de fechar, execute COMMIT ou ROLLBACK na conexão original ({connection})."
     },
     "ProgramSignatureLabel": "Assinatura",
     "InvocationImplicitIdle": "A sessão está ociosa. Esta operação pode confirmar alterações implicitamente. Alterações confirmadas não podem ser revertidas.",

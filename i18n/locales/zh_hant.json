@@ -3682,7 +3682,8 @@
       "RollbackReconnect": "回復交易並重新連線",
       "Removed": "物件已刪除。仍可檢視此次執行紀錄。",
       "Snapshot": "歷史快照",
-      "VerifyReceipt": "核對原始回執"
+      "VerifyReceipt": "核對原始回執",
+      "FinishSqlTransaction": "請先在原連線（{connection}）中執行 COMMIT 或 ROLLBACK，再關閉。"
     },
     "ProgramSignatureLabel": "簽章",
     "InvocationImplicitIdle": "目前工作階段閒置。此操作可能隱含提交，已提交的變更無法回復。",

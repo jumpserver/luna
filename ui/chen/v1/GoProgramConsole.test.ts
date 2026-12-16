@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import * as identity from "./catalogIdentity";
+import { acceptEditExecution } from "./dataEditing";
 import * as runs from "./programRunRecord";
 import { ChenGoError, executionActive } from "./api";
 import * as actions from "./programActions";
 import * as workspace from "./workspace";
 import source from "./GoDatabaseSessionSurface.vue?raw";
+import queryPane from "./GoQueryPane.vue?raw";
 
 const { descriptor } = parse(source);
 const transpile = (code: string) =>
@@ -60,6 +62,8 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
     closeSession: vi.fn(async () => {}),
     events: vi.fn(() => new Promise(() => {})),
     rollbackReceipt: vi.fn(),
+    confirmExecution: vi.fn(),
+    cancel: vi.fn(),
     openConsole: vi.fn(async (_session: string, context: { database: string; schema: string }) => ({
       ...console,
       ...context,
@@ -67,6 +71,7 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
     })),
     closeConsole: vi.fn(),
     transactionState: vi.fn(async () => ({ state: "active" })),
+    browse: vi.fn(),
     execution: vi.fn(),
     execute: vi.fn(),
     catalogObjectDetail: vi.fn(),
@@ -102,7 +107,7 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
     "./catalogIdentity": identity,
     "./programActions": actions,
     "~/chen/utils/errorMessages": { chenErrorText: (e: Error) => e.message },
-    "./dataEditing": { editDirty: () => false },
+    "./dataEditing": { acceptEditExecution, editDirty: () => false },
     "./workspace": {
       ...workspace,
       useResultLoadingPreferences: () => Vue.ref({}),
@@ -142,6 +147,21 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
 }
 
 describe("object editor SQL console", () => {
+  it.each(["mysql", "postgresql"])("keeps the %s context selector visible but disables switching on a bound query", dialect => {
+    const menu = parse(queryPane).descriptor.template!.content.match(/<GoQueryContextMenu\s+[\s\S]*?\/>/)![0];
+    const render = new Function("Vue", compile(menu, { prefixIdentifiers: true }).code)(
+      { ...Vue, resolveComponent: (tag: string) => tag }
+    );
+    const console = { id: "owner", database: "ledger", schema: "public", transaction: { manual: false } };
+    const context = (bound: boolean) => render({
+      query: { kind: "query", console }, querySource: { bound }, session: { dialect }, visible: true, canRun: true
+    }, []).props;
+    expect(context(true)).toMatchObject({ disabled: true, console, dialect });
+    expect(context(false)).toMatchObject({ disabled: false, console, dialect });
+    console.transaction.manual = true;
+    expect(context(false).disabled).toBe(true);
+  });
+
   it("offers an explicit bound query entry on objects that own a console", () => {
     const { state, item, renderNav, boundEntry } = fixture();
     expect(item.section).toBe("definition");
@@ -281,6 +301,28 @@ describe("object editor SQL console", () => {
     expect(api.applyProgram).not.toHaveBeenCalled();
   });
 
+  it("preserves PostgreSQL edits made while the saved definition is being read back", async () => {
+    const { state, item, api } = fixture();
+    await Promise.resolve();
+    const saved = { ref: item.object.ref, status: "complete", source: "pg_get_functiondef",
+      text: "canonical definition", version: "v2" };
+    let finish!: (value: typeof saved) => void;
+    const definition = new Promise<typeof saved>(resolve => { finish = resolve; });
+    const read = vi.fn(() => definition);
+    Object.assign(api, { consoleObjectDefinition: read });
+    item.source.draft = "saved edit";
+    state.sourceReads.set(item, { rollback: false, save: {
+      consoleId: item.data.console!.id, planId: "edit", draftAtSubmit: item.source.draft, submitted: item.source.draft
+    } });
+    const pending = state.readAppliedProgram(item);
+    expect(read).toHaveBeenCalledOnce();
+    state.updateProgramDraft(item, "next edit");
+    finish(saved);
+    await pending;
+    expect(item.source).toEqual({ baseline: saved, draft: "next edit" });
+    expect(workspace.programDirty(item)).toBe(true);
+  });
+
   it("adds schema only when same-name, same-signature programs would collide", () => {
     const { state, item } = fixture();
     const title = state.objectTitle(item);
@@ -313,6 +355,24 @@ describe.each(["function", "procedure"] as const)("native MySQL %s object action
     expect(api.applyProgram).not.toHaveBeenCalled();
   });
 });
+
+it.each(["function", "procedure", "trigger"] as const)(
+  "binds MySQL %s deletion to the version observed on a paged definition without importing partial text",
+  async kind => {
+    const { state } = fixture();
+    state.session.value.dialect = "mysql";
+    const ref = { database: "ledger", schema: "ledger", name: "summary", kind,
+      ...(kind === "trigger" ? { table: "entries" } : {}) };
+    const tab = state.openProgram({ ref, label: ref.name }, undefined, true);
+    await Promise.resolve();
+    const page = { status: "truncated", ref, text: "page one", version: "observed", source: "SHOW CREATE" };
+    state.acceptProgramDefinition(tab, page);
+    state.acceptProgramDefinition(tab, { ...page, ref: { ...ref, name: "other" }, version: "foreign" });
+    expect(tab.source).toEqual({ baseline: null, draft: "" });
+    await state.programAction({ ref, action: "drop" }, tab);
+    expect(state.programIntent.value).toMatchObject({ action: "drop", ref, baseline: "observed", consoleId: tab.data.console.id });
+  }
+);
 
 describe("native MySQL trigger consoles", () => {
   function triggerFixture() {
@@ -572,6 +632,85 @@ describe("one close intent on the pinned object console", () => {
     return { ...h, receipt };
   }
 
+  it("keeps rollback events out of the editor even when the stream beats the initial receipt", async () => {
+    const h = await loaded();
+    const { state, item, c, api } = h;
+    const q = item.data;
+    const result = { id: "r", console_id: c.id, status: "succeeded" as const, audit_status: "recorded" as const,
+      result_ids: [], statement_results: [], transaction: { ...c.transaction!, action: "rollback" as const,
+        state: "idle" as const, revision: 4, outcome: "rolled_back" as const } };
+    api.execute.mockImplementationOnce(async () => {
+      workspace.acceptQueryExecution(q, result);
+      return result;
+    });
+    const { done } = await reviewed(h);
+    state.finishClose(true);
+    await done;
+    expect(q.execution).toBeNull();
+    expect(api.closeConsole.mock.calls).toEqual([[c.id, 4]]);
+    expect(api.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("waits for explicit warning and review decisions on the accepted rollback without replaying it", async () => {
+    const h = await loaded();
+    const { api, state, item, c } = h;
+    const q = item.data;
+    const tx = { ...c.transaction, action: "rollback" };
+    const waiting = { id: "r", console_id: c.id, status: "waiting_review", transaction: tx };
+    const warning = { ...waiting, confirmation: { id: "warn", kind: "warning", sql: "ROLLBACK" } };
+    const review = { ...waiting, confirmation: { id: "request", kind: "review", sql: "ROLLBACK" } };
+    api.execute.mockResolvedValueOnce(warning);
+    const { done } = await reviewed(h);
+    state.finishClose(true);
+    await done;
+    expect(q.closeReceipt?.outcome).toBe("unknown");
+    expect(api.confirmExecution).not.toHaveBeenCalled();
+    expect(api.cancel).not.toHaveBeenCalled();
+    expect(api.execution).not.toHaveBeenCalled();
+    expect(api.execute.mock.calls[0]?.slice(4, 7)).toEqual([false, false, false]);
+    api.execution.mockResolvedValueOnce(warning).mockResolvedValueOnce(review).mockResolvedValueOnce({
+      ...waiting, status: "succeeded", transaction: { ...tx, state: "idle", revision: 4, outcome: "rolled_back" }
+    });
+    const first = state.rollbackPolicies.get(q);
+    expect(first).toEqual(warning);
+    await Promise.all([state.respondToRollback(q, first, true), state.respondToRollback(q, first, true)]);
+    expect(state.rollbackPolicies.has(q)).toBe(false);
+    await state.verifyCloseReceipt(q);
+    await state.respondToRollback(q, first, false);
+    const second = state.rollbackPolicies.get(q);
+    expect(second).toEqual(review);
+    await state.respondToRollback(q, second, true);
+    expect(api.confirmExecution.mock.calls).toEqual([["r", "warn", true], ["r", "request", true]]);
+    expect(q.closeReceipt?.outcome).toBe("rolled_back");
+    expect(api.closeConsole).not.toHaveBeenCalled();
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    expect(item.source.draft).toBe("changed definition");
+  });
+
+  it.each(["warning", "review", "external", "stale"])("keeps the original transaction when canceling %s", async kind => {
+    const { state, item, api, receipt, c } = await lostRollback();
+    const q = item.data;
+    const transaction = { ...c.transaction, action: "rollback" };
+    const pending = { id: "r", console_id: c.id, status: "waiting_review", transaction,
+      ...(kind === "external" ? { review: { state: "pending" } } :
+        { confirmation: { id: "prompt", kind: kind === "stale" ? "warning" : kind, sql: "ROLLBACK" } }) };
+    api.rollbackReceipt.mockResolvedValueOnce({ execution: pending });
+    await state.verifyCloseReceipt(q);
+    expect(api.confirmExecution).not.toHaveBeenCalled();
+    expect(api.cancel).not.toHaveBeenCalled();
+    const decision = state.rollbackPolicies.get(q);
+    expect(decision).toEqual(pending);
+    if (kind === "stale") c.transaction!.revision++;
+    api.execution.mockResolvedValueOnce({ id: "r", console_id: c.id, status: "canceled", transaction });
+    await state.respondToRollback(q, decision, false);
+    expect(api.confirmExecution.mock.calls).toEqual(["warning", "review"].includes(kind) ? [["r", "prompt", false]] : []);
+    expect(api.cancel.mock.calls).toEqual(kind === "external" ? [["r"]] : []);
+    expect(receipt.outcome).toBe(kind === "stale" ? "unknown" : "failed");
+    expect(q.console?.transaction?.state).toBe("active");
+    expect(api.execute).toHaveBeenCalledTimes(1);
+    expect(api.closeConsole).not.toHaveBeenCalled();
+  });
+
   it("checks an unacknowledged rollback by request ID and follows its existing execution without posting again", async () => {
     const { state, item, c, receipt, api } = await lostRollback();
     api.rollbackReceipt.mockResolvedValueOnce({ execution: { id: "r", console_id: c.id, status: "running" } });
@@ -690,7 +829,33 @@ describe("one close intent on the pinned object console", () => {
     expect(state.tabs.value).toHaveLength(2);
   });
 
-  it.each(["releasing", "waiting"])("protects text typed in a %s tab during batch release", async target => {
+  it.each(["grid", "execution", "transaction", "late receipt", "none"])("validates changes during grouped rollback (%s)", async change => {
+    const { state, item, c, api, other } = await loaded();
+    const query = item.data;
+    query.edit.inserts.push({ id: "row", values: { 0: "reviewed" } });
+    const rollback = (id: string) => ({ id: `rollback-${id}`, console_id: id, status: "succeeded",
+      transaction: { ...c.transaction, action: "rollback", state: "idle", revision: 4, outcome: "rolled_back" } });
+    let release!: () => void;
+    api.execute.mockResolvedValueOnce(rollback(c.id))
+      .mockImplementationOnce(() => new Promise(resolve => { release = () => resolve(rollback(other.console!.id)); }));
+    const review = await state.reviewClose(state.queries.value, { includeSchema: true });
+    const closing = review.finalize();
+    await vi.waitFor(() => expect(api.execute).toHaveBeenCalledTimes(2));
+    if (change === "grid") query.edit.inserts[0]!.values[0] = "newer";
+    if (change === "transaction") query.console!.transaction!.revision++;
+    if (change === "late receipt") other.console!.transaction!.revision = 5;
+    if (change === "execution") query.execution = {
+      id: "next", console_id: c.id, status: "running", result_ids: [], statement_results: [], audit_status: "pending"
+    };
+    release();
+    expect(await closing).toBe(change === "none");
+    expect(review.current()).toBe(change === "none");
+    expect(query.closeActivity).toBeUndefined();
+    expect(other.closeActivity).toBeUndefined();
+    expect(query.edit.inserts[0]!.values[0]).toBe(change === "grid" ? "newer" : "reviewed");
+  });
+
+  it.each(["releasing", "waiting", "grid"])("protects edits during batch release (%s)", async target => {
     const { state, item, api } = await loaded();
     const other = state.tabs.value[1];
     api.transactionState.mockResolvedValue({ state: "idle" });
@@ -701,12 +866,14 @@ describe("one close intent on the pinned object console", () => {
     state.finishClose(true);
     await vi.waitFor(() => expect(api.closeConsole).toHaveBeenCalledTimes(1));
     if (target === "waiting") other.sql = "select later";
+    else if (target === "grid") other.edit.inserts.push({ id: "new", values: { 0: "new" } });
     else item.source.draft = "newer definition";
     release();
     await batch;
-    if (target === "waiting") {
+    if (target !== "releasing") {
       expect(state.tabs.value).toContain(other);
-      expect(other.sql).toBe("select later");
+      if (target === "waiting") expect(other.sql).toBe("select later");
+      else expect(other.edit.inserts[0]?.values[0]).toBe("new");
       expect(api.closeConsole).toHaveBeenCalledTimes(1);
     } else {
       expect(state.tabs.value).toContain(item);
@@ -763,6 +930,137 @@ describe("one close intent on the pinned object console", () => {
       expect(h.api.execute).toHaveBeenCalledTimes(1);
     }
   });
+  it.each(["active", "failed"])("keeps a SQL transaction on its original connection when the live probe returns %s", async status => {
+    const { state, api } = await loaded();
+    const query = state.tabs.value[1];
+    query.console.transaction = { supported: true, manual: false, state: "idle", revision: 1 };
+    query.sql = "select unsaved";
+    api.transactionState.mockResolvedValueOnce({ state: status });
+    await state.closeTab(query);
+    expect(api.transactionState).toHaveBeenCalledWith(query.console.id);
+    expect(query.error).toBe("Chen.CloseLifecycle.FinishSqlTransaction");
+    expect(state.toast.add).toHaveBeenCalledWith({ title: query.title, description: query.error, color: "warning" });
+    expect(state.closeDialog.value).toBeNull();
+    expect(state.tabs.value).toContain(query);
+    expect(query.sql).toBe("select unsaved");
+    expect(query.closeActivity).toBeUndefined();
+    expect(query.closeReceipt).toBeUndefined();
+    expect(api.execute).not.toHaveBeenCalled();
+    expect(api.closeConsole).not.toHaveBeenCalled();
+    api.transactionState.mockResolvedValueOnce({ state: "idle" });
+    const review = await state.reviewClose([query]);
+    expect(review.messages).toEqual(["Chen.GoV1CloseSqlDraft"]);
+    expect(review.confirm).toBe("Chen.CloseLifecycle.DiscardClose");
+  });
+
+  it("blocks grouped close before rolling back another connection when SQL opened a transaction", async () => {
+    const { state, api, item, c } = await loaded();
+    const query = state.tabs.value[1];
+    query.console.transaction = { supported: true, manual: false, state: "idle", revision: 1 };
+    expect(await state.reviewClose(state.queries.value, { includeSchema: true })).toBe(false);
+    expect(state.toast.add).toHaveBeenCalledWith({
+      title: query.title, description: "Chen.CloseLifecycle.FinishSqlTransaction", color: "warning"
+    });
+    expect(item.source.draft).toBe("changed definition");
+    expect(item.data.sql).toBe("select changed draft");
+    expect(c.transaction).toMatchObject({ manual: true, state: "active", revision: 3 });
+    expect(api.execute).not.toHaveBeenCalled();
+    expect(api.closeConsole).not.toHaveBeenCalled();
+    expect(state.tabs.value).toHaveLength(2);
+  });
+
+  it.each(["clickhouse", "postgresql"])("handles an automatic %s query at close", async dialect => {
+    const { state, api, other } = await loaded();
+    state.session.value.dialect = dialect;
+    const q = state.tabs.value.find((tab: workspace.ChenWorkspaceTab) => tab.id === other.id);
+    q.console.transaction = { supported: dialect !== "clickhouse", manual: false, state: "idle", revision: 1 };
+    q.execution = { id: "read", console_id: q.console.id, status: "succeeded" };
+    api.transactionState.mockResolvedValue({ state: "unknown" });
+    await state.closeTab(q);
+    if (dialect === "clickhouse") {
+      expect(api.transactionState).not.toHaveBeenCalled();
+      expect(api.closeConsole).toHaveBeenCalledWith(q.console.id, undefined);
+      expect(state.tabs.value).not.toContain(q);
+    } else {
+      expect(api.transactionState).toHaveBeenCalledWith(q.console.id);
+      expect(api.closeConsole).not.toHaveBeenCalled();
+      expect(state.tabs.value).toContain(q);
+    }
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it.each(["console.updated", "reset", "missing"])("reclaims only confirmed loss on %s and preserves the receipt", async event => {
+    const { item, api, c, state } = await loaded();
+    const q = item.data;
+    const lost = { ...c, state: "lost", transaction: { ...c.transaction, state: "unknown", revision: 4 } };
+    q.closeReceipt = { sessionId: "session", consoleId: c.id, requestId: "rollback", revision: 3, outcome: "pending" };
+    state.acceptEvent(event === "console.updated" ? { type: event, sequence: 1, data: lost } : {
+      type: "reset", sequence: 1, data: { session: state.session.value, consoles: event === "missing" ? [] : [lost] }
+    });
+    q.closeReceipt.outcome = "unknown";
+    q.closeReceipt.executionId = "old-execution";
+    const reconnecting = state.reconnect(q);
+    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+    state.finishClose(true);
+    await reconnecting;
+    expect(api.closeConsole.mock.calls.map(call => call[0])).toEqual(event === "missing" ? [] : [c.id]);
+    expect(item.data.console?.id).not.toBe(c.id);
+    expect(item.data.closeReceipt).toBeUndefined();
+    expect(item.data.history).toHaveLength(1);
+    expect(item.data.history?.[0]).toMatchObject({ consoleId: c.id, uncertain: true,
+      rollback: { requestId: "rollback", executionId: "old-execution", outcome: "unknown" } });
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("retains the original lost owner when cleanup fails, then retries the same release", async () => {
+    const { item, api, c, state } = await loaded();
+    const q = item.data;
+    state.acceptEvent({ type: "console.updated", sequence: 1, data: { ...c, state: "lost" } });
+    api.closeConsole.mockRejectedValueOnce(new Error("lost response"));
+    for (const attempt of [1, 2]) {
+      const reconnecting = state.reconnect(q);
+      await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+      state.finishClose(true);
+      await reconnecting;
+      expect(api.closeConsole).toHaveBeenCalledTimes(attempt);
+      expect(api.openConsole).toHaveBeenCalledTimes(attempt);
+      if (attempt === 1) expect(item.data).toBe(q);
+    }
+    expect(item.data.history).toHaveLength(1);
+    expect(item.data.console?.id).not.toBe(c.id);
+  });
+
+  it("restores a background program connection on selection without running its SQL", async () => {
+    const { item, other, api, state } = await loaded();
+    state.activeId.value = other.id;
+    state.replaceQueryOwner(item.data, "session");
+    expect(item.data.console).toBeNull();
+    state.selectTab(item);
+    state.selectTab(item);
+    await Vue.nextTick();
+    expect(item.data.console?.state).toBe("ready");
+    expect(api.openConsole).toHaveBeenCalledTimes(2);
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
+  it("browses the original table on a new console without replaying SQL", async () => {
+    const { state, api, other } = await loaded();
+    const q = state.tabs.value.find((tab: workspace.ChenWorkspaceTab) => tab.id === other.id);
+    q.kind = "preview";
+    q.browseObject = { kind: "table", database: "test", schema: "public", name: "totals" };
+    q.console.transaction = { supported: true, manual: false, state: "idle", revision: 2 };
+    state.tabs.value[1] = { id: "table", kind: "object", sessionId: "session", object: q.browseObject, section: "data", data: q };
+    api.transactionState.mockResolvedValue({ state: "idle" });
+    api.browse.mockRejectedValueOnce(new Error("simulated read error"));
+    const reconnecting = state.reconnect(q);
+    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
+    state.finishClose(true);
+    await reconnecting;
+    expect(api.browse).toHaveBeenCalledTimes(1);
+    expect(api.browse.mock.calls[0]?.slice(0, 3)).toEqual([state.tabs.value[1].data.console.id, "public", "totals"]);
+    expect(api.execute).not.toHaveBeenCalled();
+  });
+
   it("keeps the old SQL and result after loss, attaches no old handles and rejects a late submission", async () => {
     const h = await loaded();
     const original = h.item.data;
@@ -817,6 +1115,178 @@ describe("confirmed DROP on its original object owner", () => {
       object_plan: { action: "drop", ref: item.object.ref, outcome: "staged" } });
     expect(item.dropState).toBe("staged");
     state.finishProgramExecution(item,{console_id:c.id,status:"succeeded",transaction:{outcome:"rolled_back"}});
+    expect(item.dropState).toBeUndefined();
+    expect(api.closeConsole).not.toHaveBeenCalled();
+  });
+});
+
+describe("PostgreSQL object rename receipts", () => {
+  async function renameFixture(trigger = false) {
+    const { state, item, api } = fixture();
+    await Vue.nextTick();
+    const c = item.data.console!;
+    item.object.oid = 42;
+    if (trigger) item.object.ref = { ...item.object.ref, kind: "trigger", table: "invoice" };
+    else item.object.ref.input_types = [{ schema: "pg_catalog", name: "int4" }];
+    const read = () => state.acceptProgramDefinition(item, {
+      ref: item.object.ref, oid: 42, status: "complete", text: `definition of ${item.object.ref.name}`,
+      version: `version of ${item.object.ref.name}`
+    });
+    read();
+    const submit = async (name: string, outcome = "staged") => {
+      const ref = item.object.ref;
+      await state.programAction({ ref, action: "rename" }, item);
+      const plan = { ref, action: "rename", plan_id: `rename-${name}`, sql: "ALTER ..." };
+      expect(state.applyObjectPlan(item.data, { ...plan, renameTo: name }, c.id)).toBe(true);
+      state.dismissProgramPreview();
+      expect(api.applyProgram.mock.calls.at(-1)?.slice(0, 2)).toEqual([c.id, plan.plan_id]);
+      item.data.busy = false;
+      item.data.pending = null;
+      return { status: "succeeded", console_id: c.id, object_plan: { ...plan, outcome } };
+    };
+    const finish = (outcome: string) =>
+      state.finishProgramExecution(item, { status: "succeeded", console_id: c.id, transaction: { outcome } });
+    return { state, item, c, read, submit, finish };
+  }
+
+  it("restores the first identity after two staged renames and keeps a later unsaved edit", async () => {
+    const { state, item, c, read, submit, finish } = await renameFixture();
+    const original = item.object;
+    const baseline = item.source.baseline;
+    const title = item.title;
+    state.finishProgramExecution(item, await submit("second"));
+    read();
+    expect(item.title).toBe("second(int4)");
+    const last = await submit("third");
+    state.updateProgramDraft(item, "new work");
+    state.finishProgramExecution(item, last);
+    read();
+    expect(item.object.ref.name).toBe("third");
+    expect(item.source.baseline?.ref.name).toBe("third");
+    expect(item.source.draft).toBe("new work");
+    expect(item.data.title).toBe("third(int4)");
+    finish("rolled_back");
+    expect(item.object).toBe(original);
+    expect(item.title).toBe(title);
+    expect(item.data.title).toBe(title);
+    expect(item.source).toEqual({ baseline, draft: "new work" });
+    expect(workspace.programDirty(item)).toBe(true);
+    expect(item.data.console).toBe(c);
+  });
+
+  it("keeps a committed rename across a later rollback and discards a clean staged name", async () => {
+    const { state, item, read, submit, finish } = await renameFixture();
+    state.finishProgramExecution(item, await submit("saved"));
+    read();
+    finish("committed");
+    state.finishProgramExecution(item, await submit("temporary"));
+    read();
+    finish("rolled_back");
+    expect(item.object).toMatchObject({ oid: 42, ref: { name: "saved" } });
+    expect(item.source.draft).toBe("definition of saved");
+    expect(workspace.programDirty(item)).toBe(false);
+  });
+
+  it("keeps the confirmed OID when rollback precedes the renamed definition read", async () => {
+    const { state, item, submit, finish } = await renameFixture();
+    delete item.object.oid;
+    state.finishProgramExecution(item, await submit("temporary"));
+    const lateRead = { ref: item.object.ref, oid: 42, status: "complete", text: "late definition", version: "v2" };
+    expect(item.object.oid).toBe(42);
+    finish("rolled_back");
+    state.acceptProgramDefinition(item, lateRead);
+    expect(item.object).toMatchObject({ oid: 42, ref: { name: "check_total" } });
+    expect(item.source.draft).toBe("definition of check_total");
+    expect(workspace.programDirty(item)).toBe(false);
+  });
+
+  it("rebinds the trigger on its parent table only after a matching successful receipt", async () => {
+    const { state, item, submit } = await renameFixture(true);
+    delete item.object.oid;
+    const receipt = await submit("new_trigger", "committed");
+    state.finishProgramExecution(item, { ...receipt, console_id: "another" });
+    state.finishProgramExecution(item, { ...receipt, object_plan: { ...receipt.object_plan, plan_id: "another" } });
+    state.finishProgramExecution(item, { ...receipt, status: "unknown" });
+    expect(item.object.ref.name).toBe("check_total");
+    state.finishProgramExecution(item, receipt);
+    expect(item.object).toMatchObject({ oid: 42, ref: { name: "new_trigger", table: "invoice" } });
+    expect(item.title).toBe("invoice · new_trigger");
+    expect(item.data.title).toBe(item.title);
+  });
+});
+
+describe("committed object changes with a failed audit", () => {
+  it.each(["create", "edit", "rename", "drop"] as const)(
+    "refreshes %s once even when the final audit receipt arrives separately",
+    async (action) => {
+      const { state, item, api } = fixture();
+      const ref = item.object.ref;
+      const tab: workspace.ProgramWorkspaceTab = action === "create"
+        ? state.openProgram({ ref: { ...ref, name: "" }, label: "new" }, "submitted")
+        : item;
+      await Vue.nextTick();
+      if (action !== "create") tab.object.oid = 42;
+      const query = tab.data;
+      const c = query.console!;
+      c.transaction = { supported: true, manual: false, state: "idle", revision: 4 };
+      if (action === "edit") {
+        state.acceptProgramDefinition(tab, { ref, oid: 42, status: "complete", text: "old", version: "v1" });
+        state.updateProgramDraft(tab, "submitted");
+      }
+      const saved = { ref, oid: 42, status: "complete", text: "canonical", version: "v2" };
+      const read = vi.fn().mockResolvedValue(saved);
+      Object.assign(api, { consoleObjectDefinition: read });
+      api.consoleObjectDetail.mockResolvedValue({ ref, oid: 42, actions: ["definition"] });
+      const plan = { ref, action, plan_id: "ddl", sql: "DDL", renameTo: "renamed" };
+      const receipt = {
+        id: "ddl-run", console_id: c.id, status: "failed", audit_status: "failed", revision: 2,
+        error: { code: "script_partial_failure", message: "audit storage unavailable" },
+        result_ids: [], statement_results: [],
+        object_plan: { ref, action, plan_id: plan.plan_id, outcome: "committed", steps: [] }
+      };
+      api.applyProgram.mockResolvedValueOnce({ ...receipt, revision: 1, audit_status: "pending" });
+      api.execution.mockResolvedValueOnce(receipt);
+      await state.programAction({ ref: tab.object.ref, action }, tab);
+      expect(state.applyObjectPlan(query, plan, c.id, state.restoredProgram.value)).toBe(true);
+      state.dismissProgramPreview();
+      await vi.waitFor(() => expect(query.busy).toBe(false));
+      expect(query.error).toBe("");
+      expect(query.execution).toMatchObject(receipt);
+      expect(state.logs.value.at(-1)).toMatchObject({ level: "error", message: expect.stringContaining("Chen.GoV1Audit_failed") });
+      expect(state.programRevision.value).toBe(1);
+      expect(workspace.recoverableObjectDraft(query)).toBeUndefined();
+      if (action === "create" || action === "edit") {
+        expect(tab.createState).toBeUndefined();
+        expect(tab.object).toMatchObject({ ref, oid: 42 });
+        expect(tab.source).toEqual({ baseline: saved, draft: "canonical" });
+        expect(read).toHaveBeenCalledOnce();
+        await state.restoreProgram(query);
+        expect(state.programIntent.value).toBeNull();
+        await state.programAction({ ref: tab.object.ref, action: "edit" }, tab);
+        expect(state.applyObjectPlan(query, plan, c.id, state.restoredProgram.value)).toBe(false);
+      } else if (action === "rename") {
+        expect(tab.object).toMatchObject({ ref: { name: "renamed" }, oid: 42 });
+      } else {
+        expect(tab.dropState).toBe("removed");
+        expect(api.closeConsole).toHaveBeenCalledOnce();
+      }
+      expect(api.applyProgram).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each([
+    ["failed", "failed"], ["failed", "partial"], ["failed", "staged"], ["failed", "rolled_back"],
+    ["failed", "unknown"], ["unknown", "committed"]
+  ])("does not infer a committed drop from status %s and outcome %s", async (status, outcome) => {
+    const { state, item, api } = fixture();
+    await Vue.nextTick();
+    state.acceptExecution(item.data, {
+      id: "other", console_id: item.data.console!.id, status, audit_status: "failed",
+      error: { code: "script_partial_failure", message: "audit storage unavailable" },
+      result_ids: [], statement_results: [],
+      object_plan: { action: "drop", plan_id: "drop", ref: item.object.ref, outcome, steps: [] }
+    });
+    expect(state.programRevision.value).toBe(0);
     expect(item.dropState).toBeUndefined();
     expect(api.closeConsole).not.toHaveBeenCalled();
   });

@@ -3682,7 +3682,8 @@
       "RollbackReconnect": "ロールバックして再接続",
       "Removed": "オブジェクトは削除されました。実行記録は引き続き表示できます。",
       "Snapshot": "履歴スナップショット",
-      "VerifyReceipt": "元の応答を確認"
+      "VerifyReceipt": "元の応答を確認",
+      "FinishSqlTransaction": "閉じる前に、元の接続（{connection}）で COMMIT または ROLLBACK を実行してください。"
     },
     "ProgramSignatureLabel": "シグネチャ",
     "InvocationImplicitIdle": "現在のセッションはアイドル状態です。この操作は暗黙にコミットする場合があります。コミット済みの変更はロールバックできません。",

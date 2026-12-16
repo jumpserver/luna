@@ -3682,7 +3682,8 @@
       "RollbackReconnect": "Revertir y reconectar",
       "Removed": "El objeto se eliminó. Su registro de ejecución sigue disponible.",
       "Snapshot": "Instantánea histórica",
-      "VerifyReceipt": "Comprobar el acuse original"
+      "VerifyReceipt": "Comprobar el acuse original",
+      "FinishSqlTransaction": "Antes de cerrar, ejecute COMMIT o ROLLBACK en la conexión original ({connection})."
     },
     "ProgramSignatureLabel": "Firma",
     "InvocationImplicitIdle": "La sesión está inactiva. La operación puede confirmar cambios de forma implícita. Los cambios confirmados no se pueden revertir.",

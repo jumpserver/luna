@@ -5,6 +5,7 @@ import { compileScript, parse } from "vue/compiler-sfc";
 import type { GoProgramDefinition, GoProgramDetail, GoProgramRef } from "./api";
 import * as identity from "./catalogIdentity";
 import * as actions from "./programActions";
+import * as invocation from "./programInvocation";
 import source from "./GoProgramPane.vue?raw";
 
 // Exercise the component's actual watcher while controlling when each console read finishes.
@@ -19,6 +20,7 @@ const component = new Function("require", "useToast", `const exports = {};\n${ou
     if (name === "./usePaneResize") return { usePaneResize: () => ({}) };
     if (name === "./catalogIdentity") return identity;
     if (name === "./programActions") return actions;
+    if (name === "./programInvocation") return invocation;
     if (name === "~/chen/utils/errorMessages") return { chenErrorText: () => "Read failed" };
     return {};
   },
@@ -73,6 +75,32 @@ function deferred<T>() {
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 describe("routine input panel lifetime", () => {
+  it("prepares a rerun with a copy of the selected record's parameters instead of the latest inputs", async () => {
+    const target = routine("points");
+    const detail = { ...createDetail(target, {}), actions: ["invoke"],
+      parameters: [{ name: "amount", mode: "IN", position: 1, data_type: "INT" }] };
+    const { props, state, emit } = pane(target, async () => createDefinition(target, {}), async () => detail);
+    await settle();
+    const draft = invocation.newInvokeDraft(detail);
+    draft.arguments[0]!.value = "7";
+    const latest = invocation.copyInvokeDraft(draft);
+    latest.arguments[0]!.value = "42";
+    const earlier = { key: "first", source: "invoke", draft, parametersKey: draft.signature };
+    const inputs = Object.assign(props, { invokeAllowed: true, invokeDraft: latest });
+    props.query = { runs: [{ ...earlier, key: "latest", draft: latest }, earlier] };
+    emit.mockImplementation((event, value) => {
+      if (event === "invokeDraft") inputs.invokeDraft = value;
+    });
+    const prepare = vi.fn(() => invocation.programInvokeRequest(detail, inputs.invokeDraft));
+    state.invokePanel.value = { prepare };
+    state.showSnapshot(earlier);
+    await state.rerun();
+    expect(prepare).toHaveReturnedWith(expect.objectContaining({ arguments: [{ mode: "value", value: "7" }] }));
+    inputs.invokeDraft.arguments[0]!.value = "9";
+    expect(draft.arguments[0]!.value).toBe("7");
+    expect(latest.arguments[0]!.value).toBe("42");
+  });
+
   it("mounts only after first opening and keeps inputs mounted when showing a result or history", async () => {
     const target = routine("points");
     const { props, state } = pane(target, async () => createDefinition(target, {}),
@@ -92,6 +120,16 @@ describe("routine input panel lifetime", () => {
   });
 });
 describe("MySQL routine creation properties", () => {
+  it("publishes the version of a paged definition while keeping comment editing disabled", async () => {
+    const ref = routine("points");
+    const page = { ...createDefinition(ref, {}), status: "truncated" as const, next_offset: 100 };
+    const { emit, state } = pane(ref, async () => page,
+      async () => ({ ...createDetail(ref, {}), actions: ["drop", "editComment"] }));
+    await settle();
+    expect(emit).toHaveBeenCalledWith("definition", page);
+    expect(state.canEditComment.value).toBe(false);
+  });
+
   it("retains the last authorized definition and local draft on disconnect and clears them on an identity change", async () => {
     const ref = routine("points");
     const snapshot = createDefinition(ref, {});

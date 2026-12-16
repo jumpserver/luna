@@ -3859,7 +3859,8 @@
       "RollbackReconnect": "回滚并重新连接",
       "Removed": "对象已删除。此次执行记录仍可查看。",
       "Snapshot": "历史快照",
-      "VerifyReceipt": "核对原回执"
+      "VerifyReceipt": "核对原回执",
+      "FinishSqlTransaction": "请先在原连接（{connection}）中执行 COMMIT 或 ROLLBACK，再关闭。"
     },
     "ProgramSignatureLabel": "签名",
     "InvocationImplicitIdle": "当前会话空闲。此操作可能隐式提交，已提交的更改无法回滚。",

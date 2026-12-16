@@ -3682,7 +3682,8 @@
       "RollbackReconnect": "Hoàn tác và kết nối lại",
       "Removed": "Đối tượng đã bị xóa. Vẫn có thể xem bản ghi thực thi này.",
       "Snapshot": "Bản chụp lịch sử",
-      "VerifyReceipt": "Kiểm tra phản hồi ban đầu"
+      "VerifyReceipt": "Kiểm tra phản hồi ban đầu",
+      "FinishSqlTransaction": "Trước khi đóng, hãy chạy COMMIT hoặc ROLLBACK trên kết nối ban đầu ({connection})."
     },
     "ProgramSignatureLabel": "Chữ ký",
     "InvocationImplicitIdle": "Phiên hiện đang rảnh. Thao tác này có thể tự động xác nhận giao dịch. Không thể hoàn tác thay đổi đã xác nhận.",

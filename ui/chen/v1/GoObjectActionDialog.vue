@@ -31,7 +31,12 @@ const props = defineProps<{
   queries: QueryWorkspaceTab[];
   queryLocked: (query: QueryWorkspaceTab, action: GoProgramIntent["action"]) => boolean;
   createConsole: (context: QueryContext) => Promise<QueryWorkspaceTab | undefined>;
-  applyPlan: (query: QueryWorkspaceTab, plan: GoProgramPlan, consoleId: string, draft?: GoProgramDraft) => boolean;
+  applyPlan: (
+    query: QueryWorkspaceTab,
+    plan: GoProgramPlan & { renameTo?: string },
+    consoleId: string,
+    draft?: GoProgramDraft
+  ) => boolean;
 }>();
 const emit = defineEmits<{ close: []; locateDraft: []; reopen: [draft: GoProgramDraft] }>();
 const { t } = useI18n();
@@ -109,7 +114,7 @@ const query = computed(() =>
 const busy = ref(false);
 const loading = ref(false);
 const error = ref("");
-const preview = ref<GoProgramPlan>();
+const preview = ref<GoProgramPlan & { renameTo?: string }>();
 const dirty = ref(
   props.restored?.comment !== undefined ||
     (!props.sourceBaseline && !props.sourceCreate && !!props.restored?.definition)
@@ -389,7 +394,8 @@ async function prepare() {
   busy.value = true;
   error.value = "";
   try {
-    const plan = await props.api.previewProgram(consoleId, request.value);
+    const body = request.value;
+    const plan = await props.api.previewProgram(consoleId, body);
     if (current !== generation) return;
     if (
       boundConsole &&
@@ -408,7 +414,9 @@ async function prepare() {
         return;
       }
     }
-    preview.value = plan;
+    preview.value = action === "rename" && props.session.dialect === "postgresql"
+      ? { ...plan, renameTo: body.new_name }
+      : plan;
     clearTimeout(expiryTimer);
     endsAt.value = Date.parse(plan.expires_at) <= Date.now();
     expiryTimer = setTimeout(

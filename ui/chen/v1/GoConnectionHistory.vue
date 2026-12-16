@@ -1,14 +1,37 @@
 <script setup lang="ts">
+import type { GoExecution } from "./api";
 import type { QueryWorkspaceTab } from "./workspace";
 import { useI18n } from "vue-i18n";
-defineProps<{ query: QueryWorkspaceTab }>();
-defineEmits<{ verify: []; reconnect: [] }>();
+defineProps<{ query: QueryWorkspaceTab; policy?: GoExecution }>();
+defineEmits<{ verify: []; reconnect: []; decide: [policy: GoExecution, accepted: boolean] }>();
 const { t } = useI18n();
 </script>
 
 <template>
   <div v-if="query.closeReceipt?.outcome === 'unknown'" role="alert" class="shrink-0 border-b border-warning/40 px-3 py-2 text-xs">
     <p>{{ t("Chen.CloseLifecycle.PendingVerification", { connection: query.closeReceipt.consoleId }) }} · ROLLBACK</p>
+    <div v-if="policy && query.console?.state === 'ready'" :key="policy.confirmation?.id || policy.id" class="my-2 space-y-2">
+      <template v-if="policy.confirmation">
+        <p>{{ t(policy.confirmation.kind === 'warning' ? 'Chen.GoV1WarningDescription' : 'Chen.GoV1ReviewImmutable') }}</p>
+        <code class="block">ROLLBACK</code>
+        <UButton
+          size="xs"
+          color="warning"
+          :disabled="query.busy || !!query.closeActivity"
+          :label="t(policy.confirmation.kind === 'warning' ? 'Chen.GoV1WarningConfirm' : 'Chen.GoV1SubmitReview')"
+          @click="$emit('decide', policy, true)"
+        />
+      </template>
+      <p v-else>{{ t("Chen.GoV1Review_pending") }}</p>
+      <UButton
+        size="xs"
+        color="neutral"
+        variant="soft"
+        :disabled="query.busy || !!query.closeActivity"
+        :label="t('Common.Cancel')"
+        @click="$emit('decide', policy, false)"
+      />
+    </div>
     <p v-if="query.closeReceipt.notReceived">{{ t("Chen.CloseLifecycle.RollbackNotReceived") }}</p>
     <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.CloseLifecycle.VerifyReceipt')" @click="$emit('verify')" />
     <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.GoV1NewConnection')" @click="$emit('reconnect')" />
