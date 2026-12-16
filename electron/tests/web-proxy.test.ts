@@ -9,6 +9,7 @@ import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import { Readable } from "node:stream";
 import test, { mock } from "node:test";
+import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 import { gzipSync } from "node:zlib";
 import { pack as createTarPack } from "tar-stream";
@@ -16,6 +17,7 @@ import { OfflineRecordingStore } from "../src/replay/offline-recordings.ts";
 import { requestWebProxyControl, WebProxyError, webProxyErrorMessage } from "../../packages/web-proxy/src/control.ts";
 import {
   basicAutofillError,
+  buildAutofillProbeScript,
   closeWebProxySession,
   createCredentialSession,
   heartbeatWebProxySession,
@@ -913,7 +915,7 @@ async function setupAutofill(showAlerts = true) {
     stop: mock.fn(),
     capturePage: mock.fn(async (_rect?: unknown, _options?: { stayHidden: boolean }) => image),
     executeJavaScriptInIsolatedWorld: mock.fn(async () => {}),
-    executeJavaScript: mock.fn(async (script: string) => script !== "success")
+    executeJavaScript: mock.fn(async (script: string): Promise<unknown> => script !== "success")
   };
   const shield = {
     setVisible: mock.fn((_visible: boolean) => {}),
@@ -1399,6 +1401,185 @@ test("decrypts the Koko-compatible one-time credential envelope", async () => {
 test("builds a login-success probe from the configured selector", () => {
   const script = buildLoginSuccessProbeScript('css=[data-state="authenticated"]');
   assert.ok(script.includes('findElement("css=[data-state=\\"authenticated\\"]")'));
+});
+
+test("autofill probe returns a native promise even when the page replaces global Promise", async () => {
+  const selectors = {
+    username: "name=username",
+    password: "type=password",
+    submit: "css=button.login-button",
+    interactive: "",
+    success: ""
+  };
+  const script = buildAutofillProbeScript(selectors);
+
+  function createZoneAwarePromise() {
+    class ZoneAwarePromise {
+      __zone_symbol__state: boolean | null = null;
+      __zone_symbol__value: unknown = [];
+      constructor(executor: (resolve: (value: unknown) => void, reject: (reason?: unknown) => void) => void) {
+        const settle = (state: boolean, value: unknown) => {
+          if (this.__zone_symbol__state !== null) return;
+          this.__zone_symbol__state = state;
+          const handlers = this.__zone_symbol__value as Array<() => void>;
+          this.__zone_symbol__value = value;
+          queueMicrotask(() => {
+            for (const run of handlers) run();
+          });
+        };
+        try {
+          executor(
+            (value) => settle(true, value),
+            (reason) => settle(false, reason)
+          );
+        } catch (error) {
+          settle(false, error);
+        }
+      }
+      then(onFulfilled?: (value: unknown) => unknown, onRejected?: (reason: unknown) => unknown) {
+        return new ZoneAwarePromise((resolve, reject) => {
+          const run = () => {
+            try {
+              if (this.__zone_symbol__state === true) {
+                resolve(onFulfilled ? onFulfilled(this.__zone_symbol__value) : this.__zone_symbol__value);
+              } else if (onRejected) {
+                resolve(onRejected(this.__zone_symbol__value));
+              } else {
+                reject(this.__zone_symbol__value);
+              }
+            } catch (error) {
+              reject(error);
+            }
+          };
+          if (this.__zone_symbol__state === null) (this.__zone_symbol__value as Array<() => void>).push(run);
+          else queueMicrotask(run);
+        });
+      }
+    }
+    return ZoneAwarePromise;
+  }
+
+  class FakeElement {
+    isConnected = true;
+    disabled = false;
+    getClientRects() {
+      return [{ width: 100, height: 24 }];
+    }
+  }
+  class FakeInput extends FakeElement {
+    type: string;
+    constructor(type: string) {
+      super();
+      this.type = type;
+    }
+  }
+  class FakeButton extends FakeElement {}
+  class FakeAnchor extends FakeElement {}
+
+  const runProbe = (readyAfterTicks: number | null) => {
+    const ZoneAwarePromise = createZoneAwarePromise();
+    assert.equal(types.isPromise(new ZoneAwarePromise(() => {})), false);
+
+    let now = 0;
+    let rendered = false;
+    let disconnected = false;
+    let intervalCleared = false;
+    let timeoutCleared = false;
+    let intervalCallback: (() => void) | null = null;
+    let timeoutCallback: (() => void) | null = null;
+
+    const username = new FakeInput("text");
+    const password = new FakeInput("password");
+    const submit = new FakeButton();
+    const sandbox = {
+      Promise: ZoneAwarePromise,
+      Element: FakeElement,
+      HTMLInputElement: FakeInput,
+      HTMLButtonElement: FakeButton,
+      HTMLAnchorElement: FakeAnchor,
+      CSS: { escape: (value: string) => value },
+      getComputedStyle: () => ({ display: "block", visibility: "visible" }),
+      performance: { now: () => now },
+      MutationObserver: class {
+        observe() {}
+        disconnect() {
+          disconnected = true;
+        }
+      },
+      document: {
+        readyState: "complete",
+        documentElement: {},
+        getElementsByName: (name: string) => (rendered && name === "username" ? [username] : []),
+        querySelector: (query: string) => {
+          if (!rendered) return null;
+          if (query === '[type="password"]') return password;
+          if (query === "button.login-button") return submit;
+          return null;
+        }
+      },
+      setInterval: (fn: () => void) => {
+        intervalCallback = fn;
+        return 1;
+      },
+      clearInterval: () => {
+        intervalCleared = true;
+        intervalCallback = null;
+      },
+      setTimeout: (fn: () => void) => {
+        timeoutCallback = fn;
+        return 2;
+      },
+      clearTimeout: () => {
+        timeoutCleared = true;
+        timeoutCallback = null;
+      }
+    };
+
+    const probe = runInNewContext(script, sandbox);
+    assert.equal(types.isPromise(probe), true, "Electron requires a native V8 Promise to await executeJavaScript");
+
+    if (readyAfterTicks !== null) {
+      for (let tick = 1; tick <= readyAfterTicks; tick++) {
+        now += 50;
+        if (tick === readyAfterTicks) rendered = true;
+        intervalCallback?.();
+      }
+      for (let step = 0; step < 6; step++) {
+        now += 50;
+        intervalCallback?.();
+      }
+    } else {
+      timeoutCallback?.();
+    }
+
+    return probe.then((result: unknown) => ({ result, disconnected, intervalCleared, timeoutCleared }));
+  };
+
+  assert.deepEqual(await runProbe(3), {
+    result: true,
+    disconnected: true,
+    intervalCleared: true,
+    timeoutCleared: true
+  });
+  assert.deepEqual(await runProbe(null), {
+    result: false,
+    disconnected: true,
+    intervalCleared: true,
+    timeoutCleared: true
+  });
+});
+
+test("autofill rejects non-boolean probe results instead of releasing credentials prematurely", async () => {
+  const { api, managed, webContents, release } = await setupAutofill();
+  webContents.executeJavaScript.mock.mockImplementation(async (code: string) => {
+    if (code === "success") return false;
+    if (code === "probe") return { __zone_symbol__state: null, __zone_symbol__value: [] };
+    return true;
+  });
+  await api.tryWebProxyAutofill(managed);
+  assert.equal(release.mock.callCount(), 0);
+  assert.equal(managed.autofillFailure, "WebProxy.LoginElementsTimeout");
+  assert.equal(managed.autofillPending, false);
 });
 
 test("skips login-success detection when no selector is configured", () => {

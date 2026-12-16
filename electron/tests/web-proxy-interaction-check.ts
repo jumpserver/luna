@@ -42,10 +42,90 @@ slider.onpointerup = () => { start = null; slider.style.cursor='grab'; };
 
 export async function run() {
   await runBasicSubmitChecks();
+  await runZoneAwarePromiseChecks();
   await runOptionalSelectorChecks();
   for (const success of ["id=success", ""]) {
     for (const challenge of ["initial", "after-failed", "none"]) await runCase(success, challenge);
   }
+}
+
+async function runZoneAwarePromiseChecks() {
+  const host = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true } });
+  const evaluate = (code: string) => host.webContents.executeJavaScript(code, true);
+  try {
+    const selectors = {
+      username: "name=username",
+      password: "type=password",
+      submit: "css=button.login-button",
+      interactive: "",
+      success: ""
+    };
+    const html = `<!doctype html><body><div id="app">Loading...</div><script>
+      (function () {
+        function ZoneAwarePromise(executor) {
+          this.__zone_symbol__state = null;
+          this.__zone_symbol__value = [];
+          const self = this;
+          const settle = (state, value) => {
+            if (self.__zone_symbol__state !== null) return;
+            self.__zone_symbol__state = state;
+            const queue = self.__zone_symbol__value;
+            self.__zone_symbol__value = value;
+            queueMicrotask(() => { for (const fn of queue) fn(); });
+          };
+          try { executor((v) => settle(true, v), (e) => settle(false, e)); } catch (e) { settle(false, e); }
+        }
+        ZoneAwarePromise.prototype.then = function (onFulfilled, onRejected) {
+          const self = this;
+          return new ZoneAwarePromise((resolve, reject) => {
+            const run = () => {
+              try {
+                if (self.__zone_symbol__state === true) resolve(onFulfilled ? onFulfilled(self.__zone_symbol__value) : self.__zone_symbol__value);
+                else if (onRejected) resolve(onRejected(self.__zone_symbol__value));
+                else reject(self.__zone_symbol__value);
+              } catch (err) { reject(err); }
+            };
+            if (self.__zone_symbol__state === null) self.__zone_symbol__value.push(run);
+            else queueMicrotask(run);
+          });
+        };
+        window.Promise = ZoneAwarePromise;
+      })();
+      globalThis.submissions = [];
+      setTimeout(() => {
+        const form = document.createElement("form");
+        const username = Object.assign(document.createElement("input"), { name: "username", type: "text", required: true });
+        const password = Object.assign(document.createElement("input"), { type: "password", required: true });
+        const submit = Object.assign(document.createElement("button"), { className: "login-button", textContent: "Login", disabled: true });
+        password.oninput = () => {
+          if (username.value && password.value) setTimeout(() => { submit.disabled = false; }, 100);
+        };
+        form.onsubmit = (event) => {
+          event.preventDefault();
+          submissions.push({ username: username.value, password: password.value });
+        };
+        form.append(username, password, submit);
+        document.getElementById("app").replaceChildren(form);
+      }, 400);
+    </script></body>`;
+    await host.loadURL(`data:text/html,${encodeURIComponent(html)}`);
+    const startedAt = Date.now();
+    const ready = await evaluate(buildAutofillProbeScript(selectors));
+    const elapsed = Date.now() - startedAt;
+    assert.equal(ready, true, "probe must wait for delayed form even when window.Promise is replaced by zone.js");
+    assert.ok(elapsed >= 600, `probe resolved too early (${elapsed}ms) instead of waiting for delayed form`);
+    assert.equal(
+      await evaluate(buildAutofillScript(selectors, { username: "managed-user", password: "managed-secret" })),
+      true
+    );
+    assert.deepEqual(await evaluate("submissions"), [{ username: "managed-user", password: "managed-secret" }]);
+    assert.equal(await evaluate("document.querySelector('[name=\"username\"]').value"), "");
+    assert.equal(await evaluate("document.querySelector('[type=\"password\"]').value"), "");
+    assert.equal(await evaluate("document.querySelector('[data-jms-secure-login]') === null"), true);
+  } finally {
+    host.destroy();
+  }
+  console.log("Web Proxy basic autofill: ZoneAwarePromise delayed form passed");
 }
 
 async function runBasicSubmitChecks() {
