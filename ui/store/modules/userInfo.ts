@@ -690,54 +690,55 @@ export const useUserInfoStore = defineStore(
       currentConnectionInfoMap.value = { ...siteData.connectionInfoMap };
     };
 
-    // Hydration can leave currentUser and userMap with separate copies of the same account.
-    const resetAssetConnections = () => {
-      for (const user of [userMap.value[currentAccountId.value], currentUser.value as SiteUserData | null]) {
-        if (!user) continue;
-        user.connectionInfo = { protocol: "", username: "" };
-        user.connectionInfoMap = {};
-        user.connectionPreferenceMap = {};
-        user.protocolConnectionPreferenceMap = {};
-      }
-      currentConnectionInfoMap.value = {};
-      currentConnectionPreferenceMap.value = {};
+    const resetAssetConnections = (user: SiteUserData) => {
+      user.connectionInfo = { protocol: "", username: "" };
+      user.connectionInfoMap = {};
+      user.connectionPreferenceMap = {};
+      user.protocolConnectionPreferenceMap = {};
     };
 
-    // Other open windows must not write the old selections back on their next store update.
+    // Persistence writes the whole userMap, including accounts inactive in this window.
+    const applyConnectionClear = (scope: ConnectionScope) => {
+      const user = userMap.value[scope.accountId];
+      if (!user || user.site !== scope.site || user.userId !== scope.userId) return false;
+      resetAssetConnections(user);
+
+      const current = currentUser.value;
+      if (
+        current &&
+        currentAccountId.value === scope.accountId &&
+        currentSite.value === scope.site &&
+        current.userId === scope.userId
+      ) {
+        // Hydration can leave currentUser and userMap with separate copies.
+        if (current !== user) resetAssetConnections(current);
+        currentConnectionInfoMap.value = {};
+        currentConnectionPreferenceMap.value = {};
+      }
+      return true;
+    };
+
     const cleared = useBroadcastChannel<ConnectionScope, ConnectionScope>({ name: "luna-clear-asset-connections" });
     watch(cleared.data, (scope) => {
-      if (
-        scope?.accountId &&
-        scope.accountId === currentAccountId.value &&
-        scope.site === currentSite.value &&
-        scope.userId === currentUser.value?.userId
-      ) {
-        resetAssetConnections();
-      }
+      if (scope?.accountId && scope.site) applyConnectionClear(scope);
     });
 
     const clearSavedAssetConnections = async () => {
       const accountId = currentAccountId.value;
-      const user = userMap.value[accountId];
-      if (
-        !loggedIn.value ||
-        !accountId ||
-        !user ||
-        !currentUser.value ||
-        user.userId !== currentUser.value.userId ||
-        user.site !== currentSite.value
-      )
-        return false;
-      resetAssetConnections();
-      cleared.post({ accountId, userId: user.userId, site: user.site });
+      const current = currentUser.value;
+      if (!loggedIn.value || !accountId || !current) return false;
+      const scope = { accountId, userId: current.userId, site: currentSite.value };
+      if (!applyConnectionClear(scope)) return false;
 
-      // The persistence plugin swallows write failures. Verify before reporting success.
+      // Verify our write before another window persists its own active account.
       await nextTick();
       try {
         const saved = JSON.parse(localStorage.getItem(USER_INFO_KEY) || "{}") as ConnectionState;
         return saved.currentAccountId === accountId && !hasSavedConnections(saved);
       } catch {
         return false;
+      } finally {
+        cleared.post(scope);
       }
     };
 
