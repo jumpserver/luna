@@ -912,7 +912,7 @@
     "OutputTitle": "Diretório de saída",
     "OutputHint": "Os arquivos MP4 gerados serão gravados neste diretório.",
     "OutputDirectory": "Diretório de saída",
-    "OutputDirPlaceholder": "Nenhum diretório de saída selecionado",
+    "OutputDirPlaceholder": "Escolha uma pasta para os arquivos MP4",
     "SelectOutputDir": "Selecionar diretório de saída",
     "Start": "Iniciar transcodificação",
     "Running": "Transcodificando",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} com sucesso, {failed} com falha",
     "StartFailed": "Falha ao iniciar a transcodificação",
     "SelectArchivesFirst": "Selecione primeiro os arquivos de reprodução",
-    "SelectOutputDirFirst": "O diretório de saída não foi definido. Ir para as configurações agora?",
-    "OutputDirRequired": "Selecione um diretório de saída",
+    "SelectOutputDirFirst": "Confirme a pasta onde os arquivos MP4 serão salvos.",
+    "OutputDirRequired": "Selecionar a pasta de destino dos arquivos MP4",
     "SelectArchivesFailed": "Falha ao selecionar os arquivos de reprodução",
     "SelectOutputDirFailed": "Falha ao selecionar o diretório de saída",
     "StatusPending": "Pendente",
@@ -974,7 +974,10 @@
     "PowerFast": "Rápida (3/4 da CPU)",
     "PowerMedium": "Média (1/2 da CPU)",
     "PowerLow": "Baixa (1/4 da CPU)",
-    "ReplayArchiveFile": "Arquivo de gravação"
+    "ReplayArchiveFile": "Arquivo de gravação",
+    "SelectAndStart": "Escolher pasta e iniciar",
+    "ConfirmAndStart": "Confirmar pasta e iniciar",
+    "OutputDirUnavailable": "Não é possível salvar arquivos MP4 aqui. Escolha outra pasta."
   },
   "AssetCard": {
     "Organization": "Organização",

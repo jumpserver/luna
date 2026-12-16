@@ -912,7 +912,7 @@
     "OutputTitle": "Thư mục đầu ra",
     "OutputHint": "Tệp MP4 được tạo sẽ được ghi vào thư mục này.",
     "OutputDirectory": "Thư mục đầu ra",
-    "OutputDirPlaceholder": "Chưa chọn thư mục đầu ra",
+    "OutputDirPlaceholder": "Chọn thư mục lưu tệp MP4",
     "SelectOutputDir": "Chọn thư mục đầu ra",
     "Start": "Bắt đầu chuyển mã",
     "Running": "Đang chuyển mã",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} thành công, {failed} thất bại",
     "StartFailed": "Không thể bắt đầu chuyển mã",
     "SelectArchivesFirst": "Hãy chọn tệp lưu trữ bản phát lại trước",
-    "SelectOutputDirFirst": "Chưa đặt thư mục đầu ra. Đi tới cài đặt ngay?",
-    "OutputDirRequired": "Vui lòng chọn thư mục đầu ra",
+    "SelectOutputDirFirst": "Vui lòng xác nhận lại thư mục lưu tệp MP4.",
+    "OutputDirRequired": "Chọn thư mục để lưu các tệp MP4",
     "SelectArchivesFailed": "Không thể chọn tệp lưu trữ bản phát lại",
     "SelectOutputDirFailed": "Không thể chọn thư mục đầu ra",
     "StatusPending": "Đang chờ",
@@ -974,7 +974,10 @@
     "PowerFast": "Nhanh (3/4 CPU)",
     "PowerMedium": "Trung bình (1/2 CPU)",
     "PowerLow": "Thấp (1/4 CPU)",
-    "ReplayArchiveFile": "Tệp lưu trữ bản ghi"
+    "ReplayArchiveFile": "Tệp lưu trữ bản ghi",
+    "SelectAndStart": "Chọn thư mục và bắt đầu",
+    "ConfirmAndStart": "Xác nhận thư mục và bắt đầu",
+    "OutputDirUnavailable": "Không thể lưu tệp MP4 vào thư mục này. Vui lòng chọn thư mục khác."
   },
   "AssetCard": {
     "Organization": "Tổ chức",

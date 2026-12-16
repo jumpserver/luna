@@ -912,7 +912,7 @@
     "OutputTitle": "Directorio de salida",
     "OutputHint": "Los archivos MP4 generados se guardarán en este directorio.",
     "OutputDirectory": "Directorio de salida",
-    "OutputDirPlaceholder": "No se ha seleccionado ningún directorio de salida",
+    "OutputDirPlaceholder": "Elige una carpeta para los archivos MP4",
     "SelectOutputDir": "Seleccionar directorio de salida",
     "Start": "Iniciar transcodificación",
     "Running": "Transcodificando",
@@ -932,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} correctos, {failed} con error",
     "StartFailed": "Error al iniciar la transcodificación",
     "SelectArchivesFirst": "Seleccione primero los archivos de reproducción",
-    "SelectOutputDirFirst": "No se ha definido el directorio de salida. ¿Ir a la configuración ahora?",
-    "OutputDirRequired": "Seleccione un directorio de salida",
+    "SelectOutputDirFirst": "Confirma la carpeta donde se guardarán los archivos MP4.",
+    "OutputDirRequired": "Seleccionar la carpeta de destino de los archivos MP4",
     "SelectArchivesFailed": "Error al seleccionar los archivos de reproducción",
     "SelectOutputDirFailed": "Error al seleccionar el directorio de salida",
     "StatusPending": "Pendiente",
@@ -974,7 +974,10 @@
     "PowerFast": "Rápida (3/4 de CPU)",
     "PowerMedium": "Media (1/2 de CPU)",
     "PowerLow": "Baja (1/4 de CPU)",
-    "ReplayArchiveFile": "Archivo de grabación"
+    "ReplayArchiveFile": "Archivo de grabación",
+    "SelectAndStart": "Elegir carpeta e iniciar",
+    "ConfirmAndStart": "Confirmar carpeta e iniciar",
+    "OutputDirUnavailable": "No se pueden guardar archivos MP4 aquí. Elige otra carpeta."
   },
   "AssetCard": {
     "Organization": "Organización",

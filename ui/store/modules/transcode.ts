@@ -74,7 +74,8 @@ export const useTranscodeStore = defineStore(
     const archivePaths = ref<string[]>([]);
     const outputDir = ref("");
     // File-dialog authorization is process-local; persisted paths require re-selection after restart.
-    const outputDirAuthorized = ref(false);
+    const outputDirStatus = ref<"unconfirmed" | "ready" | "unavailable">("unconfirmed");
+    const outputDirAuthorized = computed(() => Boolean(outputDir.value) && outputDirStatus.value === "ready");
     const filenameStyle = ref<FilenameStyle>("original");
     const outputResolution = ref<OutputResolution>("original");
     const transcodePower = ref<TranscodePower>("fast");
@@ -220,7 +221,7 @@ export const useTranscodeStore = defineStore(
 
     const setOutputDir = (dir: string) => {
       outputDir.value = dir;
-      outputDirAuthorized.value = true;
+      outputDirStatus.value = "ready";
     };
 
     const setFilenameStyle = (style: FilenameStyle) => {
@@ -276,6 +277,15 @@ export const useTranscodeStore = defineStore(
         return;
       }
 
+      if (targetIndex === currentBatchOffset.value && taskItems.value[targetIndex]?.status === "pending") {
+        toast.add({
+          title: t("Transcode.Title"),
+          description: t("Transcode.TranscodeStarted"),
+          color: "primary",
+          icon: "i-lucide-info",
+          duration: 5000
+        });
+      }
       patchTaskItem(targetIndex, {
         progress: Math.max(0, Math.min(100, payload.progress)),
         message: payload.message,
@@ -395,9 +405,9 @@ export const useTranscodeStore = defineStore(
         }
       }
 
-      if (!outputDir.value || !outputDirAuthorized.value) {
+      if (!outputDirAuthorized.value) {
         addErrorToast({
-          title: t("Transcode.SelectOutputDirFirst"),
+          title: outputDir.value ? t("Transcode.SelectOutputDirFirst") : t("Transcode.OutputDirRequired"),
           icon: "line-md:close-circle",
           progress: true,
           duration: 3000
@@ -422,14 +432,21 @@ export const useTranscodeStore = defineStore(
 
       try {
         try {
-          const results = await desktopInvoke<TranscodeResult[]>("transcode_replays", {
-            tarPaths: [...archivePaths.value],
-            outputDir: outputDir.value,
-            filenameStyle: filenameStyle.value,
-            outputResolution: outputResolution.value,
-            transcodePower: transcodePower.value
-          });
+          const results = await desktopInvoke<TranscodeResult[] | { error: "outputDirUnavailable" }>(
+            "transcode_replays",
+            {
+              tarPaths: [...archivePaths.value],
+              outputDir: outputDir.value,
+              filenameStyle: filenameStyle.value,
+              outputResolution: outputResolution.value,
+              transcodePower: transcodePower.value
+            }
+          );
 
+          if ("error" in results) {
+            outputDirStatus.value = "unavailable";
+            return;
+          }
           applyBatchResults(results);
         } catch (error) {
           const message =
@@ -460,6 +477,7 @@ export const useTranscodeStore = defineStore(
     return {
       archivePaths,
       outputDir,
+      outputDirStatus,
       outputDirAuthorized,
       filenameStyle,
       outputResolution,

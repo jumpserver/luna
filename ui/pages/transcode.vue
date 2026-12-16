@@ -9,7 +9,6 @@ definePageMeta({
 });
 
 const { t } = useI18n();
-const toast = useToast();
 const { addErrorToast } = useErrorToast();
 const { isWindows } = usePlatform();
 const { openSettings: openApplicationSettings } = useSettingsWindow();
@@ -36,6 +35,7 @@ const {
   processingCount,
   completedCount,
   canStart,
+  outputDirStatus,
   outputDirAuthorized
 } = storeToRefs(store);
 
@@ -136,8 +136,13 @@ const pickArchivesSmart = async () => {
 
 const pickOutputDir = async (): Promise<boolean> => {
   try {
-    const selected = await desktopDialog.open({ directory: true, multiple: false });
-    if (typeof selected !== "string") return false;
+    const selected = await desktopDialog.open({
+      title: t("Transcode.OutputDirRequired"),
+      defaultPath: outputDir.value || undefined,
+      directory: true,
+      multiple: false
+    });
+    if (typeof selected !== "string" || !selected) return false;
     store.setOutputDir(selected);
     return true;
   } catch (error) {
@@ -210,25 +215,14 @@ watch(
   { immediate: true }
 );
 
-const beginTranscode = () => {
-  store.startTranscode();
-  toast.add({
-    title: t("Transcode.Title"),
-    description: t("Transcode.TranscodeStarted"),
-    color: "primary",
-    icon: "i-lucide-info",
-    duration: 5000
-  });
-};
-
 const handleStartTranscode = async () => {
   await refreshFfmpegStatus();
   if (!ffmpegInstalled.value) {
     await openApplicationSettings("/setting/advanced");
     return;
   }
-  if ((!outputDir.value || !outputDirAuthorized.value) && !(await pickOutputDir())) return;
-  beginTranscode();
+  if (!outputDirAuthorized.value && !(await pickOutputDir())) return;
+  await store.startTranscode();
 };
 
 const taskSummary = computed(() => {
@@ -240,9 +234,11 @@ const taskSummary = computed(() => {
   return "";
 });
 
-const startLabel = computed(() =>
-  outputDir.value ? t("Transcode.Start") : `${t("Transcode.SelectOutputDir")} · ${t("Transcode.Start")}`
-);
+const startLabel = computed(() => {
+  if (outputDirAuthorized.value) return t("Transcode.Start");
+  if (outputDir.value && outputDirStatus.value === "unconfirmed") return t("Transcode.ConfirmAndStart");
+  return t("Transcode.SelectAndStart");
+});
 </script>
 
 <template>
@@ -420,7 +416,7 @@ const startLabel = computed(() =>
 
     <footer class="shrink-0 border-t border-[var(--app-border)] bg-[var(--app-surface-footer)] px-4 py-2.5">
       <div class="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-        <div class="flex min-w-0 flex-1 items-center gap-2">
+        <div class="flex min-w-0 flex-[1_1_18rem] items-center gap-2">
           <UIcon name="i-lucide-folder-output" class="size-4 shrink-0 text-[var(--app-muted)]" />
           <div class="min-w-0 flex-1">
             <p class="text-xs text-[var(--app-muted)]">{{ t("Transcode.OutputDirectory") }}</p>
@@ -433,9 +429,17 @@ const startLabel = computed(() =>
             >
               {{ t("Transcode.OutputDirPlaceholder") }}
             </button>
-            <p v-else class="truncate font-mono text-xs text-[var(--app-fg)]" :title="outputDir">
-              {{ outputDir }}
-            </p>
+            <template v-else>
+              <p class="truncate font-mono text-xs text-[var(--app-fg)]" :title="outputDir">
+                {{ outputDir }}
+              </p>
+              <p v-if="outputDirStatus === 'unavailable'" role="alert" class="text-xs text-error">
+                {{ t("Transcode.OutputDirUnavailable") }}
+              </p>
+              <p v-else-if="!outputDirAuthorized" class="text-xs text-warning">
+                {{ t("Transcode.SelectOutputDirFirst") }}
+              </p>
+            </template>
           </div>
           <UButton
             v-if="outputDir"
