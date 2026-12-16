@@ -133,14 +133,13 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const hostAdapter = useKokoHostAdapter();
   const defaultTerminalCfg = getDefaultTerminalConfig();
   const terminalSettingsStore = useKokoTerminalSettingsStore();
-  const { rightClickQuickPaste } = useSettingManager();
-  watch(
-    rightClickQuickPaste,
-    (enabled) => {
-      terminalSettingsStore.setDefaultTerminalConfig("quickPaste", enabled ? "1" : "0");
-    },
-    { immediate: true }
-  );
+  const { rightClickQuickPaste, backspaceAsCtrlH } = useSettingManager();
+  const sessionBackspace = ref<boolean>();
+  const inputConfig = computed(() => ({
+    quickPaste: rightClickQuickPaste.value ? "1" : "0",
+    backspaceAsCtrlH: (sessionBackspace.value ?? backspaceAsCtrlH.value) ? "1" : "0",
+    ctrlCAsCtrlZ: terminalSettingsStore.getConfig.ctrlCAsCtrlZ
+  }));
   const sessionCtxRef = inject(connectorSessionKey, null);
   const clearPermissionWarning = () => {
     if (warningInterval.value !== null) clearInterval(warningInterval.value);
@@ -148,7 +147,6 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     toast.remove(`koko-permission-${sessionId.value || unref(sessionCtxRef)?.tabId || terminalId.value}`);
   };
   const queryTerminalThemeName = computed(() => unref(sessionCtxRef)?.terminalThemeName || "");
-  // 未显式指定主题名（workspace 内嵌场景）时跟随应用主题；独立 /koko/connect 路由带主题名则维持原逻辑
   const followAppTheme = computed(() => !!unref(sessionCtxRef) && !queryTerminalThemeName.value);
   let themeObserver: MutationObserver | null = null;
   let fitAddon: FitAddon | null = null;
@@ -222,11 +220,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       return false;
     lastSendTime.value = new Date();
     socket.send(
-      formatMessage(
-        terminalId.value,
-        FORMATTER_MESSAGE_TYPE.TERMINAL_DATA,
-        preprocessInput(data, terminalSettingsStore.getConfig)
-      )
+      formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, preprocessInput(data, inputConfig.value))
     );
     sendToHost(HOST_MESSAGE_TYPE.INPUT_ACTIVE, "");
     return true;
@@ -267,7 +261,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     isZmodemActive: zmodem.isActiveSession,
     abortZmodem: zmodem.abortActiveSession,
     onContextMenu: openContextMenu,
-    getTerminalConfig: () => terminalSettingsStore.getConfig,
+    getTerminalConfig: () => inputConfig.value,
     onResize: debouncedResize,
     inputLocked: terminalInputLocked,
     sendHostEvent,
@@ -319,7 +313,11 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     hostBridge,
     sendHostEvent,
     emitTerminalConnect,
-    emitTerminalSession,
+    emitTerminalSession(info) {
+      // The connection dialog can override Backspace for this pane only.
+      sessionBackspace.value = info.backspaceAsCtrlH;
+      emitTerminalSession(info);
+    },
     setClipboardAccess,
     showInfoOnce,
     onServerClose: (reason) => {
@@ -488,7 +486,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       rightClickSelectsWord: true,
       scrollback: 5000,
       scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(defaultTerminalCfg.themeName),
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
       minimumContrastRatio: 4.5,
       allowProposedApi: true,
       customGlyphs: true
@@ -593,7 +591,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     contextMenuPosition,
     contextMenuVisible,
     canUseClipboard,
-    quickPasteEnabled: computed(() => terminalSettingsStore.getConfig.quickPaste === "1"),
+    quickPasteEnabled: rightClickQuickPaste,
     validateClipboardText,
     copySelection: input.copySelection,
     pasteClipboard: input.pasteClipboard,

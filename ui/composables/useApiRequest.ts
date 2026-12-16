@@ -8,6 +8,7 @@ import type {
   PermissionOrgs,
   PersonalAssetCredential,
   RdpGraphics,
+  SettingResponse,
   TokenResponse,
   UserProfile
 } from "~/types";
@@ -621,7 +622,12 @@ export function getPublicSettings(): Promise<PublicSettings> {
   });
 }
 
-export function getLunaPreferences(): Promise<{ graphics?: RdpGraphics }> {
+type LunaPreferences = {
+  graphics?: RdpGraphics;
+  command_line?: Partial<SettingResponse["command_line"]>;
+};
+
+export function getLunaPreferences(): Promise<LunaPreferences> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/users/preference/",
@@ -629,9 +635,7 @@ export function getLunaPreferences(): Promise<{ graphics?: RdpGraphics }> {
   });
 }
 
-export function updateLunaPreferences(preferences: {
-  graphics: Partial<RdpGraphics>;
-}): Promise<{ graphics?: RdpGraphics }> {
+export function updateLunaPreferences(preferences: LunaPreferences): Promise<LunaPreferences> {
   return apiRequest({
     method: "PATCH",
     path: "/api/v1/users/preference/",

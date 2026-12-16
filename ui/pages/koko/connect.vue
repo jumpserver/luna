@@ -10,6 +10,7 @@ const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPane
 definePageMeta({ layout: "connect" });
 
 const route = useRoute();
+const { state: webSession } = useWebSessionLock();
 const colorMode = useColorMode();
 const { t } = useI18n();
 const { activePaneId } = useWorkspaceTabs();
@@ -47,7 +48,10 @@ onMounted(async () => {
     tokenId: tokenId.value,
     ticket: String(route.query.ticket || ""),
     endpointUrl: window.location.origin,
-    terminalThemeName: colorMode.value === "dark" ? "OneHalfDark" : "OneHalfLight",
+    // Token-only windows lack a signed-in workspace and its terminal preferences.
+    ...(webSession.value.missingSession && {
+      terminalThemeName: colorMode.value === "dark" ? "OneHalfDark" : "OneHalfLight"
+    }),
     colorMode: colorMode.value,
     themeType: colorMode.value === "dark" ? "darkGary" : "default",
     disableAutoHash: String(route.query.disableautohash || "false"),

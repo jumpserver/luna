@@ -328,12 +328,6 @@ export function createKokoTerminalMessageHandlers(options: {
         });
       }
 
-      if (sessionInfo.backspaceAsCtrlH) {
-        options.terminalSettingsStore.setDefaultTerminalConfig(
-          "backspaceAsCtrlH",
-          sessionInfo.backspaceAsCtrlH ? "1" : "0"
-        );
-      }
       if (sessionInfo.ctrlCAsCtrlZ) {
         options.terminalSettingsStore.setDefaultTerminalConfig("ctrlCAsCtrlZ", sessionInfo.ctrlCAsCtrlZ ? "1" : "0");
       }
