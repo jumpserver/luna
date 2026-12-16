@@ -214,8 +214,7 @@ export const useAssetAction = () => {
   const settingManager = useSettingManager();
   // prettier-ignore
   const { currentSite, currentConnectionInfoMap, currentRdpClientOption, orgId } = storeToRefs(userInfoStore);
-  const { charset, rdpResolution, backspaceAsCtrlH, keyboardLayout, rdpClientOption, rdpColorQuality, rdpSmartSize } =
-    settingManager;
+  const { charset, rdpResolution, keyboardLayout, rdpClientOption, rdpColorQuality, rdpSmartSize } = settingManager;
 
   function buildLocalRdpParams(connectOptions: RdpGraphics = {}) {
     const prefs = resolveGraphicsPreferences();
@@ -262,7 +261,6 @@ export const useAssetAction = () => {
 
     return {
       resolvedCharset: (charset.value || "default") as string,
-      resolvedBackspace: backspaceAsCtrlH.value ?? false,
       resolvedResolution: (rdpResolution.value || "auto") as string,
       resolvedKeyboardLayout,
       resolvedClientOptions,
@@ -872,7 +870,6 @@ export const useAssetAction = () => {
 
     return {
       charset: prefs.resolvedCharset,
-      backspaceAsCtrlH: prefs.resolvedBackspace,
       keyboard_layout: prefs.resolvedKeyboardLayout,
       rdp_client_option: prefs.resolvedClientOptions,
       rdp_color_quality: prefs.resolvedColorQuality,
@@ -1006,6 +1003,7 @@ export const useAssetAction = () => {
 
     if (ephemeral?.tabId && !ephemeral.downloadFile) setSessionConnectMethod(ephemeral.tabId, connectMethod);
 
+    // Leave Backspace unset unless explicitly overridden. Core applies the user preference at token creation.
     const mergedConnectOptions = {
       ...generateConnectOptions(),
       ...(saved?.protocol === protocol ? (saved as any)?.connectOptions || {} : {}),

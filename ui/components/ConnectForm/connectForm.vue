@@ -61,7 +61,7 @@ const emits = defineEmits<{
 }>();
 
 const { getMethodsForProtocol } = useConnectMethods();
-const { appConfig, modernIsland } = useSettingManager();
+const { appConfig, modernIsland, backspaceAsCtrlH } = useSettingManager();
 const methodsByProtocol = reactive<Record<string, ConnectMethod[]>>({});
 const methodCacheKey = (protocol: string) => `${props.assetId || ""}:${protocol}`;
 const availableConnectMethods = computed(() => methodsByProtocol[methodCacheKey(props.protocol)] || []);
@@ -254,6 +254,7 @@ watch(
         />
         <ConnectAdvancedOptions
           v-model:connect-options="localConnectOptions"
+          :default-backspace-as-ctrl-h="backspaceAsCtrlH"
           :protocol="selectedProtocol"
           :component="selectedConnectMethodComponent"
           :connect-method="selectedConnectMethodValue"

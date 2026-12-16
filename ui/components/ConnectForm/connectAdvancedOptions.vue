@@ -7,6 +7,7 @@ const props = withDefaults(
     protocol: string;
     component?: string;
     connectMethod?: string;
+    defaultBackspaceAsCtrlH?: boolean;
     hasXPack?: boolean;
     appletClientEnabled?: boolean;
     connectionTokenReusable?: boolean;
@@ -88,7 +89,7 @@ const selectedCharset = computed<CharsetType>({
   set: (value) => updateConnectOption("charset", value || "default")
 });
 const selectedBackspaceAsCtrlH = computed<boolean>({
-  get: () => !!connectOptions.value.backspaceAsCtrlH,
+  get: () => connectOptions.value.backspaceAsCtrlH ?? props.defaultBackspaceAsCtrlH,
   set: (value) => updateConnectOption("backspaceAsCtrlH", !!value)
 });
 const selectedDisableAutoHash = computed<boolean>({

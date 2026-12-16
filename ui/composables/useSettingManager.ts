@@ -9,6 +9,7 @@ import type {
   LanguagePreference,
   LayoutsType,
   ResolutionType,
+  SettingResponse,
   SidebarSectionVisibility,
   SortType,
   ThemeType
@@ -18,6 +19,8 @@ import { createBatchedPersist } from "~/composables/createBatchedPersist";
 import {
   applyUiRadius,
   isUiRadius,
+  MAX_FONT_SIZE,
+  MIN_FONT_SIZE,
   normalizeFontSize,
   normalizeSidebarWidth,
   useSettingStorage
@@ -34,6 +37,32 @@ const hydrationPromise = ref<Promise<void> | null>(null);
 const state = reactive<UserSettingPersistedState>({
   ...storage.defaults
 });
+
+// Account preferences overlay the device settings without persisting one user's values for another.
+export type CommandLinePreferences = Partial<SettingResponse["command_line"]>;
+export const terminalPreferences = shallowReactive<{
+  values: CommandLinePreferences;
+  save?: (changes: CommandLinePreferences) => void;
+}>({ values: {} });
+
+const terminalFontRange = { min: 1, max: 100 };
+const codeFontRange = computed(() =>
+  terminalPreferences.save ? terminalFontRange : { min: MIN_FONT_SIZE, max: MAX_FONT_SIZE }
+);
+const isTerminalFontSize = (size?: number): size is number =>
+  size !== undefined && Number.isInteger(size) && size >= terminalFontRange.min && size <= terminalFontRange.max;
+const codeFontSize = computed(() => {
+  const size = terminalPreferences.values.character_terminal_font_size;
+  return isTerminalFontSize(size) ? size : state.codeFontSize;
+});
+const terminalThemePreset = computed(() => {
+  const name = terminalPreferences.values.terminal_theme_name;
+  return name === "Default" ? "follow-app" : name || state.terminalThemePreset;
+});
+const rightClickQuickPaste = computed(
+  () => terminalPreferences.values.is_right_click_quickly_paste ?? state.rightClickQuickPaste
+);
+const backspaceAsCtrlH = computed(() => terminalPreferences.values.is_backspace_as_ctrl_h ?? state.backspaceAsCtrlH);
 
 let isSaving = false;
 let unsubscribe: (() => void) | null = null;
@@ -235,6 +264,12 @@ export const useSettingManager = () => {
   };
 
   const setCodeFontSize = (size: number) => {
+    if (terminalPreferences.save) {
+      if (isTerminalFontSize(size) && size !== codeFontSize.value) {
+        terminalPreferences.save({ character_terminal_font_size: size });
+      }
+      return;
+    }
     state.codeFontSize = normalizeFontSize(size);
     persist({ codeFontSize: state.codeFontSize });
   };
@@ -265,6 +300,9 @@ export const useSettingManager = () => {
   };
 
   const setTerminalThemePreset = (preset: string) => {
+    if (terminalPreferences.save) {
+      return terminalPreferences.save({ terminal_theme_name: !preset || preset === "follow-app" ? "Default" : preset });
+    }
     state.terminalThemePreset = preset || "follow-app";
     persist({ terminalThemePreset: state.terminalThemePreset });
   };
@@ -318,11 +356,13 @@ export const useSettingManager = () => {
   };
 
   const setBackspacePreference = (enabled: boolean) => {
+    if (terminalPreferences.save) return terminalPreferences.save({ is_backspace_as_ctrl_h: enabled });
     state.backspaceAsCtrlH = !!enabled;
     persist({ backspaceAsCtrlH: state.backspaceAsCtrlH });
   };
 
   const setRightClickQuickPaste = (enabled: boolean) => {
+    if (terminalPreferences.save) return terminalPreferences.save({ is_right_click_quickly_paste: enabled });
     state.rightClickQuickPaste = !!enabled;
     persist({ rightClickQuickPaste: state.rightClickQuickPaste });
   };
@@ -407,6 +447,11 @@ export const useSettingManager = () => {
 
   return {
     ...toRefs(state),
+    codeFontRange,
+    codeFontSize,
+    terminalThemePreset,
+    rightClickQuickPaste,
+    backspaceAsCtrlH,
 
     setShortcutOverrides: (value: ShortcutOverrides) => {
       state.shortcutOverrides = normalizeShortcutOverrides(value);

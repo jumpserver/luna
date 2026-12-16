@@ -19,7 +19,7 @@ import { desktopLocalShell } from "~/shared/desktop/bridge";
 const props = defineProps<{ tab: WorkspaceSessionTab }>();
 const { markSessionConnected, markSessionDisconnected, markSessionFailed } = useWorkspaceTabs();
 const { t } = useI18n();
-const { codeFontSize } = useSettingManager();
+const { codeFontSize, terminalThemePreset } = useSettingManager();
 const terminalConfig = getDefaultTerminalConfig();
 const containerRef = shallowRef<HTMLElement | null>(null);
 const terminal = shallowRef<Terminal | null>(null);
@@ -167,6 +167,16 @@ async function start() {
 function focus() {
   terminal.value?.focus();
 }
+
+watch(
+  terminalThemePreset,
+  () => {
+    if (!terminal.value) return;
+    terminal.value.options.theme = appTerminalTheme();
+    syncXtermBackground(terminal.value);
+  },
+  { flush: "post" }
+);
 
 watch(codeFontSize, (size) => {
   if (!terminal.value) return;

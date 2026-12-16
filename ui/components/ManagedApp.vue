@@ -11,7 +11,8 @@ import ClipboardHistory from "~/components/Modal/clipboardHistory.vue";
 import ConnectionFormModal from "~/components/Modal/connectionFormModal.vue";
 import { confirmAiTaskLeave, useAiTaskLeave } from "~/composables/useAiTaskLeave";
 import { installDebugLogHook, uninstallDebugLogHook } from "~/composables/useDebugLog";
-import { applyUiRadius, isUiRadius } from "~/composables/useSettingStorage";
+import { applyUiRadius, isUiRadius, normalizeFontSize } from "~/composables/useSettingStorage";
+import { useTerminalPreferenceSync } from "~/composables/useTerminalPreferenceSync";
 import { DEFAULT_DARK_THEME_PRESET, DEFAULT_LIGHT_THEME_PRESET } from "~/composables/useThemePresets";
 import { useWorkspaceFeatures } from "~/composables/useWorkspaceFeatures";
 import { registerAiTaskTabCloseConfirm } from "~/composables/useWorkspaceTabs";
@@ -43,6 +44,7 @@ const expiredSessionNoticeOpen = computed({
 const userInfoStore = useUserInfoStore();
 const { handleWebClientProtocolPayload } = useAssetAction();
 useWorkspaceFeatures(authSession.authReady);
+useTerminalPreferenceSync(authSession.authReady);
 const webWorkspaceBrand = useState<string>(WORKSPACE_BRAND_STATE_KEY, () => COMMUNITY_WORKSPACE_BRAND);
 const webWorkspaceFavicon = useState<string>(WORKSPACE_FAVICON_STATE_KEY, () => "");
 
@@ -263,7 +265,7 @@ function applyFontSizes(uiSize: number, codeSize: number) {
   if (!import.meta.client) return;
 
   document.documentElement.style.setProperty("--app-ui-font-size", `${uiSize}px`);
-  document.documentElement.style.setProperty("--app-code-font-size", `${codeSize}px`);
+  document.documentElement.style.setProperty("--app-code-font-size", `${normalizeFontSize(codeSize)}px`);
 }
 
 async function resolveEffectiveLanguage(pref: LanguagePreference): Promise<LangType> {

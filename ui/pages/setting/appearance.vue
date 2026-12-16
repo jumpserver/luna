@@ -75,6 +75,7 @@ const {
   fontFamily,
   uiFontSize,
   codeFontSize,
+  codeFontRange,
   primaryColorLight,
   primaryColorDark,
   lightThemePreset,
@@ -545,8 +546,8 @@ watch(
             <UInputNumber
               v-model="selectedCodeFontSize"
               orientation="vertical"
-              :min="MIN_FONT_SIZE"
-              :max="MAX_FONT_SIZE"
+              :min="codeFontRange.min"
+              :max="codeFontRange.max"
               :step="1"
               :format-options="{ maximumFractionDigits: 0 }"
               :aria-label="t('Setting.CodeFontSize')"
