@@ -9,6 +9,7 @@ import type {
   GoSession,
   GoTransactionRequest
 } from "./api";
+import type { ChenStoredEntry } from "./localHistory";
 import type { GoSqlEditorSnapshot } from "./sqlAi";
 import type { ExportTaskAction, GoResultLoadingSettings, QueryPlanRun, QueryWorkspaceTab } from "./workspace";
 import type { ChenSqlAiOperation } from "~/chen/composables/useChenSqlAiSessions";
@@ -35,6 +36,7 @@ import GoQueryPagePanel from "./GoQueryPagePanel.vue";
 import GoResultSql from "./GoResultSql.vue";
 import GoTransactionControls from "./GoTransactionControls.vue";
 import GoWritePanel from "./GoWritePanel.vue";
+import { useChenLocalHistory } from "./localHistory";
 import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
 import { queryResultTitle } from "./resultPresentation";
 import { reviewTicketUrl } from "./review";
@@ -88,7 +90,7 @@ const emit = defineEmits<{
   closePinned: [target: QueryWorkspaceTab];
   pin: [sql: string, title: string, view?: QueryWorkspaceTab["gridView"]];
   selectPinned: [id: string | null];
-  restore: [sql: string];
+  restore: [sql: string, context?: QueryWorkspaceTab["context"]];
 }>();
 const { t } = useI18n();
 const runScope = ref<"selection" | "current">("current");
@@ -276,6 +278,13 @@ function closePin(id: string) {
 }
 const historyOpen = ref(false);
 const history = ref<{ execution: GoExecution; sql: string }[]>([]);
+const localHistory = useChenLocalHistory(() => props.session);
+// Entries left by earlier page loads (or other tabs) that are not already in this tab's in-memory list.
+const storedHistory = computed(() =>
+  localHistory.recovered.value.filter(
+    (entry) => !history.value.some((item) => `exec:${item.execution.id}` === entry.id)
+  )
+);
 watch(
   () => props.query.execution,
   (execution) => {
@@ -285,9 +294,26 @@ watch(
     if (index < 0) history.value.unshift(item);
     else history.value[index] = item;
     history.value = history.value.slice(0, 50);
+    if (props.query.kind === "query" && item.sql)
+      localHistory.recordExecution(
+        execution.id,
+        item.sql,
+        props.query.context,
+        execution.status,
+        Date.parse(execution.started_at || "") || Date.now()
+      );
   },
   { deep: true }
 );
+function storedLabel(entry: ChenStoredEntry) {
+  return entry.kind === "draft" ? t("Chen.GoV1HistoryDraft") : t(`Chen.GoV1Status_${entry.status}`);
+}
+function restoreStored(entry: ChenStoredEntry) {
+  historyOpen.value = false;
+  emit("restore", entry.sql, entry.context);
+  // The restored tab saves its own draft; keep the list free of duplicates.
+  if (entry.kind === "draft") localHistory.remove(entry.id);
+}
 const splitArea = useTemplateRef<HTMLElement>("splitArea");
 const { height: splitHeight } = useElementSize(splitArea);
 const queryToolbar = useTemplateRef<HTMLElement>("queryToolbar");
@@ -924,9 +950,22 @@ defineExpose({
             :class="{ 'select-none': !session.permissions.can_copy }"
             @copy.capture="preventCopy"
           >
-            <p class="mb-2 text-xs text-muted">{{ t("Chen.GoV1HistoryHint") }}</p>
+            <p class="mb-2 text-xs text-muted">
+              {{ t(localHistory.enabled.value ? "Chen.GoV1HistoryHintStored" : "Chen.GoV1HistoryHint") }}
+            </p>
+            <label class="mb-2 flex items-center justify-between gap-2 text-xs">
+              <span>{{ t("Chen.GoV1HistoryKeepInBrowser") }}</span>
+              <USwitch
+                :model-value="localHistory.enabled.value"
+                size="sm"
+                :aria-label="t('Chen.GoV1HistoryKeepInBrowser')"
+                @update:model-value="localHistory.setEnabled($event)"
+              />
+            </label>
             <div class="max-h-80 space-y-2 overflow-auto">
-              <p v-if="!history.length" class="py-3 text-xs text-muted">{{ t("Chen.GoV1HistoryEmpty") }}</p>
+              <p v-if="!history.length && !storedHistory.length" class="py-3 text-xs text-muted">
+                {{ t("Chen.GoV1HistoryEmpty") }}
+              </p>
               <div v-for="item in history" :key="item.execution.id" class="rounded border border-default p-2">
                 <span v-if="item.execution.plan" class="text-xs text-muted">
                   {{ t("ExecutionPlan.modeEstimated") }}
@@ -957,6 +996,36 @@ defineExpose({
                   @click="restore(item.sql)"
                 />
               </div>
+              <template v-if="storedHistory.length">
+                <p class="pt-1 text-xs font-medium text-muted">{{ t("Chen.GoV1HistoryStored") }}</p>
+                <div v-for="entry in storedHistory" :key="entry.id" class="rounded border border-default p-2">
+                  <div class="flex items-center gap-2 text-xs text-muted">
+                    <span>{{ storedLabel(entry) }}</span>
+                    <span v-if="entry.context.database" class="truncate">{{ entry.context.database }}</span>
+                    <time class="ml-auto shrink-0">{{ new Date(entry.at).toLocaleString() }}</time>
+                  </div>
+                  <pre class="my-2 max-h-24 overflow-auto whitespace-pre-wrap text-xs">{{ entry.sql }}</pre>
+                  <div class="flex gap-2">
+                    <UButton
+                      :label="t('Chen.GoV1RestoreQuery')"
+                      icon="i-lucide-file-plus"
+                      size="sm"
+                      color="neutral"
+                      variant="soft"
+                      :disabled="!session.permissions.can_paste || session.state !== 'ready'"
+                      @click="restoreStored(entry)"
+                    />
+                    <UButton
+                      :label="t('Chen.GoV1HistoryForget')"
+                      icon="i-lucide-trash-2"
+                      size="sm"
+                      color="neutral"
+                      variant="ghost"
+                      @click="localHistory.remove(entry.id)"
+                    />
+                  </div>
+                </div>
+              </template>
             </div>
           </div>
         </template>

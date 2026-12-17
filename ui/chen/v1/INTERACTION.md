@@ -35,6 +35,7 @@
 5. 元数据使用 HTTP 按需读取；执行状态继续使用现有 SSE。此次不增加 WebSocket。
 6. 断线仍可编辑 SQL；任何重连、事件恢复、切换页签都不得自动重放 SQL。
 7. 草稿默认只在内存中保留。未经企业策略允许，不自动把 SQL 写入 localStorage、sessionStorage、IndexedDB、Electron 文件或其他浏览器磁盘存储。
+   例外：用户在历史记录弹窗中主动开启“保存在本浏览器”后，`localHistory.ts` 按资产/账号在 localStorage 中保留最近 50 条草稿和执行记录 14 天，浏览器崩溃或重启后可恢复；关闭开关即清除全部已保存内容。
 
 ## 2. 改版前的问题
 
