@@ -4,6 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const source = await readFile(new URL("./autofill.js", import.meta.url), "utf8");
+const bootstrap = await readFile(new URL("../../../shared/macos-db/autofill.js", import.meta.url), "utf8");
 const session = { username: "token-id", host: "gateway.test", port: "5525" };
 const prompt = "Save password for 'token-id@gateway.test:5525'?";
 
@@ -244,6 +245,8 @@ test("a missing prompt is optional; a failed accessibility action is not", () =>
 
 for (const scenario of [
   "8.0.47 focused alert over the password dialog",
+  "delayed warning over the submitted password dialog",
+  "delayed query panel",
   "version sheet",
   "version sheet attached to the password dialog",
   "legacy dialog",
@@ -270,9 +273,20 @@ for (const scenario of [
       )
     ]);
     let windows = [main];
+    let now = 0;
+    let loginReadyAt;
     const pressed = [];
     const $ = Object.assign((s) => s, {
-      NSThread: { sleepForTimeInterval() {} },
+      NSThread: {
+        sleepForTimeInterval(seconds) {
+          now += seconds * 1000;
+          if (!loginReadyAt || now < loginReadyAt) return;
+          if (scenario === "delayed query panel") {
+            windows = [main];
+            main.children = [node("AXSplitGroup", { AXTitle: "Query Panel" })];
+          } else windows = [prompt, alert, main];
+        }
+      },
       CGEventCreateKeyboardEvent() {},
       CGEventSetFlags() {},
       CGEventPost() {},
@@ -285,6 +299,9 @@ for (const scenario of [
           if (scenario.startsWith("8.0.47")) {
             windows.unshift(prompt);
             ax.AXFocusedWindow = alert;
+          } else if (scenario.startsWith("delayed")) {
+            windows.unshift(prompt);
+            loginReadyAt = now + 12_000;
           } else if (scenario === "version sheet") {
             main.children = [node("AXSheet", {}, alert.children)];
           } else if (scenario === "version sheet attached to the password dialog") {
@@ -319,11 +336,11 @@ for (const scenario of [
         main.children.push(tile);
         windows = [main];
       },
-      waitFor(probe) {
-        const result = probe();
-        if (!result) throw new Error("Timed out");
-        return result;
-      }
+      waitFor: vm.runInNewContext(`${bootstrap}\nwaitFor`, {
+        $,
+        Date: { now: () => now },
+        ObjC: { import() {}, bindFunction() {} }
+      })
     };
     const run = () =>
       autofill(
@@ -332,8 +349,9 @@ for (const scenario of [
         driver
       );
     if (["other connection", "server error", "another password prompt"].includes(scenario)) {
-      assert.throws(run, /Timed out/);
+      assert.throws(run, { message: "1" });
     } else run();
+    if (loginReadyAt) assert.ok(now >= loginReadyAt, "wait for the warning or query panel before returning");
     assert.equal(password.AXValue, "fixture");
     assert.deepEqual(pressed, [add, tile, submit]);
   });
