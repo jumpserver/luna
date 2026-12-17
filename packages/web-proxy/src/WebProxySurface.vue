@@ -2,13 +2,16 @@
 import type { WebProxySurfaceProps } from "./surface";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { formatWebProxyMessage, webProxyMessages } from "./i18n";
+import { formatWebProxyMessage, webProxyIpcErrorCode, webProxyMessages } from "./i18n";
 
 interface WebProxyState {
   label: string;
+  pages?: { id: number; title: string; url: string; favicon?: string; closable: boolean }[];
+  activePageId?: number;
   url: string;
   title: string;
   loading: boolean;
+  initialPageReady: boolean;
   error: string;
   navigationError?: string;
   autofillPending: boolean;
@@ -29,8 +32,6 @@ interface WebProxyRecordingState {
   label: string;
   status: "recording" | "paused" | "finishing" | "finished" | "error";
   frameCount: number;
-  message: string;
-  path: string;
 }
 
 const props = defineProps<WebProxySurfaceProps>();
@@ -38,10 +39,14 @@ const emit = defineEmits<{ reconnect: []; connected: []; fatal: [message: string
 const { t } = useI18n({ useScope: "local", messages: webProxyMessages, fallbackLocale: "en" });
 const formatMessage = (message: string) => formatWebProxyMessage(message, t);
 const desktopWebProxy = props.bridge;
+const pageStrip = ref<HTMLElement>();
 const toolbarRef = ref<HTMLElement>();
 const contentRef = ref<HTMLElement>();
 const addressValue = ref("");
+const pages = ref<NonNullable<WebProxyState["pages"]>>([]);
+const activePageId = ref<number>();
 const loading = ref(true);
+const initialPageReady = ref(false);
 const error = ref("");
 const navigationError = ref("");
 const autofillStatus = ref<WebProxyAutofillState["status"]>();
@@ -50,6 +55,13 @@ const autofillPreviewFrozen = ref(false);
 const autofillMessage = ref("WebProxy.EstablishingSecureLogin");
 const preview = ref("");
 const interactivePending = ref(false);
+const contentStatusMessage = computed(() => {
+  if (error.value) return error.value;
+  if (interactivePending.value) return "";
+  if (autofillPending.value && autofillPreviewFrozen.value) return autofillMessage.value;
+  if (initialPageReady.value || navigationError.value) return "";
+  return autofillPending.value ? autofillMessage.value : "WebProxy.Loading";
+});
 const interactiveCanComplete = ref(false);
 const verificationCollapsed = ref(false);
 const verificationCompletionError = ref("");
@@ -167,21 +179,18 @@ const recordingLabel = computed(() => {
       return "";
   }
 });
+const connectionStatus = computed(() => {
+  if (error.value || (!initialPageReady.value && navigationError.value)) return t("WebProxy.ConnectionError");
+  if (!initialPageReady.value || !viewCreated.value || loading.value)
+    return t(props.browsable ? "WebProxy.Loading" : "WebProxy.Connecting");
+  if (props.browsable) return t("WebProxy.LightweightBrowsing");
+  return t(request.value?.proxyUrl ? "WebProxy.ConnectedThroughProxy" : "WebProxy.Connected");
+});
 const statusSummary = computed(() =>
   props.browsable
-    ? error.value
-      ? t("WebProxy.ConnectionError")
-      : loading.value
-        ? t("WebProxy.Loading")
-        : t("WebProxy.LightweightBrowsing")
+    ? connectionStatus.value
     : [
-        error.value
-          ? t("WebProxy.ConnectionError")
-          : !viewCreated.value || loading.value
-            ? t("WebProxy.Connecting")
-            : request.value?.proxyUrl
-              ? t("WebProxy.ConnectedThroughProxy")
-              : t("WebProxy.Connected"),
+        connectionStatus.value,
         autofillStatus.value === "unavailable"
           ? t("WebProxy.CredentialAutofillNotConfigured")
           : t("WebProxy.AutofillStatus", { status: autofillLabel.value || t("WebProxy.AwaitingStatus") }),
@@ -234,18 +243,21 @@ async function setViewVisible(visible: boolean) {
 async function syncView() {
   const visible = shouldShowView();
   await setViewVisible(visible).catch((cause) => {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   });
   if (!visible || !viewCreated.value) return;
   await desktopWebProxy.setBounds(viewLabel, viewBounds()).catch((cause) => {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   });
 }
 
 function handleState(state: WebProxyState) {
   if (state.label !== viewLabel) return;
+  pages.value = state.pages || [];
+  activePageId.value = state.activePageId;
   if (state.url) addressValue.value = state.url;
   loading.value = state.loading;
+  initialPageReady.value = state.initialPageReady;
   error.value = state.error;
   if (state.navigationError !== undefined) navigationError.value = state.navigationError;
   autofillPending.value = state.autofillPending;
@@ -263,7 +275,31 @@ function handleState(state: WebProxyState) {
     clearInterval(waitingTimer);
     if (!state.error) preview.value = "";
   }
-  if (!state.loading && !state.error && !state.autofillPending) emit("connected");
+  if (state.initialPageReady && !state.loading && !state.error && !state.autofillPending) emit("connected");
+}
+
+function scrollPages(event: WheelEvent) {
+  const strip = pageStrip.value;
+  if (!strip || strip.scrollWidth <= strip.clientWidth || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+  event.preventDefault();
+  strip.scrollLeft += event.deltaY;
+}
+
+watch(
+  activePageId,
+  () => pageStrip.value?.querySelector(".is-active")?.scrollIntoView({ block: "nearest", inline: "nearest" }),
+  { flush: "post" }
+);
+
+async function pageAction(id: number, close = false) {
+  if (navigationDisabled.value) return;
+  try {
+    if (close) await desktopWebProxy.closePage(viewLabel, id);
+    else await desktopWebProxy.selectPage(viewLabel, id);
+    await nextTick(syncView);
+  } catch (cause) {
+    navigationError.value = webProxyIpcErrorCode(cause, "WebProxy.OpenPageFailed");
+  }
 }
 
 function history(direction: "back" | "forward") {
@@ -300,7 +336,7 @@ async function navigate() {
     await desktopWebProxy.navigate(viewLabel, target.toString());
   } catch (cause) {
     loading.value = false;
-    navigationError.value = `WebProxy.OpenPageFailed: ${String(cause instanceof Error ? cause.message : cause)}`;
+    if (!navigationError.value) navigationError.value = webProxyIpcErrorCode(cause, "WebProxy.OpenPageFailed");
   }
 }
 
@@ -340,7 +376,7 @@ async function reconnect() {
     await closeView();
     emit("reconnect");
   } catch (cause) {
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   } finally {
     actionPending.value = false;
   }
@@ -470,8 +506,8 @@ watch([() => props.active, overlayOpen, error, verificationCollapsed], () => nex
 watch([() => props.colorScheme, viewCreated], async ([colorScheme, created]) => {
   if (!created) return;
   // Also sync after creation in case the theme changed while its IPC was pending.
-  await desktopWebProxy.setColorScheme(viewLabel, colorScheme).catch((cause) => {
-    console.warn("Web Proxy color scheme sync failed", cause);
+  await desktopWebProxy.setColorScheme(viewLabel, colorScheme).catch(() => {
+    console.warn("Web Proxy color scheme sync failed");
   });
 });
 
@@ -566,7 +602,7 @@ onMounted(async () => {
   } catch (cause) {
     clearInterval(waitingTimer);
     loading.value = false;
-    error.value = String(cause);
+    error.value = webProxyIpcErrorCode(cause, "WebProxy.ConnectionFailed");
   }
 });
 
@@ -589,13 +625,67 @@ defineExpose({ focus, close: closeView });
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-hidden bg-default">
     <div
+      v-if="pages.length > 1"
+      data-desktop-drag-region
+      class="shrink-0 bg-(--app-selected-soft) pt-1.5"
+      :class="{ 'pl-20': props.macInset }"
+    >
+      <div
+        ref="pageStrip"
+        data-testid="web-proxy-pages"
+        role="group"
+        class="flex gap-1.5 overflow-x-auto px-2 [scrollbar-width:none]"
+        :aria-label="t('WebProxy.Pages')"
+        @wheel="scrollPages"
+      >
+        <div
+          v-for="page in pages"
+          :key="page.id"
+          class="web-proxy-tab relative flex h-8 w-[220px] min-w-[100px] items-center rounded-t-[10px]"
+          :class="
+            page.id === activePageId
+              ? 'is-active z-10 bg-default'
+              : !navigationDisabled && 'hover:rounded-b-[10px] hover:bg-default/50'
+          "
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="h-full min-w-0 flex-1 cursor-default gap-2 rounded-full pr-2.5 pl-3 text-xs font-normal hover:bg-transparent active:bg-transparent"
+            :title="page.title || page.url || t('WebProxy.NewPage')"
+            :aria-pressed="page.id === activePageId"
+            :disabled="navigationDisabled"
+            @click="pageAction(page.id)"
+          >
+            <img v-if="page.favicon" :src="page.favicon" alt="" class="size-4 shrink-0" draggable="false" />
+            <UIcon v-else name="i-lucide-globe" class="size-4 shrink-0 text-muted" aria-hidden="true" />
+            <span class="truncate">{{ page.title || page.url || t("WebProxy.NewPage") }}</span>
+          </UButton>
+          <UButton
+            v-if="page.closable"
+            icon="i-lucide-x"
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            class="mr-1.5 size-5 shrink-0 cursor-default justify-center rounded-full p-0 hover:bg-(--app-hover-strong)"
+            :aria-label="t('WebProxy.ClosePage')"
+            :disabled="navigationDisabled"
+            @click="pageAction(page.id, true)"
+          />
+        </div>
+      </div>
+    </div>
+
+    <div
       ref="toolbarRef"
       data-desktop-drag-region
       class="flex h-[var(--workspace-toolbar-height)] shrink-0 items-center gap-1.5 border-b border-default bg-default px-2"
-      :class="props.macInset ? 'pl-22' : ''"
+      :class="props.macInset && pages.length <= 1 ? 'pl-22' : ''"
     >
       <UButton
         icon="i-lucide-arrow-left"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -605,6 +695,7 @@ defineExpose({ focus, close: closeView });
       />
       <UButton
         icon="i-lucide-arrow-right"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -614,6 +705,7 @@ defineExpose({ focus, close: closeView });
       />
       <UButton
         icon="i-lucide-rotate-cw"
+        class="rounded-full"
         color="neutral"
         variant="ghost"
         size="sm"
@@ -625,6 +717,7 @@ defineExpose({ focus, close: closeView });
       <form class="relative min-w-0 flex-1" @submit.prevent="navigate">
         <UInput
           v-model="addressValue"
+          :ui="{ base: 'rounded-full bg-(--app-selected-soft)/55 ring-0 focus-visible:bg-default' }"
           :icon="props.browsable ? 'i-lucide-globe-2' : 'i-lucide-lock-keyhole'"
           size="sm"
           class="w-full"
@@ -638,7 +731,7 @@ defineExpose({ focus, close: closeView });
         />
         <div
           v-if="autofillPending && !error"
-          class="absolute inset-0 flex min-w-0 items-center gap-2 rounded-md border border-default bg-default px-2 text-xs text-muted"
+          class="absolute inset-0 flex min-w-0 items-center gap-2 rounded-full bg-(--app-selected-soft)/55 px-3 text-xs text-muted"
           data-desktop-drag-region="false"
         >
           <UIcon name="i-lucide-loader-circle" class="size-4 shrink-0 animate-spin motion-reduce:animate-none" />
@@ -680,7 +773,7 @@ defineExpose({ focus, close: closeView });
           color="neutral"
           variant="ghost"
           size="sm"
-          class="size-7 shrink-0 cursor-help justify-center"
+          class="size-7 shrink-0 cursor-help justify-center rounded-full"
           data-testid="web-proxy-session-status"
           :data-status="autofillStatus || 'pending'"
           :aria-label="t('WebProxy.SessionStatus', { status: statusSummary })"
@@ -689,7 +782,7 @@ defineExpose({ focus, close: closeView });
     </div>
 
     <UAlert
-      v-if="navigationError"
+      v-if="navigationError && !error"
       role="alert"
       color="warning"
       variant="subtle"
@@ -710,9 +803,9 @@ defineExpose({ focus, close: closeView });
         class="pointer-events-none absolute inset-0 h-full w-full select-none object-fill"
       />
       <div
-        v-if="error || (autofillPending && !interactivePending && (autofillPreviewFrozen || !viewCreated))"
+        v-if="contentStatusMessage"
         class="web-proxy-login-overlay absolute inset-0 flex flex-col overflow-auto p-6 text-center"
-        :aria-busy="autofillPending && !error"
+        :aria-busy="!error"
       >
         <div
           class="m-auto flex min-w-0 shrink-0 flex-col items-center justify-center gap-4 rounded-xl border border-[var(--app-border)] bg-[var(--app-surface-overlay)] text-sm text-[var(--app-fg)] shadow-[var(--theme-shadow-soft)]"
@@ -730,9 +823,9 @@ defineExpose({ focus, close: closeView });
             class="max-h-[40vh] w-full overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]"
             :class="error ? 'leading-6' : ''"
           >
-            {{ formatMessage(error || autofillMessage) }}
+            {{ formatMessage(contentStatusMessage) }}
           </p>
-          <p v-if="!error" class="text-xs text-muted">
+          <p v-if="autofillPending && !error" class="text-xs text-muted">
             {{ t("WebProxy.WaitedSeconds", { seconds: waitingSeconds }) }}
           </p>
           <p v-if="preview && !error" class="text-xs text-muted">{{ t("WebProxy.SecureLoginPreview") }}</p>
@@ -815,6 +908,36 @@ defineExpose({ focus, close: closeView });
 </template>
 
 <style scoped>
+.web-proxy-tab:not(.is-active, :hover) + .web-proxy-tab:not(.is-active, :hover)::before {
+  content: "";
+  width: 1px;
+  height: 16px;
+  position: absolute;
+  left: -3px;
+  background: var(--app-border-strong);
+}
+
+/* Join the active page to the toolbar without covering adjacent click targets. */
+.web-proxy-tab.is-active::before,
+.web-proxy-tab.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  pointer-events: none;
+  background: radial-gradient(circle at top left, transparent 7.5px, var(--ui-bg) 8px);
+}
+
+.web-proxy-tab.is-active::before {
+  right: 100%;
+}
+
+.web-proxy-tab.is-active::after {
+  left: 100%;
+  transform: scaleX(-1);
+}
+
 .web-proxy-login-overlay {
   background: color-mix(in srgb, var(--workspace-surface-background) 35%, transparent);
 }

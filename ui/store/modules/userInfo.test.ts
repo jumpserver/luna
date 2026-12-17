@@ -58,7 +58,7 @@ const connectionResponse = (command: string, args: any) =>
     ? { status: "success", connection_id: 1, bearer: `token-${args.sessionId}`, profile: { status: 200 } }
     : { status: "success" };
 
-describe.each([true, false])("saved RDP resolution (desktop: %s)", (desktop) => {
+describe.each([true, false])("saved asset connections (desktop: %s)", (desktop) => {
   const selection = () => ({
     protocol: "rdp",
     username: "Administrator",
@@ -77,6 +77,75 @@ describe.each([true, false])("saved RDP resolution (desktop: %s)", (desktop) => 
   afterEach(() => {
     runtime.desktop = true;
     storage.clear();
+  });
+
+  it("clears every saved selection for the active account and keeps login, recent assets and other accounts", async () => {
+    const user = {
+      ...siteUser("account", "https://example.com"),
+      connectionInfo: selection(),
+      connectionInfoMap: {
+        asset: { ...selection(), rememberSecret: true, dynamicPassword: "remembered" },
+        otherOrgAsset: { ...selection(), personalCredentialId: "credential" }
+      },
+      connectionPreferenceMap: { asset: selection() },
+      protocolConnectionPreferenceMap: { ssh: { connectMethod: "web_cli" } },
+      rdpClientOption: { keyboard_layout: "en-us-qwerty" }
+    };
+    const other = { ...user, accountId: "other", userId: "other" };
+    const recentKey = "workspace-recent-connections:https%3A%2F%2Fexample.com:account";
+    const recent = JSON.stringify([{ id: "asset", name: "Server" }]);
+    storage.setItem(recentKey, recent);
+    storage.setItem(
+      "userInfoV2",
+      JSON.stringify({
+        loggedIn: true,
+        currentSite: user.site,
+        currentAccountId: user.accountId,
+        currentUser: user,
+        userMap: { account: user, other },
+        currentConnectionInfoMap: user.connectionInfoMap,
+        currentConnectionPreferenceMap: user.connectionPreferenceMap
+      })
+    );
+    const store = useUserInfoStore();
+    const previousOther = JSON.parse(storage.getItem("userInfoV2")!).userMap.other;
+    expect(store.hasSavedAssetConnections).toBe(true);
+    expect(await store.clearSavedAssetConnections()).toBe(true);
+    expect(store.hasSavedAssetConnections).toBe(false);
+    expect(store.getConnectionInfoForAsset("asset")).toBeNull();
+    expect(store.getConnectionPreferenceForAsset("asset")).toBeNull();
+    expect(store.getConnectionPreferenceForProtocol("ssh")).toBeNull();
+    const saved = JSON.parse(storage.getItem("userInfoV2")!);
+    for (const copy of [saved.userMap.account, saved.currentUser]) {
+      expect(copy.connectionInfo).toEqual({ protocol: "", username: "" });
+      expect(copy.connectionInfoMap).toEqual({});
+      expect(copy.connectionPreferenceMap).toEqual({});
+      expect(copy.protocolConnectionPreferenceMap).toEqual({});
+      expect(copy.bearerToken).toBe(user.bearerToken);
+      expect(copy.rdpClientOption).toEqual(user.rdpClientOption);
+    }
+    expect(saved.currentConnectionInfoMap).toEqual({});
+    expect(saved.currentConnectionPreferenceMap).toEqual({});
+    expect(saved.userMap.other).toEqual(previousOther);
+    expect(saved.loggedIn).toBe(true);
+    expect(storage.getItem(recentKey)).toBe(recent);
+    store.setOrganizations([org]);
+    expect(store.getConnectionInfoForAsset("otherOrgAsset")).toBeNull();
+    store.setUserLoggedIn(false);
+    store.selectAccountForLogin("other");
+    expect(store.hasSavedAssetConnections).toBe(true);
+    store.selectAccountForLogin("account");
+    expect(store.hasSavedAssetConnections).toBe(false);
+  });
+
+  it("does not clear a remembered account when logged out", async () => {
+    const store = useUserInfoStore();
+    store.userMap.account = siteUser("account", "https://example.com");
+    store.selectAccountForLogin("account");
+    store.setConnectionPreferenceForProtocol("ssh", { connectMethod: "web_cli" });
+    expect(store.hasSavedAssetConnections).toBe(true);
+    expect(await store.clearSavedAssetConnections()).toBe(false);
+    expect(store.getConnectionPreferenceForProtocol("ssh")).toEqual({ connectMethod: "web_cli" });
   });
 
   it("keeps resolution for the current attempt without saving it as an asset default", () => {

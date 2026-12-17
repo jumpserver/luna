@@ -4,7 +4,11 @@ import { getAclReviewerGroups, useAclDialog } from "./useAclDialog";
 
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => ({}) }));
 vi.mock("~/utils/clipboard", () => ({ writeClipboardText: vi.fn() }));
-vi.mock("~/utils/faceLive", () => ({}));
+vi.mock("~/utils/faceLive", () => ({
+  buildFaceLivePageUrl: vi.fn(),
+  buildFaceLiveRendererPageUrl: vi.fn(),
+  getOrCreateFaceMonitorToken: vi.fn()
+}));
 afterEach(async () => {
   const dialog = useAclDialog();
   while (dialog.activeGroup.value) await dialog.close(dialog.activeGroup.value);
@@ -37,13 +41,15 @@ it.each(["rejected", "closed"] as const)(
       })
     );
     const dialog = useAclDialog();
-    const connection = dialog.request(token, { assetName: "server", orgId: "org" });
+    const onReviewDeclined = vi.fn();
+    const connection = dialog.request(token, { assetName: "server", orgId: "org", onReviewDeclined });
     await dialog.submit();
     const item = dialog.activeGroup.value!.items[0]!;
     expect(item.status).toBe(status);
     expect(item.detail).toBe(`AclDialog.${status === "rejected" ? "ReviewRejected" : "ReviewClosed"}`);
     expect(getAclReviewerGroups([item])[0]?.label).toBe("审批人 (reviewer)");
     expect(item.settled).not.toBe(true);
+    expect(onReviewDeclined).toHaveBeenCalledOnce();
     await dialog.close();
     expect(await connection).toBeNull();
   }

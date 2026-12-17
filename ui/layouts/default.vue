@@ -1,14 +1,17 @@
 <script lang="ts" setup>
 import type { AssetItem } from "~/types";
+import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import KokoSftpTransferCenter from "#koko/components/FileManagement/SftpTransferCenter.vue";
 import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
 import {
   SettingsAboutPage,
+  SettingsAdvancedPage,
+  SettingsAiPage,
   SettingsAppearancePage,
   SettingsApplicationPage,
   SettingsGeneralPage,
-  SettingsLocalAiPage,
+  SettingsSessionPage,
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
@@ -53,7 +56,9 @@ const { recentConnections } = useRecentConnections();
 const settingsSectionPages = {
   user: SettingsUserPage,
   general: SettingsGeneralPage,
-  "local-ai": SettingsLocalAiPage,
+  advanced: SettingsAdvancedPage,
+  session: SettingsSessionPage,
+  ai: SettingsAiPage,
   shortcuts: SettingsShortcutsPage,
   appearance: SettingsAppearancePage,
   application: SettingsApplicationPage,
@@ -266,7 +271,7 @@ onMounted(() => {
       return desktopInvoke("create_koko_connect_ticket", { ...request });
     }
 
-    const url = `${request.baseUrl.replace(/\/+$/, "")}/koko/api/connect-ticket/`;
+    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
     const response = await fetch(url, {
       method: "POST",
       credentials: "include",

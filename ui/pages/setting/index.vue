@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({
-  redirect: "/setting/general"
+  redirect: "/setting/appearance"
 });
 </script>
 

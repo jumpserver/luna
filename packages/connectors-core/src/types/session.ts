@@ -2,6 +2,8 @@ import type { JmsComponent } from "./component";
 
 export interface ConnectorTerminalProfile {
   protocol?: string;
+  /** Scopes the client's per-asset command history. */
+  assetId?: string;
   assetPlatform?: string;
   assetType?: string;
   assetCategory?: string;

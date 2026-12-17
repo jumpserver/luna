@@ -114,7 +114,7 @@ describe.skipIf(typeof document === "undefined")("Guacamole live connection", ()
     const { client, socket } = connection();
     socket.receive("4.sync,1.1;");
     const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
-    const text = "中文 café";
+    const text = "🌷中文\ncafé 🖥️";
     const encoded = base64(new TextEncoder().encode(text));
     const writer = new Guacamole.StringWriter(client.createClipboardStream("text/plain"));
     writer.sendText(text);

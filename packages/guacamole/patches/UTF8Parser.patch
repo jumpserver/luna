@@ -1,0 +1,18 @@
+--- a/modules/UTF8Parser.js
++++ b/modules/UTF8Parser.js
+@@ -106,8 +106,13 @@
+                 bytesRemaining--;
+ 
+                 // Write codepoint if finished
+-                if (bytesRemaining === 0)
+-                    text += String.fromCharCode(codepoint);
++                if (bytesRemaining === 0) {
++                    // JumpServer: preserve supplementary characters across blob boundaries.
++                    if (codepoint > 0x10FFFF || (codepoint >= 0xD800 && codepoint <= 0xDFFF))
++                        text += '\uFFFD';
++                    else
++                        text += String.fromCodePoint(codepoint);
++                }
+ 
+             }
+ 

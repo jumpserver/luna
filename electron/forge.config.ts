@@ -235,6 +235,7 @@ const config: ForgeConfig = {
       options: {
         bin: executableName,
         categories: ["Development"],
+        mimeType: [`x-scheme-handler/${CLIENT_PROTOCOL}`],
         icon: path.join(iconsRoot, "icon.png")
       }
     }),
@@ -242,6 +243,7 @@ const config: ForgeConfig = {
       options: {
         bin: executableName,
         categories: ["Development"],
+        mimeType: [`x-scheme-handler/${CLIENT_PROTOCOL}`],
         icon: path.join(iconsRoot, "icon.png")
       }
     })
@@ -257,6 +259,11 @@ const config: ForgeConfig = {
         },
         {
           entry: path.join(electronRoot, "src", "preload.ts"),
+          config: path.join(electronRoot, "vite.preload.config.ts"),
+          target: "preload"
+        },
+        {
+          entry: path.join(electronRoot, "src", "replay", "replay-renderer-preload.ts"),
           config: path.join(electronRoot, "vite.preload.config.ts"),
           target: "preload"
         },

@@ -169,9 +169,9 @@ describe("asset tree search", () => {
   const onResults = vi.fn();
   const onError = vi.fn();
 
-  const startSearch = (initialQuery = "production") => {
+  const startSearch = (initialQuery = "production", options?: Parameters<typeof useAssetTreeSearch>[2]) => {
     const query = ref(initialQuery);
-    const search = scope.run(() => useAssetTreeSearch(() => query.value, { onResults, onError }))!;
+    const search = scope.run(() => useAssetTreeSearch(() => query.value, { onResults, onError }, options))!;
     return { query, ...search };
   };
 
@@ -201,9 +201,10 @@ describe("asset tree search", () => {
     expect(getAuthorizedAssets).toHaveBeenCalledExactlyOnceWith(
       {
         search: "production",
+        order: "name",
         limit: 999,
         offset: 0,
-        fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes"
+        fields: "id,name,address,comment,org_id,is_active,platform,category,type,nodes,icon_url"
       },
       undefined
     );
@@ -310,12 +311,56 @@ describe("asset tree search", () => {
     expect(search.nodes.value).toEqual([]);
   });
 
-  it("keeps all parent nodes and connection fields when searching across server pages", async () => {
+  it("cancels pending and in-flight searches while disabled and resumes when re-enabled", async () => {
+    const enabled = ref(true);
+    const firstRequest = Promise.withResolvers<unknown>();
+    getAuthorizedAssets.mockReturnValueOnce(firstRequest.promise);
+    const search = startSearch("production", { enabled: () => enabled.value });
+
+    enabled.value = false;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).not.toHaveBeenCalled();
+    expect(search.loading.value).toBe(false);
+
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledOnce();
+    expect(search.loading.value).toBe(true);
+
+    enabled.value = false;
+    await nextTick();
+    expect(search.loading.value).toBe(false);
+
+    firstRequest.resolve({ results: [{ id: "stale-asset" }], next: "/next" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getAuthorizedAssets).toHaveBeenCalledOnce();
+    expect(search.nodes.value).toEqual([]);
+
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledTimes(2);
+    expect(search.nodes.value).toMatchObject([{ id: "asset-1" }]);
+    expect(search.loading.value).toBe(false);
+
+    enabled.value = false;
+    await nextTick();
+    enabled.value = true;
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenCalledTimes(2);
+    expect(search.nodes.value).toMatchObject([{ id: "asset-1" }]);
+  });
+
+  it("requests and preserves platform icons and connection fields across search pages", async () => {
     const asset = {
       id: "asset-1",
       name: "web-1",
       address: "10.0.0.1",
       comment: "Production web server",
+      icon_url: "/media/img/platform-icons/uploaded.png",
       org_id: "org-1",
       is_active: false,
       platform: { id: 1, name: "Ubuntu" },
@@ -327,7 +372,10 @@ describe("asset tree search", () => {
       ]
     };
     getAuthorizedAssets
-      .mockResolvedValueOnce({ results: [asset], next: "/next" })
+      .mockImplementationOnce(async ({ fields }: { fields: string }) => ({
+        results: [Object.fromEntries(Object.entries(asset).filter(([key]) => fields.split(",").includes(key)))],
+        next: "/next"
+      }))
       .mockResolvedValueOnce({ results: [{ id: "asset-2", name: "web-2" }], next: null });
     const { fetchTree, treeNodeToAsset } = useAssetTree();
     const nodes = await fetchTree("search", undefined, "web");
@@ -342,13 +390,14 @@ describe("asset tree search", () => {
       level: 0,
       isParent: false,
       chkDisabled: true,
-      meta: { data: { nodes: asset.nodes } }
+      meta: { data: { nodes: asset.nodes, icon_url: asset.icon_url } }
     });
     expect(treeNodeToAsset(nodes[0]!)).toMatchObject({
       id: "asset-1",
       name: "web-1",
       address: "10.0.0.1",
       comment: asset.comment,
+      icon_url: asset.icon_url,
       org_id: "org-1",
       isActive: false,
       platform: "Ubuntu",
@@ -370,6 +419,43 @@ describe("asset tree search", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(getAuthorizedAssets).toHaveBeenCalledOnce();
     expect(search.nodes.value).toEqual([]);
+  });
+
+  it("repeats the current search when the sidebar order changes", async () => {
+    const orderBy = ref<"name" | "address">("name");
+    const search = startSearch("web", { orderBy });
+    await vi.advanceTimersByTimeAsync(250);
+    orderBy.value = "address";
+    await nextTick();
+    expect(search.completedQuery.value).toBe("");
+    await vi.advanceTimersByTimeAsync(250);
+    expect(getAuthorizedAssets).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "web", order: "address", offset: 0 }),
+      undefined
+    );
+    expect(search.completedQuery.value).toBe("web");
+  });
+
+  it("requests the selected order for each asset page in both sidebar trees", async () => {
+    const { fetchAuthorizationTreePage, fetchTypeTreePage } = useAssetTree(ref("address"));
+    const parent = { id: "1", name: "Servers", isParent: true };
+    getAssetTree.mockResolvedValue({ results: [] });
+    for (const offset of [0, 100]) {
+      const page = { phase: "assets" as const, assetOffset: offset };
+      await fetchAuthorizationTreePage(parent, page);
+      await fetchTypeTreePage(parent, page);
+      for (const kind of ["authorization", "type"]) {
+        expect(getAssetTree).toHaveBeenCalledWith(
+          kind,
+          expect.objectContaining({
+            asset_order_by: "address",
+            asset_page_size: 100,
+            ...(offset ? { asset_offset: offset } : {})
+          }),
+          undefined
+        );
+      }
+    }
   });
 
   it("loads authorization nodes before the first direct asset page", async () => {

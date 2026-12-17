@@ -12,14 +12,13 @@ const props = withDefaults(
   }>(),
   {
     mode: "route",
-    activeSection: "general"
+    activeSection: "appearance"
   }
 );
 
 const route = useRoute();
 const localePath = useLocalePath();
 const { t } = useI18n();
-const { t: localAiText } = useLocalAiMessages();
 const { isMacOS } = usePlatform();
 const { closeSettings, activeSection: inlineActiveSection } = useSettingsWindow();
 const userInfoStore = useUserInfoStore();
@@ -44,19 +43,10 @@ const sectionDefs = computed(() => {
       key: "general" as const,
       label: t("Common.General"),
       description: t("Setting.GeneralDescription"),
-      icon: "i-lucide-settings-2",
+      icon: "i-lucide-sliders-horizontal",
       routeName: "setting-general",
       desktopOnly: false,
       authenticatedOnly: false
-    },
-    {
-      key: "local-ai" as const,
-      label: localAiText("title"),
-      description: localAiText("hint"),
-      icon: "i-lucide-bot",
-      routeName: "setting-local-ai",
-      desktopOnly: true,
-      authenticatedOnly: true
     },
     {
       key: "appearance" as const,
@@ -66,6 +56,24 @@ const sectionDefs = computed(() => {
       routeName: "setting-appearance",
       desktopOnly: false,
       authenticatedOnly: false
+    },
+    {
+      key: "session" as const,
+      label: t("Setting.SessionSettings"),
+      description: t("Setting.SessionDescription"),
+      icon: "i-lucide-square-terminal",
+      routeName: "setting-session",
+      desktopOnly: false,
+      authenticatedOnly: false
+    },
+    {
+      key: "ai" as const,
+      label: t("Common.AI"),
+      description: t("Setting.AiPreferencesDescription"),
+      icon: "i-lucide-bot",
+      routeName: "setting-ai",
+      desktopOnly: false,
+      authenticatedOnly: true
     },
     {
       key: "shortcuts" as const,
@@ -82,6 +90,15 @@ const sectionDefs = computed(() => {
       description: t("Setting.ApplicationDescription"),
       icon: "i-lucide-panels-top-left",
       routeName: "setting-application",
+      desktopOnly: true,
+      authenticatedOnly: false
+    },
+    {
+      key: "advanced" as const,
+      label: t("Setting.Advanced"),
+      description: t("Setting.AdvancedDescription"),
+      icon: "i-lucide-settings-2",
+      routeName: "setting-advanced",
       desktopOnly: true,
       authenticatedOnly: false
     },
@@ -141,13 +158,13 @@ watch(
   (value) => {
     if (!import.meta.client || value) return;
 
-    if (props.mode === "inline" && ["user", "local-ai"].includes(inlineActiveSection.value)) {
-      inlineActiveSection.value = "general";
+    if (props.mode === "inline" && ["user", "ai"].includes(inlineActiveSection.value)) {
+      inlineActiveSection.value = "appearance";
       return;
     }
 
-    if (props.mode === "route" && /^\/setting\/(?:user|local-ai)(?:\/|$)/.test(route.path)) {
-      void navigateTo(localePath({ name: "setting-general" }), { replace: true });
+    if (props.mode === "route" && /^\/setting\/(?:user|ai)(?:\/|$)/.test(route.path)) {
+      void navigateTo(localePath({ name: "setting-appearance" }), { replace: true });
     }
   },
   { immediate: true }

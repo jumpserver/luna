@@ -2,6 +2,11 @@
   "version": 1,
   "plugins": [
     {
+      "id": "macos.jumpvnc",
+      "name": "jumpvnc",
+      "category": "remotedesktop"
+    },
+    {
       "id": "macos.another-redis",
       "name": "another_redis",
       "category": "databases"
@@ -9,6 +14,11 @@
     {
       "id": "macos.dbx",
       "name": "dbx",
+      "category": "databases"
+    },
+    {
+      "id": "macos.datagrip",
+      "name": "datagrip",
       "category": "databases"
     },
     {
@@ -29,6 +39,11 @@
     {
       "id": "macos.mongo-compass",
       "name": "mongo_compass",
+      "category": "databases"
+    },
+    {
+      "id": "macos.mysql-workbench",
+      "name": "mysql_workbench",
       "category": "databases"
     },
     {

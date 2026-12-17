@@ -4,16 +4,68 @@ const channel = process.argv.find((arg) => arg.startsWith("--web-recording-chann
 const MAX_PENDING_BYTES = 16 << 20;
 let stream: MediaStream;
 let recorder: MediaRecorder;
+let sourceStream: MediaStream;
+let video: HTMLVideoElement;
+let canvas: HTMLCanvasElement;
+let drawTimer: ReturnType<typeof setInterval>;
+let outputPaused = true;
+let captureWidth: number;
+let captureHeight: number;
+
+async function openSource(sourceId: string) {
+  const next = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: {
+      mandatory: {
+        chromeMediaSource: "tab",
+        chromeMediaSourceId: sourceId,
+        minWidth: captureWidth,
+        maxWidth: captureWidth,
+        minHeight: captureHeight,
+        maxHeight: captureHeight,
+        maxFrameRate: 25
+      }
+    } as MediaTrackConstraints
+  });
+  const nextVideo = document.createElement("video");
+  nextVideo.muted = true;
+  nextVideo.srcObject = next;
+  document.body.append(nextVideo);
+  try {
+    await nextVideo.play();
+  } catch (error) {
+    nextVideo.remove();
+    next.getTracks().forEach((track) => track.stop());
+    throw error;
+  }
+  const previous = sourceStream;
+  sourceStream = next;
+  video?.remove();
+  video = nextVideo;
+  previous?.getTracks().forEach((track) => track.stop());
+}
+
+function draw() {
+  const context = canvas.getContext("2d", { alpha: false });
+  context.fillStyle = "black";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  if (outputPaused || !video?.videoWidth) return;
+  const scale = Math.min(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+  const width = video.videoWidth * scale;
+  const height = video.videoHeight * scale;
+  context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+}
 let uploads = Promise.resolve();
 let pendingBytes = 0;
 let sequence = 0;
-let resized = false;
 let failed = false;
 let stopping: Promise<void>;
 
 function fail(error: unknown) {
   if (failed) return;
   failed = true;
+  clearInterval(drawTimer);
+  sourceStream?.getTracks().forEach((track) => track.stop());
   stream?.getTracks().forEach((track) => track.stop());
   void ipcRenderer.invoke(channel, "error", String(error)).catch(() => undefined);
 }
@@ -61,19 +113,31 @@ async function stop() {
       });
     }
     await uploads;
+    clearInterval(drawTimer);
+    sourceStream?.getTracks().forEach((track) => track.stop());
     stream?.getTracks().forEach((track) => track.stop());
   })();
   return stopping;
 }
 
-ipcRenderer.on(channel, async (_event, { id, command, paused }) => {
+ipcRenderer.on(channel, async (_event, { id, command, paused, sourceId }) => {
   try {
     if (command === "pause") {
-      // Disabled video tracks produce black frames, retaining elapsed audit time.
-      // Acknowledge before the main process may insert credentials into the page.
+      outputPaused = paused;
       stream.getVideoTracks().forEach((track) => {
         track.enabled = !paused;
       });
+      draw();
+    } else if (command === "source") {
+      try {
+        await openSource(sourceId);
+      } catch {
+        // The previous stream is still intact. Let the main process check
+        // whether the requested tab disappeared before stopping the encoder.
+        await ipcRenderer.invoke(channel, "source-unavailable", id);
+        return;
+      }
+      draw();
     } else if (command === "stop") await stop();
     else throw new Error("Invalid recorder control");
     await ipcRenderer.invoke(channel, "ack", id);
@@ -87,21 +151,9 @@ async function start() {
     // Source IDs expire; request a fresh one after a capture startup timeout.
     const { sourceId, width, height } = await ipcRenderer.invoke(channel, "bootstrap");
     try {
-      stream = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        // Chromium performs the scaling and letterboxing; no Canvas or pixel IPC.
-        video: {
-          mandatory: {
-            chromeMediaSource: "tab",
-            chromeMediaSourceId: sourceId,
-            minWidth: width,
-            maxWidth: width,
-            minHeight: height,
-            maxHeight: height,
-            maxFrameRate: 25
-          }
-        } as MediaTrackConstraints
-      });
+      captureWidth = width;
+      captureHeight = height;
+      await openSource(sourceId);
       break;
     } catch (error) {
       if (attemptsLeft === 1 || error?.name !== "AbortError" || error.message !== "Timeout starting video source")
@@ -109,6 +161,13 @@ async function start() {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
   }
+  canvas = document.createElement("canvas");
+  document.body.append(canvas);
+  canvas.width = captureWidth;
+  canvas.height = captureHeight;
+  draw();
+  drawTimer = setInterval(draw, 40);
+  stream = canvas.captureStream(25);
   const track = stream.getVideoTracks()[0];
   track.enabled = false;
   track.contentHint = "detail";
@@ -121,14 +180,6 @@ async function start() {
   }
   if (!mimeType) throw new Error("No supported website video encoder");
   const settings = track.getSettings();
-  const video = document.createElement("video");
-  video.muted = true;
-  video.srcObject = stream;
-  video.onresize = () => {
-    if (video.videoWidth && (video.videoWidth !== settings.width || video.videoHeight !== settings.height))
-      resized = true;
-  };
-  await video.play();
   const { paused } = await ipcRenderer.invoke(channel, "ready", {
     format: mimeType.startsWith("video/mp4") ? "mp4" : "webm",
     width: settings.width,
@@ -144,14 +195,15 @@ async function start() {
       return;
     }
     const index = sequence++;
-    const changedSize = resized;
     uploads = uploads.then(async () => {
       const bytes = new Uint8Array(await event.data.arrayBuffer());
-      await ipcRenderer.invoke(channel, "chunk", { sequence: index, resized: changedSize, bytes });
+      await ipcRenderer.invoke(channel, "chunk", { sequence: index, resized: false, bytes });
       pendingBytes -= bytes.length;
     });
     void uploads.catch(fail);
   };
+  outputPaused = paused;
+  draw();
   track.enabled = !paused;
   recorder.start(1000);
   await ipcRenderer.invoke(channel, "started");

@@ -2,9 +2,18 @@ const { pathToFileURL } = require("node:url");
 const { app } = require("electron");
 // Keep the test app alive between the automatic and manual verification cases.
 app.on("window-all-closed", () => {});
+process.on("uncaughtException", (error) => {
+  console.error(error);
+  app.exit(1);
+});
 app.whenReady().then(async () => {
   try {
     const { tsImport } = await import("tsx/esm/api");
+    if (process.argv.includes("popups")) {
+      const { runPopupChecks } = await tsImport("../../web-proxy-popup-check.ts", pathToFileURL(__filename).href);
+      await runPopupChecks();
+      return app.exit(0);
+    }
     if (process.argv.includes("recording")) {
       const { runRecordingChecks } = await tsImport("../../web-recording-check.ts", pathToFileURL(__filename).href);
       await runRecordingChecks();

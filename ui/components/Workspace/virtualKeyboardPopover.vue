@@ -138,7 +138,7 @@ function movePanelWithKeyboard(event: KeyboardEvent) {
 
 const activePane = computed(() => activeTab.value?.panes.find((pane) => pane.id === activePaneId.value));
 const terminalProtocols = new Set(["ssh", "telnet", "kubernetes", "k8s", "local-shell"]);
-const windowsProtocols = new Set(["rdp", "vnc"]);
+const windowsProtocols = new Set(["rdp", "vnc", "svnc"]);
 const isWindowsSession = computed(() => windowsProtocols.has(activePane.value?.protocol.toLowerCase() || ""));
 const keyboardLayout = computed(() =>
   isWindowsSession.value ? getLionWorkspaceSession(activePane.value?.id || "")?.keyboardLayout.value : undefined

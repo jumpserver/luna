@@ -7,6 +7,7 @@ const props = withDefaults(
     protocol: string;
     component?: string;
     connectMethod?: string;
+    defaultBackspaceAsCtrlH?: boolean;
     hasXPack?: boolean;
     appletClientEnabled?: boolean;
     connectionTokenReusable?: boolean;
@@ -88,7 +89,7 @@ const selectedCharset = computed<CharsetType>({
   set: (value) => updateConnectOption("charset", value || "default")
 });
 const selectedBackspaceAsCtrlH = computed<boolean>({
-  get: () => !!connectOptions.value.backspaceAsCtrlH,
+  get: () => connectOptions.value.backspaceAsCtrlH ?? props.defaultBackspaceAsCtrlH,
   set: (value) => updateConnectOption("backspaceAsCtrlH", !!value)
 });
 const selectedDisableAutoHash = computed<boolean>({
@@ -111,9 +112,10 @@ const selectedRemoteMicrophone = computed<boolean>({
   get: () => !!connectOptions.value.remote_microphone,
   set: (value) => updateConnectOption("remote_microphone", !!value)
 });
+const reuseKey = computed(() => (props.protocol === "svnc" ? "svnc_file_reusable" : "reusable"));
 const selectedReusable = computed<boolean>({
-  get: () => !!connectOptions.value.reusable,
-  set: (value) => updateConnectOption("reusable", !!value)
+  get: () => !!connectOptions.value[reuseKey.value],
+  set: (value) => updateConnectOption(reuseKey.value, !!value)
 });
 const selectedTokenReusable = computed<boolean>({
   get: () => !!connectOptions.value.token_reusable,
@@ -264,7 +266,7 @@ function onAdvancedFoldLeave(el: Element) {
           </UFormField>
           <UFormField
             v-if="flags.reusable"
-            :label="t('Setting.RdpFileReusable')"
+            :label="props.protocol === 'svnc' ? t('Setting.SvncFileReusable') : t('Setting.RdpFileReusable')"
             :description="t('ConnectionGuide.ReusableHint')"
             :ui="{ ...formFieldUi, root: 'items-center', container: 'mt-0 shrink-0' }"
             orientation="horizontal"

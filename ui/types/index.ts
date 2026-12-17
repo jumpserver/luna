@@ -2,6 +2,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import type { LangType } from "../../i18n/language";
 
 export type ActionType = "action" | "select";
+export type AssetTreeOrder = "name" | "address";
 export type SortType = "name" | "-name" | "-date_updated" | "date_updated";
 export type ThemeType = "light" | "dark" | "withSystem" | "";
 export type ThemePresetId =
@@ -289,6 +290,7 @@ interface AssetTreeChoice {
 }
 
 interface AssetTreeNodeData {
+  icon_url?: string;
   id?: string;
   org_id?: string;
   name?: string;
@@ -406,6 +408,7 @@ export interface PersonalAssetCredential {
 }
 
 export interface RawAssetData {
+  icon_url?: string;
   id: string;
   name?: string;
   address?: string;
@@ -430,6 +433,7 @@ export interface RawAssetData {
 export type AssetDetailField = string | { name?: string; value?: string; label?: string };
 
 export interface AssetDetail {
+  icon_url?: string;
   id?: string;
   name?: string;
   address?: string;
@@ -465,6 +469,7 @@ export interface AssetDetail {
 }
 
 export interface AssetItem {
+  icon_url?: string;
   id: string;
   name: string;
   address: string;
@@ -550,6 +555,7 @@ export interface RdpGraphics {
   appletConnectMethod?: string;
   virtualappConnectMethod?: string;
   reusable?: boolean;
+  svnc_file_reusable?: boolean;
   token_reusable?: boolean;
   remote_microphone?: boolean;
   rdp_connection_speed?: "auto" | "low_speed_broadband" | "high_speed_broadband";

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   assign: vi.fn(),
   getLocalClientUrl: vi.fn(),
   getRdpFile: vi.fn(),
+  getSvncFile: vi.fn(),
   getLunaPreferences: vi.fn(),
   updateLunaPreferences: vi.fn(),
   getPublicSettings: vi.fn(),
@@ -46,6 +47,7 @@ vi.mock("~/composables/useApiRequest", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/composables/useApiRequest")>()),
   getAssetDetailRequest: mocks.getAssetDetail,
   getConnectionRdpFile: mocks.getRdpFile,
+  getConnectionSvncFile: mocks.getSvncFile,
   getLunaPreferences: mocks.getLunaPreferences,
   updateLunaPreferences: mocks.updateLunaPreferences,
   getPublicSettings: mocks.getPublicSettings,
@@ -743,7 +745,7 @@ describe("opening assets in local applications", () => {
     expect(mocks.assign).toHaveBeenCalledExactlyOnceWith(url);
   });
 
-  describe("RDP file downloads", () => {
+  describe("connection file downloads", () => {
     const content = "full address:s:rdp.example\r\nusername:s:用户\r\n";
     const rdpMethod = { ...method, value: "mstsc", component: "razor" };
     const link = { href: "", download: "", click: vi.fn() };
@@ -765,14 +767,15 @@ describe("opening assets in local applications", () => {
       connectMethod = "mstsc",
       protocol = "rdp",
       appletConnectMethod?: string,
-      resolution: string | null = "1600x900"
+      resolution: string | null = "1600x900",
+      svncReusable?: boolean
     ) {
       const ready = vi.fn();
       const failed = vi.fn();
       await useAssetAction().handleAssetConnection("Administrator", "asset", protocol, [], undefined, {
         accountId: "account",
         connectMethod,
-        downloadRdp: true,
+        downloadFile: true,
         orgId: "asset-org",
         connectOptions: {
           appletConnectMethod,
@@ -780,6 +783,7 @@ describe("opening assets in local applications", () => {
           rdp_client_option: ["full_screen", "drives_redirect"],
           remote_microphone: true,
           reusable: true,
+          svnc_file_reusable: svncReusable,
           rdp_connection_speed: "low_speed_broadband",
           rdp_security: "tls"
         },
@@ -923,6 +927,48 @@ describe("opening assets in local applications", () => {
         expect(mocks.store.setConnectionPreferenceForAsset).not.toHaveBeenCalled();
       }
     );
+
+    it.each([false, true])("downloads SVNC through NEC without using RDP settings (desktop=%s)", async (desktop) => {
+      vi.stubGlobal("isDesktopRuntime", () => desktop);
+      const svnc = { ...method, value: "svnc_client", component: "nec" };
+      vi.stubGlobal("useConnectMethods", () => ({
+        fetchConnectMethods: async () => ({ svnc: [svnc] }),
+        getMethodsForProtocol: async () => [svnc]
+      }));
+      mocks.getSvncFile.mockResolvedValue("svnc-content");
+      mocks.saveDialog.mockResolvedValue("/tmp/test.svnc");
+      const { failed } = await download("svnc_client", "svnc", undefined, null, desktop || undefined);
+      expect(failed).not.toHaveBeenCalled();
+      expect(mocks.createToken.mock.calls[0]![0].connect_options).not.toHaveProperty("svnc_file_reusable");
+      expect(mocks.getSvncFile).toHaveBeenCalledWith("id", desktop, "asset-org");
+      expect(mocks.getRdpFile).not.toHaveBeenCalled();
+      expect(mocks.getLocalClientUrl).not.toHaveBeenCalled();
+      expect(mocks.invoke).not.toHaveBeenCalled();
+      expect(mocks.store.setConnectionPreferenceForAsset).not.toHaveBeenCalled();
+      if (desktop) {
+        expect(mocks.saveDialog).toHaveBeenCalledWith({
+          defaultPath: "asset.svnc",
+          filters: [{ name: "SVNC", extensions: ["svnc"] }]
+        });
+        expect(mocks.writeFile).toHaveBeenCalledWith("/tmp/test.svnc", new TextEncoder().encode("svnc-content"));
+      } else {
+        expect(link.download).toBe("asset.svnc");
+        expect(link.click).toHaveBeenCalledOnce();
+        expect((vi.mocked(URL.createObjectURL).mock.calls[0]![0] as Blob).type).toBe("application/x-svnc");
+      }
+    });
+
+    it("does not issue an SVNC file if the user cancels approval", async () => {
+      const svnc = { ...method, value: "svnc_client", component: "nec" };
+      vi.stubGlobal("useConnectMethods", () => ({
+        fetchConnectMethods: async () => ({ svnc: [svnc] }),
+        getMethodsForProtocol: async () => [svnc]
+      }));
+      mocks.createToken.mockResolvedValue(null);
+      const { failed } = await download("svnc_client", "svnc");
+      expect(failed).toHaveBeenCalledOnce();
+      expect(mocks.getSvncFile).not.toHaveBeenCalled();
+    });
 
     it("does not download when connection approval is cancelled", async () => {
       mocks.createToken.mockResolvedValue(null);

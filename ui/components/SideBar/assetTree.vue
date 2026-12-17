@@ -53,9 +53,12 @@ const userInfoStore = useUserInfoStore();
 const { currentAccountId, currentSite, currentUser, loggedIn, orgId } = storeToRefs(userInfoStore);
 const sessionReady = useClientSessionReady(() => currentAccountId.value);
 const assetAccessReady = computed(() => loggedIn.value && sessionReady.value);
-const treeContext = computed(() => JSON.stringify([currentAccountId.value, currentSite.value, orgId.value]));
+const { assetTreeOrder } = useSettingManager();
+const treeContext = computed(() =>
+  JSON.stringify([currentAccountId.value, currentSite.value, orgId.value, assetTreeOrder.value])
+);
 const { fetchAuthorizationTreeMetrics, fetchAuthorizationTreePage, fetchTree, fetchTypeTreePage, treeNodeToAsset } =
-  useAssetTree();
+  useAssetTree(assetTreeOrder);
 const {
   clearRecentConnections,
   recentConnections,
@@ -157,6 +160,7 @@ const assetItemToTreeNode = (asset: AssetItem, level: number): AssetTreeNode => 
       address: asset.address,
       org_id: asset.org_id,
       platform: asset.platform,
+      icon_url: asset.icon_url,
       zone: asset.zone,
       category: asset.category,
       type: asset.type,
@@ -744,19 +748,23 @@ const {
   nodes: searchNodes,
   loading: searchLoading,
   completedQuery: completedSearchQuery
-} = useAssetTreeSearch(() => props.search, {
-  onResults(query, nodes) {
-    reportWorkspaceSearchResults(query, collectAssetCandidates(nodes));
-    respondToWorkspaceUiCommand();
-  },
-  onError(query, error) {
-    reportError(error);
-    const command = workspaceUiCommand.value;
-    if (command?.status === "pending" && command.type === "set-search" && command.query === query) {
-      rejectWorkspaceUiCommand(command.id, "search_failed", error instanceof Error ? error.message : String(error));
+} = useAssetTreeSearch(
+  () => props.search,
+  {
+    onResults(query, nodes) {
+      reportWorkspaceSearchResults(query, collectAssetCandidates(nodes));
+      respondToWorkspaceUiCommand();
+    },
+    onError(query, error) {
+      reportError(error);
+      const command = workspaceUiCommand.value;
+      if (command?.status === "pending" && command.type === "set-search" && command.query === query) {
+        rejectWorkspaceUiCommand(command.id, "search_failed", error instanceof Error ? error.message : String(error));
+      }
     }
-  }
-});
+  },
+  { orderBy: assetTreeOrder }
+);
 
 function respondToWorkspaceUiCommand() {
   const command = workspaceUiCommand.value;
@@ -860,13 +868,13 @@ defineExpose({
   >
     <div
       v-if="!loggedIn"
-      class="grid min-h-0 flex-1 place-items-center px-2.5 text-xs text-gray-500 dark:text-gray-400"
+      class="grid min-h-0 flex-1 place-items-center px-2.5 text-(length:--app-ui-font-sm) text-gray-500 dark:text-gray-400"
     >
       {{ t("Common.LoginFirst") }}
     </div>
 
     <template v-else-if="search.trim()">
-      <div class="flex h-7 shrink-0 items-center px-2.5 text-xs text-(--app-muted)">
+      <div class="flex min-h-7 shrink-0 items-center px-2.5 text-(length:--app-ui-font-sm) text-(--app-muted)">
         <span class="truncate">{{ t("AddSession.SearchResults") }}</span>
       </div>
       <div class="sidebar-tree-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto py-0">
@@ -914,7 +922,10 @@ defineExpose({
             <span class="min-w-0 flex-1 truncate">{{ activeTree.label }}</span>
           </button>
           <div v-else class="min-w-0 flex-1" />
-          <div v-if="batchMode" class="flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+          <div
+            v-if="batchMode"
+            class="flex items-center gap-1 text-(length:--app-ui-font-xs) text-gray-500 dark:text-gray-400"
+          >
             <UIcon v-if="batchCheckPending" name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
             <span class="hidden sm:inline" aria-live="polite">
               {{ t("Tree.SelectedCount", { count: checkedCount }) }}

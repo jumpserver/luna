@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { ChenPlanNode } from "~/chen/types/plan";
 import {
+  chenPlanFactLabelKey,
   chenPlanFormatEstimated,
   chenPlanNodeIcon,
   chenPlanNodeKeyFacts
@@ -26,6 +27,10 @@ const objectName = computed(() => props.node.relation || props.node.table);
 const keyFacts = computed(() => chenPlanNodeKeyFacts(props.node));
 const estimatedRows = computed(() => chenPlanFormatEstimated(props.node.rows) ?? "—");
 const estimatedCost = computed(() => chenPlanFormatEstimated(props.node.cost) ?? "—");
+const factLabel = (key: string) => {
+  const translationKey = chenPlanFactLabelKey(key);
+  return translationKey ? t(translationKey) : key;
+};
 </script>
 
 <template>
@@ -72,9 +77,9 @@ const estimatedCost = computed(() => chenPlanFormatEstimated(props.node.cost) ??
             v-for="fact in keyFacts"
             :key="fact.key"
             class="max-w-full truncate"
-            :title="`${fact.key}: ${fact.value}`"
+            :title="`${factLabel(fact.key)}: ${fact.value}`"
           >
-            {{ fact.key }}: {{ fact.value }}
+            {{ factLabel(fact.key) }}: {{ fact.value }}
           </span>
         </span>
       </button>

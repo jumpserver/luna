@@ -82,9 +82,9 @@ function confirmDelete() {
           <table class="w-full table-fixed text-left text-sm">
             <thead class="sticky top-0 bg-elevated text-muted">
               <tr>
-                <th class="w-36 px-3 py-2 font-medium">{{ t("Chen.Name") }}</th>
+                <th class="w-[45%] px-3 py-2 font-medium">{{ t("Chen.Name") }}</th>
                 <th class="px-3 py-2 font-medium">{{ t("Chen.Content") }}</th>
-                <th class="w-36 px-3 py-2" />
+                <th class="w-20 px-3 py-2" />
               </tr>
             </thead>
             <tbody class="divide-y divide-default">
@@ -97,24 +97,28 @@ function confirmDelete() {
                 </td>
                 <td class="px-3 py-2">
                   <div class="flex justify-end gap-1">
-                    <UButton
-                      size="xs"
-                      variant="ghost"
-                      :disabled="insertDisabled || Boolean(deletingId)"
-                      @click="emit('insert', snippet)"
-                    >
-                      {{ t("Chen.Insert") }}
-                    </UButton>
-                    <UButton
-                      size="xs"
-                      color="error"
-                      variant="ghost"
-                      :loading="deletingId === snippet.id"
-                      :disabled="Boolean(deletingId)"
-                      @click="requestDelete(snippet)"
-                    >
-                      {{ t("Chen.Delete") }}
-                    </UButton>
+                    <UTooltip :text="t('Chen.Insert')">
+                      <UButton
+                        size="xs"
+                        variant="ghost"
+                        icon="i-lucide-text-cursor-input"
+                        :aria-label="t('Chen.Insert')"
+                        :disabled="insertDisabled || Boolean(deletingId)"
+                        @click="emit('insert', snippet)"
+                      />
+                    </UTooltip>
+                    <UTooltip :text="t('Chen.Delete')">
+                      <UButton
+                        size="xs"
+                        color="error"
+                        variant="ghost"
+                        icon="i-lucide-trash-2"
+                        :aria-label="t('Chen.Delete')"
+                        :loading="deletingId === snippet.id"
+                        :disabled="Boolean(deletingId)"
+                        @click="requestDelete(snippet)"
+                      />
+                    </UTooltip>
                   </div>
                 </td>
               </tr>

@@ -24,6 +24,7 @@ export {
   unregisterKokoTerminalDataSender,
   unregisterLocalShellTerminalSession
 } from "./composables/useTerminalSessionRegistry";
+export { createTerminalCopyInterruptHandler, KeyboardKey } from "./constants/keyboard";
 export * from "./host";
 export { useKokoConnectionStore } from "./stores/connection";
 export type { ShareUserOptions } from "./types/session";

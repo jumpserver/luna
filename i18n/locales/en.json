@@ -10,6 +10,8 @@
     "Task": "Task ID: {id}"
   },
   "Monitor": {
+    "Pause": "Pause",
+    "Resume": "Recovery",
     "Unavailable": "This session has ended or cannot be monitored.",
     "PauseSent": "Pause task has been sent",
     "ResumeSent": "Resume task has been sent"
@@ -24,6 +26,7 @@
     "Play": "Play",
     "Pause": "Pause",
     "Restart": "Restart",
+    "Markers": "Recording markers",
     "HistoryCommands": "History commands",
     "Playlist": "Playlist",
     "SearchCommands": "Search commands...",
@@ -910,7 +913,7 @@
     "OutputTitle": "Output directory",
     "OutputHint": "Generated MP4 files will be written to this directory.",
     "OutputDirectory": "Output directory",
-    "OutputDirPlaceholder": "No output directory selected",
+    "OutputDirPlaceholder": "Choose a folder for MP4 files",
     "SelectOutputDir": "Select output directory",
     "Start": "Start transcoding",
     "Running": "Transcoding",
@@ -930,8 +933,8 @@
     "CompletedSummaryWithErrors": "{success} succeeded, {failed} failed",
     "StartFailed": "Failed to start transcoding",
     "SelectArchivesFirst": "Select replay archives first",
-    "SelectOutputDirFirst": "Output directory not set. Go to settings now?",
-    "OutputDirRequired": "Please select an output directory",
+    "SelectOutputDirFirst": "Confirm the folder where MP4 files will be saved.",
+    "OutputDirRequired": "Select the MP4 output folder",
     "SelectArchivesFailed": "Failed to select replay archives",
     "SelectOutputDirFailed": "Failed to select output directory",
     "StatusPending": "Pending",
@@ -971,7 +974,10 @@
     "PowerFull": "Full speed (all CPUs)",
     "PowerFast": "Fast (3/4 CPU)",
     "PowerMedium": "Medium (1/2 CPU)",
-    "PowerLow": "Low (1/4 CPU)"
+    "PowerLow": "Low (1/4 CPU)",
+    "SelectAndStart": "Choose folder and start",
+    "ConfirmAndStart": "Confirm folder and start",
+    "OutputDirUnavailable": "Cannot save MP4 files here. Choose another folder."
   },
   "AssetCard": {
     "Organization": "Organization",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "Full history",
     "TourHistoryDescription": "This panel shows the current turn. History opens the full thread.",
     "TourCloseTitle": "Close",
-    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again."
+    "TourCloseDescription": "Close this panel anytime. Press {shortcut} to open it again.",
+    "AskCommand": "Ask AI: {question}",
+    "SuggestionFailed": "Could not get suggestions. Press {shortcut} to retry.",
+    "NoSuggestions": "No command suggestions.",
+    "AskSelection": "Ask AI",
+    "ExplainOutput": "What does this terminal output mean, and how can I troubleshoot it?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "Protocol",
     "ConnectMethod": "Connect Method",
     "OptionalAccount": "Account",
-    "CurrentOnline": "Current online: {count}"
+    "CurrentOnline": "Current online: {count}",
+    "DownloadSvncFile": "Download SVNC file"
   },
   "Layout": {
     "Grid": "Grid View",
@@ -1268,7 +1280,9 @@
     "Connected": "Connected",
     "OpenAgain": "Open again",
     "BackToForm": "Back to form",
-    "StartFaceVerify": "Start verification"
+    "StartFaceVerify": "Start verification",
+    "DownloadJumpVncViewer": "Download JumpVNC Viewer",
+    "DownloadJumpServerClient": "Download JumpServer Client"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Both OceanBase tenant modes connect to Magnus over MySQL. When configuring DBX manually for an Oracle tenant, select OceanBase Oracle Mode and install its driver. The generic MySQL driver cannot read Oracle metadata.",
@@ -1379,8 +1393,8 @@
     "SearchPlaceholder": "Search settings",
     "NoSearchResults": "No matching settings",
     "UserDescription": "User profile, security status, and site accounts.",
-    "GeneralDescription": "Language and connection defaults.",
-    "AppearanceDescription": "Theme, colors, fonts, and editor appearance.",
+    "AdvancedDescription": "Recording encoder and client debug logs.",
+    "AppearanceDescription": "Themes, colors, and fonts.",
     "ThemeModeDescription": "Follow the system or always use a light or dark appearance.",
     "ThemePalette": "Theme styles",
     "ThemePaletteDescription": "Choose the interface style and accent color used by light and dark modes.",
@@ -1446,15 +1460,20 @@
     "TerminalBackspace": "Terminal Backspace As Ctrl + H",
     "TerminalBackspaceDescription": "Choose whether Backspace sends Ctrl + H in command-line terminal sessions.",
     "TerminalRightClickPaste": "Right-click quick paste",
-    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu.",
-    "TerminalCommandSuggestions": "Terminal command suggestions",
+    "TerminalRightClickPasteDescription": "Paste clipboard contents when right-clicking in command-line terminals. Ctrl+right-click still opens the menu. Turn this off to ask AI about selected terminal text.",
+    "CompletionSources": "Completion sources",
+    "CompletionDisplay": "Display mode",
+    "CompletionInline": "Inline completion",
+    "CompletionList": "Suggestion list",
+    "TerminalCommandSuggestions": "Command completion",
+    "DisableCompletionForSession": "Disable completion for this session",
     "TerminalCommandSuggestionsDescription": "Show local command catalog and history suggestions while typing in remote terminals.",
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
     "TerminalCommandHistoryCleared": "Terminal command history cleared",
     "Resolution": "Resolution",
     "ResolutionDescription": "Changes sync as the default resolution in Advanced options for future Windows connections. A selection in an individual connection applies only to that connection and does not change this setting.",
-    "ConnectionResolutionDescription": "Applies only to this connection and does not change the general setting.",
+    "ConnectionResolutionDescription": "Applies only to this connection. Your default resolution stays the same.",
     "RdpColorQuality": "RDP color quality",
     "RdpColorQuality8": "8-bit",
     "RdpColorQuality16": "16-bit",
@@ -1552,7 +1571,29 @@
     "TerminalSettingsDescription": "Configure the terminal window JumpServer should use before opening SSH or Telnet sessions.",
     "TerminalProgramDescription": "Choose which terminal program JumpServer should use for character-based sessions. If needed, configure the executable path on the selected item.",
     "SshTerminalDescription": "Select which terminal host should open SSH sessions.",
-    "TelnetTerminalDescription": "Select which terminal host should open Telnet sessions."
+    "TelnetTerminalDescription": "Select which terminal host should open Telnet sessions.",
+    "SessionSettings": "Connections",
+    "SessionDescription": "Defaults for terminal and remote desktop sessions.",
+    "LocalRdpClient": "Local RDP client",
+    "Advanced": "Advanced",
+    "AiPreferencesDescription": "Manage AI on this device and defaults for new sessions.",
+    "AiDeviceEnabled": "Use the AI assistant on this device",
+    "AiTerminalCompletion": "Terminal AI completion",
+    "AiTerminalCompletionHint": "Show Ask AI in terminal command completions. Selecting it requests suggestions from the server.",
+    "AiDefaultApproval": "Default approval mode",
+    "AiDefaultApprovalHint": "Applies to new terminal and file AI sessions. You can override it in the session panel.",
+    "AiDefaultExecution": "Default terminal execution mode",
+    "AiDefaultExecutionHint": "Applies to new terminal connections. Unsupported modes fall back to Auto.",
+    "SvncFileReusable": "Reusable SVNC file",
+    "GeneralDescription": "Choose the interface language and customize the sidebar.",
+    "Sidebar": "Sidebar",
+    "AssetTreeOrder": "Sort assets by",
+    "ShowAssetAddress": "Show addresses after asset names",
+    "AssetConnectionRecords": "Saved asset connections",
+    "AssetConnectionRecordsDescription": "Clear auto-connect settings, asset passwords and connection preferences saved on this device.",
+    "ClearAssetConnections": "Clear saved asset connections?",
+    "ClearAssetConnectionsConfirm": "This clears saved account choices, passwords, protocols and connection methods for your current account across all organizations. Recent connections, open sessions and personal credentials on the server are unaffected.",
+    "AssetConnectionsCleared": "Saved asset connections cleared"
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "No database application configured or found. Please set the executable path in Settings.",
     "RdpAppFailed": "Failed to start the RDP application.",
     "VncAppFailed": "Failed to start the VNC application.",
-    "DbAppFailed": "Failed to start the database application."
+    "DbAppFailed": "Failed to start the database application.",
+    "DownloadSvncFailed": "Failed to download SVNC file"
   },
   "AclDialog": {
     "ReviewPartialResult": "{approved} tickets approved, {declined} not approved. Assets in unapproved tickets will be skipped.",
@@ -1918,8 +1960,7 @@
       "downloadProgress": "Download {name}: {size} {percent}%",
       "uploadProgress": "Upload {name}: {size} {percent}% [{progress}]",
       "uploadTitle": "Upload file",
-      "uploadTips": "Select a file to upload",
-      "uploadComplete": "Upload complete",
+      "uploadTips": "Drag a file here, or click to select",
       "downloaded": "Downloaded",
       "transferComplete": "File transfer complete",
       "transferSizeExceeded": "Transfer size limit exceeded",
@@ -1971,7 +2012,12 @@
       "noActiveTerminal": "No active terminal is available",
       "commandSuggestions": "Command suggestions",
       "commandSuggestionHistory": "History",
-      "commandSuggestionCatalog": "Catalog"
+      "commandSuggestionCatalog": "Catalog",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ accept · {word} next word · ↑↓ select · Esc close",
+      "historySearch": "Search Command History",
+      "historySearchPlaceholder": "Search history and scripts",
+      "historySearchEmpty": "No matching commands"
     },
     "drawer": {
       "general": "General",
@@ -2399,7 +2445,20 @@
     "factIndexCondition": "Index condition",
     "factFilter": "Filter",
     "factOutput": "Output",
-    "factStartupCost": "Startup cost"
+    "factStartupCost": "Startup cost",
+    "summary": "Summary",
+    "database": "Database",
+    "version": "Version",
+    "nodes": "Nodes",
+    "rawFormat": "Raw format",
+    "rawTruncated": "Raw plan truncated",
+    "step": "Step",
+    "operation": "Operation",
+    "object": "Object",
+    "keyDetail": "Key detail",
+    "noDetails": "No additional node details",
+    "costMeaning": "Cost meaning",
+    "mixedCostMeaning": "Cost meaning varies by node"
   },
   "Chen": {
     "GoBrowseLastHint": "Count rows first. Unavailable when the total is unknown or the last page exceeds the server limit.",
@@ -2638,6 +2697,10 @@
     "CloseLogConsole": "Close Log Console",
     "NoSessionLogs": "No logs in this database session.",
     "SaveSql": "Save SQL",
+    "ShareSqlWithEveryone": "Share with everyone",
+    "ReplaceSql": "Replace",
+    "ReplaceSqlConfirm": "You already have a saved SQL named {name}. Replace its content with the SQL in the editor?",
+    "SaveSqlNameConflict": "You already have a saved script named {name} for another type. Use a different name.",
     "SelectSql": "Select SQL",
     "NoSavedSql": "No saved SQL.",
     "Content": "Content",
@@ -2844,6 +2907,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Enter part of a table or view name to search.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3108,7 +3172,7 @@
     "GoWriteOutcome_rolled_back": "Rolled back; edits retained.",
     "GoWriteOutcome_unknown": "Save outcome unknown. Verify the data before proceeding.",
     "GoWriteRefreshRequired": "This snapshot cannot be saved again. Verify data, discard drafts and refresh. Explicitly resolve any outer transaction first.",
-    "GoWriteCellHint": "Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
+    "GoWriteCellHint": "Ctrl+Enter stages the change. Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
     "GoWriteStage": "Stage change",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
@@ -3670,7 +3734,8 @@
       "newSession": "New connection",
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
-      "lockClient": "Lock client"
+      "lockClient": "Lock client",
+      "terminalHistorySearch": "Search command history"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",

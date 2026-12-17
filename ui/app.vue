@@ -20,6 +20,11 @@ const ManagedApp = defineAsyncComponent(() => import("~/components/ManagedApp.vu
     <SingleAppShell v-if="single" />
     <WebSessionLockGuard v-else>
       <ManagedApp />
+      <template #token-entry>
+        <UApp>
+          <NuxtLayout><NuxtPage /></NuxtLayout>
+        </UApp>
+      </template>
     </WebSessionLockGuard>
   </ClientLockGuard>
 </template>

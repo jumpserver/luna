@@ -63,7 +63,7 @@ const activeCategory = computed(() => categories.value.find((category) => catego
         variant="ghost"
         size="xs"
         class="h-8 w-full justify-start"
-        :class="selectedCategory === category.value ? 'bg-(--app-selected-soft) text-highlighted' : 'text-muted'"
+        :class="selectedCategory === category.value ? 'bg-(--app-state-hover-strong) text-highlighted' : 'text-muted'"
         :aria-current="selectedCategory === category.value ? 'page' : undefined"
         @click="selectedCategory = category.value"
       >

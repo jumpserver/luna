@@ -2,6 +2,11 @@
   "version": 1,
   "plugins": [
     {
+      "id": "windows.jumpvnc",
+      "name": "jumpvnc",
+      "category": "remotedesktop"
+    },
+    {
       "id": "windows.another-redis",
       "name": "another_redis",
       "category": "databases"
@@ -64,6 +69,11 @@
     {
       "id": "windows.ssms17",
       "name": "ssms17",
+      "category": "databases"
+    },
+    {
+      "id": "windows.ssms19",
+      "name": "ssms19",
       "category": "databases"
     },
     {

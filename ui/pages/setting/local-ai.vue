@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import LocalCodexSettings from "~/components/Settings/localCodex.vue";
+definePageMeta({
+  redirect: "/setting/ai"
+});
 </script>
 
 <template>
-  <LocalCodexSettings />
+  <div>
+    <h1>{{ $t("Common.Settings") }}</h1>
+  </div>
 </template>

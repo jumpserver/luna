@@ -78,6 +78,7 @@
   "KeyboardUsEnglishQwerty": "美式英语 (QWERTY)",
   "KeyboardSpanishQwerty": "西班牙语 (QWERTY)",
   "KeyboardFrenchAzerty": "法语 (AZERTY)",
+  "KeyboardBelgianFrenchAzerty": "比利时法语 (AZERTY)",
   "KeyboardItalianQwerty": "意大利语 (QWERTY)",
   "KeyboardDutchQwerty": "荷兰语 (QWERTY)",
   "KeyboardRussianQwerty": "俄语 (QWERTY)",
@@ -110,5 +111,10 @@
   "OnlineUser": "在线用户",
   "Clipboard": "剪贴板",
   "ShowRemoteClip": "显示远程剪贴板",
-  "AutoPasteOnClick": "点击时自动粘贴"
+  "AutoPasteOnClick": "点击时自动粘贴",
+  "FileUploadPermissionDenied": "上传失败，目标目录无写入权限，请检查服务端文件传输设置。",
+  "FileUploadDirectoryNotFound": "上传失败，目标目录不存在。",
+  "FileUploadFailedRetry": "文件上传失败，请稍后重试。",
+  "FileListUnavailable": "无法查看文件列表",
+  "FileListWriteOnlyHint": "如果目录为只写，仍可直接上传文件。"
 }

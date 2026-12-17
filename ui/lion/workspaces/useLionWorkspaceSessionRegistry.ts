@@ -1,10 +1,14 @@
 import type { FileTransferTask, SessionShareAdapter } from "@jumpserver/connectors-core";
 import type { ComputedRef, Ref } from "vue";
 
+import type { DirectoryState } from "@/lion/hooks/useGuacamoleClient";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
+import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
+import { sftpTransferEndpointUnavailableError } from "#koko/composables/sftp/file-manager/transfer-center/useSftpTransferCenterSelectors";
 
 export interface LionWorkspaceSessionController {
   actionPermission: Ref<Record<string, any>>;
+  disconnected: ComputedRef<boolean>;
   autoFit: Ref<boolean>;
   clipboardDraft: Ref<string>;
   clipboardPasteTextLimit: ComputedRef<number | undefined>;
@@ -12,7 +16,7 @@ export interface LionWorkspaceSessionController {
   currentFolderFiles: Ref<any[]>;
   displayUploadingFiles: Ref<LionUploadFileInfo[]>;
   driverName: Ref<string>;
-  fileSystemLoading: Ref<boolean>;
+  directoryState: Ref<DirectoryState>;
   fitPercentage: ComputedRef<number>;
   hasClipboardPermission: Ref<boolean>;
   isRemoteApp: ComputedRef<boolean>;
@@ -33,6 +37,27 @@ export interface LionWorkspaceSessionController {
 }
 
 const sessions = shallowReactive(new Map<string, LionWorkspaceSessionController>());
+
+// A reconnect replaces ConnectView, but the pane (and its transfer history) survives.
+const uploadHistory = new WeakMap<WorkspacePane, Ref<LionUploadFileInfo[]>>();
+
+export function useLionUploadHistory(pane?: WorkspacePane) {
+  const files = (pane && uploadHistory.get(pane)) || ref<LionUploadFileInfo[]>([]);
+  if (pane) uploadHistory.set(pane, files);
+  return files;
+}
+
+export function closeLionUploads(files: LionUploadFileInfo[]) {
+  for (const file of files) {
+    if (file.file) {
+      file.size = file.file.size;
+      file.file = null;
+    }
+    if (file.status !== "uploading" && file.status !== "pending") continue;
+    file.status = "error";
+    file.error = sftpTransferEndpointUnavailableError;
+  }
+}
 
 export function registerLionWorkspaceSession(tabId: string, controller: LionWorkspaceSessionController) {
   if (!tabId) return () => {};
@@ -56,7 +81,7 @@ export function getLionUploadTransferTasks(localLabel: string): FileTransferTask
   return [...sessions.entries()].flatMap(([tabId, controller]) =>
     controller.displayUploadingFiles.value.map((file): FileTransferTask => {
       const id = `lion-upload:${tabId}:${file.id}`;
-      const size = file.file?.size || 0;
+      const size = file.file?.size ?? file.size ?? 0;
       const status =
         file.status === "finished"
           ? "completed"

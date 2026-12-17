@@ -58,17 +58,17 @@
 
 .app-tree .app-tree-icon,
 .app-tree .app-tree-icon-slot {
-  width: var(--app-tree-icon-size);
-  height: var(--app-tree-icon-size);
+  width: var(--sidebar-icon-size);
+  height: var(--sidebar-icon-size);
 }
 
 .app-tree .app-tree-icon--wide {
-  width: 20px;
+  width: calc(20 * var(--app-ui-unit));
 }
 
 .app-tree .app-tree-toggle-icon {
-  width: var(--app-tree-toggle-icon-size);
-  height: var(--app-tree-toggle-icon-size);
+  width: var(--sidebar-icon-size-sm);
+  height: var(--sidebar-icon-size-sm);
 }
 
 .app-tree-branch {

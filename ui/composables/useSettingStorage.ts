@@ -1,3 +1,4 @@
+import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
 import type { ThemePresetId } from "~/composables/useThemePresets";
@@ -5,6 +6,7 @@ import type { DesktopStore, DesktopUnlistenFn } from "~/shared/desktop/bridge";
 import type { CodeMirrorThemePresetId } from "~/shared/theme/presets/codemirror";
 import type {
   AppConfigType,
+  AssetTreeOrder,
   CharsetType,
   LanguagePreference,
   ResolutionType,
@@ -81,6 +83,8 @@ export interface UserSettingPersistedState {
   rdpResolution: ResolutionType;
   backspaceAsCtrlH: boolean;
   rightClickQuickPaste: boolean;
+  terminalCompletionSources: CompletionSources;
+  terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
   keyboardLayout: string;
   rdpClientOption: string[];
@@ -90,6 +94,8 @@ export interface UserSettingPersistedState {
   hiddenRecentSites: string[];
   sidebarWidth: number;
   sidebarSections: SidebarSectionVisibility;
+  assetTreeOrder: AssetTreeOrder;
+  showAssetAddress: boolean;
   sidebarAssetsOpen: boolean;
   sidebarOpenPanel: "favorites" | "snippets" | null;
   modernIsland: boolean;
@@ -127,6 +133,8 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   rdpResolution: "auto",
   backspaceAsCtrlH: false,
   rightClickQuickPaste: true,
+  terminalCompletionSources: {},
+  terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],
@@ -136,6 +144,8 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   hiddenRecentSites: [],
   sidebarWidth: DEFAULT_SIDEBAR_WIDTH,
   sidebarSections: DEFAULT_SIDEBAR_SECTIONS,
+  assetTreeOrder: "name",
+  showAssetAddress: false,
   sidebarAssetsOpen: true,
   sidebarOpenPanel: null,
   modernIsland: false,

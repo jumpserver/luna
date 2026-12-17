@@ -349,7 +349,7 @@ function getSnippetTitle(snippet: Snippet) {
     .join("\n");
 }
 
-function handleSnippetDoubleClick(snippet: Snippet) {
+function editSnippet(snippet: Snippet) {
   openScriptEditor({
     id: snippet.id,
     name: snippet.name,
@@ -380,6 +380,11 @@ async function copySnippet(snippet: Snippet) {
 
 function snippetActionItems(snippet: Snippet): DropdownMenuItem[] {
   return [
+    {
+      label: t("Snippets.Edit"),
+      icon: "i-lucide-pencil",
+      onSelect: () => editSnippet(snippet)
+    },
     {
       label: t("Common.Delete"),
       icon: "i-lucide-trash-2",
@@ -626,38 +631,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
       </template>
       <div class="flex min-h-0 flex-1 flex-col">
         <div class="px-2 py-1.5">
-          <UInput
-            v-model="snippetSearch"
-            size="sm"
-            clearable
-            autocapitalize="none"
-            autocorrect="off"
-            icon="i-lucide-search"
-            variant="none"
-            :placeholder="t('Operation.Search')"
-            class="search-input w-full rounded-xl"
-            :ui="{
-              base: 'h-7 rounded-xl bg-[var(--app-surface-panel-strong)] px-1 text-[12px] text-[var(--app-fg)] ring-1 ring-inset ring-[var(--app-border)] focus-visible:ring-[var(--app-focus-ring)] placeholder:text-[var(--app-muted)]',
-              leadingIcon: 'sidebar-icon',
-              trailingIcon: 'sidebar-icon'
-            }"
-          >
-            <template v-if="snippetSearch?.length" #trailing>
-              <UButton
-                color="neutral"
-                variant="link"
-                size="xs"
-                icon="i-lucide-circle-x"
-                :aria-label="t('Common.ClearInput')"
-                :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-                @click="
-                  () => {
-                    snippetSearch = '';
-                  }
-                "
-              />
-            </template>
-          </UInput>
+          <SideBarSearchInput v-model="snippetSearch" :placeholder="t('Operation.Search')" />
         </div>
 
         <div v-if="snippetLoading && snippets.length === 0" class="grid h-20 place-items-center">
@@ -673,7 +647,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
         <div v-for="group in snippetGroups" v-else :key="group.key">
           <button
             type="button"
-            class="sidebar-row flex h-7 w-full items-center gap-1 pr-2 text-left text-xs"
+            class="sidebar-row flex min-h-7 w-full items-center gap-1 pr-2 text-left text-(length:--app-ui-font-sm)"
             :class="normalizedSnippetSearch ? 'cursor-default' : ''"
             :aria-expanded="isSnippetGroupOpen(group.key)"
             :style="{ paddingLeft: '10px' }"
@@ -686,7 +660,9 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             />
             <UIcon :name="group.icon" class="sidebar-icon" />
             <span class="min-w-0 flex-1 truncate font-medium">{{ group.label }}</span>
-            <span class="shrink-0 font-ui-mono text-[10px] text-[var(--app-muted)]">{{ group.items.length }}</span>
+            <span class="shrink-0 font-ui-mono text-(length:--app-ui-font-2xs) text-[var(--app-muted)]">
+              {{ group.items.length }}
+            </span>
           </button>
 
           <div
@@ -700,12 +676,14 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
               type="button"
               class="flex min-w-0 flex-1 cursor-default items-center gap-1.5 text-left"
               :title="getSnippetTitle(snippet)"
-              @dblclick="handleSnippetDoubleClick(snippet)"
+              @dblclick="editSnippet(snippet)"
             >
               <UIcon :name="getSnippetIcon(snippet)" class="sidebar-icon shrink-0" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-[11px] font-medium">{{ snippet.name }}</span>
-                <span class="block truncate font-ui-mono text-[10px] text-gray-400">{{ snippet.args }}</span>
+                <span class="block truncate text-(length:--app-ui-font-xs) font-medium">{{ snippet.name }}</span>
+                <span class="block truncate font-ui-mono text-(length:--app-ui-font-2xs) text-gray-400">
+                  {{ snippet.args }}
+                </span>
               </span>
             </button>
             <div
@@ -727,7 +705,12 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
                 :items="snippetActionItems(snippet)"
                 size="xs"
                 :content="{ align: 'end', side: 'bottom' }"
-                :ui="{ content: 'min-w-24', group: 'p-0.5', item: 'px-2 py-1', itemLabel: 'text-xs' }"
+                :ui="{
+                  content: 'min-w-24',
+                  group: 'p-0.5',
+                  item: 'px-2 py-1',
+                  itemLabel: 'text-(length:--app-ui-font-sm)'
+                }"
               >
                 <UButton
                   color="neutral"

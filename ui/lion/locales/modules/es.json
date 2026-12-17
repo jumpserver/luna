@@ -78,6 +78,7 @@
   "KeyboardUsEnglishQwerty": "Inglés de EE. UU. (QWERTY)",
   "KeyboardSpanishQwerty": "Español (QWERTY)",
   "KeyboardFrenchAzerty": "Francés (AZERTY)",
+  "KeyboardBelgianFrenchAzerty": "Francés de Bélgica (AZERTY)",
   "KeyboardItalianQwerty": "Italiano (QWERTY)",
   "KeyboardDutchQwerty": "Neerlandés (QWERTY)",
   "KeyboardRussianQwerty": "Ruso (QWERTY)",
@@ -110,5 +111,10 @@
   "OnlineUser": "Usuarios en línea",
   "Clipboard": "Portapapeles",
   "ShowRemoteClip": "Mostrar portapapeles remoto",
-  "AutoPasteOnClick": "Pegar automáticamente al hacer clic"
+  "AutoPasteOnClick": "Pegar automáticamente al hacer clic",
+  "FileUploadPermissionDenied": "No se pudo subir el archivo. No tienes permiso de escritura en la carpeta de destino. Revisa la configuración de transferencia de archivos del servidor.",
+  "FileUploadDirectoryNotFound": "No se pudo subir el archivo. La carpeta de destino no existe.",
+  "FileUploadFailedRetry": "No se pudo subir el archivo. Inténtalo de nuevo más tarde.",
+  "FileListUnavailable": "No se pueden listar los archivos",
+  "FileListWriteOnlyHint": "Si la carpeta es de solo escritura, aún puede subir archivos."
 }

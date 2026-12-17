@@ -1,19 +1,21 @@
 import { isChenSingleRoute } from "~/chen/v1/standalone";
 import { apiRequest } from "~/composables/useApiRequest";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { isDesktopRuntime } from "~/utils/runtime";
+import { isDesktopClient } from "~/utils/runtime";
 
 export default defineNuxtPlugin((nuxtApp) => {
   // Desktop input is observed in the main process across its managed windows and views.
-  if (isDesktopRuntime()) return;
+  if (isDesktopClient()) return;
   const route = useRoute();
+  const { state: webSession } = useWebSessionLock();
   const userInfoStore = useUserInfoStore();
   const controller = new AbortController();
   let lastActivitySentAt = -Infinity;
   let inFlight = false;
 
   function onActivity(event: Event) {
-    if (isChenSingleRoute(route.path) || !event.isTrusted || !userInfoStore.loggedIn) return;
+    if (isChenSingleRoute(route.path) || webSession.value.missingSession || !event.isTrusted || !userInfoStore.loggedIn)
+      return;
 
     const now = performance.now();
     if (inFlight || now - lastActivitySentAt < 10_000) return;

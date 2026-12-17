@@ -61,6 +61,7 @@ export function normalizeSavedSessionPane(value: unknown): SavedSessionPane | nu
       address: string(asset.address),
       org_id: string(asset.org_id) || undefined,
       platform: string(asset.platform),
+      icon_url: string(asset.icon_url) || undefined,
       type: string(asset.type),
       category: string(asset.category),
       zone: "",
@@ -107,6 +108,7 @@ export function snapshotSessionPane(pane: WorkspacePane, remembered?: Connection
       address: pane.address,
       org_id: pane.orgId,
       platform: pane.assetPlatform,
+      icon_url: pane.assetIconUrl,
       type: pane.assetType,
       category: pane.assetCategory
     },

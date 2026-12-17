@@ -1,7 +1,69 @@
 import { describe, expect, it } from "vitest";
-import { resolveAssetIconFromCandidates, resolveAssetIconFromFields, resolveAssetIconSrc } from "./assetIcon";
+import {
+  resolveAssetIconFromCandidates,
+  resolveAssetIconFromFields,
+  resolveAssetIconSrc,
+  resolveSiteAssetIconSrc
+} from "./assetIcon";
+import { transformAssetData, transformAssetDetail } from "./index";
 
 describe("asset icon URLs", () => {
+  it("uses the server icon ahead of local name and type mappings", () => {
+    expect(
+      resolveAssetIconFromFields(
+        {
+          icon_url: "/jms/static/img/platforms/ubuntu.123456abcdef.svg",
+          type: "linux",
+          platform: "Windows",
+          category: "host"
+        },
+        "/jms/luna/",
+        [],
+        "https://example.org/jms/"
+      )
+    ).toEqual({
+      src: "https://example.org/jms/static/img/platforms/ubuntu.123456abcdef.svg",
+      fallback: "i-lucide-terminal"
+    });
+  });
+
+  it.each(["website.98c13c2599cd.png", "gateway.dd3fb0c64fc8.png"])(
+    "keeps the server URL for %s even when a local fallback exists",
+    (filename) => {
+      const icon_url = `/jms/static/img/platforms/${filename}?v=1`;
+      const platform = filename.split(".")[0];
+      const icon = resolveAssetIconFromFields({ icon_url, platform }, "/jms/luna/", [], "https://example.org");
+      expect(icon.src).toBe(`https://example.org${icon_url}`);
+    }
+  );
+
+  it("resolves the same server path against each desktop site without an API request", () => {
+    const path = "/static/img/platforms/ruijie.123456abcdef.svg";
+    expect(resolveSiteAssetIconSrc(path, "https://one.example")).toBe(`https://one.example${path}`);
+    expect(resolveSiteAssetIconSrc(path, "https://two.example")).toBe(`https://two.example${path}`);
+    expect(resolveSiteAssetIconSrc(path, "http://localhost:8080/prefix/")).toBe(`http://localhost:8080${path}`);
+    expect(resolveSiteAssetIconSrc(path)).toBe(path);
+  });
+
+  it.each([
+    "javascript:alert(1)",
+    "data:image/svg+xml,test",
+    "file:///tmp/icon.svg",
+    "//other.example/icon.svg",
+    "https://other.example/icon.svg"
+  ])("rejects unsafe or foreign server icon URLs: %s", (icon_url) => {
+    expect(resolveSiteAssetIconSrc(icon_url, "https://example.org")).toBe("");
+    expect(resolveAssetIconFromFields({ icon_url, type: "linux" }, "/luna/", [], "https://example.org").src).toBe(
+      "/luna/icons/linux.svg"
+    );
+  });
+
+  it("preserves the icon in list and detail asset conversions", () => {
+    const icon_url = "/static/img/platforms/ubuntu.123456abcdef.svg";
+    expect(transformAssetData({ id: "server", icon_url }).icon_url).toBe(icon_url);
+    expect(transformAssetDetail("server", { icon_url }).icon_url).toBe(icon_url);
+  });
+
   it("uses the Nuxt app base URL for public icons", () => {
     expect(resolveAssetIconSrc("linux", "/luna/")).toBe("/luna/icons/linux.svg");
     expect(resolveAssetIconFromFields({ platform: "PostgreSQL" }, "/luna/").src).toBe("/luna/icons/postgre.svg");
@@ -27,7 +89,9 @@ describe("asset icon URLs", () => {
     ["macOS", "macos.svg"],
     ["Windows", "windows.svg"],
     ["Windows_AD", "windows.svg"],
-    ["Website", "chrome.svg"],
+    ["Website", "website.svg"],
+    ["Web", "website.svg"],
+    ["Gateway", "gateway.svg"],
     ["Kubernetes", "kubernetes.svg"],
     ["K8s", "kubernetes.svg"]
   ])("uses the same icon for %s in asset and favorite trees", (platform, filename) => {

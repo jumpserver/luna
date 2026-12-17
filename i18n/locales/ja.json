@@ -10,6 +10,8 @@
     "Task": "タスク ID：{id}"
   },
   "Monitor": {
+    "Pause": "停止",
+    "Resume": "回復",
     "Unavailable": "このセッションは終了したか、監視できません。",
     "PauseSent": "一時停止タスクを送信しました",
     "ResumeSent": "再開タスクを送信しました"
@@ -24,6 +26,7 @@
     "Play": "再生",
     "Pause": "一時停止",
     "Restart": "最初から再生",
+    "Markers": "録画マーカー",
     "HistoryCommands": "コマンド履歴",
     "Playlist": "プレイリスト",
     "SearchCommands": "コマンドを検索...",
@@ -909,7 +912,7 @@
     "OutputTitle": "出力ディレクトリ",
     "OutputHint": "生成された MP4 ファイルはこのディレクトリに保存されます。",
     "OutputDirectory": "出力ディレクトリ",
-    "OutputDirPlaceholder": "出力ディレクトリが選択されていません",
+    "OutputDirPlaceholder": "MP4 の保存先を選択してください",
     "SelectOutputDir": "出力ディレクトリを選択",
     "Start": "トランスコードを開始",
     "Running": "トランスコード中",
@@ -929,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} 件成功、{failed} 件失敗",
     "StartFailed": "トランスコードを開始できませんでした",
     "SelectArchivesFirst": "先にリプレイアーカイブを選択してください",
-    "SelectOutputDirFirst": "出力ディレクトリが設定されていません。今すぐ設定しますか？",
-    "OutputDirRequired": "出力ディレクトリを選択してください",
+    "SelectOutputDirFirst": "MP4 の保存先をもう一度確認してください。",
+    "OutputDirRequired": "MP4 ファイルの保存先を選択",
     "SelectArchivesFailed": "リプレイアーカイブを選択できませんでした",
     "SelectOutputDirFailed": "出力ディレクトリを選択できませんでした",
     "StatusPending": "保留中",
@@ -971,7 +974,10 @@
     "PowerFast": "高速（CPU の 3/4）",
     "PowerMedium": "標準（CPU の 1/2）",
     "PowerLow": "低速（CPU の 1/4）",
-    "ReplayArchiveFile": "録画アーカイブ"
+    "ReplayArchiveFile": "録画アーカイブ",
+    "SelectAndStart": "保存先を選択して開始",
+    "ConfirmAndStart": "保存先を確認して開始",
+    "OutputDirUnavailable": "このフォルダーに MP4 ファイルを保存できません。別のフォルダーを選択してください。"
   },
   "AssetCard": {
     "Organization": "組織",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "履歴",
     "TourHistoryDescription": "このパネルは現在のターンだけです。履歴で全文を開きます。",
     "TourCloseTitle": "閉じる",
-    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。"
+    "TourCloseDescription": "いつでも閉じられます。{shortcut} で再表示します。",
+    "AskCommand": "AI に質問：{question}",
+    "SuggestionFailed": "提案を取得できません。{shortcut} で再試行します。",
+    "NoSuggestions": "コマンドの提案はありません。",
+    "AskSelection": "AI に質問",
+    "ExplainOutput": "この端末出力は何を意味しますか？どのように調査すればよいですか？"
   },
   "TerminalBroadcast": {
     "EditTargets": "一斉送信先を管理",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "プロトコル",
     "ConnectMethod": "接続方法",
     "OptionalAccount": "アカウント",
-    "CurrentOnline": "現在オンライン: {count}"
+    "CurrentOnline": "現在オンライン: {count}",
+    "DownloadSvncFile": "SVNC ファイルをダウンロード"
   },
   "Layout": {
     "Grid": "グリッド表示",
@@ -1268,7 +1280,9 @@
     "Connected": "接続完了",
     "OpenAgain": "もう一度開く",
     "BackToForm": "フォームに戻る",
-    "StartFaceVerify": "認証を開始"
+    "StartFaceVerify": "認証を開始",
+    "DownloadJumpVncViewer": "JumpVNC Viewer をダウンロード",
+    "DownloadJumpServerClient": "JumpServer クライアントをダウンロード"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "OceanBase の両テナントモードは MySQL プロトコルで Magnus に接続します。Oracle テナントを DBX に手動で設定する際は、OceanBase Oracle Mode を選び、対応するドライバーをインストールしてください。通常の MySQL ドライバーでは Oracle のメタデータを取得できません。",
@@ -1378,8 +1392,8 @@
     "SearchPlaceholder": "設定を検索",
     "NoSearchResults": "一致する設定はありません",
     "UserDescription": "ユーザープロファイル、セキュリティ状態、サイトアカウント。",
-    "GeneralDescription": "言語と接続の既定値。",
-    "AppearanceDescription": "テーマ、色、フォント、エディターの外観。",
+    "AdvancedDescription": "録画用エンコーダーとクライアントのデバッグログ。",
+    "AppearanceDescription": "テーマ、色、フォントを設定します。",
     "ThemeModeDescription": "システムに従うか、常にライトまたはダークの外観を使用します。",
     "ThemePalette": "テーマスタイル",
     "ThemePaletteDescription": "ライトモードとダークモードで使用するインターフェーススタイルとアクセントカラーを選択します。",
@@ -1445,15 +1459,20 @@
     "TerminalBackspace": "ターミナルの Backspace を Ctrl + H として送信",
     "TerminalBackspaceDescription": "コマンドラインターミナルセッションで Backspace が Ctrl + H を送信するか選択します。",
     "TerminalRightClickPaste": "右クリックで貼り付け",
-    "TerminalRightClickPasteDescription": "コマンドラインターミナルで右クリックするとクリップボードを貼り付けます。Ctrl+右クリックではメニューを表示します。",
-    "TerminalCommandSuggestions": "ターミナルのコマンド候補",
+    "TerminalRightClickPasteDescription": "コマンドラインターミナルで右クリックするとクリップボードを貼り付けます。Ctrl+右クリックではメニューを表示します。オフにすると、端末の出力を選択して右クリックで AI に質問できます。",
+    "CompletionSources": "補完候補の取得元",
+    "CompletionDisplay": "表示方法",
+    "CompletionInline": "インライン補完",
+    "CompletionList": "候補リスト",
+    "TerminalCommandSuggestions": "コマンド補完",
+    "DisableCompletionForSession": "このセッションのコマンド補完を無効にする",
     "TerminalCommandSuggestionsDescription": "リモートターミナルへの入力中に、ローカルのコマンドカタログと履歴候補を表示します。",
     "ClearTerminalCommandHistory": "コマンド履歴を消去",
     "ClearTerminalCommandHistoryConfirm": "現在のサイトとアカウントに保存されたすべてのターミナルコマンド履歴を消去しますか？",
     "TerminalCommandHistoryCleared": "ターミナルのコマンド履歴を消去しました",
     "Resolution": "解像度",
     "ResolutionDescription": "変更内容は、以降の Windows 接続の詳細オプションにある既定の解像度として同期されます。個別の接続で選択した解像度はその接続にのみ適用され、この設定は変更されません。",
-    "ConnectionResolutionDescription": "この接続にのみ適用され、一般設定は変更されません。",
+    "ConnectionResolutionDescription": "この接続にのみ適用されます。既定の解像度は変わりません。",
     "RdpColorQuality": "RDP の色品質",
     "RdpColorQuality8": "8 ビット",
     "RdpColorQuality16": "16 ビット",
@@ -1552,7 +1571,29 @@
     "DisableAutoCompletion": "自動補完を無効化",
     "JumpServerPluginFile": "JumpServer プラグイン",
     "ZipArchiveFile": "ZIP アーカイブ",
-    "ExecutableFile": "実行ファイル"
+    "ExecutableFile": "実行ファイル",
+    "SessionSettings": "接続",
+    "SessionDescription": "ターミナルとリモートデスクトップのセッションで使う既定の設定。",
+    "LocalRdpClient": "ローカル RDP クライアント",
+    "Advanced": "詳細",
+    "AiPreferencesDescription": "この端末の AI と新しいセッションの既定値を管理します。",
+    "AiDeviceEnabled": "この端末で AI アシスタントを使用",
+    "AiTerminalCompletion": "ターミナルの AI 補完",
+    "AiTerminalCompletionHint": "コマンド補完に「AI に質問」を表示します。選択するとサーバーに候補を要求します。",
+    "AiDefaultApproval": "既定の承認モード",
+    "AiDefaultApprovalHint": "新しいターミナルとファイルの AI セッションに適用されます。セッションのパネルで変更できます。",
+    "AiDefaultExecution": "既定のターミナル実行モード",
+    "AiDefaultExecutionHint": "新しいターミナル接続に適用されます。未対応のモードでは自動に戻ります。",
+    "SvncFileReusable": "SVNC ファイルの再利用",
+    "GeneralDescription": "表示言語とサイドバーの表示方法を設定します。",
+    "Sidebar": "サイドバー",
+    "AssetTreeOrder": "資産の並び順",
+    "ShowAssetAddress": "資産名の後にアドレスを表示",
+    "AssetConnectionRecords": "資産の接続情報",
+    "AssetConnectionRecordsDescription": "この端末に保存した自動接続設定、資産のパスワード、接続設定を消去します。",
+    "ClearAssetConnections": "資産の接続情報を消去しますか？",
+    "ClearAssetConnectionsConfirm": "現在のアカウントで全組織に保存した資産のアカウント選択、パスワード、プロトコル、接続方法を消去します。最近の接続、開いているセッション、サーバー上の個人認証情報には影響しません。",
+    "AssetConnectionsCleared": "資産の接続情報を消去しました"
   },
   "ConnectMethodType": {
     "BuiltIn": "内蔵",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "設定済みまたは利用可能なデータベースアプリケーションがありません。設定で実行ファイルのパスを指定してください。",
     "RdpAppFailed": "RDP アプリケーションを起動できませんでした。",
     "VncAppFailed": "VNC アプリケーションを起動できませんでした。",
-    "DbAppFailed": "データベースアプリケーションを起動できませんでした。"
+    "DbAppFailed": "データベースアプリケーションを起動できませんでした。",
+    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました"
   },
   "AclDialog": {
     "SendMfaCode": "コードを送信",
@@ -1739,8 +1781,7 @@
       "downloadProgress": "{name} をダウンロード：{size} {percent}%",
       "uploadProgress": "{name} をアップロード：{size} {percent}% [{progress}]",
       "uploadTitle": "ファイルをアップロード",
-      "uploadTips": "アップロードするファイルを選択",
-      "uploadComplete": "アップロード完了",
+      "uploadTips": "ここにファイルをドラッグするか、クリックして選択",
       "downloaded": "ダウンロード済み",
       "transferComplete": "ファイル転送が完了しました",
       "transferSizeExceeded": "転送サイズの上限を超えました",
@@ -1794,7 +1835,12 @@
       "commandSuggestionHistory": "履歴",
       "commandSuggestionCatalog": "カタログ",
       "space": "スペース",
-      "enter": "エンター"
+      "enter": "エンター",
+      "commandSuggestionSnippet": "スクリプト",
+      "commandSuggestionHint": "→ 確定 · {word} 次の単語 · ↑↓ 選択 · Esc 閉じる",
+      "historySearch": "コマンド履歴を検索",
+      "historySearchPlaceholder": "履歴とスクリプトを検索",
+      "historySearchEmpty": "一致するコマンドはありません"
     },
     "drawer": {
       "general": "一般",
@@ -2216,7 +2262,20 @@
     "factIndexCondition": "インデックス条件",
     "factFilter": "フィルター",
     "factOutput": "出力",
-    "factStartupCost": "起動コスト"
+    "factStartupCost": "起動コスト",
+    "summary": "概要",
+    "database": "データベース",
+    "version": "バージョン",
+    "nodes": "ノード",
+    "rawFormat": "生の形式",
+    "rawTruncated": "生のプランは切り詰められています",
+    "step": "ステップ",
+    "operation": "操作",
+    "object": "オブジェクト",
+    "keyDetail": "主要属性",
+    "noDetails": "追加のノード詳細はありません",
+    "costMeaning": "コストの意味",
+    "mixedCostMeaning": "コストの意味はノードごとに異なります"
   },
   "Chen": {
     "GoBrowseLastHint": "先に行数を集計してください。総数が不明な場合や最終ページがサーバーの上限を超える場合は利用できません。",
@@ -2457,6 +2516,10 @@
     "CloseLogConsole": "ログコンソールを閉じる",
     "NoSessionLogs": "このデータベースセッションにログはありません。",
     "SaveSql": "SQL を保存",
+    "ShareSqlWithEveryone": "全員と共有",
+    "ReplaceSql": "置き換え",
+    "ReplaceSqlConfirm": "{name} という名前の保存済み SQL がすでにあります。エディターの SQL で内容を置き換えますか？",
+    "SaveSqlNameConflict": "{name} という名前の別タイプの保存済みスクリプトがすでにあります。別の名前を使用してください。",
     "SelectSql": "SQL を選択",
     "NoSavedSql": "保存済みの SQL はありません。",
     "Content": "内容",
@@ -2663,6 +2726,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "テーブル名またはビュー名の一部を入力して検索します。",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3670,7 +3734,8 @@
       "newSession": "新しい接続",
       "localShell": "新しいローカルターミナル",
       "clipboardHistory": "クリップボード履歴",
-      "lockClient": "クライアントをロック"
+      "lockClient": "クライアントをロック",
+      "terminalHistorySearch": "コマンド履歴を検索"
     },
     "Scopes": {
       "workspace": "ワークスペース · セッションがアクティブなとき",

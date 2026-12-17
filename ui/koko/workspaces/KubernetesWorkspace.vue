@@ -26,7 +26,7 @@ import {
   unregisterKokoTerminalDataSender,
   unregisterKokoTerminalSession
 } from "#koko/composables/useTerminalSessionRegistry";
-import { isTerminalCopyChord, isTerminalInterruptChord, KeyboardKey } from "#koko/constants/keyboard";
+import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
 import { useKokoHostAdapter } from "#koko/host";
 import {
   createUnrestrictedClipboardAccess,
@@ -221,27 +221,23 @@ function installClipboardControls(
 
   el.addEventListener("paste", onPaste, true);
   el.addEventListener("copy", onCopy, true);
+  const handleCopyInterrupt = createTerminalCopyInterruptHandler({
+    hasSelection: () => terminal.hasSelection(),
+    clearSelection: () => terminal.clearSelection(),
+    copySelection: () => {
+      const text = terminal.getSelection();
+      if (text && canUseClipboardText("copy", text, terminalTabId)) {
+        void writeText(text).catch((error) => {
+          console.error("Failed to write terminal selection to clipboard:", error);
+        });
+      }
+    },
+    sendInterrupt: () => sendInterrupt("\x03")
+  });
   terminal.attachCustomKeyEventHandler((event) => {
     if (event.key === KeyboardKey.Enter && event.isComposing) return false;
-    if (isTerminalCopyChord(event)) {
-      if (event.type === "keydown" && terminal.hasSelection()) {
-        event.preventDefault();
-        const text = terminal.getSelection();
-        if (text && canUseClipboardText("copy", text, terminalTabId)) {
-          void writeText(text).catch((error) => {
-            console.error("Failed to write terminal selection to clipboard:", error);
-          });
-        }
-      }
-      return false;
-    }
-    if (isTerminalInterruptChord(event)) {
-      if (event.type === "keydown") {
-        event.preventDefault();
-        sendInterrupt("\x03");
-      }
-      return false;
-    }
+    const handledCopyInterrupt = handleCopyInterrupt(event);
+    if (handledCopyInterrupt !== undefined) return handledCopyInterrupt;
     return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
   });
 
@@ -494,6 +490,19 @@ function sendVirtualKeyboardData(data: string) {
   if (!item || !terminalSocket.connected.value || !globalTerminalId.value) return false;
   terminalSocket.sendTerminalData(globalTerminalId.value, item.id, item, data);
   return true;
+}
+
+function reorderTabs(sourceId: string, targetId: string, placement: "before" | "after") {
+  const source = terminalTabs.value.find((item) => item.id === sourceId);
+  if (!source || sourceId === targetId) return;
+
+  const tabs = terminalTabs.value.filter((item) => item.id !== sourceId);
+  const targetIndex = tabs.findIndex((item) => item.id === targetId);
+  if (targetIndex === -1) return;
+
+  tabs.splice(targetIndex + (placement === "after" ? 1 : 0), 0, source);
+  terminalTabs.value = tabs;
+  focusActiveTerminal();
 }
 
 function closeTab(tabItem: TerminalTab) {
@@ -832,7 +841,9 @@ onUnmounted(() => {
         <WorkspaceSubTabStrip
           :tabs="subTabs"
           :active-id="activeTabId"
+          reorderable
           @select="activeTabId = $event"
+          @reorder="reorderTabs"
           @close="
             (id) => {
               const item = terminalTabs.find((tab) => tab.id === id);

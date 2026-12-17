@@ -29,6 +29,20 @@ describe("resolveAdvancedOptionFlags", () => {
     });
   });
 
+  it("only offers SVNC file reuse for licensed JumpVNC clients with reuse enabled", () => {
+    const input = {
+      protocol: "svnc",
+      component: "nec",
+      connectMethod: "svnc_client",
+      hasXPack: true,
+      connectionTokenReusable: true
+    };
+    expect(resolveAdvancedOptionFlags(input)).toMatchObject({ reusable: true, show: true, resolution: false });
+    for (const override of [{ hasXPack: false }, { connectionTokenReusable: false }, { connectMethod: "web_gui" }]) {
+      expect(resolveAdvancedOptionFlags({ ...input, ...override }).reusable).toBe(false);
+    }
+  });
+
   it("keeps microphone and reusable options behind their feature flags", () => {
     expect(resolveAdvancedOptionFlags({ protocol: "rdp", component: "razor" })).toMatchObject({
       remoteMicrophone: false,

@@ -47,7 +47,7 @@ Browsers can open the client through `jms2://` links. Desktop OAuth uses `jms2:/
 
 ## Running locally
 
-Requires Node.js 24 and pnpm 11.4.0. The desktop app also requires Go 1.25 or later and native build tools for your platform.
+Requires Node.js 24 and pnpm 11.4.0. The desktop app also requires Go 1.26.11 or later and native build tools for your platform.
 
 ```bash
 git clone https://github.com/jumpserver/luna.git
@@ -64,12 +64,10 @@ To start the desktop app:
 pnpm electron:dev
 ```
 
-## Links
-
-Report problems in [Issues](https://github.com/jumpserver/luna/issues). For usage and deployment, see the [JumpServer documentation](https://docs.jumpserver.org/).
-
 ## License
 
-This project is licensed under the GNU General Public License version 3 (GPLv3), consistent with the [JumpServer main repository](https://github.com/jumpserver/jumpserver). See [LICENSE](LICENSE) for the full license text.
+Copyright (c) 2014-2026 FIT2CLOUD, All rights reserved.
+
+Licensed under the GNU General Public License version 3 (GPLv3), consistent with the [JumpServer main repository](https://github.com/jumpserver/jumpserver). See [LICENSE](LICENSE) for the full license text.
 
 Third-party notices are retained in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

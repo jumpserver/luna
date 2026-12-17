@@ -165,7 +165,7 @@ export default defineAppConfig({
         wrapper: "min-w-0 flex-1",
         body: "flex-1 p-4 sm:p-6 bg-[var(--app-surface-modal)]",
         footer: "flex items-center gap-1.5 p-4 sm:px-6 bg-[var(--app-surface-modal)]",
-        title: "text-sm leading-5 text-[var(--app-fg)] font-semibold",
+        title: "text-[length:calc(var(--app-ui-font-size)+3px)] leading-snug text-[var(--app-fg)] font-semibold",
         description: "text-sm leading-5 text-[var(--app-muted)] min-w-0 break-all",
         close: "absolute top-4 end-4 text-[var(--app-muted)] hover:text-[var(--app-fg)]"
       }

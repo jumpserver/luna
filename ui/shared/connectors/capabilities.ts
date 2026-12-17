@@ -103,7 +103,7 @@ export const COMPONENT_WORKSPACE_CAPABILITIES: WorkspaceCapabilityDeclaration[] 
     component: "lion",
     surface: "remote-desktop",
     label: "ConnectMethod.RemoteDesktop",
-    protocols: ["rdp", "vnc"],
+    protocols: ["rdp", "vnc", "svnc"],
     connectMethods: [WEB_RDP_NATIVE_VALUE],
     description: "ConnectMethod.RemoteDesktopDescription"
   },

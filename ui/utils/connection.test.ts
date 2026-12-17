@@ -1,6 +1,7 @@
 import type { AssetItem, PermedAccount } from "~/types";
 import { describe, expect, it } from "vitest";
 import {
+  getConnectionAccounts,
   hasReusableSavedConnection,
   isManualCredentialReady,
   isSavedConnectionAvailable,
@@ -96,4 +97,40 @@ describe("connections requiring a one-time secret", () => {
     expect(isSavedConnectionAvailable({ ...asset, permedAccounts: [{ ...account, has_secret: true }] })).toBe(true);
     expect(needsInputSecret({ ...account, alias: "@ANON" })).toBe(false);
   });
+});
+
+it("offers the vncuser password account and authorized manual input for SVNC", () => {
+  const svnc = { ...account, id: "svnc", username: "vncuser", name: "My desktop" };
+  const key = { ...svnc, id: "transport", secret_type: "ssh_key", has_secret: true };
+  const manual = { ...account, id: "@INPUT", alias: "@INPUT", secret_type: "" };
+  const accounts = [key, account, manual, svnc];
+  expect(getConnectionAccounts(accounts, "svnc")).toEqual([manual, svnc]);
+  expect(getConnectionAccounts([key], "svnc")).toEqual([]);
+  expect(getConnectionAccounts([{ ...key, has_secret: false }], "svnc")).toEqual([]);
+  expect(getConnectionAccounts(accounts, "ssh")).toEqual(accounts);
+});
+
+it("validates the username and password for manual and saved SVNC connections", () => {
+  const manual = { protocol: "svnc", manualUsername: "vncuser", manualPassword: "full-connection-password" };
+  expect(isManualCredentialReady(manual)).toBe(true);
+  expect(isManualCredentialReady({ ...manual, manualUsername: "vnc-desktop" })).toBe(false);
+  expect(isManualCredentialReady({ ...manual, manualPassword: "" })).toBe(false);
+  expect(
+    isManualCredentialReady({ ...manual, personalCredentialId: "saved", personalCredentialSecretType: "ssh_key" })
+  ).toBe(false);
+  const saved = {
+    ...asset,
+    permedProtocols: [{ name: "svnc", public: true, port: 5922 }],
+    permedAccounts: [{ ...account, alias: "@INPUT" }],
+    savedConnection: {
+      ...asset.savedConnection!,
+      protocol: "svnc",
+      accountMode: "manual" as const,
+      manualUsername: "vnc-desktop"
+    }
+  };
+  expect(isSavedConnectionAvailable(saved)).toBe(false);
+  expect(
+    isSavedConnectionAvailable({ ...saved, savedConnection: { ...saved.savedConnection, manualUsername: "vncuser" } })
+  ).toBe(true);
 });

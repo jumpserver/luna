@@ -112,7 +112,7 @@ export class FfmpegPluginManager {
 
   async executable() {
     const current = await this.status();
-    if (!current.installed) throw new Error("FFmpeg plugin is not installed; install it from Settings > General");
+    if (!current.installed) throw new Error("FFmpeg plugin is not installed; install it from Settings > Advanced");
     return this.executablePath;
   }
 

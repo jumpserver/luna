@@ -66,6 +66,15 @@ describe("face live routing", () => {
     );
   });
 
+  it.each([
+    ["http://localhost:3000/luna/session/asset", "/luna/facelive/capture"],
+    ["https://gateway.example/site/test/luna/session/asset", "/site/test/luna/facelive/capture"],
+    ["jms-app://app/session/asset", "/facelive/capture"]
+  ])("uses the app base for capture from %s", (rendererUrl, expected) => {
+    const result = buildFaceLiveRendererPageUrl({ rendererUrl, siteUrl: "https://jump.example", token: "face-token" });
+    expect(new URL(result).pathname).toBe(expected);
+  });
+
   it("renders desktop capture locally while retaining the selected site", () => {
     const token = "e".repeat(32);
     expect(

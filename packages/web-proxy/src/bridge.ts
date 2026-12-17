@@ -11,6 +11,8 @@ export function createWebProxyBridge(invoke: Invoke, listen: Listen) {
     navigate: (label: string, targetUrl: string) => invoke<void>("navigate_web_proxy_view", { label, targetUrl }),
     history: (label: string, direction: "back" | "forward") =>
       invoke<void>("history_web_proxy_view", { label, direction }),
+    selectPage: (label: string, pageId: number) => invoke<void>("select_web_proxy_page", { label, pageId }),
+    closePage: (label: string, pageId: number) => invoke<void>("close_web_proxy_page", { label, pageId }),
     reload: (label: string) => invoke<void>("reload_web_proxy_view", { label }),
     completeVerification: (label: string) => invoke<boolean>("complete_web_proxy_verification", { label }),
     interactionInput: (label: string, input: Record<string, unknown>) =>

@@ -9,6 +9,7 @@ vi.mock("~/composables/useRecentConnections", () => ({
 }));
 vi.mock("~/composables/useAclDialog", () => ({
   closeAclScope: vi.fn(),
+  trackAclBatchConnection: vi.fn(),
   useAclDialog: () => ({ closeScope: vi.fn() })
 }));
 
@@ -29,6 +30,20 @@ const tabs = useWorkspaceTabs();
 describe("workspace session disconnect status", () => {
   beforeEach(async () => {
     await tabs.closeAllSessions({ force: true });
+  });
+
+  it("marks a declined initial connection failed without discarding an existing session", () => {
+    const pane = tabs.openSetupSession(asset);
+    tabs.startSessionConnection(pane.id, { protocol: "svnc", account: "desktop" });
+    tabs.markInitialReviewDeclined(pane.id);
+    expect(pane.status).toBe("failed");
+    expect(tabs.activeTab.value?.status).toBe("failed");
+
+    tabs.startSessionConnection(pane.id, { protocol: "svnc", account: "desktop" });
+    pane.payload = { id: "previous-session" };
+    tabs.markInitialReviewDeclined(pane.id);
+    expect(pane.payload.id).toBe("previous-session");
+    expect(pane.status).toBe("connecting");
   });
 
   it("lets Web Proxy show its own progress and failures while keeping ACL and pre-launch errors visible", () => {

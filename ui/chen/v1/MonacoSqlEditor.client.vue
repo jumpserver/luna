@@ -6,6 +6,7 @@ import { useI18n } from "vue-i18n";
 import { chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { formatChenSql } from "~/chen/utils/sqlFormat";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
+import { formatAnalysisEditorError, isRetryableAnalysisError } from "./analysisError";
 import { completionFilterText, completionIsCurrent, completionKeywordText, waitForCompletion } from "./completion";
 import { analysisMatches, statementAt, statementFoldingRanges } from "./executionRange";
 import { applyChenMonacoTheme, monaco } from "./monaco";
@@ -45,10 +46,17 @@ let completionContext: { version: number; offset: number } | undefined;
 let completionSerial = 0;
 let layoutFrame = 0;
 let statementFrameRequest = 0;
+interface AnalysisOutcome {
+  result?: GoAnalysis;
+  error?: unknown;
+}
 let analysis: { consoleId: string; result: GoAnalysis } | undefined;
-let analysisRequest: { consoleId: string; version: number; promise: Promise<GoAnalysis | undefined> } | undefined;
+let analysisRequest: { consoleId: string; version: number; promise: Promise<AnalysisOutcome> } | undefined;
 let analysisController: AbortController | undefined;
 let analysisTimer: ReturnType<typeof setTimeout> | undefined;
+let analysisRetryTimer: ReturnType<typeof setTimeout> | undefined;
+let cancelAnalysisRetryWait: (() => void) | undefined;
+let runSerial = 0;
 let framedStatement: SqlSourceRange | null = null;
 const statementFrame = shallowRef<{ left: number; top: number; width: number; height: number; gutter: number }>();
 let unregisterClipboard: (() => void) | undefined;
@@ -247,8 +255,37 @@ function updateScope() {
   emit("runScope", "current");
 }
 
+function cancelAnalysisRetry() {
+  clearTimeout(analysisRetryTimer);
+  analysisRetryTimer = undefined;
+  const cancel = cancelAnalysisRetryWait;
+  cancelAnalysisRetryWait = undefined;
+  cancel?.();
+}
+
+function waitForAnalysisRetry(ms = 500): Promise<boolean> {
+  cancelAnalysisRetry();
+  return new Promise((resolve) => {
+    let settled = false;
+    const settle = (completed: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(analysisRetryTimer);
+      analysisRetryTimer = undefined;
+      resolve(completed);
+    };
+    const cancel = () => settle(false);
+    cancelAnalysisRetryWait = cancel;
+    analysisRetryTimer = setTimeout(() => {
+      if (cancelAnalysisRetryWait === cancel) cancelAnalysisRetryWait = undefined;
+      settle(true);
+    }, ms);
+  });
+}
+
 function invalidateAnalysis() {
   clearTimeout(analysisTimer);
+  cancelAnalysisRetry();
   analysisController?.abort();
   analysisRequest = undefined;
   analysis = undefined;
@@ -261,10 +298,11 @@ function invalidateAnalysis() {
   }
 }
 
-async function analyzeDocument(): Promise<GoAnalysis | undefined> {
+async function analyzeDocument(): Promise<AnalysisOutcome> {
   clearTimeout(analysisTimer);
-  if (!model || model.isDisposed() || props.online === false || !props.consoleId) return undefined;
-  if (currentAnalysis()) return currentAnalysis();
+  if (!model || model.isDisposed() || props.online === false || !props.consoleId) return {};
+  const cached = currentAnalysis();
+  if (cached) return { result: cached };
   const version = model.getVersionId();
   const consoleId = props.consoleId;
   if (analysisRequest && analysisMatches(analysisRequest.version, version, analysisRequest.consoleId, consoleId)) {
@@ -274,21 +312,21 @@ async function analyzeDocument(): Promise<GoAnalysis | undefined> {
   const controller = new AbortController();
   analysisController = controller;
   const candidate = model;
-  const promise = props.api
+  const promise: Promise<AnalysisOutcome> = props.api
     .analyze(consoleId, candidate.getValue(), version, controller.signal)
-    .then((result) => {
+    .then((result): AnalysisOutcome => {
       if (
         controller.signal.aborted ||
         candidate.isDisposed() ||
         !analysisMatches(result.document_version, candidate.getVersionId(), consoleId, props.consoleId)
       )
-        return undefined;
+        return {};
       analysis = { consoleId, result };
       foldingChanged.fire(foldingProvider);
       updateScope();
-      return result;
+      return { result };
     })
-    .catch(() => undefined)
+    .catch((error): AnalysisOutcome => (controller.signal.aborted ? {} : { error }))
     .finally(() => {
       if (analysisController === controller) analysisRequest = undefined;
     });
@@ -323,6 +361,8 @@ function explain() {
 }
 async function currentStatement(action: "run" | "explain") {
   if (!editor || !model) return;
+  const serial = ++runSerial;
+  cancelAnalysisRetry();
   const selection = editor.getSelection();
   const version = model.getVersionId();
   if (selection && !selection.isEmpty()) {
@@ -335,23 +375,46 @@ async function currentStatement(action: "run" | "explain") {
   if (!position) return;
   const offset = model.getOffsetAt(position);
   const consoleId = props.consoleId;
-  const result = await analyzeDocument();
-  if (!model || model.isDisposed() || props.visible === false || props.online === false) return;
-  const currentPosition = editor.getPosition();
-  if (
-    !analysisMatches(version, model.getVersionId(), consoleId, props.consoleId) ||
-    !currentPosition ||
-    model.getOffsetAt(currentPosition) !== offset ||
-    !editor.getSelection()?.isEmpty()
-  ) {
+  const isActive = () =>
+    serial === runSerial &&
+    !!editor &&
+    !!model &&
+    !model.isDisposed() &&
+    props.visible !== false &&
+    props.online !== false;
+  const isUnchanged = () => {
+    const currentPosition = editor?.getPosition();
+    return (
+      !!model &&
+      analysisMatches(version, model.getVersionId(), consoleId, props.consoleId) &&
+      !!currentPosition &&
+      model.getOffsetAt(currentPosition) === offset &&
+      !!editor?.getSelection()?.isEmpty()
+    );
+  };
+  let outcome = await analyzeDocument();
+  if (!isActive()) return;
+  if (!outcome.result && isRetryableAnalysisError(outcome.error) && isUnchanged()) {
+    // A request that overlaps the previous execution can be refused while the
+    // console is still busy: try once more before giving up.
+    const waited = await waitForAnalysisRetry(500);
+    if (!isActive()) return;
+    if (!waited || !isUnchanged()) {
+      if (!isUnchanged()) emit("editorError", t("Chen.GoV1SqlChanged"));
+      return;
+    }
+    outcome = await analyzeDocument();
+    if (!isActive()) return;
+  }
+  if (!isUnchanged()) {
     emit("editorError", t("Chen.GoV1SqlChanged"));
     return;
   }
-  if (!result) {
-    emit("editorError", t("Chen.GoV1SelectExecutionRange"));
+  if (!outcome.result) {
+    emit("editorError", formatAnalysisEditorError(outcome.error, t));
     return;
   }
-  const range = statementAt(model.getValue(), result.statements, offset);
+  const range = statementAt(model.getValue(), outcome.result.statements, offset);
   if (!range) {
     emit("editorError", t("Chen.GoV1NothingAtCursor"));
     return;
@@ -708,20 +771,27 @@ watch(
 watch(
   () => props.online,
   (value) => {
-    if (value === false) dismissCompletion();
-    else if (props.visible !== false) void analyzeDocument();
+    if (value === false) {
+      dismissCompletion();
+      cancelAnalysisRetry();
+    } else if (props.visible !== false) void analyzeDocument();
   }
 );
 watch(
   () => props.visible,
   () => {
     void layoutWhenVisible();
-    if (props.visible === false) dismissCompletion();
+    if (props.visible === false) {
+      dismissCompletion();
+      cancelAnalysisRetry();
+    }
     if (props.visible !== false) void analyzeDocument();
   },
   { flush: "post" }
 );
 onBeforeUnmount(() => {
+  runSerial++;
+  cancelAnalysisRetry();
   unregisterClipboard?.();
   cancelAnimationFrame(layoutFrame);
   cancelAnimationFrame(statementFrameRequest);

@@ -50,6 +50,7 @@ import {
   unregisterKokoTerminalSession
 } from "#koko/composables/useTerminalSessionRegistry";
 import { useKokoWsUrl } from "#koko/composables/wsUrl";
+import { isMacTerminalPlatform } from "#koko/constants/keyboard";
 import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
@@ -59,14 +60,22 @@ import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme }
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
-import { createKokoStartupOutputCapture, describeTerminalClose, resolveKokoTerminalCloseMessage } from "./protocol";
+import {
+  createKokoStartupOutputCapture,
+  describeTerminalClose,
+  resolveKokoTerminalCloseMessage,
+  TerminalMittEvent
+} from "./protocol";
 
 const isSocketOpen = (socket: WebSocket) => socket.readyState === WebSocket.OPEN;
 
 const isXtermAddonDisposeError = (error: unknown) =>
   error instanceof Error && error.message.includes("Could not dispose an addon that has not been loaded");
 
-export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEvent) => boolean) => {
+export type KokoTerminalShortcut = "terminalSearch" | "terminalHistorySearch";
+
+export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut, event: KeyboardEvent) => boolean) => {
+  const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
   let stopRendererWatch: (() => void) | undefined;
   const toast = useToast();
@@ -124,14 +133,13 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
   const hostAdapter = useKokoHostAdapter();
   const defaultTerminalCfg = getDefaultTerminalConfig();
   const terminalSettingsStore = useKokoTerminalSettingsStore();
-  const { rightClickQuickPaste } = useSettingManager();
-  watch(
-    rightClickQuickPaste,
-    (enabled) => {
-      terminalSettingsStore.setDefaultTerminalConfig("quickPaste", enabled ? "1" : "0");
-    },
-    { immediate: true }
-  );
+  const { rightClickQuickPaste, backspaceAsCtrlH } = useSettingManager();
+  const sessionBackspace = ref<boolean>();
+  const inputConfig = computed(() => ({
+    quickPaste: rightClickQuickPaste.value ? "1" : "0",
+    backspaceAsCtrlH: (sessionBackspace.value ?? backspaceAsCtrlH.value) ? "1" : "0",
+    ctrlCAsCtrlZ: terminalSettingsStore.getConfig.ctrlCAsCtrlZ
+  }));
   const sessionCtxRef = inject(connectorSessionKey, null);
   const clearPermissionWarning = () => {
     if (warningInterval.value !== null) clearInterval(warningInterval.value);
@@ -139,7 +147,6 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     toast.remove(`koko-permission-${sessionId.value || unref(sessionCtxRef)?.tabId || terminalId.value}`);
   };
   const queryTerminalThemeName = computed(() => unref(sessionCtxRef)?.terminalThemeName || "");
-  // 未显式指定主题名（workspace 内嵌场景）时跟随应用主题；独立 /koko/connect 路由带主题名则维持原逻辑
   const followAppTheme = computed(() => !!unref(sessionCtxRef) && !queryTerminalThemeName.value);
   let themeObserver: MutationObserver | null = null;
   let fitAddon: FitAddon | null = null;
@@ -197,6 +204,8 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
   }, 200);
 
   const terminalInputLocked = (data = "") => {
+    // The socket can be open before Koko assigns this pane a terminal ID.
+    if (!terminalId.value) return true;
     if (unref(sessionCtxRef)?.wsQuery?.type === "monitor") return true;
     const paneId = unref(sessionCtxRef)?.tabId || "";
     return data !== "\x03" && Boolean(paneId && isKokoTerminalAiInputLocked(paneId));
@@ -213,11 +222,7 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
       return false;
     lastSendTime.value = new Date();
     socket.send(
-      formatMessage(
-        terminalId.value,
-        FORMATTER_MESSAGE_TYPE.TERMINAL_DATA,
-        preprocessInput(data, terminalSettingsStore.getConfig)
-      )
+      formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, preprocessInput(data, inputConfig.value))
     );
     sendToHost(HOST_MESSAGE_TYPE.INPUT_ACTIVE, "");
     return true;
@@ -226,6 +231,8 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     terminal: terminalRef,
     container: containerRef,
     send: sendSuggestionData,
+    sessionId: () => sessionId.value,
+    isMacOS: () => isMacTerminalPlatform(),
     disabled: () =>
       terminalInputLocked() ||
       terminalAiBusy() ||
@@ -256,7 +263,7 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     isZmodemActive: zmodem.isActiveSession,
     abortZmodem: zmodem.abortActiveSession,
     onContextMenu: openContextMenu,
-    getTerminalConfig: () => terminalSettingsStore.getConfig,
+    getTerminalConfig: () => inputConfig.value,
     onResize: debouncedResize,
     inputLocked: terminalInputLocked,
     sendHostEvent,
@@ -266,7 +273,14 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     matchesSearchShortcut,
     onData: commandSuggestions.handleData,
     onExternalData: commandSuggestions.invalidate,
-    onKeyEvent: commandSuggestions.handleKeyEvent,
+    onKeyEvent: (event) => {
+      if (!matchesShortcut("terminalHistorySearch", event)) return commandSuggestions.handleKeyEvent(event);
+      if (event.type === "keydown") {
+        event.preventDefault();
+        if (!event.repeat) sendMittEvent(TerminalMittEvent.OpenHistorySearch);
+      }
+      return false;
+    },
     routeUserInput: (data, paste) =>
       dispatchKokoBroadcastInput(unref(sessionCtxRef)?.tabId || "", data, paste) !== "inactive"
   });
@@ -301,7 +315,11 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     hostBridge,
     sendHostEvent,
     emitTerminalConnect,
-    emitTerminalSession,
+    emitTerminalSession(info) {
+      // The connection dialog can override Backspace for this pane only.
+      sessionBackspace.value = info.backspaceAsCtrlH;
+      emitTerminalSession(info);
+    },
     setClipboardAccess,
     showInfoOnce,
     onServerClose: (reason) => {
@@ -470,7 +488,7 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
       rightClickSelectsWord: true,
       scrollback: 5000,
       scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(defaultTerminalCfg.themeName),
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
       minimumContrastRatio: 4.5,
       allowProposedApi: true,
       customGlyphs: true
@@ -575,6 +593,8 @@ export const useKokoTerminalSocket = (matchesSearchShortcut: (event: KeyboardEve
     contextMenuPosition,
     contextMenuVisible,
     canUseClipboard,
+    quickPasteEnabled: rightClickQuickPaste,
+    validateClipboardText,
     copySelection: input.copySelection,
     pasteClipboard: input.pasteClipboard,
     selectionText,

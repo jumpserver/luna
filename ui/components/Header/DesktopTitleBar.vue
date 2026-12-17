@@ -226,7 +226,7 @@ const windowControls = computed(() => [
   <div
     v-if="visible"
     data-desktop-drag-region
-    class="flex h-[34px] min-h-[34px] items-stretch border-b border-[var(--app-border)] bg-[color:color-mix(in_srgb,var(--app-surface-frame)_94%,transparent)] text-[var(--app-fg)] backdrop-blur-md"
+    class="flex h-[34px] min-h-[34px] items-stretch [--workspace-header-button-limit:33px] border-b border-[var(--app-border)] bg-[color:color-mix(in_srgb,var(--app-surface-frame)_94%,transparent)] text-[var(--app-fg)] backdrop-blur-md"
   >
     <div class="flex min-w-0 flex-1 items-center" data-desktop-drag-region>
       <slot v-if="$slots.default" />

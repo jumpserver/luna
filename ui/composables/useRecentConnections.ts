@@ -16,7 +16,8 @@ export function normalizeRecentConnections(value: unknown): AssetItem[] {
       seen.add(item.id);
       return true;
     })
-    .slice(0, MAX_RECENT);
+    .slice(0, MAX_RECENT)
+    .map(({ savedConnection: _savedConnection, ...item }) => item);
 }
 
 const getScopedStorageKey = (site: string, userId: string) =>
@@ -25,8 +26,7 @@ const getScopedStorageKey = (site: string, userId: string) =>
 function persistRecentConnections(storageKey: string) {
   if (!import.meta.client || !storageKey) return;
   try {
-    const persisted = storedRecentConnections.value.map(({ savedConnection: _savedConnection, ...item }) => item);
-    localStorage.setItem(storageKey, JSON.stringify(persisted));
+    localStorage.setItem(storageKey, JSON.stringify(storedRecentConnections.value));
   } catch {
     // ponytail: quota/private-mode; in-memory list is already updated
   }

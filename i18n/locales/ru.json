@@ -10,6 +10,8 @@
     "Task": "ID задачи: {id}"
   },
   "Monitor": {
+    "Pause": "Пауза",
+    "Resume": "Восстановление",
     "Unavailable": "Сеанс завершён или недоступен для мониторинга.",
     "PauseSent": "Задача приостановки отправлена",
     "ResumeSent": "Задача возобновления отправлена"
@@ -24,6 +26,7 @@
     "Play": "Воспроизвести",
     "Pause": "Пауза",
     "Restart": "Перезапустить",
+    "Markers": "Метки записи",
     "HistoryCommands": "История команд",
     "Playlist": "Список воспроизведения",
     "SearchCommands": "Поиск команд...",
@@ -909,7 +912,7 @@
     "OutputTitle": "Выходной каталог",
     "OutputHint": "Сгенерированные файлы MP4 будут записаны в этот каталог.",
     "OutputDirectory": "Выходной каталог",
-    "OutputDirPlaceholder": "Выходной каталог не выбран",
+    "OutputDirPlaceholder": "Выберите папку для файлов MP4",
     "SelectOutputDir": "Выбрать выходной каталог",
     "Start": "Начать перекодирование",
     "Running": "Идет перекодирование",
@@ -929,8 +932,8 @@
     "CompletedSummaryWithErrors": "Успешно: {success}, ошибок: {failed}",
     "StartFailed": "Не удалось запустить перекодирование",
     "SelectArchivesFirst": "Сначала выберите архивы записей",
-    "SelectOutputDirFirst": "Выходной каталог не задан. Перейти в настройки сейчас?",
-    "OutputDirRequired": "Выберите выходной каталог",
+    "SelectOutputDirFirst": "Подтвердите папку для сохранения файлов MP4.",
+    "OutputDirRequired": "Выберите папку для сохранения файлов MP4",
     "SelectArchivesFailed": "Не удалось выбрать архивы записей",
     "SelectOutputDirFailed": "Не удалось выбрать выходной каталог",
     "StatusPending": "Ожидает",
@@ -971,7 +974,10 @@
     "PowerFast": "Быстро (3/4 CPU)",
     "PowerMedium": "Средне (1/2 CPU)",
     "PowerLow": "Низко (1/4 CPU)",
-    "ReplayArchiveFile": "Архив записи"
+    "ReplayArchiveFile": "Архив записи",
+    "SelectAndStart": "Выбрать папку и начать",
+    "ConfirmAndStart": "Подтвердить папку и начать",
+    "OutputDirUnavailable": "Не удалось сохранить файлы MP4 в этой папке. Выберите другую папку."
   },
   "AssetCard": {
     "Organization": "Организация",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "Полная история",
     "TourHistoryDescription": "Эта панель показывает только текущий ход. История открывает весь диалог.",
     "TourCloseTitle": "Закрыть",
-    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова."
+    "TourCloseDescription": "Закройте панель в любой момент. Нажмите {shortcut}, чтобы открыть снова.",
+    "AskCommand": "Спросить ИИ: {question}",
+    "SuggestionFailed": "Не удалось получить подсказки. Нажмите {shortcut} для повтора.",
+    "NoSuggestions": "Нет предложенных команд.",
+    "AskSelection": "Спросить ИИ",
+    "ExplainOutput": "Что означает этот вывод терминала и как разобраться в проблеме?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Управление целями трансляции",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "Протокол",
     "ConnectMethod": "Способ подключения",
     "OptionalAccount": "Учетная запись",
-    "CurrentOnline": "Сейчас в сети: {count}"
+    "CurrentOnline": "Сейчас в сети: {count}",
+    "DownloadSvncFile": "Скачать файл SVNC"
   },
   "Layout": {
     "Grid": "Сетка",
@@ -1268,7 +1280,9 @@
     "Connected": "Подключено",
     "OpenAgain": "Открыть снова",
     "BackToForm": "Вернуться к форме",
-    "StartFaceVerify": "Начать проверку"
+    "StartFaceVerify": "Начать проверку",
+    "DownloadJumpVncViewer": "Скачать JumpVNC Viewer",
+    "DownloadJumpServerClient": "Скачать клиент JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Оба режима OceanBase подключаются к Magnus по протоколу MySQL. Для тенанта Oracle выберите в DBX OceanBase Oracle Mode и установите соответствующий драйвер. Обычный драйвер MySQL не читает метаданные Oracle.",
@@ -1378,8 +1392,8 @@
     "SearchPlaceholder": "Поиск по настройкам",
     "NoSearchResults": "Подходящие настройки не найдены",
     "UserDescription": "Профиль пользователя, состояние безопасности и учетные записи сайтов.",
-    "GeneralDescription": "Язык и параметры подключения по умолчанию.",
-    "AppearanceDescription": "Тема, цвета, шрифты и внешний вид редактора.",
+    "AdvancedDescription": "Кодировщик записей и журналы отладки клиента.",
+    "AppearanceDescription": "Темы, цвета и шрифты.",
     "ThemeModeDescription": "Следовать системе или всегда использовать светлое либо темное оформление.",
     "ThemePalette": "Стили темы",
     "ThemePaletteDescription": "Выберите стиль интерфейса и акцентный цвет для светлого и темного режимов.",
@@ -1445,15 +1459,20 @@
     "TerminalBackspace": "Backspace терминала как Ctrl + H",
     "TerminalBackspaceDescription": "Определяет, должен ли Backspace отправлять Ctrl + H в сеансах командного терминала.",
     "TerminalRightClickPaste": "Быстрая вставка по правому клику",
-    "TerminalRightClickPasteDescription": "Вставляет буфер обмена по правому клику в терминале. Ctrl+правый клик по-прежнему открывает меню.",
-    "TerminalCommandSuggestions": "Подсказки команд терминала",
+    "TerminalRightClickPasteDescription": "Вставляет буфер обмена по правому клику в терминале. Ctrl+правый клик по-прежнему открывает меню. Отключите эту настройку, чтобы задавать ИИ вопросы о выделенном выводе терминала.",
+    "CompletionSources": "Источники автодополнения",
+    "CompletionDisplay": "Режим отображения",
+    "CompletionInline": "В строке",
+    "CompletionList": "Список вариантов",
+    "TerminalCommandSuggestions": "Автодополнение команд",
+    "DisableCompletionForSession": "Отключить автодополнение в этом сеансе",
     "TerminalCommandSuggestionsDescription": "Показывать локальный каталог команд и подсказки из истории при вводе в удаленных терминалах.",
     "ClearTerminalCommandHistory": "Очистить историю команд",
     "ClearTerminalCommandHistoryConfirm": "Очистить всю историю команд терминала, сохраненную для текущего сайта и учетной записи?",
     "TerminalCommandHistoryCleared": "История команд терминала очищена",
     "Resolution": "Разрешение",
     "ResolutionDescription": "Изменения синхронизируются как разрешение по умолчанию в расширенных параметрах будущих подключений Windows. Выбор в отдельном подключении действует только для него и не изменяет эту настройку.",
-    "ConnectionResolutionDescription": "Применяется только к этому подключению и не изменяет общие настройки.",
+    "ConnectionResolutionDescription": "Применяется только к этому подключению. Разрешение по умолчанию останется прежним.",
     "RdpColorQuality": "Качество цвета RDP",
     "RdpColorQuality8": "8 бит",
     "RdpColorQuality16": "16 бит",
@@ -1552,7 +1571,29 @@
     "DisableAutoCompletion": "Отключить автодополнение",
     "JumpServerPluginFile": "Плагин JumpServer",
     "ZipArchiveFile": "ZIP-архив",
-    "ExecutableFile": "Исполняемый файл"
+    "ExecutableFile": "Исполняемый файл",
+    "SessionSettings": "Подключения",
+    "SessionDescription": "Параметры по умолчанию для сеансов терминала и удалённого рабочего стола.",
+    "LocalRdpClient": "Локальный RDP-клиент",
+    "Advanced": "Дополнительно",
+    "AiPreferencesDescription": "Настройки ИИ на этом устройстве и параметры новых сеансов.",
+    "AiDeviceEnabled": "Использовать ИИ-помощника на этом устройстве",
+    "AiTerminalCompletion": "ИИ-дополнение команд терминала",
+    "AiTerminalCompletionHint": "Показывает «Спросить ИИ» в списке дополнений команд. Запрос на сервер отправляется при выборе этого пункта.",
+    "AiDefaultApproval": "Режим подтверждения по умолчанию",
+    "AiDefaultApprovalHint": "Для новых сеансов ИИ в терминале и при работе с файлами. Можно изменить в панели сеанса.",
+    "AiDefaultExecution": "Режим выполнения в терминале по умолчанию",
+    "AiDefaultExecutionHint": "Для новых подключений к терминалу. Если режим не поддерживается, используется автоматический.",
+    "SvncFileReusable": "Многоразовый файл SVNC",
+    "GeneralDescription": "Выберите язык интерфейса и настройте боковую панель.",
+    "Sidebar": "Боковая панель",
+    "AssetTreeOrder": "Сортировка активов",
+    "ShowAssetAddress": "Показывать адрес после имени актива",
+    "AssetConnectionRecords": "Сохранённые подключения к активам",
+    "AssetConnectionRecordsDescription": "Очистить сохранённые на этом устройстве настройки автоматического подключения, пароли активов и параметры подключения.",
+    "ClearAssetConnections": "Очистить данные подключений к активам?",
+    "ClearAssetConnectionsConfirm": "Для текущей учётной записи во всех организациях будут удалены сохранённые варианты выбора учётных записей, пароли, протоколы и способы подключения. Недавние подключения, открытые сеансы и личные учётные данные на сервере сохранятся.",
+    "AssetConnectionsCleared": "Данные подключений к активам очищены"
   },
   "ConnectMethodType": {
     "BuiltIn": "Встроенный",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "Приложение для базы данных не настроено или не найдено. Укажите путь к исполняемому файлу в настройках.",
     "RdpAppFailed": "Не удалось запустить приложение RDP.",
     "VncAppFailed": "Не удалось запустить приложение VNC.",
-    "DbAppFailed": "Не удалось запустить приложение базы данных."
+    "DbAppFailed": "Не удалось запустить приложение базы данных.",
+    "DownloadSvncFailed": "Не удалось скачать файл SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Отправить код",
@@ -1739,8 +1781,7 @@
       "downloadProgress": "Скачивание {name}: {size} {percent}%",
       "uploadProgress": "Загрузка {name}: {size} {percent}% [{progress}]",
       "uploadTitle": "Загрузить файл",
-      "uploadTips": "Выберите файл для загрузки",
-      "uploadComplete": "Загрузка завершена",
+      "uploadTips": "Перетащите файл сюда или нажмите, чтобы выбрать",
       "downloaded": "Скачано",
       "transferComplete": "Передача файла завершена",
       "transferSizeExceeded": "Превышен лимит размера передачи",
@@ -1794,7 +1835,12 @@
       "commandSuggestionHistory": "История",
       "commandSuggestionCatalog": "Каталог",
       "space": "Пробел",
-      "enter": "Ввод"
+      "enter": "Ввод",
+      "commandSuggestionSnippet": "Скрипт",
+      "commandSuggestionHint": "→ принять · {word} следующее слово · ↑↓ выбор · Esc закрыть",
+      "historySearch": "Поиск по истории команд",
+      "historySearchPlaceholder": "Поиск по истории и скриптам",
+      "historySearchEmpty": "Нет подходящих команд"
     },
     "drawer": {
       "general": "Общие",
@@ -2216,7 +2262,20 @@
     "factIndexCondition": "Условие индекса",
     "factFilter": "Фильтр",
     "factOutput": "Выходные данные",
-    "factStartupCost": "Начальная стоимость"
+    "factStartupCost": "Начальная стоимость",
+    "summary": "Сводка",
+    "database": "База данных",
+    "version": "Версия",
+    "nodes": "Узлы",
+    "rawFormat": "Исходный формат",
+    "rawTruncated": "Исходный план усечён",
+    "step": "Шаг",
+    "operation": "Операция",
+    "object": "Объект",
+    "keyDetail": "Ключевая деталь",
+    "noDetails": "Дополнительных сведений об узле нет",
+    "costMeaning": "Значение стоимости",
+    "mixedCostMeaning": "Значение стоимости зависит от узла"
   },
   "Chen": {
     "GoBrowseLastHint": "Сначала подсчитайте строки. Недоступно, если общее число неизвестно или последняя страница превышает ограничение сервера.",
@@ -2457,6 +2516,10 @@
     "CloseLogConsole": "Закрыть консоль журнала",
     "NoSessionLogs": "В этом сеансе базы данных нет записей журнала.",
     "SaveSql": "Сохранить SQL",
+    "ShareSqlWithEveryone": "Поделиться со всеми",
+    "ReplaceSql": "Заменить",
+    "ReplaceSqlConfirm": "У вас уже есть сохранённый SQL с именем {name}. Заменить его содержимое SQL из редактора?",
+    "SaveSqlNameConflict": "У вас уже есть сохранённый скрипт с именем {name} другого типа. Используйте другое имя.",
     "SelectSql": "Выбрать SQL",
     "NoSavedSql": "Нет сохранённых SQL.",
     "Content": "Содержимое",
@@ -2663,6 +2726,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Введите часть имени таблицы или представления для поиска.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3670,7 +3734,8 @@
       "newSession": "Новое подключение",
       "localShell": "Новый локальный терминал",
       "clipboardHistory": "История буфера обмена",
-      "lockClient": "Заблокировать клиент"
+      "lockClient": "Заблокировать клиент",
+      "terminalHistorySearch": "Поиск по истории команд"
     },
     "Scopes": {
       "workspace": "Рабочая область · при активном сеансе",

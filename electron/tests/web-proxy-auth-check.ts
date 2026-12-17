@@ -8,6 +8,8 @@ import { connect } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { BrowserWindow } from "electron";
+import { DebugLogService } from "../src/shared/debug-log.ts";
+import type { WebProxyPageErrorSummary } from "../../packages/web-proxy/src/page-errors.ts";
 import { createWebProxyManager } from "../../packages/web-proxy/src/manager.ts";
 
 export async function runProxyAuthChecks() {
@@ -111,6 +113,12 @@ export async function runProxyAuthChecks() {
   const manager = createWebProxyManager({ labelForWindow: () => "auth-check", emit() {} });
   const invoke = (command, args) => manager.invoke(command, { sender: host.webContents }, host, args);
   const label = "web-proxy-auth-check";
+  const debugLog = new DebugLogService({ logsDir: temp });
+  await debugLog.initialize();
+  const recordErrors = (view: string, errors: WebProxyPageErrorSummary[]) =>
+    debugLog.record("error", ["web proxy page errors", view, errors]);
+  manager.setPageErrorLogger(recordErrors);
+  debugLog.setEnabled(true);
   try {
     await invoke("create_web_proxy_view", {
       label,
@@ -125,6 +133,44 @@ export async function runProxyAuthChecks() {
     assert.equal(managed.webContents.getTitle(), "HTTPS proxy authenticated");
     assert.ok(authenticatedTunnels > 0);
     assert.ok(challenged > 0);
+
+    const pageError = async (kind: string) => {
+      const received = once(managed.webContents, "console-message", { signal: AbortSignal.timeout(5000) });
+      const message = `${kind}: private page detail`;
+      await managed.webContents.executeJavaScript(`console.error(${JSON.stringify(message)})`);
+      await received;
+    };
+    await pageError("EvalError");
+    assert.match(debugLog.read(), /EvalError/);
+    manager.setPageErrorLogger(undefined);
+    debugLog.setEnabled(false);
+    await pageError("SyntaxError");
+    manager.setPageErrorLogger(recordErrors);
+    debugLog.setEnabled(true);
+    await pageError("TypeError");
+    await pageError("RangeError");
+    manager.setPageErrorLogger(undefined);
+    debugLog.setEnabled(false);
+    await pageError("ReferenceError");
+    manager.setPageErrorLogger(recordErrors);
+    debugLog.setEnabled(true);
+    await pageError("URIError");
+    await pageError("AggregateError");
+    manager.flushPageErrors();
+    await debugLog.flush();
+    const exported = debugLog.read();
+    assert.match(exported, /web proxy page errors web-proxy-auth-check/);
+    for (const kind of ["TypeError", "RangeError", "URIError", "AggregateError"]) assert.ok(exported.includes(kind));
+    assert.doesNotMatch(exported, /SyntaxError|ReferenceError|private page detail/);
+    assert.equal((await readFile(debugLog.filePath, "utf8")).trimEnd(), exported);
+    await pageError("TypeError");
+    manager.flushPageErrors();
+    await debugLog.clear();
+    manager.setPageErrorLogger(undefined);
+    debugLog.setEnabled(false);
+    assert.equal(debugLog.read(), "");
+    console.log("Web Proxy debug log: startup, live toggling, export and clear passed");
+
     await assert.rejects(
       host.webContents.session.fetch(targetUrl),
       /ERR_CERT_AUTHORITY_INVALID/,
@@ -153,6 +199,8 @@ export async function runProxyAuthChecks() {
     );
   } finally {
     manager.disposeHost(host.webContents.id);
+    debugLog.setEnabled(false);
+    await debugLog.flush();
     host.destroy();
     for (const socket of sockets) socket.destroy();
     await Promise.all([

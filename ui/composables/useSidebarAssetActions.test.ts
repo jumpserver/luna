@@ -204,6 +204,13 @@ describe("sidebar asset actions", () => {
       expect(getAssetDetailRequest).not.toHaveBeenCalled();
     });
 
+    it("ignores a stale auto-connect selection after clearing saved connections", async () => {
+      await useSidebarAssetActions().handleAssetConnect({ ...webAsset, savedConnection: savedWebConnection });
+      expect(openSetupSession).toHaveBeenCalledWith({ ...webAsset, savedConnection: undefined });
+      expect(confirmConnection).not.toHaveBeenCalled();
+      expect(getAssetDetailRequest).not.toHaveBeenCalled();
+    });
+
     it("reuses the store selection when the asset tree has no saved connection", async () => {
       getConnectionInfoForAsset.mockReturnValue(savedWebConnection);
       await useSidebarAssetActions().handleAssetConnect(webAsset);

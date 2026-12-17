@@ -14,6 +14,7 @@ import {
 } from "../agent/agentChatStream";
 import { AgentToolRelay } from "../agent/agentToolRelay";
 import { isRecord, kokoMcpWireMessage, manifestFromFrame, parseKokoMcpFrame } from "../agent/types";
+import { useAiPreferences } from "~/shared/aiPreferences";
 import { useAgentSession } from "../agent/useAgentSession";
 
 export type TerminalAiEventData = Record<string, any>;
@@ -429,7 +430,7 @@ function createSession(
     backgroundReasonCode: "",
     approvalThreshold: 2,
     approvalMode: "auto",
-    executionMode: "auto",
+    executionMode: terminalExecutionMode(useAiPreferences().executionMode.value),
     inputLocked: false,
     taskActive: false,
     draft: "",
@@ -766,7 +767,6 @@ export function handleKokoTerminalAiMessage(paneId: string, message: unknown) {
       session.inputLocked = false;
       session.metadataApproval = null;
       session.pendingApprovals.clear();
-      transports.get(session)?.finish();
     } else if (session.runtimeState) {
       session.taskActive = true;
     }
@@ -779,6 +779,7 @@ export function handleKokoTerminalAiMessage(paneId: string, message: unknown) {
         session.chat.messages.value = [...session.chat.messages.value, timelineMessage];
       }
     }
+    if (runFinished) transports.get(session)?.finish();
     return;
   }
 

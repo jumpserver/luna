@@ -5,6 +5,14 @@ export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | nul
     (protocol) => typeof protocol?.name === "string" && protocol.name.trim() && protocol.public !== false
   );
 
+export const getConnectionAccounts = (accounts: PermedAccount[] = [], protocol: string) =>
+  protocol.toLowerCase() === "svnc"
+    ? accounts.filter(
+        (account) =>
+          account.alias === "@INPUT" || (account.username === "vncuser" && account.secret_type === "password")
+      )
+    : accounts;
+
 export const resolvePersonalCredentialSecretType = (protocol: string, fallback = "password") => {
   const normalizedProtocol = protocol.trim().toLowerCase();
   if (normalizedProtocol === "k8s" || normalizedProtocol === "kubernetes") return "token";
@@ -20,6 +28,13 @@ export const isManualCredentialReady = (input: {
   personalCredentialSecretType?: string;
   savePersonalCredential?: boolean;
 }) => {
+  if (
+    input.protocol.toLowerCase() === "svnc" &&
+    (input.manualUsername.trim() !== "vncuser" ||
+      (input.personalCredentialSecretType && input.personalCredentialSecretType !== "password") ||
+      (!input.personalCredentialId && !input.manualPassword))
+  )
+    return false;
   if (input.personalCredentialId && !input.savePersonalCredential) return true;
   if (input.personalCredentialId && input.personalCredentialVersion === undefined) return false;
   if (!input.manualUsername.trim()) return false;
@@ -88,8 +103,11 @@ export const isSavedConnectionAvailable = (asset: AssetItem) => {
   if (!saved || !(asset.permedProtocols || []).some((protocol) => protocol.name === saved.protocol)) return false;
 
   const mode = saved.accountMode || "hosted";
-  const accounts = asset.permedAccounts || [];
-  if (mode === "manual") return accounts.some((account) => account.alias === "@INPUT");
+  const accounts = getConnectionAccounts(asset.permedAccounts, saved.protocol);
+  if (mode === "manual") {
+    if (saved.protocol.toLowerCase() === "svnc" && saved.manualUsername?.trim() !== "vncuser") return false;
+    return accounts.some((account) => account.alias === "@INPUT");
+  }
   if (mode === "dynamic") return accounts.some((account) => account.alias === "@USER");
   if (mode === "anonymous") return accounts.some((account) => account.alias === "@ANON");
 

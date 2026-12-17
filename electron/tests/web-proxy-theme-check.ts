@@ -69,6 +69,7 @@ export async function runThemeChecks() {
         css: colorScheme || "light"
       });
     }
+    await invoke("set_web_proxy_view_active", { label: "web-proxy-light", active: true });
     const dark = manager.views.get("web-proxy-dark")!.webContents;
     const light = manager.views.get("web-proxy-light")!.webContents;
     for (const script of [
@@ -91,6 +92,7 @@ export async function runThemeChecks() {
     console.log(
       "Web Proxy navigation: configured asset policy blocks links, redirects and popups and permits listed sites"
     );
+    await invoke("set_web_proxy_view_active", { label: "web-proxy-light", active: false });
     await invoke("set_web_proxy_view_bounds", { label: "web-proxy-dark", x: 0, y: 0, width: 800, height: 600 });
     await invoke("set_web_proxy_view_active", { label: "web-proxy-dark", active: true });
     await dark.executeJavaScript("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))");

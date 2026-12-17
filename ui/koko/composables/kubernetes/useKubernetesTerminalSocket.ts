@@ -9,7 +9,7 @@ import type {
   KubernetesTerminalTarget
 } from "./protocol";
 
-import { toWsOrigin } from "@jumpserver/connectors-core";
+import { connectorUrl, toWsOrigin } from "@jumpserver/connectors-core";
 import { getCurrentInstance, onUnmounted, ref, shallowRef } from "vue";
 import { kokoMcpWireMessage, parseKokoMcpFrame } from "../agent/types";
 
@@ -73,7 +73,7 @@ export interface KubernetesTerminalMcpMessage {
 function websocketUrl(context: ConnectorSessionContext) {
   const params = new URLSearchParams({ token: context.tokenId, type: "k8s" });
   if (context.ticket) params.set("ticket", context.ticket);
-  return `${toWsOrigin(context.endpointUrl)}/koko/ws/terminal/?${params}`;
+  return toWsOrigin(connectorUrl(context.endpointUrl, `/koko/ws/terminal/?${params}`));
 }
 
 export function useKubernetesTerminalSocket(): KubernetesTerminalSocketClient {

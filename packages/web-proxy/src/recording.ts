@@ -1,4 +1,4 @@
-import { requestWebProxyControl } from "./control";
+import { readWebProxyJson, requestWebProxyControl, WebProxyError, webProxyErrorMessage } from "./control";
 
 const RECORDING_PATH = "/_jumpserver/web-recordings";
 const CAPTURE_INTERVAL_MS = 500;
@@ -6,28 +6,6 @@ const FORCE_FRAME_INTERVAL_MS = 5_000;
 const FINISH_TIMEOUT_MS = 5 * 60_000;
 const PIXEL_CHANGE_THRESHOLD = 12;
 const MIN_CHANGED_PIXEL_RATIO_PER_10_000 = 25;
-
-async function fetchWithTimeout(proxyUrl, path, options, timeout = 15_000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
-  try {
-    return await requestWebProxyControl(proxyUrl, path, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function responseJson(response, action) {
-  if (!response.ok) {
-    const detail = (await response.text()).trim();
-    throw new Error(`${action}: ${detail || `HTTP ${response.status}`}`);
-  }
-  try {
-    return await response.json();
-  } catch (error) {
-    throw new Error(`${action}: ${error}`);
-  }
-}
 
 function sessionUrl(endpoint, id, suffix = "") {
   const base = endpoint.pathname.endsWith("/") ? endpoint : new URL(`${endpoint.pathname}/`, endpoint);
@@ -61,22 +39,19 @@ export class WebProxyRecording {
       width > 8192 ||
       height > 8192
     ) {
-      throw new Error("WebProxy.InvalidRecordingDimensions");
+      throw new WebProxyError("WebProxy.InvalidRecordingDimensions");
     }
     const endpoint = new URL(RECORDING_PATH, proxyUrl);
-    let response;
-    try {
-      response = await fetchWithTimeout(proxyUrl, endpoint.pathname, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        proxyAuth,
-        body: JSON.stringify({ session_id: sessionId, target_url: targetUrl, width, height })
-      });
-    } catch (error) {
-      throw new Error(`WebProxy.KokoRecordingStartFailed: ${error}`);
-    }
-    const started = await responseJson(response, "WebProxy.KokoRecordingStartFailed");
-    if (typeof started.id !== "string" || !started.id) throw new Error("WebProxy.RecordingIdMissing");
+    const action = "WebProxy.KokoRecordingStartFailed";
+    const response = await requestWebProxyControl(proxyUrl, endpoint.pathname, {
+      action,
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      proxyAuth,
+      body: JSON.stringify({ session_id: sessionId, target_url: targetUrl, width, height })
+    });
+    const started = await readWebProxyJson(response, action);
+    if (typeof started.id !== "string" || !started.id) throw new WebProxyError("WebProxy.RecordingIdMissing");
 
     const recording = new WebProxyRecording({ label, id: started.id, endpoint, proxyUrl, proxyAuth, capture, emit });
     recording.emitState("recording", "WebProxy.WebRecordingStarted");
@@ -126,7 +101,7 @@ export class WebProxyRecording {
     } catch (error) {
       this.stopped = true;
       clearInterval(this.timer);
-      this.emitState("error", String(error));
+      this.emitState("error", webProxyErrorMessage(error, "WebProxy.RecordingFailed"));
     } finally {
       this.capturePending = null;
     }
@@ -134,7 +109,7 @@ export class WebProxyRecording {
 
   async captureOnce(force) {
     const { jpeg, signature } = await this.capture();
-    if (jpeg.length > 2 << 20) throw new Error("WebProxy.RecordingFrameTooLarge");
+    if (jpeg.length > 2 << 20) throw new WebProxyError("WebProxy.RecordingFrameTooLarge");
     const capturedAt = Date.now();
     if (
       !force &&
@@ -145,21 +120,18 @@ export class WebProxyRecording {
       return;
     }
     const timestamp = Math.min(Date.now() - this.startedAt, 86_400_000);
-    let response;
-    try {
-      const frameUrl = sessionUrl(this.endpoint, this.id, `frames?timestamp_ms=${timestamp}`);
-      response = await fetchWithTimeout(this.proxyUrl, `${frameUrl.pathname}${frameUrl.search}`, {
-        method: "POST",
-        headers: { "content-type": "image/jpeg" },
-        proxyAuth: this.proxyAuth,
-        body: jpeg
-      });
-    } catch (error) {
-      throw new Error(`WebProxy.RecordingFrameUploadFailed: ${error}`);
-    }
-    const frame = await responseJson(response, "WebProxy.RecordingFrameUploadFailed");
-    if (!Number.isInteger(frame.frame_count) || frame.frame_count < 0)
-      throw new Error("WebProxy.RecordingFrameResponseInvalid");
+    const frameUrl = sessionUrl(this.endpoint, this.id, `frames?timestamp_ms=${timestamp}`);
+    const action = "WebProxy.RecordingFrameUploadFailed";
+    const response = await requestWebProxyControl(this.proxyUrl, `${frameUrl.pathname}${frameUrl.search}`, {
+      action,
+      method: "POST",
+      headers: { "content-type": "image/jpeg" },
+      proxyAuth: this.proxyAuth,
+      body: jpeg
+    });
+    const frame = await readWebProxyJson(response, action, "WebProxy.RecordingFrameResponseInvalid");
+    if (typeof frame.frame_count !== "number" || !Number.isInteger(frame.frame_count) || frame.frame_count < 0)
+      throw new WebProxyError("WebProxy.RecordingFrameResponseInvalid");
     this.frameCount = frame.frame_count;
     this.lastSignature = signature;
     this.lastUploadedAt = capturedAt;
@@ -177,39 +149,36 @@ export class WebProxyRecording {
       try {
         await this.captureOnce(true);
       } catch (error) {
-        console.warn(`final Web recording frame failed for ${this.label}`, error);
+        console.warn(
+          `final Web recording frame failed for ${this.label}`,
+          webProxyErrorMessage(error, "WebProxy.RecordingFailed")
+        );
       }
     }
 
     if (this.frameCount === 0) {
       const cancelUrl = sessionUrl(this.endpoint, this.id);
-      await fetchWithTimeout(this.proxyUrl, cancelUrl.pathname, { method: "DELETE", proxyAuth: this.proxyAuth }).catch(
-        () => undefined
-      );
+      await requestWebProxyControl(this.proxyUrl, cancelUrl.pathname, {
+        method: "DELETE",
+        proxyAuth: this.proxyAuth
+      }).catch(() => undefined);
       return this.emitState("finished", "WebProxy.RecordingTooShort");
     }
 
     const duration = Math.min(Date.now() - this.startedAt, 86_400_000);
-    let response;
-    try {
-      const finishUrl = sessionUrl(this.endpoint, this.id, "finish");
-      response = await fetchWithTimeout(
-        this.proxyUrl,
-        finishUrl.pathname,
-        {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          proxyAuth: this.proxyAuth,
-          body: JSON.stringify({ duration_ms: duration })
-        },
-        FINISH_TIMEOUT_MS
-      );
-    } catch (error) {
-      throw new Error(`WebProxy.KokoRecordingFinishFailed: ${error}`);
-    }
-    const finished = await responseJson(response, "WebProxy.KokoRecordingFinishFailed");
-    if (Number.isInteger(finished.frame_count)) this.frameCount = finished.frame_count;
-    return this.emitState("finished", "WebProxy.WebRecordingFinished", String(finished.path || ""));
+    const action = "WebProxy.KokoRecordingFinishFailed";
+    const finishUrl = sessionUrl(this.endpoint, this.id, "finish");
+    const response = await requestWebProxyControl(this.proxyUrl, finishUrl.pathname, {
+      action,
+      signal: AbortSignal.timeout(FINISH_TIMEOUT_MS),
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      proxyAuth: this.proxyAuth,
+      body: JSON.stringify({ duration_ms: duration })
+    });
+    const finished = await readWebProxyJson(response, action);
+    if (Number.isInteger(finished?.frame_count)) this.frameCount = finished.frame_count;
+    return this.emitState("finished", "WebProxy.WebRecordingFinished");
   }
 
   dispose() {

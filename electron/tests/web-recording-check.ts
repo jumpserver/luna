@@ -76,6 +76,10 @@ export async function runRecordingChecks() {
     return view;
   });
   const [view] = views;
+  const popup = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true } });
+  host.contentView.addChildView(popup);
+  popup.setBounds({ x: 0, y: 0, width: 640, height: 360 });
+  popup.setVisible(false);
   const recordings: WebVideoRecording[] = [];
   let startedAt = 0;
   try {
@@ -103,14 +107,26 @@ export async function runRecordingChecks() {
         assert.equal(view.webContents.getBackgroundThrottling(), false);
       })
     );
+    await popup.webContents.loadURL("data:text/html,<body style='margin:0;background:rgb(0,200,0)'>Popup</body>");
     const [recording] = recordings;
     await delay(1400);
     view.setVisible(false);
     host.minimize();
     recording.setPaused("inactive", true, "background");
     await recording.capturePending;
-    const backgroundAt = (Date.now() - startedAt) / 1000 + 0.3;
-    await delay(700);
+    const backgroundAt = (Date.now() - startedAt) / 1000 + 0.15;
+    await delay(350);
+    // Explicitly change hidden pages: Chromium may throttle page timers on
+    // minimize, which makes comparing two nearby clock frames nondeterministic.
+    await Promise.all(
+      views.map((view) =>
+        view.webContents.executeJavaScript(
+          `document.querySelector('h1').textContent = 'Updated while hidden ' + Date.now()`
+        )
+      )
+    );
+    const backgroundNextAt = (Date.now() - startedAt) / 1000 + 0.25;
+    await delay(500);
     recording.setPaused("autofill", true, "paused");
     await recording.capturePending;
     recording.setPaused("inactive", false, "foreground");
@@ -122,6 +138,36 @@ export async function runRecordingChecks() {
     host.restore();
     view.setVisible(true);
     await delay(400);
+    await recording.setSource(popup.webContents);
+    popup.setVisible(true);
+    view.setVisible(false);
+    const popupAt = (Date.now() - startedAt) / 1000 + 0.3;
+    await delay(900);
+    recording.setPaused("autofill", true, "paused");
+    await recording.capturePending;
+    await recording.setSource(view.webContents);
+    assert.ok(recording.pauseReasons.has("autofill"), "source changes must retain credential masking");
+    recording.setPaused("autofill", false, "resumed");
+    await recording.capturePending;
+    popup.setVisible(false);
+    view.setVisible(true);
+    const closingPopup = popup.webContents;
+    assert.equal(closingPopup.getBackgroundThrottling(), true);
+    // Invalidate the source ID before Chromium can open the new capture.
+    const encoder = recording.window.webContents;
+    const send = encoder.send;
+    encoder.send = (channel, ...args) => {
+      if (args[0]?.command === "source") (closingPopup as any).destroy();
+      send.call(encoder, channel, ...args);
+    };
+    try {
+      await recording.setSource(closingPopup);
+    } finally {
+      if (!encoder.isDestroyed()) encoder.send = send;
+    }
+    assert.equal(closingPopup.isDestroyed(), true);
+    assert.equal(recording.window.isDestroyed(), false);
+    assert.equal(view.webContents.getBackgroundThrottling(), false);
     view.setBounds({ x: 0, y: 0, width: 320, height: 240 });
     const resizedAt = (Date.now() - startedAt) / 1000 + 0.7;
     host.contentView.removeChildView(views[2]);
@@ -195,10 +241,15 @@ export async function runRecordingChecks() {
         assert.equal(background.length, 640 * 360 * 3);
         assert.ok(background[2] > 50 && background[0] < 40, `background tab ${index} must retain its asset pixels`);
         assert.ok(
-          !background.equals(frame(backgroundAt + 0.15, index)),
+          !background.equals(frame(backgroundNextAt, index)),
           `background tab ${index} must keep updating while the host is minimized`
         );
       }
+      const popupFrame = frame(popupAt);
+      assert.ok(
+        popupFrame[1] > 150 && popupFrame[0] < 20 && popupFrame[2] < 20,
+        "the same recording must contain the green popup after source switching"
+      );
       const paused = frame(pausedAt);
       assert.equal(paused.length, 640 * 360 * 3);
       assert.ok(
@@ -223,6 +274,7 @@ export async function runRecordingChecks() {
     views.forEach((view) => {
       if (!view.webContents.isDestroyed()) view.webContents.close();
     });
+    popup.webContents?.close();
     host.destroy();
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

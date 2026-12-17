@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Player } from "asciinema-player";
-import type { ReplayPlayerHandle } from "#online-player/types";
+import type { ReplayMarker, ReplayPlayerHandle } from "#online-player/types";
 
 import { create as createAsciinemaPlayer } from "asciinema-player";
 import { useI18n } from "vue-i18n";
@@ -17,6 +17,7 @@ const emit = defineEmits<{
   playing: [boolean];
   position: [number];
   duration: [number];
+  markers: [ReplayMarker[]];
 }>();
 
 const { t } = useI18n();
@@ -133,6 +134,15 @@ const mount = async () => {
       }
     );
 
+    player.addEventListener("metadata", ({ markers = [] }) => {
+      if (controller.signal.aborted) return;
+      emit(
+        "markers",
+        markers
+          .filter(([time, label]) => Number.isFinite(time) && time >= 0 && typeof label === "string")
+          .map(([time, label]) => ({ offsetMs: time * 1000, label }))
+      );
+    });
     player.addEventListener("playing", () => {
       emit("playing", true);
       emit("ready");

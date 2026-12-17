@@ -78,6 +78,7 @@
   "KeyboardUsEnglishQwerty": "美式英語 (QWERTY)",
   "KeyboardSpanishQwerty": "西班牙語 (QWERTY)",
   "KeyboardFrenchAzerty": "法語 (AZERTY)",
+  "KeyboardBelgianFrenchAzerty": "比利時法語 (AZERTY)",
   "KeyboardItalianQwerty": "義大利語 (QWERTY)",
   "KeyboardDutchQwerty": "荷蘭語 (QWERTY)",
   "KeyboardRussianQwerty": "俄語 (QWERTY)",
@@ -110,5 +111,10 @@
   "OnlineUser": "線上使用者",
   "Clipboard": "剪貼簿",
   "ShowRemoteClip": "顯示遠端剪貼簿",
-  "AutoPasteOnClick": "點擊時自動貼上"
+  "AutoPasteOnClick": "點擊時自動貼上",
+  "FileUploadPermissionDenied": "上傳失敗，目標目錄無寫入權限，請檢查伺服器的檔案傳輸設定。",
+  "FileUploadDirectoryNotFound": "上傳失敗，目標目錄不存在。",
+  "FileUploadFailedRetry": "檔案上傳失敗，請稍後再試。",
+  "FileListUnavailable": "無法查看檔案清單",
+  "FileListWriteOnlyHint": "如果目錄為唯寫，仍可直接上傳檔案。"
 }

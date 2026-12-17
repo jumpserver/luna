@@ -21,19 +21,20 @@ const sources = computed(() => [
       :title="t('installation')"
       :description="runtime === 'managed' ? t('installHint') : t('executableHint')"
     >
-      <USelect v-model="runtime" :items="sources" :disabled="busy" :aria-label="t('installation')" class="w-72" />
+      <USelect v-model="runtime" :items="sources" :disabled="busy" :aria-label="t('installation')" />
     </SettingsRow>
     <SettingsRow v-if="runtime === 'system'" :title="t('executable')" :description="t('executableHint')">
-      <UInput v-model="executable" :disabled="busy" :aria-label="t('executable')" class="w-72" />
+      <UInput v-model="executable" :disabled="busy" :aria-label="t('executable')" />
     </SettingsRow>
-    <SettingsRow v-else :title="t('version')">
-      <div class="flex flex-wrap items-center gap-3 text-sm">
+    <SettingsRow v-else :title="t('version')" class="[--settings-control-column:max-content]">
+      <div class="flex flex-wrap items-center justify-end gap-2 text-sm">
         <span>{{ status?.version || "—" }}</span>
         <UBadge :color="status?.installed ? 'success' : 'neutral'" variant="subtle">
           {{ status?.installing ? t("installing") : status?.installed ? t("installed") : t("notInstalled") }}
         </UBadge>
         <UButton
           v-if="!status?.installed"
+          class="ai-settings-action"
           :label="t('install')"
           icon="i-lucide-download"
           :loading="status?.installing"
@@ -47,6 +48,7 @@ const sources = computed(() => [
     </div>
     <div class="px-4 py-3">
       <UButton
+        class="ai-settings-action"
         :label="t('check')"
         color="neutral"
         variant="outline"

@@ -417,3 +417,12 @@ it.each(["oceanbase", "oceanbase-mysql", "oceanbase-oracle"])("keeps an authoriz
   ]);
   expect(normalizeWebConnectMethods({ [protocol]: [], originals: [] }, false)[protocol]).toEqual([]);
 });
+
+it("offers the SVNC desktop only for an authorized Lion web method", () => {
+  const desktop = { ...appletMethod("web_gui", "Web GUI"), type: "web", component: "lion" };
+  const methods = normalizeWebConnectMethods({ svnc: [desktop], originals: [] }, false);
+  expect(methods.svnc).toEqual([
+    expect.objectContaining({ value: "web_rdp_native", origin_value: "web_gui", component: "lion" })
+  ]);
+  expect(normalizeWebConnectMethods({ svnc: [], originals: [] }, false).svnc).toEqual([]);
+});

@@ -6,7 +6,7 @@ import type { ITerminalSettings } from "#koko/types/settings";
 import { FORMATTER_MESSAGE_TYPE, HOST_MESSAGE_TYPE } from "@jumpserver/connectors-core";
 
 import { readText, writeText } from "clipboard-polyfill";
-import { isTerminalCopyChord, isTerminalInterruptChord, KeyboardKey } from "#koko/constants/keyboard";
+import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
 import { formatMessage, getXTerminalLineContent, preprocessInput } from "#koko/utils/terminalUtils";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { TerminalMittEvent } from "./protocol";
@@ -36,6 +36,7 @@ export function useKokoTerminalInput(options: {
   onExternalData?: () => void;
   onKeyEvent?: (event: KeyboardEvent) => boolean | undefined;
   routeUserInput?: (data: string, paste: boolean) => boolean;
+  isMacOS?: () => boolean;
 }) {
   const cleanup: Array<() => void> = [];
 
@@ -53,8 +54,9 @@ export function useKokoTerminalInput(options: {
   };
 
   const pasteClipboard = async () => {
+    const terminal = options.terminal.value;
     const socket = options.socket.value;
-    if (!socket || options.inputLocked() || !options.isSocketOpen(socket)) return false;
+    if (!terminal || !socket || options.inputLocked() || !options.isSocketOpen(socket)) return false;
     if (!options.validateClipboardText("paste", "")) return false;
 
     let text = "";
@@ -64,13 +66,19 @@ export function useKokoTerminalInput(options: {
       text = options.selectionText.value;
     }
     // Clipboard access is asynchronous; the original session must still accept input.
-    if (!text || options.socket.value !== socket || options.inputLocked() || !options.isSocketOpen(socket)) {
+    if (
+      !text ||
+      options.terminal.value !== terminal ||
+      options.socket.value !== socket ||
+      options.inputLocked() ||
+      !options.isSocketOpen(socket)
+    ) {
       return false;
     }
     if (!options.validateClipboardText("paste", text)) return false;
     if (options.routeUserInput?.(text, true)) return true;
     options.onExternalData?.();
-    socket.send(formatMessage(options.terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, text));
+    terminal.paste(text);
     return true;
   };
 
@@ -246,6 +254,15 @@ export function useKokoTerminalInput(options: {
       options.selectionText.value = terminal.getSelection() || "";
       if (!dragging) copySettledSelection();
     });
+    const handleCopyInterrupt = createTerminalCopyInterruptHandler({
+      hasSelection: () => terminal.hasSelection(),
+      clearSelection: () => terminal.clearSelection(),
+      copySelection: () => {
+        void copySelection();
+      },
+      sendInterrupt: () => sendInput("\x03", true),
+      isMacOS: options.isMacOS
+    });
     terminal.attachCustomKeyEventHandler((event) => {
       if (options.matchesSearchShortcut?.(event)) {
         if (event.type === "keydown") {
@@ -257,20 +274,8 @@ export function useKokoTerminalInput(options: {
       const customResult = options.onKeyEvent?.(event);
       if (customResult !== undefined) return customResult;
       if (event.key === KeyboardKey.Enter && event.isComposing) return false;
-      if (isTerminalCopyChord(event)) {
-        if (event.type === "keydown" && terminal.hasSelection()) {
-          event.preventDefault();
-          void copySelection();
-        }
-        return false;
-      }
-      if (isTerminalInterruptChord(event)) {
-        if (event.type === "keydown") {
-          event.preventDefault();
-          sendInput("\x03", true);
-        }
-        return false;
-      }
+      const handledCopyInterrupt = handleCopyInterrupt(event);
+      if (handledCopyInterrupt !== undefined) return handledCopyInterrupt;
       return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
     });
   }

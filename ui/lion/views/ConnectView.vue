@@ -5,7 +5,7 @@ import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
 import type { ConnectorSessionContext } from "~/shared/connectors/types/session";
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 import { useDebounceFn } from "@vueuse/core";
-import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSftpTransferUi } from "#koko/composables/sftp/useSftpTransferUi";
 import Osk from "@/lion/components/Osk.vue";
@@ -17,9 +17,13 @@ import { withLionWsUrl } from "@/lion/utils/base";
 import { getCurrentConnectParams } from "@/lion/utils/common";
 import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
-import { ErrorStatusCodes } from "@/lion/utils/status";
+import { getUploadErrorMessage } from "@/lion/utils/status";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
-import { registerLionWorkspaceSession } from "@/lion/workspaces/useLionWorkspaceSessionRegistry";
+import {
+  closeLionUploads,
+  registerLionWorkspaceSession,
+  useLionUploadHistory
+} from "@/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { getLunaPreferences } from "~/composables/useApiRequest";
 import { useSettingManager } from "~/composables/useSettingManager";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -31,7 +35,7 @@ const emit = defineEmits<{
   disconnected: [message: string, details?: GuacamoleConnectionErrorDetails, dismissible?: boolean];
 }>();
 
-const { activePaneId, setActivePane } = useWorkspaceTabs();
+const { activePaneId, setActivePane, tabs } = useWorkspaceTabs();
 const isInputActive = () => !props.tabId || activePaneId.value === props.tabId;
 const activateInputPane = () => {
   if (props.tabId) setActivePane(props.tabId);
@@ -41,7 +45,6 @@ const toast = useToast();
 const { addErrorToast } = useErrorToast();
 const { t } = useI18n();
 const { signalQueued } = useSftpTransferUi();
-const containerRef = shallowRef<HTMLElement | null>(null);
 const displayRef = shallowRef<HTMLElement | null>(null);
 const sessionContext = inject(connectorSessionKey, ref<ConnectorSessionContext | null>(null));
 const endpointUrl = useLionEndpoint(() => unref(sessionContext)?.endpointUrl);
@@ -54,6 +57,7 @@ const {
   guaDisplay,
   connectToGuacamole,
   connectStatus,
+  disconnected,
   connectionError,
   connectionErrorDetails,
   connectStatusLabel,
@@ -63,8 +67,10 @@ const {
   sendKeyEvent,
   uploadFile,
   clientFileReceived,
-  resizeGuaScale,
+  fitToViewport,
   sendGuaSize,
+  autoFit,
+  setScalePercentage,
   scale,
   handleFolderOpen,
   driverName,
@@ -74,8 +80,7 @@ const {
   currentFolder,
   currentFolderFiles,
   hasClipboardPermission,
-  debouncedSendClipboardToRemote,
-  fileFsLoading,
+  directoryState,
   currentGuacFsObject,
   enableShare,
   action_permission,
@@ -84,32 +89,38 @@ const {
   sendInputActive
 } = useGuacamoleClient(t, endpointUrl, () => ({ ticket: activeTicket.value, token: activeToken.value }));
 
-const autoFit = ref<boolean>(true);
-
 const resolveVisibleContainerSize = () => {
-  const rect = containerRef.value?.getBoundingClientRect();
-  if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-
-  return {
-    width: Math.max(Math.floor(rect.width), 640),
-    height: Math.max(Math.floor(rect.height), 480)
-  };
+  const rect = displayRef.value?.getBoundingClientRect();
+  if (!rect || rect.width < 1 || rect.height < 1) return null;
+  return { width: Math.floor(rect.width), height: Math.floor(rect.height) };
 };
+
+// The server's minimum resolution must not enlarge a smaller local viewport.
+const remoteSize = (size: { width: number; height: number }) => ({
+  width: Math.max(size.width, 640),
+  height: Math.max(size.height, 480)
+});
 
 let remoteWidth = 0;
 let remoteHeight = 0;
 
-const debouncedResize = useDebounceFn(() => {
+const sendRemoteSize = useDebounceFn(() => {
   const size = resolveVisibleContainerSize();
-  if (!size) return;
+  if (!autoFit.value || !size) return;
 
-  const { width, height } = size;
-  resizeGuaScale(width, height);
-  if (!autoFit.value || (width === remoteWidth && height === remoteHeight)) return;
+  const { width, height } = remoteSize(size);
+  if (width === remoteWidth && height === remoteHeight) return;
   sendGuaSize(width, height);
   remoteWidth = width;
   remoteHeight = height;
 }, 300);
+
+const resizeDisplay = () => {
+  const size = resolveVisibleContainerSize();
+  if (!autoFit.value || !size) return;
+  fitToViewport(size.width, size.height);
+  sendRemoteSize();
+};
 
 let resizeObserver: ResizeObserver | null = null;
 
@@ -120,7 +131,8 @@ interface UploadItem {
 
 const uploadingFiles = ref<Array<UploadItem>>([]);
 const isUploading = ref(false);
-const displayUploadingFiles = ref<Array<LionUploadFileInfo>>([]);
+const pane = tabs.value.flatMap((tab) => tab.panes).find((item) => item.id === props.tabId);
+const displayUploadingFiles = useLionUploadHistory(pane);
 const showOsk = ref<boolean>(false);
 const clipboardDraft = ref("");
 const showRemoteClipboard = ref(false);
@@ -132,11 +144,13 @@ const createUploadId = () => {
 };
 
 const user = useUserInfoStore();
+const { state: webSession } = useWebSessionLock();
 const { keyboardLayout: localKeyboardLayout, hydrationPromise } = useSettingManager();
 
 async function getKeyboardLayout() {
   await hydrationPromise.value;
-  if (user.loggedIn) {
+  // A connection token can load a profile without a Web session for user preferences.
+  if (user.loggedIn && !webSession.value.missingSession) {
     try {
       const preferences = await getLunaPreferences();
       return resolveKeyboardLayout(preferences.graphics?.keyboard_layout || localKeyboardLayout.value);
@@ -148,7 +162,6 @@ async function getKeyboardLayout() {
 }
 
 const keyboardLayout = shallowRef("en-us-qwerty");
-const shouldEnableScroll = ref(false);
 
 const refreshConnectTicket = async () => {
   if (!activeToken.value) return activeTicket.value;
@@ -171,16 +184,12 @@ const refreshConnectTicket = async () => {
 };
 
 const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder: any) => {
+  if (disconnected.value) return;
   if (action_permission.value && !action_permission.value.enable_upload) {
     toast.add({ title: `${t("koko.actions.upload")} ${t("NoPermission")}`, color: "warning" });
     return;
   }
-  try {
-    await refreshConnectTicket();
-  } catch (error) {
-    addErrorToast({ title: error instanceof Error ? error.message : String(error) });
-    return;
-  }
+  if (!currentGuacFsObject.value) return;
   const item = { uploadOptions: options, folder: folder || currentFolder.value };
   options.file.destinationLabel = sessionObject.value?.asset?.name || driverName.value;
   options.file.destinationPath = item.folder?.streamName;
@@ -190,7 +199,8 @@ const handleUploadFile = async (options: LionUploadCustomRequestOptions, folder:
   signalQueued();
   if (isUploading.value) return;
   isUploading.value = true;
-  processUploadQueue().then(() => handleFolderOpen(currentFolder.value));
+  await processUploadQueue();
+  if (directoryState.value !== "unavailable") handleFolderOpen(currentFolder.value);
 };
 
 const handleRemoveFile = (file: LionUploadFileInfo) => {
@@ -201,6 +211,20 @@ const handleRemoveFile = (file: LionUploadFileInfo) => {
   displayUploadingFiles.value = displayUploadingFiles.value.filter((item) => item.id !== file.id);
 };
 
+function stopUploads() {
+  uploadingFiles.value = [];
+  closeLionUploads(displayUploadingFiles.value);
+}
+
+watch(
+  disconnected,
+  (closed) => {
+    if (closed) stopUploads();
+  },
+  { flush: "sync" }
+);
+onBeforeUnmount(stopUploads);
+
 async function processUploadQueue() {
   while (isUploading.value && uploadingFiles.value.length > 0) {
     const uploadItem = uploadingFiles.value.shift();
@@ -210,17 +234,14 @@ async function processUploadQueue() {
     try {
       uploadOptions.file.status = "uploading";
       await refreshConnectTicket();
+      if (!currentGuacFsObject.value) break;
       await uploadFile(uploadOptions, folder);
+      if (!currentGuacFsObject.value) break;
       uploadOptions.file.status = "finished";
-    } catch (statusError: any) {
+    } catch (error) {
+      if (!currentGuacFsObject.value) break;
       uploadOptions.file.status = "error";
-      let msg = statusError.message as string;
-      const errorKey = statusError.code ? ErrorStatusCodes[statusError.code] : undefined;
-      if (errorKey) {
-        msg = t(errorKey);
-      } else {
-        msg = `${t("FileTransfer.Status.failed")}: ${uploadOptions.file.name}`;
-      }
+      const msg = getUploadErrorMessage(error, t);
       uploadOptions.file.error = msg;
       addErrorToast({ title: msg });
     }
@@ -320,9 +341,12 @@ onMounted(async () => {
   activeToken.value = token;
   activeTicket.value = ticket;
   ticketCreatedAt = ticket ? Date.now() : 0;
-  const initialSize = resolveVisibleContainerSize();
-  const width = initialSize?.width || Math.max(window.innerWidth, 640);
-  const height = initialSize?.height || Math.max(window.innerHeight, 480);
+  const { width, height } = remoteSize(
+    resolveVisibleContainerSize() ?? {
+      width: window.innerWidth,
+      height: window.innerHeight
+    }
+  );
   connectToGuacamole(
     ws,
     {
@@ -346,11 +370,9 @@ onMounted(async () => {
   displayElement = displayEl;
   displayEl.appendChild(guaDisplay.value.getElement());
 
-  if (containerRef.value) {
-    resizeObserver = new ResizeObserver(() => debouncedResize());
-    resizeObserver.observe(containerRef.value);
-    debouncedResize();
-  }
+  resizeObserver = new ResizeObserver(resizeDisplay);
+  resizeObserver.observe(displayEl);
+  resizeDisplay();
 
   displayEl.addEventListener("dragenter", preventDefault, false);
   displayEl.addEventListener("dragover", preventDefault, false);
@@ -358,7 +380,6 @@ onMounted(async () => {
   displayEl.addEventListener("contextmenu", preventDefault, false);
 
   registerMouseAndKeyboardHandler(isInputActive);
-  window.addEventListener("focus", debouncedSendClipboardToRemote);
 });
 
 onUnmounted(() => {
@@ -373,7 +394,6 @@ onUnmounted(() => {
   disconnectGuaclient();
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.INPUT_ACTIVE, handleLunaInputActive);
   lunaCommunicator.sendLuna(LUNA_MESSAGE_TYPE.CLOSE, "");
-  window.removeEventListener("focus", debouncedSendClipboardToRemote);
 });
 
 const handleScreenKeyboard = (name: "keydown" | "keyup", keysym: number) => {
@@ -382,7 +402,7 @@ const handleScreenKeyboard = (name: "keydown" | "keyup", keysym: number) => {
 };
 
 const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFile["streamName"] }) => {
-  if (!file?.streamName) return;
+  if (!currentGuacFsObject.value || !file?.streamName) return;
   if (action_permission.value && !action_permission.value.enable_download) {
     toast.add({ title: t("FileDownloadDenied"), color: "warning" });
     return;
@@ -398,7 +418,7 @@ const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFi
   });
 };
 
-const fitPercentage = computed(() => Math.floor(scale.value * 100));
+const fitPercentage = computed(() => Math.round(scale.value * 100));
 
 watch([connectStatus, connectionError], ([status]) => {
   if (status === 3) emit("connected");
@@ -407,27 +427,12 @@ watch([connectStatus, connectionError], ([status]) => {
   }
 });
 
-watch(
-  autoFit,
-  () => {
-    if (autoFit.value) debouncedResize();
-  },
-  { immediate: true }
-);
+watch(autoFit, resizeDisplay, { flush: "post" });
 
 const handleCombineKeys = (keys: string[]) => {
   const keysyms = keys.map(Number);
   keysyms.forEach((keysym) => sendKeyEvent(1, keysym));
   setTimeout(() => keysyms.forEach((keysym) => sendKeyEvent(0, keysym)), 100);
-};
-
-const scaleGuaDisplay = (value: number) => {
-  if (value <= 0 || !guaDisplay.value) return;
-  const newScale = value / 100;
-  if (newScale > scale.value) shouldEnableScroll.value = true;
-  else if (newScale <= 1) shouldEnableScroll.value = false;
-  guaDisplay.value.scale(newScale);
-  scale.value = newScale;
 };
 
 const isRemoteApp = computed(() => Boolean(sessionObject.value?.remote_app));
@@ -443,6 +448,7 @@ const shareAdapter = useLionSessionShareAdapter({
 
 const controller = {
   actionPermission: action_permission,
+  disconnected,
   autoFit,
   clipboardDraft,
   clipboardPasteTextLimit,
@@ -450,7 +456,7 @@ const controller = {
   currentFolderFiles,
   displayUploadingFiles,
   driverName,
-  fileSystemLoading: fileFsLoading,
+  directoryState,
   fitPercentage,
   hasClipboardPermission,
   isRemoteApp,
@@ -470,10 +476,7 @@ const controller = {
   setAutoFit: (value: boolean) => {
     autoFit.value = value;
   },
-  setScalePercentage: (value: number) => {
-    autoFit.value = false;
-    scaleGuaDisplay(value);
-  },
+  setScalePercentage,
   uploadFile: handleUploadFile
 };
 
@@ -487,7 +490,7 @@ watch(
 </script>
 
 <template>
-  <div ref="containerRef" class="relative flex h-full w-full min-h-0 flex-col">
+  <div class="relative flex h-full w-full min-h-0 flex-col">
     <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-default/80">
       <div class="flex flex-col items-center gap-2 text-sm text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
@@ -497,8 +500,8 @@ watch(
 
     <div
       ref="displayRef"
-      class="relative flex h-full w-full min-h-0 justify-center"
-      :class="[shouldEnableScroll ? 'overflow-auto' : 'overflow-hidden']"
+      class="relative flex h-full w-full min-h-0 *:m-auto *:shrink-0 *:overflow-clip"
+      :class="autoFit ? 'overflow-hidden' : 'overflow-auto'"
       @pointerdown.capture="activateInputPane"
     />
 

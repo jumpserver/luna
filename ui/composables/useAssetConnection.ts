@@ -8,7 +8,12 @@ import type {
 import { isConnectMethodAvailable } from "~/composables/useConnectMethods";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { sortPermedProtocols } from "~/utils";
-import { isManualCredentialReady, needsInputSecret, supportsPersonalCredential } from "~/utils/connection";
+import {
+  getConnectionAccounts,
+  isManualCredentialReady,
+  needsInputSecret,
+  supportsPersonalCredential
+} from "~/utils/connection";
 
 export interface ConnectionFormInfo {
   protocol: string;
@@ -26,7 +31,7 @@ export interface ConnectionFormInfo {
   rememberSelection?: boolean;
   preserveStoredSelection?: boolean;
   connectMethod: string;
-  downloadRdp?: boolean;
+  downloadFile?: boolean;
   connectOptions?: RdpGraphics;
 
   accountId?: string;
@@ -52,7 +57,7 @@ export function useAssetConnection() {
       .map((protocol) => protocol.name);
     const protocols = asset.permedProtocols !== undefined ? assetProtocols : connectionInfo.availableProtocols || [];
     const protocol = protocols.includes(connectionInfo.protocol) ? connectionInfo.protocol : protocols[0] || "";
-    const accounts = asset.permedAccounts || [];
+    const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
 
     let accountMode = connectionInfo.accountMode;
     let account = connectionInfo.account;
@@ -260,7 +265,11 @@ export function useAssetConnection() {
       throw error;
     }
 
-    if (!normalized.preserveStoredSelection && !normalized.downloadRdp) {
+    if (!normalized.preserveStoredSelection && !normalized.downloadFile) {
+      if (normalized.connectOptions?.svnc_file_reusable !== undefined) {
+        normalized.connectOptions = { ...normalized.connectOptions };
+        delete normalized.connectOptions.svnc_file_reusable;
+      }
       saveConnectionPreference(asset, normalized);
       if (normalized.rememberSelection !== false) {
         saveConnectionInfo(asset, normalized);
@@ -282,7 +291,7 @@ export function useAssetConnection() {
       savePersonalCredential: normalized.savePersonalCredential,
       dynamicPassword: normalized.dynamicPassword,
       connectMethod: normalized.connectMethod,
-      downloadRdp: normalized.downloadRdp,
+      downloadFile: normalized.downloadFile,
       connectOptions: normalized.connectOptions,
       tabId: normalized.tabId,
       aclBatchId: normalized.aclBatchId,

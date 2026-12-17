@@ -79,6 +79,27 @@ beforeEach(async () => {
     return true;
   });
 });
+
+it("keeps the platform icon through setup, connection, and saved group snapshots", () => {
+  const asset = {
+    id: "icon-server",
+    name: "Ubuntu",
+    address: "192.0.2.1",
+    platform: "Linux",
+    type: "linux",
+    category: "host",
+    zone: "",
+    isActive: true,
+    icon_url: "/static/img/platforms/ubuntu.123456abcdef.svg"
+  };
+  const setup = workspace.openSetupSession(asset, { protocol: "ssh", newTab: true });
+  expect(setup.assetIconUrl).toBe(asset.icon_url);
+  expect(workspace.activeTab.value?.assetIconUrl).toBe(asset.icon_url);
+  const connected = workspace.openSession(asset, { protocol: "ssh", account: "root", paneId: setup.id });
+  expect(connected.assetIconUrl).toBe(asset.icon_url);
+  const snapshot = snapshotSessionPane(connected);
+  expect(snapshot).toMatchObject({ kind: "asset", asset: { icon_url: asset.icon_url } });
+});
 afterEach(async () => {
   await workspace.closeAllSessions({ force: true });
   vi.unstubAllGlobals();

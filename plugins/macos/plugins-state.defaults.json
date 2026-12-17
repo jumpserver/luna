@@ -1,6 +1,7 @@
 {
   "version": 1,
   "selections": {
+    "remotedesktop:svnc": "macos.jumpvnc",
     "terminal:ssh": "macos.terminal",
     "terminal:telnet": "macos.terminal",
     "remotedesktop:rdp": "macos.mstsc",

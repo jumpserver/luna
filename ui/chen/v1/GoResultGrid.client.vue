@@ -449,6 +449,7 @@ const columns = computed<ColDef[]>(() => [
       initialWidth: Math.min(300, Math.max(130, (columnNames.value[ordinal]?.length || 0) * 8 + 72)),
       editable: ({ data }) => props.active !== false && !!editableTarget(data, resultColumnId(ordinal)),
       cellEditor: GoResultCellEditor,
+      cellEditorParams: { openDialog: openEditDialog },
       valueSetter: (params) => {
         const target = editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
@@ -835,6 +836,11 @@ function requestEdit() {
   if (props.active === false || !target) return false;
   emit("edit", target.row, target.column);
   return true;
+}
+function openEditDialog(data: Record<string, unknown> | undefined, colId: string) {
+  const target = editableTarget(data, colId);
+  // Let AG Grid finish cancelling the inline editor before the dialog takes focus.
+  if (target) queueMicrotask(() => emit("edit", target.row, target.column));
 }
 function setCurrentCellNull() {
   if (!canSetNull.value) return;

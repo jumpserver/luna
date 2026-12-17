@@ -2,6 +2,7 @@
 import type { NavigationMenuItem } from "@nuxt/ui";
 import type { PluginListItem } from "~/types";
 import AppConfigManager from "~/components/SettingItems/appConfigManager.vue";
+import { settingsTabsUi } from "~/components/Settings/tabs";
 import { getConfiguredAppName, isDefaultAppName } from "~/composables/useAppName";
 import { desktopConvertFileSrc, desktopDialog } from "~/shared/desktop/bridge";
 
@@ -200,6 +201,7 @@ const handlePluginUninstall = async (pluginId: string) => {
       color="neutral"
       size="sm"
       class="mb-4 w-fit"
+      :ui="settingsTabsUi"
     />
     <SettingsGroup
       v-if="activeApplicationView === 'applications' && isDesktopRuntime()"
@@ -240,14 +242,10 @@ const handlePluginUninstall = async (pluginId: string) => {
 
     <SettingsGroup v-else :divided="false" body-class="flex min-h-[480px]">
       <nav
-        class="flex w-52 shrink-0 flex-col gap-2 overflow-y-auto p-2.5"
+        class="flex w-45 shrink-0 flex-col divide-y divide-(--app-border) overflow-y-auto py-2.5"
         :aria-label="t('Setting.ApplicationDescription')"
       >
-        <div
-          v-for="group in appMenu"
-          :key="group.label"
-          class="rounded-(--app-radius) border border-(--app-border) bg-[color-mix(in_srgb,var(--theme-fg)_4%,transparent)] p-1.5"
-        >
+        <div v-for="group in appMenu" :key="group.label" class="px-2.5 py-1.5 first:pt-0 last:pb-0">
           <div class="mb-1 flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold tracking-[0.06em] text-muted">
             <UIcon v-if="group.icon" :name="group.icon" class="size-3.5" />
             <span>{{ group.label }}</span>
@@ -261,7 +259,8 @@ const handlePluginUninstall = async (pluginId: string) => {
             variant="ghost"
             size="xs"
             class="h-7 w-full justify-start"
-            :class="isProtocolActive(child) ? 'bg-(--app-selected-soft) text-highlighted' : 'text-muted'"
+            :class="isProtocolActive(child) ? 'bg-(--app-state-hover-strong) text-highlighted' : 'text-muted'"
+            :aria-current="isProtocolActive(child) ? 'page' : undefined"
             :ui="{ base: 'rounded-[length:var(--app-radius)]' }"
             @click="onProtocolSelect(child)"
           />

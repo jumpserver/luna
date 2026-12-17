@@ -122,12 +122,9 @@ test("macOS activation waits for desktop services before opening a window", asyn
     process: { platform: "darwin" },
     authService: undefined as AuthService | undefined,
     DebugLogService: class {
+      isEnabled = false;
       initialize() {
         return initializing;
-      }
-      setEnabled() {}
-      isEnabled() {
-        return false;
       }
     },
     DesktopAuthService: AuthService,
@@ -138,6 +135,7 @@ test("macOS activation waits for desktop services before opening a window", asyn
     FfmpegPluginManager: Service,
     FaceEngineManager: Service,
     ReplayTranscoder: Service,
+    electronDir: "/app/electron/.vite/build",
     projectRoot: "/app",
     productName: "JumpServer",
     isDevelopment: false,
@@ -145,6 +143,9 @@ test("macOS activation waits for desktop services before opening a window", asyn
     emitDesktopEvent() {},
     readFile: async () => "",
     parsePersistedDebugLogEnabled: () => false,
+    setDebugLogEnabled(enabled: boolean) {
+      assert.equal(enabled, false);
+    },
     activateDebugLogService() {},
     electronLog: { info() {} },
     registerProtocols: async () => {},

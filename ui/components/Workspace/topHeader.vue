@@ -53,7 +53,11 @@ const handleWindowDrag = async (event: MouseEvent) => {
     }"
     @mousedown="handleWindowDrag"
   >
-    <div v-if="$slots.leading" class="h-full shrink-0 transition-[width] duration-200" :style="leadingAreaStyle">
+    <div
+      v-if="$slots.leading"
+      class="h-full min-w-max shrink-0 transition-[width] duration-200"
+      :style="leadingAreaStyle"
+    >
       <slot name="leading" />
     </div>
 

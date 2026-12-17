@@ -22,8 +22,8 @@ const {
   connectToGuacamole,
   connectStatusLabel,
   connectionError,
+  connectionErrorDetails,
   currentUser,
-  debouncedSendClipboardToRemote,
   disconnectGuaclient,
   guaDisplay,
   loading,
@@ -41,15 +41,16 @@ watch([width, height], () => debouncedResize(), { immediate: true });
 
 const onlineUsers = computed(() => Object.values(onlineUsersMap.value).filter(Boolean));
 const writable = computed(() => currentUser.value.writable === true);
-const displayError = computed(() => errMessage.value || connectionError.value);
+const SHARE_JOIN_REJECTED = 1012;
+const displayError = computed(() => {
+  if (errMessage.value) return errMessage.value;
+  const details = connectionErrorDetails.value;
+  if (details?.code === SHARE_JOIN_REJECTED && details.message?.trim()) return details.message;
+  return connectionError.value;
+});
 
 watch(writable, (canWrite) => {
-  if (canWrite) {
-    registerMouseAndKeyboardHandler();
-    window.addEventListener("focus", debouncedSendClipboardToRemote);
-  } else {
-    window.removeEventListener("focus", debouncedSendClipboardToRemote);
-  }
+  if (canWrite) registerMouseAndKeyboardHandler(() => writable.value);
 });
 
 const handleLunaOpen = () => {
@@ -82,7 +83,6 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
-  window.removeEventListener("focus", debouncedSendClipboardToRemote);
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.OPEN, handleLunaOpen);
   lunaCommunicator.offLuna(LUNA_MESSAGE_TYPE.INPUT_ACTIVE, sendInputActive);
   disconnectGuaclient();

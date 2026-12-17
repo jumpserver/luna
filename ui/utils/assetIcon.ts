@@ -23,8 +23,9 @@ const iconMap: Record<string, string> = {
   db2: "/icons/db2.png",
   clickhouse: "/icons/clickhouse.svg",
   windows_ad: "/icons/windows.svg",
-  website: "/icons/chrome.svg",
-  web: "/icons/chrome.svg",
+  gateway: "/icons/gateway.svg",
+  website: "/icons/website.svg",
+  web: "/icons/website.svg",
   k8s: "/icons/kubernetes.svg",
   kubernetes: "/icons/kubernetes.svg",
   database: "",
@@ -73,11 +74,33 @@ export function resolveAssetIconFallback(type?: string) {
   return "i-lucide-terminal";
 }
 
+export interface AssetIconFields {
+  type?: string;
+  platform?: string;
+  category?: string;
+  icon_url?: string;
+}
+
+export function resolveSiteAssetIconSrc(iconUrl: string | undefined, siteURL = "") {
+  if (!iconUrl) return "";
+  try {
+    const base = new URL(siteURL || "https://jumpserver.invalid/");
+    const url = new URL(iconUrl, base);
+    if (!/^https?:$/.test(url.protocol) || url.origin !== base.origin || url.username || url.password) return "";
+    return siteURL ? url.href : `${url.pathname}${url.search}`;
+  } catch {
+    return "";
+  }
+}
+
 export function resolveAssetIconFromFields(
-  fields: { type?: string; platform?: string; category?: string },
+  fields: AssetIconFields,
   baseURL = "/",
-  extraCandidates: (string | undefined)[] = []
+  extraCandidates: (string | undefined)[] = [],
+  siteURL = ""
 ) {
+  const src = resolveSiteAssetIconSrc(fields.icon_url, siteURL);
+  if (src) return { src, fallback: resolveAssetIconFallback(fields.category || fields.type) };
   const deviceIcon = networkDeviceIcon(fields.type);
   if (deviceIcon || fields.category === "device") {
     return { src: withAppBase(deviceIcon || "", baseURL), fallback: "i-lucide-router" };
@@ -90,6 +113,7 @@ export function resolveAssetIconFromCandidates(values: (string | undefined)[], b
   const candidates = values.map((value) => String(value || "").toLowerCase()).filter(Boolean);
   const has = (keyword: string) => candidates.some((value) => value.includes(keyword));
 
+  if (candidates.includes("gateway")) return resolve(iconMap.gateway!, "i-lucide-router");
   if (has("k8s") || has("kubernetes")) return resolve(iconMap.kubernetes!, "i-lucide-container");
   if (has("macos")) return resolve(iconMap.macos!, "i-tabler-brand-apple");
   if (has("linux") || has("unix")) return resolve(iconMap.linux!, "i-lucide-terminal");

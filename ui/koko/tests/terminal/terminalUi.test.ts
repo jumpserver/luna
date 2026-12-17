@@ -68,6 +68,11 @@ describe("terminal UI composition", () => {
     expect(drawerComponent).toContain("KokoDrawerGeneral");
   });
 
+  it("keeps the drawer content inside narrow viewports", () => {
+    expect(drawerComponent).toContain("min-w-[min(600px,90vw)]");
+    expect(drawerComponent).not.toContain("min-w-[600px]");
+  });
+
   it("sends shortcut keys through KokoMittEvent.WriteCommand", () => {
     expect(drawerGeneral).toContain("KokoMittEvent.WriteCommand");
     expect(drawerGeneral).toContain("\\x03");

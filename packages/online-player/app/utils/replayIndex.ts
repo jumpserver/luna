@@ -1,4 +1,4 @@
-import type { ReplayIndex, ReplayIndexEvent } from "#online-player/types";
+import type { ReplayCommand, ReplayIndex, ReplayIndexEvent, ReplayMarker } from "#online-player/types";
 
 export function isReplayIndex(value: unknown, sessionId: string): value is ReplayIndex {
   if (!value || typeof value !== "object") return false;
@@ -61,7 +61,47 @@ export function eventPositionMs(event: ReplayIndexEvent, isParts: boolean, activ
 }
 
 export function visibleIndexMarkers(events: ReplayIndexEvent[], limit = 200) {
-  const eligible = events.filter((event) => event.timeline_marker !== false);
-  const stride = Math.max(1, Math.ceil(eligible.length / limit));
-  return eligible.filter((_, index) => index % stride === 0);
+  return sampleTimelineMarkers(
+    events.filter((event) => event.timeline_marker !== false),
+    limit
+  );
+}
+
+export function sampleTimelineMarkers<T>(events: T[], limit = 200) {
+  const stride = Math.max(1, Math.ceil(events.length / limit));
+  return stride === 1 ? events : events.filter((_, index) => index % stride === 0);
+}
+
+export function visibleCommandTicks(
+  commands: ReplayCommand[],
+  markers: ReplayMarker[],
+  dateStart?: string,
+  databaseWorkbench = false
+) {
+  const startMs = Date.parse(dateStart || "");
+  if (!markers.length || !Number.isFinite(startMs)) return commands;
+
+  // Core stores command timestamps in whole seconds. Only a unique command in
+  // that wall-clock second can be represented by a visible recording marker.
+  const key = (timestamp: number, text: string) =>
+    `${Math.floor(timestamp)}\n${databaseWorkbench ? text.trim().replace(/\s+/g, " ") : text}`;
+  const candidates = new Map<string, ReplayCommand | null>();
+  for (const command of commands) {
+    const id = key(command.timestamp, command.input);
+    candidates.set(id, candidates.has(id) ? null : command);
+  }
+  const covered = new Set<ReplayCommand>();
+  for (const marker of markers) {
+    const label = databaseWorkbench ? marker.label.replace(/^[\p{L}\p{N}_.$-]+ > /u, "") : marker.label;
+    if (!label.trim()) continue;
+    const command = candidates.get(key((startMs + marker.offsetMs) / 1000, label));
+    if (
+      command &&
+      (command.risk_level || 0) < 4 &&
+      (Number.isInteger(command.timestamp) || Math.abs(command.offsetMs - marker.offsetMs) < 1)
+    ) {
+      covered.add(command);
+    }
+  }
+  return commands.filter((command) => !covered.has(command));
 }

@@ -10,6 +10,8 @@
     "Task": "ID da tarefa: {id}"
   },
   "Monitor": {
+    "Pause": "Pausar",
+    "Resume": "Restaurar",
     "Unavailable": "A sessão terminou ou não pode ser monitorada.",
     "PauseSent": "A tarefa de pausa foi enviada",
     "ResumeSent": "A tarefa de retomada foi enviada"
@@ -24,6 +26,7 @@
     "Play": "Reproduzir",
     "Pause": "Pausar",
     "Restart": "Reiniciar",
+    "Markers": "Marcadores",
     "HistoryCommands": "Histórico de comandos",
     "Playlist": "Lista de reprodução",
     "SearchCommands": "Pesquisar comandos...",
@@ -909,7 +912,7 @@
     "OutputTitle": "Diretório de saída",
     "OutputHint": "Os arquivos MP4 gerados serão gravados neste diretório.",
     "OutputDirectory": "Diretório de saída",
-    "OutputDirPlaceholder": "Nenhum diretório de saída selecionado",
+    "OutputDirPlaceholder": "Escolha uma pasta para os arquivos MP4",
     "SelectOutputDir": "Selecionar diretório de saída",
     "Start": "Iniciar transcodificação",
     "Running": "Transcodificando",
@@ -929,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} com sucesso, {failed} com falha",
     "StartFailed": "Falha ao iniciar a transcodificação",
     "SelectArchivesFirst": "Selecione primeiro os arquivos de reprodução",
-    "SelectOutputDirFirst": "O diretório de saída não foi definido. Ir para as configurações agora?",
-    "OutputDirRequired": "Selecione um diretório de saída",
+    "SelectOutputDirFirst": "Confirme a pasta onde os arquivos MP4 serão salvos.",
+    "OutputDirRequired": "Selecionar a pasta de destino dos arquivos MP4",
     "SelectArchivesFailed": "Falha ao selecionar os arquivos de reprodução",
     "SelectOutputDirFailed": "Falha ao selecionar o diretório de saída",
     "StatusPending": "Pendente",
@@ -971,7 +974,10 @@
     "PowerFast": "Rápida (3/4 da CPU)",
     "PowerMedium": "Média (1/2 da CPU)",
     "PowerLow": "Baixa (1/4 da CPU)",
-    "ReplayArchiveFile": "Arquivo de gravação"
+    "ReplayArchiveFile": "Arquivo de gravação",
+    "SelectAndStart": "Escolher pasta e iniciar",
+    "ConfirmAndStart": "Confirmar pasta e iniciar",
+    "OutputDirUnavailable": "Não é possível salvar arquivos MP4 aqui. Escolha outra pasta."
   },
   "AssetCard": {
     "Organization": "Organização",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "Histórico completo",
     "TourHistoryDescription": "Este painel mostra só o turno atual. O histórico abre a conversa inteira.",
     "TourCloseTitle": "Fechar",
-    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo."
+    "TourCloseDescription": "Feche quando quiser. Pressione {shortcut} para abrir de novo.",
+    "AskCommand": "Perguntar à IA: {question}",
+    "SuggestionFailed": "Falha ao obter sugestões. Pressione {shortcut} para tentar novamente.",
+    "NoSuggestions": "Nenhum comando sugerido.",
+    "AskSelection": "Perguntar à IA",
+    "ExplainOutput": "O que significa esta saída do terminal e como posso investigar o problema?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gerenciar destinos da transmissão",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "Protocolo",
     "ConnectMethod": "Método de conexão",
     "OptionalAccount": "Conta",
-    "CurrentOnline": "Online agora: {count}"
+    "CurrentOnline": "Online agora: {count}",
+    "DownloadSvncFile": "Baixar arquivo SVNC"
   },
   "Layout": {
     "Grid": "Visualização em grade",
@@ -1268,7 +1280,9 @@
     "Connected": "Conectado",
     "OpenAgain": "Abrir novamente",
     "BackToForm": "Voltar ao formulário",
-    "StartFaceVerify": "Iniciar verificação"
+    "StartFaceVerify": "Iniciar verificação",
+    "DownloadJumpVncViewer": "Baixar o JumpVNC Viewer",
+    "DownloadJumpServerClient": "Baixar o cliente JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Os dois modos de tenant do OceanBase usam o protocolo MySQL para conectar ao Magnus. Para um tenant Oracle, selecione OceanBase Oracle Mode no DBX e instale o driver correspondente. O driver MySQL genérico não lê os metadados Oracle.",
@@ -1378,8 +1392,8 @@
     "SearchPlaceholder": "Pesquisar configurações",
     "NoSearchResults": "Nenhuma configuração correspondente",
     "UserDescription": "Perfil do usuário, status de segurança e contas de sites.",
-    "GeneralDescription": "Idioma e padrões de conexão.",
-    "AppearanceDescription": "Tema, cores, fontes e aparência do editor.",
+    "AdvancedDescription": "Codificador de gravações e logs de depuração do cliente.",
+    "AppearanceDescription": "Temas, cores e fontes.",
     "ThemeModeDescription": "Siga o sistema ou use sempre uma aparência clara ou escura.",
     "ThemePalette": "Estilos do tema",
     "ThemePaletteDescription": "Escolha o estilo da interface e a cor de destaque usados nos modos claro e escuro.",
@@ -1445,15 +1459,20 @@
     "TerminalBackspace": "Backspace do terminal como Ctrl + H",
     "TerminalBackspaceDescription": "Escolha se a tecla Backspace envia Ctrl + H nas sessões de terminal de linha de comando.",
     "TerminalRightClickPaste": "Colar rapidamente com o botão direito",
-    "TerminalRightClickPasteDescription": "Cola a área de transferência ao clicar com o botão direito no terminal. Ctrl+clique direito ainda abre o menu.",
-    "TerminalCommandSuggestions": "Sugestões de comandos do terminal",
+    "TerminalRightClickPasteDescription": "Cola a área de transferência ao clicar com o botão direito no terminal. Ctrl+clique direito ainda abre o menu. Desative esta opção para perguntar à IA sobre o texto selecionado no terminal.",
+    "CompletionSources": "Fontes de preenchimento automático",
+    "CompletionDisplay": "Modo de exibição",
+    "CompletionInline": "Preenchimento em linha",
+    "CompletionList": "Lista de sugestões",
+    "TerminalCommandSuggestions": "Preenchimento automático de comandos",
+    "DisableCompletionForSession": "Desativar o preenchimento automático nesta sessão",
     "TerminalCommandSuggestionsDescription": "Mostre sugestões do catálogo local de comandos e do histórico enquanto digita em terminais remotos.",
     "ClearTerminalCommandHistory": "Limpar histórico de comandos",
     "ClearTerminalCommandHistoryConfirm": "Limpar todo o histórico de comandos do terminal salvo para o site e a conta atuais?",
     "TerminalCommandHistoryCleared": "Histórico de comandos do terminal limpo",
     "Resolution": "Resolução",
     "ResolutionDescription": "As alterações são sincronizadas como a resolução padrão nas opções avançadas de futuras conexões do Windows. A seleção em uma conexão individual se aplica apenas a essa conexão e não altera esta configuração.",
-    "ConnectionResolutionDescription": "Aplica-se apenas a esta conexão e não altera a configuração geral.",
+    "ConnectionResolutionDescription": "Aplica-se apenas a esta conexão. A resolução padrão é mantida.",
     "RdpColorQuality": "Qualidade de cor RDP",
     "RdpColorQuality8": "8 bits",
     "RdpColorQuality16": "16 bits",
@@ -1552,7 +1571,29 @@
     "DisableAutoCompletion": "Desativar preenchimento automático",
     "JumpServerPluginFile": "Plugin do JumpServer",
     "ZipArchiveFile": "Arquivo ZIP",
-    "ExecutableFile": "Executável"
+    "ExecutableFile": "Executável",
+    "SessionSettings": "Conexões",
+    "SessionDescription": "Opções padrão para sessões de terminal e de área de trabalho remota.",
+    "LocalRdpClient": "Cliente RDP local",
+    "Advanced": "Avançado",
+    "AiPreferencesDescription": "Gerencie a IA neste dispositivo e os padrões para novas sessões.",
+    "AiDeviceEnabled": "Usar o assistente de IA neste dispositivo",
+    "AiTerminalCompletion": "Autocompletar com IA no terminal",
+    "AiTerminalCompletionHint": "Exibe Perguntar à IA nas sugestões de comandos. Selecionar a opção solicita sugestões ao servidor.",
+    "AiDefaultApproval": "Modo de aprovação padrão",
+    "AiDefaultApprovalHint": "Aplica-se a novas sessões de IA de terminal e arquivos. Pode ser alterado no painel da sessão.",
+    "AiDefaultExecution": "Modo de execução padrão do terminal",
+    "AiDefaultExecutionHint": "Aplica-se a novas conexões de terminal. Modos incompatíveis usam o modo automático.",
+    "SvncFileReusable": "Arquivo SVNC reutilizável",
+    "GeneralDescription": "Escolha o idioma da interface e personalize a barra lateral.",
+    "Sidebar": "Barra lateral",
+    "AssetTreeOrder": "Ordenar ativos por",
+    "ShowAssetAddress": "Mostrar o endereço após o nome do ativo",
+    "AssetConnectionRecords": "Conexões de ativos salvas",
+    "AssetConnectionRecordsDescription": "Limpe as configurações de conexão automática, as senhas dos ativos e as preferências de conexão salvas neste dispositivo.",
+    "ClearAssetConnections": "Limpar as conexões de ativos salvas?",
+    "ClearAssetConnectionsConfirm": "As seleções de contas, senhas, protocolos e métodos de conexão salvos para a conta atual em todas as organizações serão apagados. As conexões recentes, as sessões abertas e as credenciais pessoais no servidor serão mantidas.",
+    "AssetConnectionsCleared": "Conexões de ativos salvas removidas"
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "Nenhum aplicativo de banco de dados foi configurado ou encontrado. Defina o caminho do executável nas Configurações.",
     "RdpAppFailed": "Falha ao iniciar o aplicativo RDP.",
     "VncAppFailed": "Falha ao iniciar o aplicativo VNC.",
-    "DbAppFailed": "Falha ao iniciar o aplicativo de banco de dados."
+    "DbAppFailed": "Falha ao iniciar o aplicativo de banco de dados.",
+    "DownloadSvncFailed": "Falha ao baixar o arquivo SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Enviar código",
@@ -1739,8 +1781,7 @@
       "downloadProgress": "Download de {name}: {size} {percent}%",
       "uploadProgress": "Envio de {name}: {size} {percent}% [{progress}]",
       "uploadTitle": "Enviar arquivo",
-      "uploadTips": "Selecione um arquivo para enviar",
-      "uploadComplete": "Envio concluído",
+      "uploadTips": "Arraste um arquivo para cá ou clique para selecionar",
       "downloaded": "Baixado",
       "transferComplete": "Transferência de arquivo concluída",
       "transferSizeExceeded": "Limite de tamanho da transferência excedido",
@@ -1794,7 +1835,12 @@
       "commandSuggestionHistory": "Histórico",
       "commandSuggestionCatalog": "Catálogo",
       "space": "Espaço",
-      "enter": "Enter"
+      "enter": "Enter",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ aceitar · {word} próxima palavra · ↑↓ escolher · Esc fechar",
+      "historySearch": "Pesquisar histórico de comandos",
+      "historySearchPlaceholder": "Pesquisar histórico e scripts",
+      "historySearchEmpty": "Nenhum comando correspondente"
     },
     "drawer": {
       "general": "Geral",
@@ -2216,7 +2262,20 @@
     "factIndexCondition": "Condição do índice",
     "factFilter": "Filtro",
     "factOutput": "Saída",
-    "factStartupCost": "Custo inicial"
+    "factStartupCost": "Custo inicial",
+    "summary": "Resumo",
+    "database": "Banco de dados",
+    "version": "Versão",
+    "nodes": "Nós",
+    "rawFormat": "Formato bruto",
+    "rawTruncated": "Plano bruto truncado",
+    "step": "Etapa",
+    "operation": "Operação",
+    "object": "Objeto",
+    "keyDetail": "Detalhe principal",
+    "noDetails": "Não há detalhes adicionais do nó",
+    "costMeaning": "Significado do custo",
+    "mixedCostMeaning": "O significado do custo varia por nó"
   },
   "Chen": {
     "GoBrowseLastHint": "Conte as linhas primeiro. Indisponível quando o total é desconhecido ou a última página excede o limite do servidor.",
@@ -2457,6 +2516,10 @@
     "CloseLogConsole": "Fechar console de registros",
     "NoSessionLogs": "Nenhum registro nesta sessão do banco de dados.",
     "SaveSql": "Salvar SQL",
+    "ShareSqlWithEveryone": "Compartilhar com todos",
+    "ReplaceSql": "Substituir",
+    "ReplaceSqlConfirm": "Você já tem um SQL salvo chamado {name}. Substituir o conteúdo pelo SQL do editor?",
+    "SaveSqlNameConflict": "Você já tem um script salvo chamado {name} de outro tipo. Use outro nome.",
     "SelectSql": "Selecionar SQL",
     "NoSavedSql": "Nenhum SQL salvo.",
     "Content": "Conteúdo",
@@ -2663,6 +2726,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Digite parte do nome de uma tabela ou visão para pesquisar.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3670,7 +3734,8 @@
       "newSession": "Nova conexão",
       "localShell": "Novo terminal local",
       "clipboardHistory": "Histórico da área de transferência",
-      "lockClient": "Bloquear cliente"
+      "lockClient": "Bloquear cliente",
+      "terminalHistorySearch": "Pesquisar histórico de comandos"
     },
     "Scopes": {
       "workspace": "Área de trabalho · quando há uma sessão ativa",

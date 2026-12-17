@@ -48,7 +48,7 @@ const currentAsset = ref<AssetItem | null>(props.tab.setupAsset || null);
 const loading = ref(true);
 const formReady = ref(false);
 const connecting = ref(false);
-const downloadingRdp = shallowRef(false);
+const downloadingFile = shallowRef(false);
 const connectionError = ref(props.tab.connectionFailure || "");
 const launchedClientName = ref("");
 const launchedProtocol = ref("");
@@ -67,6 +67,7 @@ const launchSummary = computed(() => {
     : t("ConnectionSetup.LaunchWithLocalClient");
 });
 const launchHint = computed(() => t("ConnectionSetup.LaunchHint"));
+const isSvncLaunch = computed(() => launchedProtocol.value === "svnc");
 const downloadCenterUrl = computed(() =>
   import.meta.client ? withWebSitePrefix("/core/download/") : "/core/download/"
 );
@@ -136,13 +137,13 @@ async function loadAsset() {
   }
 }
 
-async function submit(downloadRdpMethod = "") {
+async function submit(downloadMethod = "") {
   if (!currentAsset.value || connecting.value) return;
 
   const info = buildConnectionInfo(currentAsset.value);
-  if (downloadRdpMethod) {
-    info.connectMethod = downloadRdpMethod;
-    info.downloadRdp = true;
+  if (downloadMethod) {
+    info.connectMethod = downloadMethod;
+    info.downloadFile = true;
   }
   if (!info.protocol || !info.connectMethod) {
     connectionError.value = t("ConnectError.ConnectFailed");
@@ -150,11 +151,11 @@ async function submit(downloadRdpMethod = "") {
     return;
   }
   const localApplication = parseLocalApplicationConnectMethod(info.connectMethod);
-  const showLaunchSuccessState = !info.downloadRdp && externalClientLaunch.value && !standaloneSessionWindow.value;
+  const showLaunchSuccessState = !info.downloadFile && externalClientLaunch.value && !standaloneSessionWindow.value;
   connecting.value = true;
-  downloadingRdp.value = !!info.downloadRdp;
+  downloadingFile.value = !!info.downloadFile;
   connectionError.value = "";
-  if (!showLaunchSuccessState && !info.downloadRdp) {
+  if (!showLaunchSuccessState && !info.downloadFile) {
     startSessionConnection(
       props.tab.id,
       {
@@ -169,9 +170,9 @@ async function submit(downloadRdpMethod = "") {
   }
   const failConnection = (error: unknown) => {
     connecting.value = false;
-    downloadingRdp.value = false;
+    downloadingFile.value = false;
     connectionError.value = resolveConnectionAttemptError(error, t);
-    if (!info.downloadRdp && !showLaunchSuccessState) {
+    if (!info.downloadFile && !showLaunchSuccessState) {
       markSessionFailed(
         {
           tabId: props.tab.id,
@@ -187,10 +188,10 @@ async function submit(downloadRdpMethod = "") {
     await confirmConnection(currentAsset.value, {
       ...info,
       tabId: props.tab.id,
-      onSessionReady: info.downloadRdp
+      onSessionReady: info.downloadFile
         ? () => {
             connecting.value = false;
-            downloadingRdp.value = false;
+            downloadingFile.value = false;
           }
         : showLaunchSuccessState
           ? () => {
@@ -302,7 +303,7 @@ onMounted(loadAsset);
               !loading &&
               formReady &&
               !hasScopeGroup(tab.id) &&
-              !(connecting && !downloadingRdp && !externalClientLaunch)
+              !(connecting && !downloadingFile && !externalClientLaunch)
             "
             class="connection-setup-shell relative w-full overflow-hidden"
             :class="
@@ -411,17 +412,31 @@ onMounted(loadAsset);
                       </div>
                     </div>
 
-                    <UButton
-                      :label="t('Setting.DownloadClient')"
-                      icon="i-lucide-download"
-                      :to="downloadCenterUrl"
-                      external
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      color="neutral"
-                      variant="outline"
-                      class="mt-5"
-                    />
+                    <div v-if="!isDesktopRuntime()" class="mt-5 flex flex-wrap gap-2">
+                      <UButton
+                        v-if="isSvncLaunch"
+                        :label="t('ConnectionSetup.DownloadJumpVncViewer')"
+                        icon="i-lucide-download"
+                        to="https://github.com/jumpserver/jumpvnc/releases/latest"
+                        external
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                      />
+                      <UButton
+                        :label="
+                          isSvncLaunch ? t('ConnectionSetup.DownloadJumpServerClient') : t('Setting.DownloadClient')
+                        "
+                        icon="i-lucide-download"
+                        :to="downloadCenterUrl"
+                        external
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        color="neutral"
+                        variant="outline"
+                      />
+                    </div>
                   </section>
                 </div>
 
@@ -437,12 +452,12 @@ onMounted(loadAsset);
                     :personal-credentials-load-failed="personalCredentialsLoadFailed"
                     :submit-label="externalClientLaunch ? t('ConnectionSetup.OpenInClient') : t('Common.Connect')"
                     :submitting="connecting"
-                    :downloading-rdp="downloadingRdp"
+                    :downloading-file="downloadingFile"
                     :header-action-target="headerActionTarget"
                     :disabled="connecting || !draft.protocol"
                     @ready="formReady = true"
                     @submit="submit()"
-                    @download-rdp="submit"
+                    @download-file="submit"
                   />
                 </template>
               </div>
@@ -494,7 +509,7 @@ onMounted(loadAsset);
           v-if="
             tab.connectionProgress &&
             shouldShowConnectionProgress(tab, hasScopeGroup(tab.id)) &&
-            (hasScopeGroup(tab.id) || (!downloadingRdp && !externalClientLaunch))
+            (hasScopeGroup(tab.id) || (!downloadingFile && !externalClientLaunch))
           "
           :pane-id="tab.id"
           :stage="tab.connectionProgress"

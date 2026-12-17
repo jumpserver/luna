@@ -1,12 +1,14 @@
 import type {
   AssetDetail,
   AssetTreeKind,
+  AssetTreeOrder,
   ConnectionTokenReuseResponse,
   PermedAccount,
   PermedProtocol,
   PermissionOrgs,
   PersonalAssetCredential,
   RdpGraphics,
+  SettingResponse,
   TokenResponse,
   UserProfile
 } from "~/types";
@@ -63,6 +65,7 @@ export interface AssetTreeParams {
   node_cursor?: string;
   asset_page_size?: number;
   asset_offset?: number;
+  asset_order_by?: AssetTreeOrder;
   key?: string;
   n?: string;
   lv?: number;
@@ -96,13 +99,16 @@ export interface SqlSnippetPayload {
   name: string;
   args: string;
   module: string;
+  scope?: "private" | "public";
 }
 
 export interface SqlSnippetListParams extends Record<string, unknown> {
-  module: string;
+  module?: string;
   limit: number;
   offset: number;
   order: string;
+  name?: string;
+  only_mine?: boolean;
 }
 
 export interface CommandSnippetPayload extends SqlSnippetPayload {
@@ -352,7 +358,7 @@ export function notifyWebSessionClose(close: { scope?: string; page_id: string }
   void apiRequest({ method: "POST", path, body: close, keepalive: true }).catch(() => {});
 }
 
-async function webApiRequest<T>(
+export async function webApiRequest<T>(
   request: ApiRequest,
   options: Pick<RequestInit, "cache" | "headers" | "signal"> = {}
 ): Promise<T> {
@@ -376,6 +382,7 @@ async function webApiRequest<T>(
   });
 
   const text = await response.text();
+  if (response.ok && request.responseType === "text") return text as T;
   let data: any = null;
 
   if (text) {
@@ -486,7 +493,12 @@ export async function apiRequest<T>(request: ApiRequest): Promise<T> {
 
     return await webApiRequest<T>(request);
   } catch (error) {
-    if (error instanceof ApiRequestError && error.status === 401 && error.data?.code === "authentication_required") {
+    if (
+      error instanceof ApiRequestError &&
+      error.status === 401 &&
+      (error.data?.code === "authentication_required" ||
+        (request.path === "/api/v1/authentication/web-session/status/" && error.data?.code === "not_authenticated"))
+    ) {
       throw error;
     }
     // Desktop auth failures are scoped by the main process's auth-session-expired
@@ -527,14 +539,14 @@ export function getUserAssetTreeMetrics(
 }
 
 export function getAuthorizedAssets(
-  params: { search?: string; limit: number; offset: number; fields?: string },
+  params: { search?: string; limit: number; offset: number; fields?: string; order?: AssetTreeOrder },
   orgId?: string
 ): Promise<{ count: number; next: string | null; results: Record<string, unknown>[] }> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/perms/users/self/assets/",
     // Request only display fields; fields also makes the backend count the filtered assets exactly.
-    query: { fields: "id,name,address,org_id,is_active", ...params, order: "name" },
+    query: { fields: "id,name,address,org_id,is_active", order: "name", ...params },
     orgId
   });
 }
@@ -610,7 +622,12 @@ export function getPublicSettings(): Promise<PublicSettings> {
   });
 }
 
-export function getLunaPreferences(): Promise<{ graphics?: RdpGraphics }> {
+type LunaPreferences = {
+  graphics?: RdpGraphics;
+  command_line?: Partial<SettingResponse["command_line"]>;
+};
+
+export function getLunaPreferences(): Promise<LunaPreferences> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/users/preference/",
@@ -618,9 +635,7 @@ export function getLunaPreferences(): Promise<{ graphics?: RdpGraphics }> {
   });
 }
 
-export function updateLunaPreferences(preferences: {
-  graphics: Partial<RdpGraphics>;
-}): Promise<{ graphics?: RdpGraphics }> {
+export function updateLunaPreferences(preferences: LunaPreferences): Promise<LunaPreferences> {
   return apiRequest({
     method: "PATCH",
     path: "/api/v1/users/preference/",
@@ -772,6 +787,16 @@ export function getConnectionRdpFile(tokenId: string, query: Record<string, unkn
   });
 }
 
+export function getConnectionSvncFile(tokenId: string, reusable: boolean, orgId?: string): Promise<string> {
+  return apiRequest<string>({
+    method: "POST",
+    path: `/api/v1/authentication/connection-token/${encodeURIComponent(tokenId)}/svnc-file/`,
+    body: { reusable },
+    orgId,
+    responseType: "text"
+  });
+}
+
 export function exchangeConnectionToken(tokenId: string, aclStepwise = false): Promise<TokenResponse> {
   return apiRequest<TokenResponse>({
     method: "POST",
@@ -838,6 +863,10 @@ export function createSqlSnippet(payload: SqlSnippetPayload): Promise<unknown> {
     path: "/api/v1/ops/adhocs/",
     body: payload
   });
+}
+
+export function updateSqlSnippet(id: string, payload: Required<SqlSnippetPayload>): Promise<unknown> {
+  return updateCommandSnippet(id, payload);
 }
 
 export function deleteSqlSnippet(id: string): Promise<unknown> {

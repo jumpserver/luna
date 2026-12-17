@@ -11,7 +11,8 @@ import type {
 } from "./types";
 import type { EffectScope, Ref } from "vue";
 import { effectScope, reactive, watch } from "vue";
-import { serverWorkspaceAiEnabled } from "~/shared/aiAvailability";
+import { useAiPreferences } from "~/shared/aiPreferences";
+import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { useDesktopCodexSession } from "./localCodexClient";
 import type { AgentSessionClient } from "./localCodexClient";
@@ -641,7 +642,7 @@ export function useAgentSession(options: AgentSessionOptions): AgentSessionContr
 }
 
 function createAgentSession(options: AgentSessionOptions): AgentSessionController {
-  const enabled = options.enabled || serverWorkspaceAiEnabled;
+  const enabled = options.enabled || workspaceAiEnabled;
   const client = options.client || agentClient;
   const createSse = options.createSse || ((sseOptions) => new DefaultAgentSseConnection(sseOptions));
   const toolResultMaxAttempts = Math.max(1, Math.floor(options.toolResultRetry?.maxAttempts || 4));
@@ -665,6 +666,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     errorCode: "",
     errorText: ""
   });
+  let sessionApprovalMode: AgentApprovalMode | undefined;
   let generation = 0;
   let lifecycleTail = Promise.resolve();
   let attachFlight: { key: string; promise: Promise<void> } | null = null;
@@ -698,6 +700,56 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   const pendingModelDurationByRun = new Map<string, number>();
   const streamedAssistantMessageRuns = new Map<string, string>();
 
+  // A tool receipt and a remote command's completion are independent. Keep
+  // only the IDs that still need a final status, scoped to the run that owns them.
+  const unconfirmedByRun = new Map<string, Map<string, UIMessage["parts"][number]>>();
+
+  function presentToolMessage(message: UIMessage) {
+    const metadata = isRecord(message.metadata) ? message.metadata : {};
+    const runId = String(metadata.agentRunId || "");
+    if (runId) {
+      const pending = unconfirmedByRun.get(runId) ?? new Map<string, UIMessage["parts"][number]>();
+      for (const part of message.parts) {
+        if (!("data" in part) || !isRecord(part.data)) continue;
+        const data = part.data;
+        if (part.type === "data-agent-tool" && typeof data.toolCallId === "string") {
+          const id = data.toolCallId;
+          if (data.status === "running") {
+            pending.set(`tool:${id}`, {
+              type: part.type,
+              data: { id, toolCallId: id, domain: options.domain, status: "unknown" }
+            });
+          } else {
+            pending.delete(`tool:${id}`);
+            if (data.status === "cancelled") pending.delete(`execution:${id}`);
+          }
+        }
+        if (part.type === "data-execution" && typeof data.executionId === "string") {
+          const id = data.executionId;
+          if (data.done === false) {
+            pending.set(`execution:${id}`, {
+              type: part.type,
+              data: {
+                id,
+                planId: runId,
+                stepId: id,
+                executionId: id,
+                done: true,
+                outcome: "unknown",
+                status: "unknown"
+              }
+            });
+          } else {
+            pending.delete(`execution:${id}`);
+          }
+        }
+      }
+      if (pending.size) unconfirmedByRun.set(runId, pending);
+      else unconfirmedByRun.delete(runId);
+    }
+    options.onMessage(message);
+  }
+
   function rememberRecentMessage<T>(messages: Map<string, T>, messageId: string, value: T) {
     if (!messageId) return;
     messages.delete(messageId);
@@ -710,6 +762,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   function resetHistoryPresentation() {
+    unconfirmedByRun.clear();
     localUserMessageIds.clear();
     presentedUserMessageIds.clear();
     streamedAssistantMessageRuns.clear();
@@ -725,11 +778,13 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   function applyApprovalMode(value: unknown) {
     const mode = String(value || "");
     if (mode !== "always" && mode !== "auto" && mode !== "never") return;
+    sessionApprovalMode = mode;
     state.approvalMode = mode;
     options.onApprovalMode?.(mode);
   }
 
   function cancelAndResetRelay(reason: string) {
+    unconfirmedByRun.clear();
     options.relay.cancelPending(reason);
     options.relay.reset();
   }
@@ -857,7 +912,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       options.relay.forwardAgentEvent(event);
       if (event.type === "tool.call" || event.type === "tool.cancel") {
         const message = agentEventToUiMessage(event, options.domain, options.messageMetadata());
-        if (message) options.onMessage(message);
+        if (message) presentToolMessage(message);
       }
       return;
     }
@@ -881,10 +936,18 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       ...(lifecycle.messageCompleted ? { agentCompletedSnapshot: !completedAfterDelta } : {})
     };
     const projectedMessage = agentEventToUiMessage(presentationEvent, options.domain, messageMetadata);
-    const message =
+    let message =
       projectedMessage && lifecycle.messageCompleted ? agentChatStreamMessage(projectedMessage) : projectedMessage;
     if (message) {
-      options.onMessage(message);
+      if (lifecycle.runFinished) {
+        const pending = unconfirmedByRun.get(runId);
+        if (pending) {
+          unconfirmedByRun.delete(runId);
+          message = { ...message, parts: [...pending.values(), ...message.parts] };
+        }
+      }
+      if (event.type === "tool.result") presentToolMessage(message);
+      else options.onMessage(message);
       if (userMessageId) rememberRecentMessage(presentedUserMessageIds, userMessageId, true);
     }
   }
@@ -1008,7 +1071,10 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     state.errorText = "";
     setAvailable(false);
     if (retainedResourceId !== manifest.resourceSessionId) {
-      if (retainedResourceId) client.releaseResource(retainedResourceId);
+      if (retainedResourceId) {
+        sessionApprovalMode = undefined;
+        client.releaseResource(retainedResourceId);
+      }
       retainedResourceId = manifest.resourceSessionId;
       client.retainResource(retainedResourceId);
     }
@@ -1032,14 +1098,24 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
         if (generation !== currentGeneration) return;
       }
       const bootstrap = await client.bootstrap(manifest.resourceSessionId, replacesSession);
-      const createPanel = () =>
-        client.createSession(manifest, state.approvalMode, {
+      const createPanel = async () => {
+        const preferred = useAiPreferences().approvalMode.value;
+        const configurable = options.domain === "terminal" || options.domain === "file";
+        const selected =
+          sessionApprovalMode ??
+          (configurable && (preferred === "always" || preferred === "never") ? preferred : "auto");
+        const mode =
+          options.allowedApprovalModes && !options.allowedApprovalModes.includes(selected) ? "auto" : selected;
+        const created = await client.createSession(manifest, mode, {
           ...(expiredSessionId ? { previousSessionId: expiredSessionId } : {}),
           onExpired: (error) => {
             if (generation !== currentGeneration) return;
             void recoverExpiredPanel(error, state.agentSessionId, currentGeneration).catch(() => undefined);
           }
         });
+        if (generation === currentGeneration) applyApprovalMode(mode);
+        return created;
+      };
       let agentSessionId = expiredSessionId ? "" : String(bootstrap.session_id || "");
       acquiredSessionId = agentSessionId;
       if (generation !== currentGeneration) return;
@@ -1431,7 +1507,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
                 options.domain,
                 options.messageMetadata()
               );
-              if (message) options.onMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
+              if (message) presentToolMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
               failure = undefined;
               break;
             }
@@ -1480,7 +1556,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
         options.domain,
         options.messageMetadata()
       );
-      if (message) options.onMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
+      if (message) presentToolMessage({ ...message, id: `tool-${result.toolCallId}-unconfirmed` });
       if (runId)
         await client
           .cancel(snapshot.sessionId, snapshot.resourceSessionId, runId, "tool_result_failed")
@@ -1502,6 +1578,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     await cancel().catch(() => undefined);
     // Force the normal replacement path so the old remote history is deleted
     // before a fresh session is created for the same resource and manifest.
+    sessionApprovalMode = undefined;
     committedManifestKey = `${committedManifestKey}:new-session`;
     await attachManifest(manifest);
   }
@@ -1513,15 +1590,13 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     }
     if (attachFlight) await attachFlight.promise;
     if (!state.agentSessionId || !state.resourceSessionId) {
-      state.approvalMode = mode;
-      options.onApprovalMode?.(mode);
+      applyApprovalMode(mode);
       return;
     }
     await withPanelRecovery((sessionId, resourceSessionId) =>
       client.setApprovalMode(sessionId, resourceSessionId, { mode })
     );
-    state.approvalMode = mode;
-    options.onApprovalMode?.(mode);
+    applyApprovalMode(mode);
   }
 
   function dispose() {
@@ -1556,6 +1631,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     presentedUserMessageIds.clear();
     const deleteReleasedSession = retainedResourceId ? client.releaseResource(retainedResourceId) : false;
     retainedResourceId = "";
+    sessionApprovalMode = undefined;
     state.status = "closed";
     state.agentSessionId = "";
     state.resourceSessionId = "";

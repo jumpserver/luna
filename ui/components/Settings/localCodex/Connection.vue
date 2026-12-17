@@ -88,79 +88,72 @@ function selectCustomModel(value: string) {
 </script>
 
 <template>
-  <SettingsGroup :title="t('connection')" icon="i-lucide-plug">
+  <SettingsGroup :title="t('connection')" icon="i-lucide-plug" class="[--settings-action-column:9rem]">
     <SettingsRow :title="t('connection')" :description="connection === 'api' ? t('apiHint') : t('existingHint')">
-      <USelect
-        v-model="selectedConnection"
-        :items="connections"
-        :disabled="busy"
-        :aria-label="t('connection')"
-        class="w-72"
-      />
+      <USelect v-model="selectedConnection" :items="connections" :disabled="busy" :aria-label="t('connection')" />
     </SettingsRow>
     <template v-if="connection === 'api'">
       <SettingsRow :title="t('baseUrl')">
-        <UInput v-model="baseUrl" type="url" :disabled="busy" :aria-label="t('baseUrl')" class="w-80 max-w-full" />
+        <UInput v-model="baseUrl" type="url" :disabled="busy" :aria-label="t('baseUrl')" />
       </SettingsRow>
       <SettingsRow :title="t('apiKey')" :description="clearApiKey ? t('keyRemoved') : t('keyHint')">
-        <div class="flex flex-wrap items-center gap-2">
-          <UInput
-            v-model="apiKey"
-            type="password"
-            autocomplete="off"
-            :disabled="busy"
-            :aria-label="t('apiKey')"
-            :placeholder="hasApiKey && !clearApiKey ? t('keyStored') : ''"
-            class="w-72"
-          />
+        <UInput
+          v-model="apiKey"
+          type="password"
+          autocomplete="off"
+          :disabled="busy"
+          :aria-label="t('apiKey')"
+          :placeholder="hasApiKey && !clearApiKey ? t('keyStored') : ''"
+        />
+        <template v-if="hasApiKey && !clearApiKey" #action>
           <UButton
-            v-if="hasApiKey && !clearApiKey"
             :label="t('clearKey')"
+            class="max-w-full whitespace-normal"
             color="neutral"
             variant="ghost"
             :disabled="busy"
             @click="clearApiKey = true"
           />
-        </div>
+        </template>
       </SettingsRow>
     </template>
     <SettingsRow :title="t('model')" :description="connection === 'api' ? t('modelHint') : t('modelExistingHint')">
-      <div class="space-y-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <UInputMenu
-            v-model="selectedModel"
-            v-model:open="modelOpen"
-            :items="modelItems"
-            value-key="value"
-            :clear="connection === 'existing'"
-            :disabled="busy"
-            :loading="modelsLoading"
-            :aria-label="t('model')"
-            :placeholder="connection === 'existing' ? t('modelDefault') : t('modelPlaceholder')"
-            create-item="always"
-            open-on-focus
-            class="w-72"
-            @create="selectCustomModel"
-          >
-            <template #create-item-label="{ item }">{{ t("useModel", { model: item }) }}</template>
-          </UInputMenu>
-          <UButton
-            icon="i-lucide-refresh-cw"
-            :label="t('refreshModels')"
-            color="neutral"
-            variant="outline"
-            :disabled="busy || modelsLoading || !modelsReady"
-            @click="$emit('refreshModels')"
-          />
-        </div>
-        <p v-if="modelsError" role="alert" class="max-w-md text-xs text-error">
+      <UInputMenu
+        v-model="selectedModel"
+        v-model:open="modelOpen"
+        :items="modelItems"
+        value-key="value"
+        :clear="connection === 'existing'"
+        :disabled="busy"
+        :loading="modelsLoading"
+        :aria-label="t('model')"
+        :placeholder="connection === 'existing' ? t('modelDefault') : t('modelPlaceholder')"
+        create-item="always"
+        open-on-focus
+        @create="selectCustomModel"
+      >
+        <template #create-item-label="{ item }">{{ t("useModel", { model: item }) }}</template>
+      </UInputMenu>
+      <template #action>
+        <UButton
+          icon="i-lucide-refresh-cw"
+          :label="t('refreshModels')"
+          class="max-w-full whitespace-normal"
+          color="neutral"
+          variant="outline"
+          :disabled="busy || modelsLoading || !modelsReady"
+          @click="$emit('refreshModels')"
+        />
+      </template>
+      <template #feedback>
+        <p v-if="modelsError" role="alert" class="text-xs text-error">
           {{ t("modelsFailed") }} {{ formatError(modelsError) }}
         </p>
         <p v-else-if="connection === 'api' && !modelsReady" class="text-xs text-muted">{{ t("modelsNeedKey") }}</p>
         <p v-else-if="models.length" role="status" class="text-xs text-muted">
           {{ t("modelsLoaded", { count: models.length }) }}
         </p>
-      </div>
+      </template>
     </SettingsRow>
     <SettingsRow
       :title="t('reasoningEffort')"
@@ -171,8 +164,8 @@ function selectCustomModel(value: string) {
         :items="reasoningItems"
         :disabled="busy"
         :aria-label="t('reasoningEffort')"
-        class="w-72"
       />
     </SettingsRow>
+    <slot />
   </SettingsGroup>
 </template>

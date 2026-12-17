@@ -6,6 +6,7 @@ import {
   ApiRequestError,
   getAssetDetailRequest,
   getConnectionRdpFile,
+  getConnectionSvncFile,
   getLunaPreferences,
   getPublicSettings,
   invalidatePersonalAssetCredentialCache,
@@ -13,6 +14,7 @@ import {
 } from "~/composables/useApiRequest";
 import {
   canDownloadRdpFile,
+  canDownloadSvncFile,
   isConnectMethodAvailable,
   isExternalClientConnectMethod,
   K8S_NATIVE_VALUE,
@@ -202,6 +204,7 @@ export const useAssetAction = () => {
   const {
     getSessionConnectionAttempt,
     markSessionFailed,
+    markInitialReviewDeclined,
     markSessionTokenCreated,
     openSession,
     setSessionConnectMethod,
@@ -211,8 +214,7 @@ export const useAssetAction = () => {
   const settingManager = useSettingManager();
   // prettier-ignore
   const { currentSite, currentConnectionInfoMap, currentRdpClientOption, orgId } = storeToRefs(userInfoStore);
-  const { charset, rdpResolution, backspaceAsCtrlH, keyboardLayout, rdpClientOption, rdpColorQuality, rdpSmartSize } =
-    settingManager;
+  const { charset, rdpResolution, keyboardLayout, rdpClientOption, rdpColorQuality, rdpSmartSize } = settingManager;
 
   function buildLocalRdpParams(connectOptions: RdpGraphics = {}) {
     const prefs = resolveGraphicsPreferences();
@@ -259,7 +261,6 @@ export const useAssetAction = () => {
 
     return {
       resolvedCharset: (charset.value || "default") as string,
-      resolvedBackspace: backspaceAsCtrlH.value ?? false,
       resolvedResolution: (rdpResolution.value || "auto") as string,
       resolvedKeyboardLayout,
       resolvedClientOptions,
@@ -408,8 +409,6 @@ export const useAssetAction = () => {
     }
 
     switch (component) {
-      case "chen":
-        return joinEndpointUrl(endpointUrl, withWebSitePrefix(`/chen/connect?${params.toString()}`));
       case "tinker":
       case "lion":
       case "panda":
@@ -523,7 +522,7 @@ export const useAssetAction = () => {
       assetName?: string;
       orgId?: string;
       aclBatchId?: string;
-      downloadRdp?: boolean;
+      downloadFile?: boolean;
       onSessionReady?: (payload: ConnectionSessionPayload) => void;
       onSessionError?: (error: unknown) => void;
       admin?: boolean;
@@ -537,7 +536,7 @@ export const useAssetAction = () => {
       site: userInfoStore.currentSite
     };
     const session =
-      meta?.downloadRdp || meta?.tabId || meta?.onSessionReady
+      meta?.downloadFile || meta?.tabId || meta?.onSessionReady
         ? undefined
         : meta?.asset
           ? openSession(meta.asset, {
@@ -578,22 +577,28 @@ export const useAssetAction = () => {
         };
         serverBody.connect_options = body.connect_options;
       }
-      if (meta?.downloadRdp && !canDownloadRdpFile(method, body.connect_options)) {
+      const svncFile = canDownloadSvncFile(method, body.protocol);
+      if (meta?.downloadFile && !svncFile && !canDownloadRdpFile(method, body.connect_options)) {
         throw new Error(t("ConnectError.MethodDisabled"));
       }
       if (!isCurrentConnectionAttempt()) return;
+      const { svnc_file_reusable: reuseSvncFile, ...connectOptions } = serverBody.connect_options;
+      serverBody.connect_options = connectOptions;
       creatingConnectionToken = true;
       const token = await createConnectionTokenWithAcl(serverBody, {
         orgId: meta?.orgId,
         assetName: meta?.asset?.name || meta?.assetId || body.asset,
         scopeId: tabId,
+        onReviewDeclined: () => {
+          if (tabId && isCurrentConnectionAttempt()) markInitialReviewDeclined(tabId);
+        },
         batchId: meta?.aclBatchId,
         admin: meta?.admin
       });
       creatingConnectionToken = false;
       if (!isCurrentConnectionAttempt()) return;
       if (!token) {
-        if (meta?.downloadRdp) meta.onSessionError?.(new Error("Connection cancelled"));
+        if (meta?.downloadFile) meta.onSessionError?.(new Error("Connection cancelled"));
         return;
       }
       syncPersonalCredentialFromToken(meta?.assetId, serverBody, token, personalCredentialScope);
@@ -606,24 +611,30 @@ export const useAssetAction = () => {
         });
       }
 
-      if (meta?.downloadRdp) {
-        const query = buildLocalRdpParams(body.connect_options);
-        if (body.connect_options.reusable) query.reusable = "1";
-        if (body.connect_options.remote_microphone !== undefined) {
-          query.remote_microphone = body.connect_options.remote_microphone ? "1" : "0";
+      if (meta?.downloadFile) {
+        const extension = svncFile ? "svnc" : "rdp";
+        let content: string;
+        if (svncFile) {
+          content = await getConnectionSvncFile(token.id, reuseSvncFile === true, meta.orgId);
+        } else {
+          const query = buildLocalRdpParams(body.connect_options);
+          if (body.connect_options.reusable) query.reusable = "1";
+          if (body.connect_options.remote_microphone !== undefined) {
+            query.remote_microphone = body.connect_options.remote_microphone ? "1" : "0";
+          }
+          content = await getConnectionRdpFile(token.id, query, meta.orgId);
         }
-        const content = await getConnectionRdpFile(token.id, query, meta.orgId);
         if (!isCurrentConnectionAttempt()) return;
-        const filename = `${(meta.asset?.name || body.asset).replace(/[<>:"/\\|?*\p{Cc}]/gu, "_")}.rdp`;
+        const filename = `${(meta.asset?.name || body.asset).replace(/[<>:"/\\|?*\p{Cc}]/gu, "_")}.${extension}`;
         if (isDesktopRuntime()) {
           const path = await desktopDialog.save({
             defaultPath: filename,
-            filters: [{ name: "RDP", extensions: ["rdp"] }]
+            filters: [{ name: extension.toUpperCase(), extensions: [extension] }]
           });
           if (!isCurrentConnectionAttempt()) return;
           if (path) await desktopFs.writeFile(path, new TextEncoder().encode(content));
         } else if (typeof document !== "undefined") {
-          const url = URL.createObjectURL(new Blob([content], { type: "application/x-rdp" }));
+          const url = URL.createObjectURL(new Blob([content], { type: `application/x-${extension}` }));
           const link = document.createElement("a");
           link.href = url;
           link.download = filename;
@@ -696,9 +707,9 @@ export const useAssetAction = () => {
           description
         );
       }
-      if (meta?.downloadRdp) {
+      if (meta?.downloadFile) {
         addErrorToast({
-          title: t("ConnectError.DownloadRdpFailed"),
+          title: body.protocol === "svnc" ? t("ConnectError.DownloadSvncFailed") : t("ConnectError.DownloadRdpFailed"),
           description,
           icon: "line-md:close-circle",
           progress: true,
@@ -750,6 +761,9 @@ export const useAssetAction = () => {
         orgId: meta.orgId,
         assetName: meta.assetName || meta.assetId,
         scopeId: meta.tabId,
+        onReviewDeclined: () => {
+          if (meta.tabId && isCurrentConnectionAttempt()) markInitialReviewDeclined(meta.tabId);
+        },
         batchId: meta.aclBatchId,
         admin: meta.admin
       });
@@ -856,7 +870,6 @@ export const useAssetAction = () => {
 
     return {
       charset: prefs.resolvedCharset,
-      backspaceAsCtrlH: prefs.resolvedBackspace,
       keyboard_layout: prefs.resolvedKeyboardLayout,
       rdp_client_option: prefs.resolvedClientOptions,
       rdp_color_quality: prefs.resolvedColorQuality,
@@ -893,7 +906,7 @@ export const useAssetAction = () => {
       savePersonalCredential?: boolean;
       dynamicPassword?: string;
       connectMethod?: string;
-      downloadRdp?: boolean;
+      downloadFile?: boolean;
       connectOptions?: RdpGraphics;
       tabId?: string;
       aclBatchId?: string;
@@ -988,8 +1001,9 @@ export const useAssetAction = () => {
       ) || (await resolveConnectMethod(protocol, assetId));
     if (!isCurrentLogin()) return;
 
-    if (ephemeral?.tabId && !ephemeral.downloadRdp) setSessionConnectMethod(ephemeral.tabId, connectMethod);
+    if (ephemeral?.tabId && !ephemeral.downloadFile) setSessionConnectMethod(ephemeral.tabId, connectMethod);
 
+    // Leave Backspace unset unless explicitly overridden. Core applies the user preference at token creation.
     const mergedConnectOptions = {
       ...generateConnectOptions(),
       ...(saved?.protocol === protocol ? (saved as any)?.connectOptions || {} : {}),
@@ -1057,7 +1071,7 @@ export const useAssetAction = () => {
       return;
     }
     // Only a valid attempt can update the last-used selection. The secret stays in this request.
-    if (!ephemeral?.downloadRdp && !ephemeral?.admin)
+    if (!ephemeral?.downloadFile && !ephemeral?.admin)
       userInfoStore.setConnectionPreferenceForAsset(assetId, {
         protocol,
         username: selected || user,
@@ -1099,7 +1113,7 @@ export const useAssetAction = () => {
 
     // ponytail: 有 onSessionReady 时由调用方内嵌展示（如右侧 SFTP），不新开 workspace tab
     if (
-      !ephemeral?.downloadRdp &&
+      !ephemeral?.downloadFile &&
       !tabId &&
       ephemeral?.asset &&
       (NATIVE_WORKSPACE_METHODS.has(connectMethod) || isGuideConnectMethod(connectMethod)) &&
@@ -1109,7 +1123,7 @@ export const useAssetAction = () => {
     }
 
     if (
-      !ephemeral?.downloadRdp &&
+      !ephemeral?.downloadFile &&
       (NATIVE_WORKSPACE_METHODS.has(connectMethod) || isGuideConnectMethod(connectMethod))
     ) {
       await getBuiltinConnectSession(connectionBody, {
@@ -1130,7 +1144,7 @@ export const useAssetAction = () => {
 
     await getConnectToken(connectionBody, {
       tabId,
-      downloadRdp: ephemeral?.downloadRdp,
+      downloadFile: ephemeral?.downloadFile,
       asset: ephemeral?.asset,
       assetId,
       protocol,

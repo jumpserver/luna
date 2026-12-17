@@ -111,6 +111,7 @@
     "ResumeVerification": "Resume verification",
     "Return": "Return",
     "ConnectionFailed": "Connection failed",
+    "EnterpriseLicenseRequired": "This web feature requires a valid Enterprise Edition license",
     "SecureLoginPreview": "Page preview during secure login",
     "Reconnect": "Reconnect",
     "VerificationCollapsed": "Verification area is collapsed. Click “Resume verification” to continue.",
@@ -128,6 +129,12 @@
     "ScriptElementChanged": "The element changed before execution. Reconnect",
     "ScriptVerificationRequired": "Complete verification to continue the script",
     "ScriptVerificationTimeout": "Manual verification timed out at step",
-    "ScriptStepRunning": "Running login script step"
+    "ScriptStepRunning": "Running login script step",
+    "Pages": "Website pages",
+    "NewPage": "New page",
+    "ClosePage": "Close page",
+    "PopupLimitReached": "Too many website pages (maximum 16)",
+    "AutofillNativeFailure": "A browser operation failed during autofill. If the problem persists, send the details below to your administrator.",
+    "AutofillPreviewFailure": "The login preview is unavailable. Autofill will continue with the page hidden."
   }
 }

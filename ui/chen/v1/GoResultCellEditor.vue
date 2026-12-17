@@ -2,7 +2,9 @@
 import type { ICellEditorParams } from "ag-grid-community";
 import { ref } from "vue";
 
-const props = defineProps<{ params: ICellEditorParams }>();
+const props = defineProps<{
+  params: ICellEditorParams & { openDialog?: (data: Record<string, unknown> | undefined, colId: string) => void };
+}>();
 const input = ref<HTMLInputElement | null>(null);
 const value = ref(props.params.value == null ? "" : String(props.params.value));
 let changed = false;
@@ -15,7 +17,16 @@ if (key === "Backspace" || key === "Delete") {
   changed = true;
 }
 
+// A text input silently drops line breaks, so editing a multi-line value in
+// place would flatten it. Open the full cell dialog instead, unless a typed key
+// is replacing the whole value anyway.
+const multiline = !changed && typeof props.params.value === "string" && /[\r\n]/.test(props.params.value);
+
 defineExpose({
+  isCancelBeforeStart: () => {
+    if (multiline) props.params.openDialog?.(props.params.data, props.params.column.getColId());
+    return multiline;
+  },
   // An untouched NULL stays NULL; deleting text deliberately produces an empty
   // string. Keep numbers as text so the grid never rounds precise values.
   getValue: () => (changed ? value.value : props.params.value),

@@ -89,8 +89,8 @@
     box-shadow 150ms;
 }
 
-.replay-command-marker.is-danger .replay-command-marker-tick {
-  background: var(--ui-color-error-500);
+.replay-command-marker.is-danger {
+  z-index: 11;
 }
 
 .replay-index-marker .replay-command-marker-tick {
@@ -101,6 +101,10 @@
   width: 4px;
   height: 14px;
   background: var(--ui-color-primary-500);
+}
+
+.replay-command-marker.is-danger .replay-command-marker-tick {
+  background: var(--ui-color-error-500);
 }
 
 .replay-command-marker:hover .replay-command-marker-tick,

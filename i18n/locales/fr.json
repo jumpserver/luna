@@ -10,6 +10,8 @@
     "Task": "ID de la tâche : {id}"
   },
   "Monitor": {
+    "Pause": "Pause",
+    "Resume": "Reprendre",
     "Unavailable": "Cette session est terminée ou ne peut pas être surveillée.",
     "PauseSent": "La tâche de suspension a été envoyée",
     "ResumeSent": "La tâche de reprise a été envoyée"
@@ -24,6 +26,7 @@
     "Play": "Lire",
     "Pause": "Pause",
     "Restart": "Redémarrer",
+    "Markers": "Marqueurs",
     "HistoryCommands": "Historique des commandes",
     "Playlist": "Liste de lecture",
     "SearchCommands": "Rechercher des commandes…",
@@ -910,7 +913,7 @@
     "OutputTitle": "Répertoire de sortie",
     "OutputHint": "Les fichiers MP4 générés seront enregistrés dans ce répertoire.",
     "OutputDirectory": "Répertoire de sortie",
-    "OutputDirPlaceholder": "Aucun répertoire de sortie sélectionné",
+    "OutputDirPlaceholder": "Choisissez un dossier pour les fichiers MP4",
     "SelectOutputDir": "Sélectionner le répertoire de sortie",
     "Start": "Démarrer le transcodage",
     "Running": "Transcodage",
@@ -930,8 +933,8 @@
     "CompletedSummaryWithErrors": "{success} réussites, {failed} échecs",
     "StartFailed": "Impossible de démarrer le transcodage",
     "SelectArchivesFirst": "Sélectionnez d’abord des archives d’enregistrements",
-    "SelectOutputDirFirst": "Le répertoire de sortie n’est pas défini. Ouvrir les paramètres maintenant ?",
-    "OutputDirRequired": "Veuillez sélectionner un répertoire de sortie",
+    "SelectOutputDirFirst": "Veuillez confirmer le dossier de destination des fichiers MP4.",
+    "OutputDirRequired": "Sélectionner le dossier de destination des fichiers MP4",
     "SelectArchivesFailed": "Impossible de sélectionner les archives d’enregistrements",
     "SelectOutputDirFailed": "Impossible de sélectionner le répertoire de sortie",
     "StatusPending": "En attente",
@@ -971,7 +974,10 @@
     "PowerFull": "Vitesse maximale (tous les CPU)",
     "PowerFast": "Rapide (3/4 du CPU)",
     "PowerMedium": "Moyenne (1/2 du CPU)",
-    "PowerLow": "Faible (1/4 du CPU)"
+    "PowerLow": "Faible (1/4 du CPU)",
+    "SelectAndStart": "Choisir le dossier et démarrer",
+    "ConfirmAndStart": "Confirmer le dossier et démarrer",
+    "OutputDirUnavailable": "Impossible d’enregistrer les fichiers MP4 ici. Choisissez un autre dossier."
   },
   "AssetCard": {
     "Organization": "Organisation",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "Historique complet",
     "TourHistoryDescription": "Ce panneau affiche l’échange actuel. L’historique ouvre la conversation complète.",
     "TourCloseTitle": "Fermer",
-    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir."
+    "TourCloseDescription": "Fermez ce panneau à tout moment. Appuyez sur {shortcut} pour le rouvrir.",
+    "AskCommand": "Demander à l’IA : {question}",
+    "SuggestionFailed": "Suggestions indisponibles. Appuyez sur {shortcut} pour réessayer.",
+    "NoSuggestions": "Aucune commande suggérée.",
+    "AskSelection": "Demander à l’IA",
+    "ExplainOutput": "Que signifie cette sortie du terminal et comment diagnostiquer le problème ?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gérer les cibles de diffusion",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "Protocole",
     "ConnectMethod": "Méthode de connexion",
     "OptionalAccount": "Compte",
-    "CurrentOnline": "Actuellement en ligne : {count}"
+    "CurrentOnline": "Actuellement en ligne : {count}",
+    "DownloadSvncFile": "Télécharger le fichier SVNC"
   },
   "Layout": {
     "Grid": "Vue en grille",
@@ -1268,7 +1280,9 @@
     "Connected": "Connecté",
     "OpenAgain": "Ouvrir à nouveau",
     "BackToForm": "Retour au formulaire",
-    "StartFaceVerify": "Démarrer la vérification"
+    "StartFaceVerify": "Démarrer la vérification",
+    "DownloadJumpVncViewer": "Télécharger JumpVNC Viewer",
+    "DownloadJumpServerClient": "Télécharger le client JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Les deux modes OceanBase utilisent le protocole MySQL avec Magnus. Pour un locataire Oracle, choisissez OceanBase Oracle Mode dans DBX et installez son pilote : le pilote MySQL générique ne peut pas lire les métadonnées Oracle.",
@@ -1379,8 +1393,8 @@
     "SearchPlaceholder": "Rechercher dans les paramètres",
     "NoSearchResults": "Aucun paramètre correspondant",
     "UserDescription": "Profil utilisateur, état de sécurité et comptes des sites.",
-    "GeneralDescription": "Langue et paramètres de connexion par défaut.",
-    "AppearanceDescription": "Thème, couleurs, polices et apparence de l’éditeur.",
+    "AdvancedDescription": "Encodeur des enregistrements et journaux de débogage du client.",
+    "AppearanceDescription": "Thèmes, couleurs et polices.",
     "ThemeModeDescription": "Suivre le système ou toujours utiliser une apparence claire ou sombre.",
     "ThemePalette": "Styles de thème",
     "ThemePaletteDescription": "Choisir le style d’interface et la couleur d’accentuation des modes clair et sombre.",
@@ -1446,15 +1460,20 @@
     "TerminalBackspace": "Utiliser Ctrl + H pour Retour arrière dans le terminal",
     "TerminalBackspaceDescription": "Choisir si Retour arrière envoie Ctrl + H dans les sessions de terminal.",
     "TerminalRightClickPaste": "Collage rapide par clic droit",
-    "TerminalRightClickPasteDescription": "Coller le contenu du presse-papiers par clic droit dans les terminaux. Ctrl + clic droit ouvre toujours le menu.",
-    "TerminalCommandSuggestions": "Suggestions de commandes du terminal",
+    "TerminalRightClickPasteDescription": "Coller le contenu du presse-papiers par clic droit dans les terminaux. Ctrl + clic droit ouvre toujours le menu. Désactivez cette option pour interroger l’IA sur le texte sélectionné dans le terminal.",
+    "CompletionSources": "Sources de complétion",
+    "CompletionDisplay": "Mode d’affichage",
+    "CompletionInline": "Complétion en ligne",
+    "CompletionList": "Liste de suggestions",
+    "TerminalCommandSuggestions": "Complétion des commandes",
+    "DisableCompletionForSession": "Désactiver la complétion pour cette session",
     "TerminalCommandSuggestionsDescription": "Afficher les suggestions du catalogue local de commandes et de l’historique pendant la saisie dans les terminaux distants.",
     "ClearTerminalCommandHistory": "Effacer l’historique des commandes",
     "ClearTerminalCommandHistoryConfirm": "Effacer tout l’historique des commandes de terminal enregistré pour le site et le compte actuels ?",
     "TerminalCommandHistoryCleared": "Historique des commandes du terminal effacé",
     "Resolution": "Résolution",
     "ResolutionDescription": "Les modifications définissent la résolution par défaut des options avancées pour les futures connexions Windows. Une sélection propre à une connexion s’applique uniquement à celle-ci et ne modifie pas ce paramètre.",
-    "ConnectionResolutionDescription": "S’applique uniquement à cette connexion et ne modifie pas le paramètre général.",
+    "ConnectionResolutionDescription": "S’applique uniquement à cette connexion. La résolution par défaut reste inchangée.",
     "RdpColorQuality": "Qualité de couleur RDP",
     "RdpColorQuality8": "8 bits",
     "RdpColorQuality16": "16 bits",
@@ -1552,7 +1571,29 @@
     "TerminalSettingsDescription": "Configurez la fenêtre de terminal à utiliser par JumpServer avant d’ouvrir des sessions SSH ou Telnet.",
     "TerminalProgramDescription": "Choisissez le programme de terminal à utiliser par JumpServer pour les sessions en mode texte. Si nécessaire, configurez le chemin de l’exécutable pour l’élément sélectionné.",
     "SshTerminalDescription": "Sélectionnez l’hôte de terminal qui doit ouvrir les sessions SSH.",
-    "TelnetTerminalDescription": "Sélectionnez l’hôte de terminal qui doit ouvrir les sessions Telnet."
+    "TelnetTerminalDescription": "Sélectionnez l’hôte de terminal qui doit ouvrir les sessions Telnet.",
+    "SessionSettings": "Connexions",
+    "SessionDescription": "Options par défaut des sessions de terminal et de bureau à distance.",
+    "LocalRdpClient": "Client RDP local",
+    "Advanced": "Avancé",
+    "AiPreferencesDescription": "Gérez l’IA sur cet appareil et les options par défaut des nouvelles sessions.",
+    "AiDeviceEnabled": "Utiliser l’assistant IA sur cet appareil",
+    "AiTerminalCompletion": "Complétion IA du terminal",
+    "AiTerminalCompletionHint": "Affiche Demander à l’IA dans les suggestions de commandes. Sélectionnez cette option pour interroger le serveur.",
+    "AiDefaultApproval": "Mode d’approbation par défaut",
+    "AiDefaultApprovalHint": "S’applique aux nouvelles sessions IA de terminal et de fichiers. Modifiable dans le panneau de session.",
+    "AiDefaultExecution": "Mode d’exécution du terminal par défaut",
+    "AiDefaultExecutionHint": "S’applique aux nouvelles connexions au terminal. Le mode automatique est utilisé si le mode choisi est indisponible.",
+    "SvncFileReusable": "Fichier SVNC réutilisable",
+    "GeneralDescription": "Choisissez la langue de l’interface et personnalisez la barre latérale.",
+    "Sidebar": "Barre latérale",
+    "AssetTreeOrder": "Trier les actifs par",
+    "ShowAssetAddress": "Afficher l’adresse après le nom de l’actif",
+    "AssetConnectionRecords": "Connexions aux actifs enregistrées",
+    "AssetConnectionRecordsDescription": "Effacez les réglages de connexion automatique, les mots de passe des actifs et les préférences de connexion enregistrés sur cet appareil.",
+    "ClearAssetConnections": "Effacer les connexions aux actifs enregistrées ?",
+    "ClearAssetConnectionsConfirm": "Les choix de comptes, mots de passe, protocoles et modes de connexion enregistrés pour le compte actuel seront effacés dans toutes les organisations. Les connexions récentes, les sessions ouvertes et les identifiants personnels sur le serveur seront conservés.",
+    "AssetConnectionsCleared": "Connexions aux actifs enregistrées effacées"
   },
   "ConnectMethodType": {
     "BuiltIn": "Intégré",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "Aucune application de base de données configurée ou trouvée. Définissez le chemin de l’exécutable dans les paramètres.",
     "RdpAppFailed": "Impossible de démarrer l’application RDP.",
     "VncAppFailed": "Impossible de démarrer l’application VNC.",
-    "DbAppFailed": "Impossible de démarrer l’application de base de données."
+    "DbAppFailed": "Impossible de démarrer l’application de base de données.",
+    "DownloadSvncFailed": "Impossible de télécharger le fichier SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Envoyer le code",
@@ -1918,8 +1960,7 @@
       "downloadProgress": "Téléchargement de {name} : {size} {percent}%",
       "uploadProgress": "Téléversement de {name} : {size} {percent}% [{progress}]",
       "uploadTitle": "Téléverser un fichier",
-      "uploadTips": "Sélectionner un fichier à téléverser",
-      "uploadComplete": "Téléversement terminé",
+      "uploadTips": "Glissez un fichier ici ou cliquez pour sélectionner",
       "downloaded": "Téléchargé",
       "transferComplete": "Transfert de fichier terminé",
       "transferSizeExceeded": "Limite de taille du transfert dépassée",
@@ -1971,7 +2012,12 @@
       "noActiveTerminal": "Aucun terminal actif disponible",
       "commandSuggestions": "Suggestions de commandes",
       "commandSuggestionHistory": "Historique",
-      "commandSuggestionCatalog": "Catalogue"
+      "commandSuggestionCatalog": "Catalogue",
+      "commandSuggestionSnippet": "Script",
+      "commandSuggestionHint": "→ accepter · {word} mot suivant · ↑↓ choisir · Échap fermer",
+      "historySearch": "Rechercher dans l'historique des commandes",
+      "historySearchPlaceholder": "Rechercher dans l'historique et les scripts",
+      "historySearchEmpty": "Aucune commande correspondante"
     },
     "drawer": {
       "general": "Général",
@@ -2399,7 +2445,20 @@
     "factIndexCondition": "Condition d’index",
     "factFilter": "Filtre",
     "factOutput": "Sortie",
-    "factStartupCost": "Coût de démarrage"
+    "factStartupCost": "Coût de démarrage",
+    "summary": "Résumé",
+    "database": "Base de données",
+    "version": "Version",
+    "nodes": "Nœuds",
+    "rawFormat": "Format brut",
+    "rawTruncated": "Plan brut tronqué",
+    "step": "Étape",
+    "operation": "Opération",
+    "object": "Objet",
+    "keyDetail": "Détail clé",
+    "noDetails": "Aucun détail supplémentaire pour le nœud",
+    "costMeaning": "Signification du coût",
+    "mixedCostMeaning": "La signification du coût varie selon le nœud"
   },
   "Chen": {
     "GoBrowseLastHint": "Comptez d’abord les lignes. Indisponible si le total est inconnu ou si la dernière page dépasse la limite du serveur.",
@@ -2640,6 +2699,10 @@
     "CloseLogConsole": "Fermer la console des journaux",
     "NoSessionLogs": "Aucun journal dans cette session de base de données.",
     "SaveSql": "Enregistrer le SQL",
+    "ShareSqlWithEveryone": "Partager avec tout le monde",
+    "ReplaceSql": "Remplacer",
+    "ReplaceSqlConfirm": "Vous avez déjà un SQL enregistré nommé {name}. Remplacer son contenu par le SQL de l'éditeur ?",
+    "SaveSqlNameConflict": "Vous avez déjà un script enregistré nommé {name} d'un autre type. Utilisez un autre nom.",
     "SelectSql": "Sélectionner du SQL",
     "NoSavedSql": "Aucun SQL enregistré.",
     "Content": "Contenu",
@@ -2846,6 +2909,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Saisissez une partie du nom d’une table ou d’une vue.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3670,7 +3734,8 @@
       "newSession": "Nouvelle connexion",
       "localShell": "Nouveau terminal local",
       "clipboardHistory": "Historique du presse-papiers",
-      "lockClient": "Verrouiller le client"
+      "lockClient": "Verrouiller le client",
+      "terminalHistorySearch": "Rechercher dans l'historique des commandes"
     },
     "Scopes": {
       "workspace": "Espace de travail · lorsqu’une session est active",

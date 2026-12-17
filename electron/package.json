@@ -16,7 +16,8 @@
     "test:web-proxy:interaction": "electron tests/fixtures/web-proxy-interaction-app",
     "test:web-proxy:recording": "electron tests/fixtures/web-proxy-interaction-app recording",
     "typecheck": "tsc -p tsconfig.json --pretty false && tsc -p tsconfig.recording.json --pretty false",
-    "postinstall": "node ../scripts/fix-electron-permissions.mjs"
+    "postinstall": "node ../scripts/fix-electron-permissions.mjs",
+    "test:web-proxy:popups": "electron tests/fixtures/web-proxy-interaction-app popups"
   },
   "dependencies": {
     "@jumpserver/web-proxy": "workspace:*",

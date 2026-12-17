@@ -33,6 +33,7 @@ export interface AclDialogItem {
   mfaSending?: boolean;
   inFlight?: boolean;
   preparationReady?: boolean;
+  onReviewDeclined?: () => void;
   resolve: (token: TokenResponse | null) => void;
   settled?: boolean;
   timer?: ReturnType<typeof setTimeout>;
@@ -548,6 +549,7 @@ export function requestAcl(
     orgId?: string;
     assetName: string;
     scopeId?: string;
+    onReviewDeclined?: () => void;
     batchId?: string;
     admin?: boolean;
   }
@@ -574,6 +576,7 @@ export function requestAcl(
     }
     const item: AclDialogItem = reactive({
       scopeId: input.scopeId,
+      onReviewDeclined: input.onReviewDeclined,
       assetName: input.assetName,
       orgId: input.orgId,
       admin: input.admin,
@@ -736,6 +739,7 @@ function receiveToken(
       if (candidate.settled || reviewTicketId(candidate.token) !== ticketId) continue;
       clearTimers(candidate);
       candidate.status = reviewStatus;
+      candidate.onReviewDeclined?.();
       candidate.detail = `AclDialog.${reviewStatus === "rejected" ? "ReviewRejected" : "ReviewClosed"}`;
     }
     resumeConnections(group);
@@ -999,6 +1003,7 @@ export async function createConnectionTokenWithAcl(
     orgId?: string;
     assetName: string;
     scopeId?: string;
+    onReviewDeclined?: () => void;
     batchId?: string;
     admin?: boolean;
   }

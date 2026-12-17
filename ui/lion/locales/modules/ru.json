@@ -78,6 +78,7 @@
   "KeyboardUsEnglishQwerty": "Английская (США) (QWERTY)",
   "KeyboardSpanishQwerty": "Испанская (QWERTY)",
   "KeyboardFrenchAzerty": "Французская (AZERTY)",
+  "KeyboardBelgianFrenchAzerty": "Бельгийская французская (AZERTY)",
   "KeyboardItalianQwerty": "Итальянская (QWERTY)",
   "KeyboardDutchQwerty": "Нидерландская (QWERTY)",
   "KeyboardRussianQwerty": "Русская (QWERTY)",
@@ -110,5 +111,10 @@
   "OnlineUser": "Пользователи в сети",
   "Clipboard": "Буфер обмена",
   "ShowRemoteClip": "Показать удалённый буфер обмена",
-  "AutoPasteOnClick": "Автоматически вставлять при нажатии"
+  "AutoPasteOnClick": "Автоматически вставлять при нажатии",
+  "FileUploadPermissionDenied": "Не удалось загрузить файл. Нет прав на запись в папку назначения. Проверьте настройки передачи файлов на сервере.",
+  "FileUploadDirectoryNotFound": "Не удалось загрузить файл. Папка назначения не существует.",
+  "FileUploadFailedRetry": "Не удалось загрузить файл. Повторите попытку позже.",
+  "FileListUnavailable": "Не удалось получить список файлов",
+  "FileListWriteOnlyHint": "В папку, доступную только для записи, по-прежнему можно загружать файлы."
 }

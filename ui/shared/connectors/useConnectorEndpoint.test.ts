@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveEndpointUrl, resolveWsUrl } from "@jumpserver/connectors-core";
 
 describe("connector endpoint resolution", () => {
@@ -58,5 +58,36 @@ describe("connector endpoint resolution", () => {
 
   it.each([-1, 65536, "abc", "80/path"])("rejects invalid endpoint ports: %s", (http_port) => {
     expect(() => resolveEndpointUrl({ host: "host", http_port }, "http://localhost:3000")).toThrow();
+  });
+});
+
+describe("connectors behind a site prefix", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.resetModules();
+  });
+
+  it.each([
+    ["https://jump.example", "/site/test"],
+    ["https://jump.example/site/test", "/site/test"],
+    ["https://connector.example:9443", ""]
+  ])("builds the Lion, Koko share and monitor URLs for %s", async (endpoint, prefix) => {
+    vi.stubGlobal("window", { location: new URL("https://jump.example/site/test/luna/lion/connect") });
+    const { withLionWsUrl } = await import("~/lion/utils/base");
+    const { getKokoMonitorComponent } = await import("~/koko/composables/useKokoMonitor");
+    const fetch = vi.fn(async () => new Response('{"component":"lion"}'));
+    vi.stubGlobal("fetch", fetch);
+    expect(new URL(withLionWsUrl("/ws/connect/", endpoint)).pathname).toBe(`${prefix}/koko/lion/ws/connect/`);
+    const share = resolveWsUrl("koko", "share", {
+      component: "koko",
+      tokenId: "",
+      endpointUrl: endpoint,
+      wsQuery: { type: "share", target_id: "share" }
+    });
+    expect(new URL(share).pathname).toBe(`${prefix}/koko/ws/share/`);
+    await getKokoMonitorComponent("example", endpoint, "ticket");
+    expect(fetch).toHaveBeenCalledWith(new URL(`${prefix}/koko/api/monitor/example/?ticket=ticket`, endpoint), {
+      credentials: "include"
+    });
   });
 });

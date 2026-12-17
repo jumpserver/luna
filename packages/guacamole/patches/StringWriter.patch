@@ -1,0 +1,16 @@
+--- a/modules/StringWriter.js
++++ b/modules/StringWriter.js
+@@ -161,7 +161,12 @@
+ 
+         // Fill buffer with UTF-8
+         for (var i=0; i<text.length; i++) {
+-            var codepoint = text.charCodeAt(i);
++            // JumpServer: consume surrogate pairs as one Unicode scalar value.
++            var codepoint = text.codePointAt(i);
++            if (codepoint > 0xFFFF)
++                i++;
++            else if (codepoint >= 0xD800 && codepoint <= 0xDFFF)
++                codepoint = 0xFFFD;
+             __append_utf8(codepoint);
+         }
+ 

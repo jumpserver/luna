@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import Profile from "~/components/SideBar/profile.vue";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
+import { useAiPreferences } from "~/shared/aiPreferences";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ showProfile?: boolean }>(), { showProfile: true });
@@ -10,7 +11,8 @@ const { loggedIn } = storeToRefs(useUserInfoStore());
 const { activeWorkspaceMode, isUtilityRoute } = useWorkspaceMode();
 const { open: rightPanelOpen, toggle: toggleRightPanel } = useRightPanel();
 const { open: aiPanelOpen, toggleAi } = useAiPanel();
-const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value);
+const { enabled: deviceAiEnabled } = useAiPreferences();
+const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value && deviceAiEnabled.value);
 const showRightPanelButton = computed(
   () => loggedIn.value && !isUtilityRoute.value && activeWorkspaceMode.value !== "files"
 );
@@ -21,7 +23,7 @@ const aiButtonLabel = computed(() =>
   )
 );
 const headerIconButtonClass =
-  "grid size-6 shrink-0 place-items-center rounded-lg p-0 text-[var(--app-text-secondary)] transition-colors hover:bg-[var(--app-hover-soft)] hover:text-[var(--app-fg)]";
+  "workspace-header-button grid shrink-0 place-items-center rounded-lg p-0 text-[var(--app-text-secondary)] transition-colors hover:bg-[var(--app-hover-soft)] hover:text-[var(--app-fg)]";
 const headerIconButtonActiveClass = "bg-[var(--app-hover-soft)] text-[var(--app-fg)]";
 
 const handleToggleAi = () => {
@@ -46,15 +48,15 @@ const handleToggleAi = () => {
           @click="handleToggleAi"
         >
           <template #leading>
-            <span class="relative block size-4.5" aria-hidden="true">
-              <UIcon name="i-lucide-sparkle" mode="css" class="ai-launcher-star absolute inset-0 size-4.5" />
+            <span class="relative block size-(--workspace-header-icon-size)" aria-hidden="true">
+              <UIcon name="i-lucide-sparkle" mode="css" class="ai-launcher-star absolute inset-0 size-full" />
               <UIcon
                 name="i-lucide-sparkle"
-                class="ai-launcher-twinkle ai-launcher-warm absolute right-0 top-0 size-1.5"
+                class="ai-launcher-twinkle ai-launcher-warm absolute right-0 top-0 size-1/3"
               />
               <UIcon
                 name="i-lucide-sparkle"
-                class="ai-launcher-twinkle ai-launcher-cool absolute bottom-0 left-0 size-1.5"
+                class="ai-launcher-twinkle ai-launcher-cool absolute bottom-0 left-0 size-1/3"
               />
             </span>
           </template>
@@ -72,7 +74,7 @@ const handleToggleAi = () => {
           color="neutral"
           variant="ghost"
           :class="[headerIconButtonClass, rightPanelOpen ? headerIconButtonActiveClass : '']"
-          :ui="{ leadingIcon: 'm-0 size-4.5' }"
+          :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
           @click="toggleRightPanel"
         />
       </UTooltip>

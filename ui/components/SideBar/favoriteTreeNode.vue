@@ -2,8 +2,9 @@
 import type { ComponentPublicInstance } from "vue";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { AssetItem } from "~/types";
+import { useAssetIcon } from "~/composables/useAssetIcon";
 import { FAVORITE_FOLDER_NAME_MAX_LENGTH } from "~/composables/useFavoriteFolders";
-import { resolveAssetIconFromFields } from "~/utils/assetIcon";
+import { sidebarAssetLabel } from "~/composables/useSettingManager";
 
 defineOptions({ name: "FavoriteTreeNode" });
 const props = defineProps<{
@@ -21,15 +22,13 @@ const emit = defineEmits<{
   finishFolderRename: [folder: FavoriteFolder];
   cancelFolderRename: [];
 }>();
-const appBaseURL = useRuntimeConfig().app.baseURL;
+const resolveAssetIcon = useAssetIcon();
 const renameInputRef = ref<ComponentPublicInstance | null>(null);
 const isEditing = computed(() => props.editingFolderId === props.folder.id);
 const editValue = computed({
   get: () => props.editingValue || "",
   set: (value: string) => emit("updateEditingValue", value)
 });
-
-const resolveAssetIcon = (asset: AssetItem) => resolveAssetIconFromFields(asset, appBaseURL);
 
 const toggle = () => {
   emit("toggleFolder", props.folder);
@@ -97,7 +96,7 @@ watch(
         size="xs"
         class="w-0 min-w-(--app-tree-label-min-width) flex-1"
         :maxlength="FAVORITE_FOLDER_NAME_MAX_LENGTH"
-        :ui="{ base: 'h-5 py-0 px-1 text-xs' }"
+        :ui="{ base: 'min-h-5 py-0 px-1 text-(length:--app-ui-font-sm) leading-tight' }"
         @click.stop
         @pointerdown.stop
         @keydown.enter.prevent="emit('finishFolderRename', folder)"
@@ -125,7 +124,7 @@ watch(
       <UTooltip
         v-for="asset in folder.assets"
         :key="`${folder.id}-${asset.id}`"
-        :text="asset.name"
+        :text="sidebarAssetLabel(asset.name, asset.address)"
         :delay-duration="150"
       >
         <button
@@ -138,7 +137,7 @@ watch(
           <span class="app-tree-icon-slot grid shrink-0 place-items-center" />
           <AppAssetIcon :src="resolveAssetIcon(asset).src" :fallback="resolveAssetIcon(asset).fallback" />
           <span class="sidebar-tree-label truncate font-medium tracking-[0.01em]">
-            {{ asset.name }}
+            {{ sidebarAssetLabel(asset.name, asset.address) }}
           </span>
         </button>
       </UTooltip>

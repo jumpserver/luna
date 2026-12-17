@@ -40,7 +40,8 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
   let disposed = false;
 
   const supportedLock = computed(
-    () => session.value?.type.value === "normal" && ["koko", "lion", "chen"].includes(session.value.terminal.type)
+    () =>
+      session.value?.type.value === "normal" && ["koko", "lion", "chen", "razor"].includes(session.value.terminal.type)
   );
 
   async function load() {
@@ -99,7 +100,7 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
 
   async function togglePause() {
     const detail = session.value;
-    if (!detail || detail.is_finished || toggling.value || !supportedLock.value) return;
+    if (!detail || detail.is_finished || error.value || toggling.value || !supportedLock.value) return;
     toggling.value = true;
     const paused = !detail.is_locked;
     try {
@@ -110,12 +111,13 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
         orgId: detail.org_id || orgId,
         body: { session_id: sessionId, task_name: paused ? "lock_session" : "unlock_session" }
       });
-      if (disposed) return;
+      if (disposed || error.value) return;
       if (!result.ok.includes(sessionId)) throw new Error(t("Monitor.Unavailable"));
       session.value = { ...detail, is_locked: paused };
       toast.add({ title: t(paused ? "Monitor.PauseSent" : "Monitor.ResumeSent"), color: "success" });
     } catch (cause) {
-      if (!disposed) toast.add({ title: cause instanceof Error ? cause.message : String(cause), color: "error" });
+      if (!disposed && !error.value)
+        toast.add({ title: cause instanceof Error ? cause.message : String(cause), color: "error" });
     } finally {
       if (!disposed) toggling.value = false;
     }

@@ -7,10 +7,11 @@ import ConnectForm from "~/components/ConnectForm/connectForm.vue";
 import { getLunaPreferences, getPublicSettings, getSessionOnlineNum } from "~/composables/useApiRequest";
 import {
   canDownloadRdpFile,
+  canDownloadSvncFile,
   parseLocalApplicationConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
-import { isManualCredentialReady } from "~/utils/connection";
+import { getConnectionAccounts, isManualCredentialReady } from "~/utils/connection";
 import { resolveOnlineSessionAccount } from "./onlineSession";
 
 const props = withDefaults(
@@ -25,7 +26,7 @@ const props = withDefaults(
     personalCredentialsLoadFailed?: boolean;
     submitLabel: string;
     submitting?: boolean;
-    downloadingRdp?: boolean;
+    downloadingFile?: boolean;
     headerActionTarget?: HTMLElement | null;
   }>(),
   {
@@ -39,7 +40,7 @@ const props = withDefaults(
     submitting: false
   }
 );
-const emit = defineEmits<{ submit: []; downloadRdp: [connectMethod: string]; ready: [] }>();
+const emit = defineEmits<{ submit: []; downloadFile: [connectMethod: string]; ready: [] }>();
 const draft = defineModel<ConnectionFormDraft>("draft", { required: true });
 
 const { t } = useI18n();
@@ -61,13 +62,13 @@ const submitLabel = computed(() => {
   if (!showOnlineNum.value) return props.submitLabel;
   return `${props.submitLabel} (${t("EditModal.CurrentOnline", { count: onlineNum.value ?? "-" })})`;
 });
+const accounts = computed(() => getConnectionAccounts(props.asset.permedAccounts, draft.value.protocol));
 const credentialReady = computed(() => {
   const isManual = draft.value.account === "@INPUT" || draft.value.account === t("Account.ManualInput");
   if (isManual) return isManualCredentialReady(draft.value);
-  const accounts = props.asset.permedAccounts || [];
   const hosted =
-    accounts.find((item) => draft.value.accountId && item.id === draft.value.accountId) ||
-    accounts.find((item) => item.name === draft.value.account && !item.alias.startsWith("@"));
+    accounts.value.find((item) => draft.value.accountId && item.id === draft.value.accountId) ||
+    accounts.value.find((item) => item.name === draft.value.account && !item.alias.startsWith("@"));
   if (hosted?.has_secret !== false) return true;
   if (draft.value.personalCredentialId && !draft.value.savePersonalCredential) return true;
   if (draft.value.personalCredentialId && draft.value.personalCredentialVersion === undefined) return false;
@@ -80,12 +81,7 @@ const methodDisabled = computed(() =>
   )
 );
 const credentialsDisabled = computed(
-  () =>
-    props.disabled ||
-    props.submitting ||
-    !draft.value.protocol ||
-    !props.asset.permedAccounts?.length ||
-    !credentialReady.value
+  () => props.disabled || props.submitting || !draft.value.protocol || !accounts.value.length || !credentialReady.value
 );
 const selectedMethod = computed(() => {
   const selected = parseLocalApplicationConnectMethod(draft.value.connectMethod).connectMethod;
@@ -104,11 +100,12 @@ const submitDisabled = computed(
 const patchConnectOptions = (options: Record<string, string | boolean>) => {
   draft.value = { ...draft.value, connectOptions: { ...draft.value.connectOptions, ...options } };
 };
-const rdpDownloadMethod = computed(() => {
+const fileDownloadMethod = computed(() => {
   if (!hasXPack.value) return;
   const current = selectedMethod.value;
   if (current?.type === "applet" && !appletClientEnabled.value) return;
-  if (canDownloadRdpFile(current, draft.value.connectOptions)) return current;
+  if (canDownloadSvncFile(current, draft.value.protocol) || canDownloadRdpFile(current, draft.value.connectOptions))
+    return current;
 });
 
 let connectionPreference: ReturnType<typeof getLunaPreferences> | undefined;
@@ -178,8 +175,8 @@ const downloadDisabled = computed(() => credentialsDisabled.value);
 const submit = () => {
   if (!submitDisabled.value) emit("submit");
 };
-const downloadRdp = () => {
-  if (!downloadDisabled.value && rdpDownloadMethod.value) emit("downloadRdp", rdpDownloadMethod.value.value);
+const downloadFile = () => {
+  if (!downloadDisabled.value && fileDownloadMethod.value) emit("downloadFile", fileDownloadMethod.value.value);
 };
 
 watch(
@@ -247,7 +244,7 @@ watchDebounced(
     const account = resolveOnlineSessionAccount({
       enabled: query.enabled,
       protocol: query.protocol,
-      accounts: props.asset.permedAccounts || [],
+      accounts: accounts.value,
       selectedAccount: query.account,
       manualUsername: query.manualUsername,
       personalCredentialUsername: query.personalCredentialUsername,
@@ -274,7 +271,7 @@ watchDebounced(
     <Teleport v-if="headerActionTarget" :to="headerActionTarget">
       <UButton
         :label="props.submitLabel"
-        :loading="props.submitting && !props.downloadingRdp"
+        :loading="props.submitting && !props.downloadingFile"
         :disabled="submitDisabled"
         color="primary"
         variant="outline"
@@ -305,7 +302,7 @@ watchDebounced(
       :personal-credentials-loading="props.personalCredentialsLoading"
       :personal-credentials-loaded="props.personalCredentialsLoaded"
       :personal-credentials-load-failed="props.personalCredentialsLoadFailed"
-      :accounts="props.asset.permedAccounts || []"
+      :accounts="accounts"
       :protocols="props.asset.permedProtocols || []"
       :asset-type="props.assetType"
       :has-x-pack="hasXPack"
@@ -327,7 +324,7 @@ watchDebounced(
       <div class="connection-form-actions mt-6 mb-2 flex flex-wrap gap-2">
         <UButton
           :label="submitLabel"
-          :loading="props.submitting && !props.downloadingRdp"
+          :loading="props.submitting && !props.downloadingFile"
           :disabled="submitDisabled"
           :size="modernIsland ? 'md' : 'lg'"
           class="connection-form-submit flex-1 justify-center"
@@ -335,18 +332,18 @@ watchDebounced(
           @click="submit"
         />
         <UButton
-          v-if="rdpDownloadMethod"
+          v-if="fileDownloadMethod"
           type="button"
           icon="i-lucide-download"
           color="neutral"
           variant="outline"
-          :label="t('EditModal.DownloadRdpFile')"
-          :loading="props.downloadingRdp"
+          :label="draft.protocol === 'svnc' ? t('EditModal.DownloadSvncFile') : t('EditModal.DownloadRdpFile')"
+          :loading="props.downloadingFile"
           :disabled="downloadDisabled"
           :size="modernIsland ? 'md' : 'lg'"
           class="flex-1 justify-center"
           @keydown.enter.stop
-          @click="downloadRdp"
+          @click="downloadFile"
         />
       </div>
     </ConnectForm>

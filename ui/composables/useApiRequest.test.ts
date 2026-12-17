@@ -6,6 +6,7 @@ import {
   favoriteAssetsToFolder,
   getAuthorizedAssets,
   getConnectionRdpFile,
+  getConnectionSvncFile,
   getSessionOnlineNum,
   setConnectionTokenReusable,
   updateLunaPreferences
@@ -84,6 +85,31 @@ describe("API request headers", () => {
         headers: { Accept: "application/json", "X-JMS-ORG": "asset-org" }
       })
     );
+  });
+
+  it("keeps SVNC JSON as file text and parses failed requests as API errors", async () => {
+    const content = '{"format":"jumpserver-svnc","name":"测试桌面","version":1}';
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(content, { headers: { "Content-Type": "application/x-svnc" } }))
+      .mockResolvedValueOnce(new Response('{"detail":"expired"}', { status: 403 }));
+    vi.stubGlobal("isDesktopRuntime", () => false);
+    vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+    vi.stubGlobal("getWebApiMutationHeaders", (org: string) => ({ "X-JMS-ORG": org }));
+    vi.stubGlobal("fetch", fetch);
+    await expect(getConnectionSvncFile("token/id", false, "asset-org")).resolves.toBe(content);
+    expect(fetch).toHaveBeenCalledWith(
+      "/api/v1/authentication/connection-token/token%2Fid/svnc-file/",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ reusable: false }),
+        headers: expect.objectContaining({ "X-JMS-ORG": "asset-org" })
+      })
+    );
+    await expect(getConnectionSvncFile("expired", true)).rejects.toMatchObject({
+      status: 403,
+      data: { detail: "expired" }
+    });
   });
 
   it("marks desktop RDP downloads as text responses", async () => {
@@ -342,6 +368,24 @@ describe("API error summaries", () => {
     );
 
     await expect(apiRequest({ method: "GET", path: "/api/test/" })).rejects.toThrow("invalid_grant");
+    expect(userInfoStore.setUserLoggedIn).not.toHaveBeenCalled();
+  });
+
+  it("lets the web session guard handle an anonymous status response despite a cached login", async () => {
+    userInfoStore.loggedIn = true;
+    const fetch = vi.fn(async () => Response.json({ code: "not_authenticated" }, { status: 401 }));
+    vi.stubGlobal("useEventBus", () => ({ emit: vi.fn() }));
+    vi.stubGlobal("redirectToWebLogin", vi.fn());
+    vi.stubGlobal("isDesktopRuntime", () => false);
+    vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+    vi.stubGlobal("getWebApiHeaders", () => ({}));
+    vi.stubGlobal("fetch", fetch);
+    const path = "/api/v1/authentication/web-session/status/";
+    await expect(apiRequest({ method: "GET", path })).rejects.toMatchObject({
+      status: 401,
+      data: { code: "not_authenticated" }
+    });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(path, expect.anything());
     expect(userInfoStore.setUserLoggedIn).not.toHaveBeenCalled();
   });
 

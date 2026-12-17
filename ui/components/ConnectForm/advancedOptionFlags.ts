@@ -18,7 +18,9 @@ export function resolveAdvancedOptionFlags(input: {
   const rdpConnectionSpeed = component === "razor";
   const reusable =
     input.connectionTokenReusable === true &&
-    (component === "razor" || (component === "tinker" && input.appletConnectMethod === "client"));
+    (component === "razor" ||
+      (component === "tinker" && input.appletConnectMethod === "client") ||
+      (protocol === "svnc" && component === "nec" && connectMethod === "svnc_client" && input.hasXPack === true));
   const tokenReusable =
     input.connectionTokenReusable === true && component === "magnus" && connectMethod === "db_client";
   const sysdba = protocol === "oracle";

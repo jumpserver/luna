@@ -2,9 +2,9 @@ import type { SessionShareOnlineUser } from "@jumpserver/connectors-core";
 import type { MaybeRefOrGetter } from "vue";
 import type { LionUploadCustomRequestOptions } from "@/lion/types/upload";
 import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
-import { useDebounceFn, useEventListener } from "@vueuse/core";
-
 import Guacamole from "@jumpserver/guacamole";
+
+import { useDebounceFn, useEventListener } from "@vueuse/core";
 import { computed, ref, shallowRef, toValue, watch } from "vue";
 import { LUNA_MESSAGE_TYPE } from "@/lion/types/postmessage.type";
 import { withLionUrl } from "@/lion/utils/base";
@@ -124,6 +124,8 @@ const withErrorDetails = (message: string, details: Record<string, unknown> = {}
   return Object.assign(new Error(message), details);
 };
 
+export type DirectoryState = "loading" | "ready" | "unavailable";
+
 export interface GuacamoleFile {
   mimetype?: string;
   streamName?: string;
@@ -135,6 +137,7 @@ export interface GuacamoleFile {
 
 interface ClipboardPolicyItem {
   enabled?: boolean;
+  perm_allowed?: boolean;
   text_limit?: number;
   file_size_limit?: number;
 }
@@ -171,18 +174,17 @@ export function useGuacamoleClient(
   const message = {
     info: (text: string) => toast.add({ title: text, color: "info" }),
     success: (text: string) => toast.add({ title: text, color: "success" }),
-    warning: (text: string) => toast.add({ title: text, color: "warning" }),
     error: (text: string, opts?: { duration?: number }) => addErrorToast({ title: text, duration: opts?.duration })
   };
   const guaClient = shallowRef<Guacamole.Client | null>(null);
   const guaTunnel = shallowRef<Guacamole.WebSocketTunnel | null>(null);
   const guaDisplay = shallowRef<Guacamole.Display | null>(null);
-  const fsObject = shallowRef<Guacamole.Object | null>(null);
   const driverName = ref<string>("");
   // Guacamole tunnel state code (0-5). Kept as a code so it doubles as the
   // internal state machine (e.g. "Disconnected" == 5) while the UI renders a
   // localized label via connectStatusLabel.
   const connectStatus = ref(1);
+  const disconnected = computed(() => connectStatus.value >= 4);
   const connectionError = shallowRef("");
   const connectionErrorDetails = shallowRef<GuacamoleConnectionErrorDetails>();
   const CONNECT_STATUS_KEYS: Record<number, string> = {
@@ -201,8 +203,9 @@ export function useGuacamoleClient(
   const currentUser = ref<any>({});
   const shareId = ref<string | null>(null);
   const onlineUsersMap = ref<Record<string, SessionShareOnlineUser>>({});
-  const warningIntervalId = ref<number | null>(null);
+  const permissionWarning = shallowRef<{ title: string; shown: boolean }>();
   const loading = ref(true);
+  const autoFit = ref(true);
   const scale = ref(1);
   const currentWidth = ref(window.innerWidth);
   const currentHeight = ref(window.innerHeight);
@@ -217,14 +220,20 @@ export function useGuacamoleClient(
   const clipboardPasteTextLimit = computed(() => getClipboardTextLimit("paste"));
   let connectGeneration = 0;
   let inputCleanup: (() => void) | null = null;
+  let isActivePane = () => true;
+  const isPageActive = () => !document.hidden && document.hasFocus();
   let keyboardListening = false;
   const currentFolderFiles = ref<GuacamoleFile[]>([]);
-  const current_files = ref<Record<string, GuacamoleFile>>({});
   const currentFolder = ref<GuacamoleFile | null>(null);
-  const currentFolderObject = shallowRef<Guacamole.Object | GuacamoleFile | null>(null);
-  const fileFsLoading = ref(false);
-  const enableFilesystem = ref(false);
+  const directoryState = ref<DirectoryState>("ready");
+  let directoryTimer: ReturnType<typeof setTimeout> | undefined;
+  let directoryRevision = 0;
   const currentGuacFsObject = shallowRef<Guacamole.Object | null>(null);
+  const pendingUploads = new Map<
+    Guacamole.OutputStream,
+    { cancel: () => void; progress: (confirmed: number, total: number) => void }
+  >();
+  const rejectedSftpOpens = new Set<string>();
   const getApiUrl = (path: string) => {
     const target = withLionUrl(`/api${path}`, toValue(endpointUrl) || window.location.origin);
     const auth = requestAuth ? toValue(requestAuth) : undefined;
@@ -238,25 +247,53 @@ export function useGuacamoleClient(
     }
   };
 
-  function clearPermissionWarning(dismiss = true) {
-    if (warningIntervalId.value !== null) {
-      window.clearInterval(warningIntervalId.value);
-      warningIntervalId.value = null;
+  // Lion reports changes in permission. A background session can wait until its pane is selected.
+  watch(
+    () => (permissionWarning.value && isActivePane() ? permissionWarning.value : undefined),
+    (warning, _, onCleanup) => {
+      if (!warning || warning.shown) return;
+      warning.shown = true;
+      const session = sessionObject.value;
+      const id = `lion-permission-${session?.id || ""}`;
+      const asset = typeof session?.asset === "string" ? session.asset : session?.asset?.name;
+      toast.add({
+        id,
+        title: warning.title,
+        description: `${globalT("RightPanel.SessionAsset")}: ${asset || "—"} · ${globalT("RightPanel.SessionId")}: ${session?.id || "—"}`,
+        color: "warning"
+      });
+      onCleanup(() => toast.remove(id));
     }
-    if (dismiss) toast.remove(`lion-permission-${sessionObject.value?.id || ""}`);
-  }
+  );
 
   watch(
-    connectStatus,
-    (state) => {
-      if (state >= 4) clearPermissionWarning();
+    disconnected,
+    (closed) => {
+      if (!closed) return;
+      permissionWarning.value = undefined;
+      closeFileSystem();
     },
     { flush: "sync" }
   );
 
+  function closeFileSystem() {
+    for (const upload of pendingUploads.values()) upload.cancel();
+    pendingUploads.clear();
+    rejectedSftpOpens.clear();
+    clearTimeout(directoryTimer);
+    directoryRevision++;
+    currentGuacFsObject.value = null;
+    currentFolder.value = null;
+    currentFolderFiles.value = [];
+    directoryState.value = "ready";
+  }
+
   function disconnectGuaclient() {
     connectGeneration += 1;
-    clearPermissionWarning();
+    closeFileSystem();
+    // Keep the Files tab available for the disconnect message until teardown.
+    driverName.value = "";
+    permissionWarning.value = undefined;
     inputCleanup?.();
     inputCleanup = null;
     keyboard.reset();
@@ -295,6 +332,9 @@ export function useGuacamoleClient(
     connectionError.value = "";
     connectionErrorDetails.value = undefined;
     sessionObject.value = {};
+    action_permission.value = {};
+    hasClipboardPermission.value = false;
+    remoteClipboardText.value = "";
     const generation = connectGeneration;
     loading.value = true;
     currentWidth.value = width || window.innerWidth;
@@ -316,6 +356,11 @@ export function useGuacamoleClient(
 
     const oninstruction = tunnel.oninstruction;
     tunnel.oninstruction = (opcode, argv) => {
+      // guacd can close a rejected SFTP stream when its index is reused. Its stale
+      // close ACK would make Guacamole.Client discard the new stream before its open ACK.
+      if (opcode === "ack" && argv[0] && rejectedSftpOpens.delete(argv[0])) {
+        if (argv[1] === "SFTP: Close failed" && argv[2] === "512") return;
+      }
       if (oninstruction) {
         oninstruction(opcode, argv);
       }
@@ -380,49 +425,72 @@ export function useGuacamoleClient(
   }
 
   function canUseClipboardDirection(direction: "copy" | "paste") {
-    return Boolean(direction === "copy" ? action_permission.value?.enable_copy : action_permission.value?.enable_paste);
+    const allowed = direction === "copy" ? action_permission.value?.enable_copy : action_permission.value?.enable_paste;
+    return Boolean(allowed) && !isClipboardDirectionDeniedByPolicy(direction);
   }
 
   function isClipboardDirectionDeniedByPolicy(direction: "copy" | "paste") {
     return getClipboardPolicyItem(direction)?.enabled === false;
   }
 
+  function warnClipboard(direction: "copy" | "paste", title: string) {
+    // Native paste/input events and remote clipboard streams can describe the same action.
+    if (!isActivePane() || disconnected.value) return;
+    toast.add({ id: `lion-clipboard-${direction}`, title, color: "warning" });
+  }
+
   function showClipboardPermissionWarning(direction: "copy" | "paste") {
-    if (isClipboardDirectionDeniedByPolicy(direction)) {
-      message.warning(t(direction === "copy" ? "ClipboardCopyDeniedByPolicy" : "ClipboardPasteDeniedByPolicy"));
+    if (getClipboardPolicyItem(direction)?.perm_allowed === false) {
+      warnClipboard(
+        direction,
+        t(direction === "copy" ? "koko.terminal.clipboardCopyDenied" : "koko.terminal.clipboardPasteDenied")
+      );
       return;
     }
-    message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("NoPermission")}`);
+    if (isClipboardDirectionDeniedByPolicy(direction)) {
+      warnClipboard(
+        direction,
+        t(direction === "copy" ? "ClipboardCopyDeniedByPolicy" : "ClipboardPasteDeniedByPolicy")
+      );
+      return;
+    }
+    warnClipboard(direction, `${t(direction === "copy" ? "Copy" : "Paste")} ${t("NoPermission")}`);
   }
 
   function validateClipboardText(direction: "copy" | "paste", text: string) {
-    if (isClipboardDirectionDeniedByPolicy(direction) || !canUseClipboardDirection(direction)) {
+    if (!canUseClipboardDirection(direction)) {
       showClipboardPermissionWarning(direction);
       return false;
     }
     const limit = getClipboardTextLimit(direction);
     if (limit > 0 && getTextLength(text) > limit) {
-      message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardTextLimitExceeded")}: ${limit}`);
+      warnClipboard(
+        direction,
+        `${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardTextLimitExceeded")}: ${limit}`
+      );
       return false;
     }
     return true;
   }
 
   function validateClipboardBlob(direction: "copy" | "paste", size: number) {
-    if (isClipboardDirectionDeniedByPolicy(direction) || !canUseClipboardDirection(direction)) {
+    if (!canUseClipboardDirection(direction)) {
       showClipboardPermissionWarning(direction);
       return false;
     }
     const limit = getClipboardFileSizeLimit(direction);
     if (limit > 0 && size > limit * BYTES_PER_MEGABYTE) {
-      message.warning(`${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardFileSizeLimitExceeded")}: ${limit}`);
+      warnClipboard(
+        direction,
+        `${t(direction === "copy" ? "Copy" : "Paste")} ${t("ClipboardFileSizeLimitExceeded")}: ${limit}`
+      );
       return false;
     }
     return true;
   }
 
   function sendTextToRemote(text: string) {
-    if (!validateClipboardText("paste", text)) return false;
+    if (!isActivePane() || disconnected.value || !validateClipboardText("paste", text)) return false;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
       return false;
@@ -434,15 +502,6 @@ export function useGuacamoleClient(
     return true;
   }
 
-  const debouncedSendClipboardToRemote = useDebounceFn(async () => {
-    try {
-      const text = await readClipboardText();
-      if (text?.trim()) sendTextToRemote(text);
-    } catch (error) {
-      console.debug("Unable to read local clipboard", error);
-    }
-  }, 300);
-
   const registerMouseAndKeyboardHandler = (isActive: () => boolean = () => true) => {
     const client = guaClient.value;
     if (!client || !client.getDisplay) {
@@ -453,14 +512,36 @@ export function useGuacamoleClient(
     const display = client.getDisplay();
     const displayEl = display.getElement();
     const sinkEl = sink.getElement();
+    isActivePane = isActive;
     const inputEnabled = () =>
       guaClient.value === client &&
-      isActive() &&
+      isActivePane() &&
       currentUser.value.writable !== false &&
       [2, 3].includes(connectStatus.value);
-    const isPageActive = () => !document.hidden && document.hasFocus();
     const canInput = () => inputEnabled() && isPageActive();
     const canUseSink = () => canInput() && !sinkEl.disabled;
+    let focusRevision = 0;
+    const syncClipboard = useDebounceFn(async (revision: number) => {
+      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste")) return;
+      try {
+        const text = await readClipboardText();
+        if (revision === focusRevision && canInput() && text?.trim()) sendTextToRemote(text);
+      } catch (error) {
+        console.debug("Unable to read local clipboard", error);
+      }
+    }, 300);
+
+    // Guacamole types native textarea input as key events, outside the clipboard stream.
+    function guardPaste(event: ClipboardEvent | InputEvent) {
+      const input = event instanceof InputEvent;
+      if (input && !event.inputType.startsWith("insertFromPaste") && event.inputType !== "insertFromDrop") return;
+      const text = input ? event.data : event.clipboardData?.getData("text/plain");
+      if (canUseSink() && validateClipboardText("paste", text ?? "")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (input) sinkEl.value = "";
+    }
+
     const mouse = registerMouse(client, canUseSink, () => focusInput(true));
     const touchScreen = registerTouchScreen(client, canInput);
     registerKeyboard(client, canUseSink);
@@ -477,6 +558,7 @@ export function useGuacamoleClient(
       }
     };
     const suspendInput = () => {
+      focusRevision++;
       releaseInput();
       // Block Guacamole's pending/document-keydown refocusing while inactive.
       sinkEl.disabled = true;
@@ -487,7 +569,8 @@ export function useGuacamoleClient(
       if (!force && focused !== sinkEl && focused !== document.body && focused !== null) return;
       restoreOnFocus = true;
       sinkEl.disabled = false;
-      sink.focus();
+      // InputSink.focus() defers focus past a key pressed immediately after the click.
+      sinkEl.focus({ preventScroll: true });
     }
     const handleFocusIn = (event: FocusEvent) => {
       if (event.target === document.body) return;
@@ -495,8 +578,9 @@ export function useGuacamoleClient(
       if (!restoreOnFocus) suspendInput();
     };
     const handlePageFocus = (event: Event) => {
-      if (event.type === "blur" || !isPageActive()) suspendInput();
-      else if (restoreOnFocus) focusInput();
+      if (event.type === "blur" || !isPageActive()) return suspendInput();
+      if (restoreOnFocus) focusInput();
+      if (event.type === "focus" && inputEnabled()) syncClipboard(++focusRevision);
     };
     const handleMouseEnter = () => {
       display.showCursor(false);
@@ -516,6 +600,8 @@ export function useGuacamoleClient(
       useEventListener(displayEl, "mouseenter", handleMouseEnter),
       useEventListener(displayEl, "mouseleave", releaseInput),
       useEventListener(sinkEl, "blur", releaseInput),
+      useEventListener(sinkEl, "paste", guardPaste, true),
+      useEventListener(sinkEl, "input", guardPaste, true),
       useEventListener(document, "focusin", handleFocusIn),
       useEventListener(document, "visibilitychange", handlePageFocus),
       useEventListener(window, ["blur", "focus"], handlePageFocus)
@@ -548,11 +634,18 @@ export function useGuacamoleClient(
     };
   };
 
-  const resizeGuaScale = useDebounceFn((width: number, height: number) => {
+  function fitToViewport(width: number, height: number) {
     currentWidth.value = width || window.innerWidth;
     currentHeight.value = height || window.innerHeight;
     updateScale();
-  }, 300);
+  }
+
+  function setScalePercentage(value: number) {
+    if (!guaDisplay.value || value <= 0) return;
+    autoFit.value = false;
+    scale.value = value / 100;
+    guaDisplay.value.scale(scale.value);
+  }
 
   const sendGuaSize = (width: number, height: number) => {
     if (guaClient.value && guaDisplay.value) {
@@ -560,6 +653,7 @@ export function useGuacamoleClient(
     }
   };
   function updateScale() {
+    if (!autoFit.value) return;
     if (!guaDisplay.value || !guaClient.value) {
       console.warn("Guacamole display is not initialized yet.");
       return;
@@ -587,6 +681,15 @@ export function useGuacamoleClient(
     }
     if (!dataObj || typeof dataObj !== "object") return;
     switch (event) {
+      case "upload_progress": {
+        const { stream_index: index, confirmed_bytes: confirmed, total_bytes: total } = dataObj;
+        if (!Number.isSafeInteger(total) || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total)
+          break;
+        for (const [stream, upload] of pendingUploads) {
+          if (String(stream.index) === index) upload.progress(confirmed, total);
+        }
+        break;
+      }
       case "session_pause": {
         const msg = `${dataObj.user} ${t("PauseSession")}`;
         toast.add({ id: "session-state", title: msg, color: "info" });
@@ -631,30 +734,13 @@ export function useGuacamoleClient(
         break;
       }
       case "perm_expired": {
-        const warningMsg = `${t("PermissionExpired")}: ${dataObj.detail}`;
-        clearPermissionWarning(false);
-        if (connectStatus.value >= 4 || !guaClient.value) break;
-        const showWarning = () => {
-          if (connectStatus.value >= 4 || !guaClient.value) {
-            clearPermissionWarning();
-            return;
-          }
-          const session = sessionObject.value;
-          const asset = typeof session?.asset === "string" ? session.asset : session?.asset?.name;
-          toast.add({
-            id: `lion-permission-${session?.id || ""}`,
-            title: warningMsg,
-            description: `${globalT("RightPanel.SessionAsset")}: ${asset || "—"} · ${globalT("RightPanel.SessionId")}: ${session?.id || "—"}`,
-            color: "warning"
-          });
-        };
-        showWarning();
-        warningIntervalId.value = window.setInterval(showWarning, 1000 * 31);
+        if (disconnected.value || !guaClient.value || permissionWarning.value) break;
+        permissionWarning.value = { title: `${t("PermissionExpired")}: ${dataObj.detail}`, shown: false };
         break;
       }
       case "perm_valid": {
-        clearPermissionWarning();
-        message.success(t("PermissionValid"));
+        if (permissionWarning.value?.shown && isActivePane()) message.success(t("PermissionValid"));
+        permissionWarning.value = undefined;
         break;
       }
       default:
@@ -876,16 +962,30 @@ export function useGuacamoleClient(
   }
 
   function onFileSystem(obj: Guacamole.Object, name: string) {
+    if (disconnected.value) return;
     if (!obj || !Guacamole.Object) {
       console.warn("Guacamole file system object or name is not provided.");
       return;
     }
 
-    enableFilesystem.value = true;
-    fsObject.value = obj;
-    currentFolderObject.value = obj;
     driverName.value = t(name);
     currentGuacFsObject.value = obj;
+    currentFolderFiles.value = [];
+    // guacd can omit the body entirely when SFTP denies listing. Dispatch indexes
+    // by path so retries don't queue behind callbacks that will never run.
+    const onbody = obj.onbody;
+    obj.onbody = (stream, mimetype, path) => {
+      if (mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
+        onbody?.(stream, mimetype, path);
+        return;
+      }
+      const folder = currentFolder.value;
+      if (obj !== currentGuacFsObject.value || !folder || path !== folder.streamName) {
+        stream.sendAck("Directory no longer requested", Guacamole.Status.Code.RESOURCE_CLOSED);
+        return;
+      }
+      readDirectory(stream, folder, path);
+    };
     const defaultFolder: GuacamoleFile = {
       mimetype: Guacamole.Object.STREAM_INDEX_MIMETYPE,
       streamName: Guacamole.Object.ROOT_STREAM,
@@ -894,7 +994,6 @@ export function useGuacamoleClient(
       name: t(name),
       parent: null
     };
-    currentFolder.value = defaultFolder;
     handleFolderOpen(defaultFolder);
   }
 
@@ -917,47 +1016,76 @@ export function useGuacamoleClient(
     }; // 重新请求音频流
   }
 
+  function waitForDirectory() {
+    clearTimeout(directoryTimer);
+    directoryState.value = "loading";
+    // A slow listing may still arrive after the UI stops waiting.
+    directoryTimer = setTimeout(() => {
+      currentFolderFiles.value = [];
+      directoryState.value = "unavailable";
+    }, 5000);
+  }
+
   function handleFolderOpen(row: GuacamoleFile | null) {
-    if (!row || !row.is_dir) {
-      console.warn("Cannot open folder, row is not a directory:", row);
-      return;
-    }
+    const fs = currentGuacFsObject.value;
+    if (!fs || !row?.is_dir || !row.streamName) return;
+    if (currentFolder.value?.streamName !== row.streamName) currentFolderFiles.value = [];
     currentFolder.value = row;
-    currentFolderObject.value = row;
-    fileFsLoading.value = true;
-    RefreshFileSystem(currentGuacFsObject.value, row)
-      .then((files) => {
-        current_files.value = files;
-        currentFolderFiles.value = [];
-        for (const [fileName, file] of Object.entries(files)) {
-          currentFolderFiles.value.push({
-            name: fileName,
-            type: file.type,
-            is_dir: file.type === "DIRECTORY",
-            mimetype: file.mimetype,
-            streamName: file.streamName,
-            parent: row
+    directoryRevision++;
+    waitForDirectory();
+    fs.requestInputStream(row.streamName);
+  }
+
+  function readDirectory(stream: Guacamole.InputStream, folder: GuacamoleFile, path: string) {
+    const revision = ++directoryRevision;
+    const reader = new Guacamole.JSONReader(stream);
+    waitForDirectory();
+    reader.onprogress = () => {
+      if (revision !== directoryRevision) {
+        stream.sendAck("Directory no longer requested", Guacamole.Status.Code.RESOURCE_CLOSED);
+        return;
+      }
+      waitForDirectory();
+      stream.sendAck("Received", Guacamole.Status.Code.SUCCESS);
+    };
+    reader.onend = () => {
+      if (revision !== directoryRevision) return;
+      clearTimeout(directoryTimer);
+      try {
+        const index = reader.getJSON();
+        if (!index || typeof index !== "object" || Array.isArray(index)) {
+          throw new Error("Invalid Guacamole directory stream index");
+        }
+        const prefix = path.endsWith("/") ? path : `${path}/`;
+        const files: GuacamoleFile[] = [];
+        for (const [streamName, mimetype] of Object.entries(index)) {
+          if (typeof mimetype !== "string") throw new Error("Invalid Guacamole directory stream mimetype");
+          if (!streamName.startsWith(prefix)) continue;
+          const isDir = mimetype === Guacamole.Object.STREAM_INDEX_MIMETYPE;
+          files.push({
+            name: streamName.slice(prefix.length),
+            type: isDir ? FileType.DIRECTORY : FileType.NORMAL,
+            is_dir: isDir,
+            mimetype,
+            streamName,
+            parent: folder
           });
         }
-        currentFolderFiles.value.sort((a: GuacamoleFile, b: GuacamoleFile) => {
-          if (a.is_dir && !b.is_dir) {
-            return -1; // Directories first
-          } else if (!a.is_dir && b.is_dir) {
-            return 1; // Files after directories
-          }
-          return a.name.localeCompare(b.name); // Sort alphabetically
-        });
-      })
-      .catch((error: any) => {
+        currentFolderFiles.value = files.sort((a, b) =>
+          a.is_dir === b.is_dir ? a.name.localeCompare(b.name) : a.is_dir ? -1 : 1
+        );
+        directoryState.value = "ready";
+      } catch (error) {
         console.error("Error refreshing folder:", error);
-        message.error(`${t("FileSystemError")}: ${error.message}`);
-      })
-      .finally(() => {
-        fileFsLoading.value = false;
-      });
+        currentFolderFiles.value = [];
+        directoryState.value = "unavailable";
+      }
+    };
+    stream.sendAck("Ready", Guacamole.Status.Code.SUCCESS);
   }
 
   function clientFileReceived(stream: Guacamole.InputStream, _mimetype: string, filename: string) {
+    if (disconnected.value || !guaTunnel.value) return;
     // Build download URL
     const uuid = guaTunnel.value?.uuid || "";
     const url = getApiUrl(
@@ -1006,42 +1134,50 @@ export function useGuacamoleClient(
     file: File,
     object: Guacamole.Object,
     streamName: string,
-    progressCallback: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void
+    progressCallback: (percentage: number) => void
   ): Promise<void> => {
     const client = guaClient.value;
     const tunnel = guaTunnel.value;
-    if (!client || !tunnel?.uuid) {
+    if (disconnected.value || !client || !tunnel?.uuid) {
       return Promise.reject(new Error("Guacamole client or tunnel is not initialized"));
     }
     const uuid = tunnel.uuid;
     const stream = object.createOutputStream(file.type, streamName);
+    // Older Koko versions only report progress through the HTTP request.
+    const uploadWeight = sessionObject.value.upload_progress === true ? 50 : 100;
     return new Promise<void>((resolve, reject) => {
+      // A closed tunnel may never acknowledge the open or finish the HTTP upload.
+      const xhr = new XMLHttpRequest();
+      pendingUploads.set(stream, {
+        cancel() {
+          stream.onack = null;
+          reject(new DOMException("Session disconnected", "AbortError"));
+          xhr.abort();
+        },
+        progress(confirmed, total) {
+          if (xhr.readyState === XMLHttpRequest.UNSENT || total !== file.size || total === 0) return;
+          progressCallback(uploadWeight + (confirmed / total) * (100 - uploadWeight));
+        }
+      });
       stream.onack = function beginUpload(status) {
         // Notify of any errors from the Guacamole server
         if (status.isError()) {
+          if (status.message === "SFTP: Open failed") rejectedSftpOpens.add(String(stream.index));
           reject(withErrorDetails(status.message || "Guacamole server rejected upload", { status }));
           return;
         }
-        const uploadToStream = function uploadStream(
-          tunnelId: string,
-          stream: Guacamole.OutputStream,
-          file: File,
-          progressCallback: (event: ProgressEvent<XMLHttpRequestEventTarget>) => void
-        ) {
+        const uploadToStream = function uploadStream(tunnelId: string, stream: Guacamole.OutputStream, file: File) {
           // Build upload URL
           const url = getApiUrl(
             `/tunnels/${encodeURIComponent(tunnelId)}/streams/${encodeURIComponent(stream.index)}/${encodeURIComponent(
               sanitizeFilename(file.name)
             )}`
           );
-          const xhr = new XMLHttpRequest();
           xhr.withCredentials = true;
           // Invoke provided callback if upload tracking is supported
-          if (progressCallback && xhr.upload) {
-            xhr.upload.addEventListener("progress", (e) => {
-              progressCallback(e);
-            });
-          }
+          xhr.upload.addEventListener("progress", (e) => {
+            if (e.lengthComputable && e.total > 0) progressCallback((e.loaded / e.total) * uploadWeight);
+          });
           // Resolve/reject promise once upload has stopped
           xhr.onreadystatechange = () => {
             // Ignore state changes prior to completion
@@ -1071,11 +1207,11 @@ export function useGuacamoleClient(
           xhr.send(fd);
         };
         // Begin upload
-        uploadToStream(uuid, stream, file, progressCallback);
+        uploadToStream(uuid, stream, file);
         // Ignore all further acks
         stream.onack = null;
       };
-    });
+    }).finally(() => pendingUploads.delete(stream));
   };
 
   const uploadFile = async (options: LionUploadCustomRequestOptions, folder: GuacamoleFile) => {
@@ -1124,10 +1260,8 @@ export function useGuacamoleClient(
 
     const streamName = `${folder.streamName}/${sanitizeFilename(file.name).replace(/:+/g, "_")}`;
 
-    const progressCallback = (e: ProgressEvent<XMLHttpRequestEventTarget>) => {
-      if (e.lengthComputable && e.total > 0) {
-        options.file.percentage = Math.min(99, (e.loaded / e.total) * 100);
-      }
+    const progressCallback = (percentage: number) => {
+      file.percentage = Math.max(file.percentage ?? 0, Math.min(99, percentage));
     };
 
     try {
@@ -1135,12 +1269,15 @@ export function useGuacamoleClient(
       onFinish?.();
       file.percentage = 100;
     } catch (error) {
-      console.error("Error uploading file:", error);
+      if (!disconnected.value && guaClient.value) console.error("Error uploading file:", error);
       onError?.();
       throw error; // 重新抛出异常，让调用者知道上传失败
     }
   };
   function onclipboard(stream: Guacamole.InputStream, mimetype: string) {
+    // Other connections to the same desktop can receive the same clipboard update.
+    const generation = connectGeneration;
+    const canSync = () => generation === connectGeneration && isActivePane() && isPageActive() && !disconnected.value;
     // If the received data is text, read it as a simple string
     if (/^text\//.test(mimetype)) {
       const reader = new Guacamole.StringReader(stream);
@@ -1153,7 +1290,7 @@ export function useGuacamoleClient(
 
       // Set clipboard contents once stream is finished
       reader.onend = async () => {
-        if (!validateClipboardText("copy", data)) return;
+        if (!canSync() || !validateClipboardText("copy", data)) return;
         remoteClipboardText.value = data;
         try {
           await writeClipboardText(data);
@@ -1166,7 +1303,7 @@ export function useGuacamoleClient(
       const reader = new Guacamole.BlobReader(stream, mimetype);
       reader.onend = async () => {
         const blob = reader.getBlob();
-        if (!validateClipboardBlob("copy", blob.size)) return;
+        if (!canSync() || !validateClipboardBlob("copy", blob.size)) return;
         try {
           await writeClipboardBlob(blob);
         } catch (error) {
@@ -1174,94 +1311,6 @@ export function useGuacamoleClient(
         }
       };
     }
-  }
-
-  function RefreshFileSystem(
-    guacFsObject: Guacamole.Object | null,
-    file: GuacamoleFile
-  ): Promise<Record<string, GuacamoleFile>> {
-    if (!guacFsObject || !guacFsObject.requestInputStream || !file) {
-      return Promise.reject(new Error("Guacamole guacFsObject is not initialized"));
-    }
-    const streamName = file.streamName;
-    if (!streamName) return Promise.reject(new Error("Guacamole file stream name is missing"));
-    return new Promise<Record<string, GuacamoleFile>>((resolve, reject) => {
-      // Do not attempt to refresh the contents of directories
-      if (file.mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
-        reject(new Error(`Cannot refresh contents of file: ${file.name}`));
-        return;
-      }
-      // Request contents of given file
-      guacFsObject.requestInputStream(streamName, (stream, mimetype) => {
-        // Ignore stream if mimetype is wrong
-        if (mimetype !== Guacamole.Object.STREAM_INDEX_MIMETYPE) {
-          stream.sendAck("Unexpected mimetype", Guacamole.Status.Code.UNSUPPORTED);
-          reject(new Error(`Unexpected mimetype: ${mimetype} for file: ${file.name}`));
-          return;
-        }
-
-        // Signal server that data is ready to be received
-        stream.sendAck("Ready", Guacamole.Status.Code.SUCCESS);
-
-        // Read stream as JSON
-        const reader = new Guacamole.JSONReader(stream);
-
-        // Acknowledge received JSON blobs
-        reader.onprogress = function onprogress() {
-          stream.sendAck("Received", Guacamole.Status.Code.SUCCESS);
-        };
-
-        // Reset contents of directory
-        reader.onend = function jsonReady() {
-          // Empty contents
-          const files: Record<string, GuacamoleFile> = {};
-
-          // Determine the expected filename prefix of each stream
-          let expectedPrefix = streamName;
-          if (expectedPrefix.charAt(expectedPrefix.length - 1) !== "/") {
-            expectedPrefix += "/";
-          }
-
-          // For each received stream name
-          let mimetypes: unknown;
-          try {
-            mimetypes = reader.getJSON();
-          } catch (error) {
-            reject(withErrorDetails("Error reading JSON from Guacamole stream", { cause: error }));
-            return;
-          }
-          if (!mimetypes || typeof mimetypes !== "object" || Array.isArray(mimetypes)) {
-            reject(new Error("Invalid Guacamole directory stream index"));
-            return;
-          }
-          for (const [name, mimetype] of Object.entries(mimetypes)) {
-            if (typeof mimetype !== "string") {
-              reject(new Error("Invalid Guacamole directory stream mimetype"));
-              return;
-            }
-            // Assert prefix is correct
-            if (name.substring(0, expectedPrefix.length) !== expectedPrefix) {
-              continue;
-            }
-
-            // Extract filename from stream name
-            const filename = name.substring(expectedPrefix.length);
-            // Deduce type from mimetype
-            const type = mimetype === Guacamole.Object.STREAM_INDEX_MIMETYPE ? FileType.DIRECTORY : FileType.NORMAL;
-
-            // Add file entry
-            files[filename] = {
-              mimetype,
-              streamName: name,
-              type,
-              parent: file,
-              name: filename
-            };
-          }
-          resolve(files);
-        };
-      });
-    });
   }
 
   const sendInputActive = () => {
@@ -1277,6 +1326,7 @@ export function useGuacamoleClient(
     guaDisplay,
     connectToGuacamole,
     connectStatus,
+    disconnected,
     connectionError,
     connectionErrorDetails,
     connectStatusLabel,
@@ -1287,12 +1337,10 @@ export function useGuacamoleClient(
     currentUser,
     shareId,
     onlineUsersMap,
-    warningIntervalId,
     sanitizeFilename,
     getSupportedGuacMimeTypes,
     onJmsEvent,
     sendTextToRemote,
-    debouncedSendClipboardToRemote,
     registerMouseAndKeyboardHandler,
     registerTouchScreen,
     registerMouse,
@@ -1303,19 +1351,22 @@ export function useGuacamoleClient(
     handleFolderOpen,
     clientFileReceived,
     onclipboard,
-    RefreshFileSystem,
     loading,
-    resizeGuaScale,
+    fitToViewport,
+    // Shared and monitored sessions keep their existing resize delay.
+    resizeGuaScale: useDebounceFn(fitToViewport, 300),
     sendKeyEvent,
     disconnectGuaclient,
     uploadGuacamoleFile,
     uploadFile,
     sendGuaSize,
+    autoFit,
+    setScalePercentage,
     scale,
     driverName,
     currentFolder,
     currentFolderFiles,
-    fileFsLoading,
+    directoryState,
     currentGuacFsObject,
     remoteClipboardText,
     clipboardPasteTextLimit,

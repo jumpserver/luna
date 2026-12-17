@@ -74,9 +74,10 @@ import { productNameAllowsDevTools } from "../shared/product-name";
 import { parseUrl, toFetchUrl } from "../shared/url";
 import { certificateSiteOrigin, SiteCertificateService } from "../shared/site-certificates";
 import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
+import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import { resolveExecutablePath } from "./executable-path";
 import { chenExportTarget, saveChenDownload } from "./chen-export";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { LocalCodexService } from "../codex/service";
 import { CodexInstallation } from "../codex/installation";
 import { isLocalAiSettingsCommand, LocalAiError, withLocalAiErrors } from "../../../ui/shared/codex/errorProtocol";
@@ -156,12 +157,25 @@ const shortcutEnvironment = { mac: process.platform === "darwin", desktop: true 
 const localShellSessions = new Map();
 const clipboardHistory = new ClipboardHistoryService(() => clipboard.readText());
 const apiStreams = new Map();
+let authService;
+let debugLogService: DebugLogService;
 const webProxyManager = createWebProxyManager({
   emit: emitDesktopEvent,
   labelForWindow,
   log: electronLog,
+  language: () => authService?.currentLanguage || app.getLocale(),
   startRecording: (options) => WebVideoRecording.start(options, path.join(electronDir, "web-recording-preload.js"))
 });
+function logWebProxyPageErrors(label: string, errors: WebProxyPageErrorSummary[]) {
+  debugLogService.record("error", ["web proxy page errors", label, errors]);
+}
+
+function setDebugLogEnabled(enabled: boolean) {
+  // Detaching observers flushes pending errors while the previous log is still open.
+  webProxyManager.setPageErrorLogger(enabled ? logWebProxyPageErrors : undefined);
+  debugLogService.setEnabled(enabled);
+}
+
 const clientNoticeLayers = new ClientPolicyNoticeLayers({
   url: () => rendererTarget("/luna/auth/client-notices"),
   preload: path.join(electronDir, "preload.js"),
@@ -185,13 +199,11 @@ let idleLockTimer: ReturnType<typeof setInterval> | undefined;
 let trayRecentConnections = [];
 let trayQuickConnectEnabled = false;
 let applicationConfig;
-let authService;
 let siteCertificates: SiteCertificateService;
 let localApplicationLauncher;
 let offlineRecordings;
 let replayTranscoder;
 let ffmpegPlugin;
-let debugLogService;
 let faceEngine;
 let appIcon;
 let allowCloseDuringTranscode = false;
@@ -780,6 +792,7 @@ function createWindow(
     webPreferences: {
       preload: path.join(electronDir, "preload.js"),
       additionalArguments: [`--jms-window-label=${label}`],
+      devTools: allowDevTools,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -1002,7 +1015,7 @@ function showMainWindow() {
 function openSettingsWindow() {
   const existing = windows.get("main");
   const win = showMainWindow();
-  const navigate = () => emitDesktopEvent("settings-navigate", "/setting/general", "main");
+  const navigate = () => emitDesktopEvent("settings-navigate", "/setting/appearance", "main");
   if (!existing || existing.isDestroyed() || win.webContents.isLoadingMainFrame()) {
     win.webContents.once("did-finish-load", navigate);
   } else {
@@ -1566,10 +1579,14 @@ async function handleInvoke(event, request) {
         "client-policy-notices",
         "client-policy-notice-dismiss",
         "client-policy-notice-layer",
-        "site-certificate-policy-changed"
+        "site-certificate-policy-changed",
+        "web-proxy-state",
+        "web-proxy-autofill-state",
+        "web-proxy-recording-state",
+        "web-proxy-interaction"
       ].includes(args.event)
     )
-      throw new Error("Client lock events are owned by the main process");
+      throw new Error("This event is owned by the main process");
     emitDesktopEvent(args.event, args.payload);
     return null;
   }
@@ -1854,11 +1871,10 @@ async function handleInvoke(event, request) {
   if (command.includes("web_proxy")) {
     if (
       command === "start_web_proxy_recording" ||
-      (command === "create_web_proxy_view" &&
-        (args.successSelector || args.interactiveSelector || args.allowedUrls?.length))
+      (command === "create_web_proxy_view" && (args.successSelector || args.interactiveSelector))
     ) {
       const settings = await authService.apiRequest({ method: "GET", path: "/api/v1/settings/public/" }, binding);
-      if (settings?.XPACK_LICENSE_IS_VALID !== true) throw new Error("此 Web 高级功能需要有效的企业版许可证");
+      if (settings?.XPACK_LICENSE_IS_VALID !== true) throw new Error("WebProxy.EnterpriseLicenseRequired");
     }
     return withIpcErrorLog(command, async () => {
       const result = await webProxyManager.invoke(command, event, win, args, () => {
@@ -1884,7 +1900,7 @@ async function handleInvoke(event, request) {
       return result;
     });
   if (command === "open_settings_window") {
-    emitDesktopEvent("settings-navigate", args.path || "/setting/general", labelForWindow(win));
+    emitDesktopEvent("settings-navigate", args.path || "/setting/appearance", labelForWindow(win));
     return null;
   }
   if (command === "get_config") return applicationConfig.getConfig();
@@ -1902,16 +1918,20 @@ async function handleInvoke(event, request) {
   if (command === "debug_log_set_enabled") {
     const enabled = Boolean(args.enabled);
     if (enabled) {
-      debugLogService?.setEnabled(true);
+      setDebugLogEnabled(true);
       electronLog.info(`debug log enabled: ${debugLogService?.filePath || ""}`);
     } else {
       electronLog.info("debug log disabled");
-      debugLogService?.setEnabled(false);
+      setDebugLogEnabled(false);
     }
     return null;
   }
-  if (command === "debug_log_read") return debugLogService?.read() || "";
+  if (command === "debug_log_read") {
+    webProxyManager.flushPageErrors();
+    return debugLogService?.read() || "";
+  }
   if (command === "debug_log_clear") {
+    webProxyManager.flushPageErrors();
     await debugLogService?.clear();
     return null;
   }
@@ -1931,9 +1951,21 @@ async function handleInvoke(event, request) {
   if (command === "list_system_fonts") return listSystemFonts();
   if (command === "cancel_transcode") return replayTranscoder.cancelCurrent(labelForWindow(win));
   if (command === "transcode_replays") {
+    const tarPaths = (args.tarPaths || []).map((candidate) => normalizePath(candidate));
+    let outputDir: string;
+    try {
+      outputDir = normalizePath(args.outputDir);
+      // Windows ACLs can deny file creation even when access(W_OK) succeeds.
+      const probe = path.join(outputDir, `.jumpserver-${randomUUID()}.tmp`);
+      await writeFile(probe, "", { flag: "wx" });
+      await rm(probe);
+    } catch (error) {
+      electronLog.warn("Transcode output directory unavailable", error);
+      return { error: "outputDirUnavailable" };
+    }
     const request = {
-      tarPaths: (args.tarPaths || []).map((candidate) => normalizePath(candidate)),
-      outputDir: normalizePath(args.outputDir),
+      tarPaths,
+      outputDir,
       filenameStyle: args.filenameStyle,
       outputResolution: args.outputResolution,
       transcodePower: args.transcodePower
@@ -1948,7 +1980,7 @@ async function handleInvoke(event, request) {
 async function serveAppRequest(request) {
   const url = parseUrl(request.url);
   const relative = decodeURIComponent(url.pathname).replace(/^\/+/, "");
-  if (relative.startsWith("chen/")) return proxyChenRequest(request, url);
+  if (relative.startsWith("koko/chen/api/v1/")) return proxyChenRequest(request, url);
   const root = path.join(projectRoot, "dist");
   let candidate = path.resolve(root, relative || "index.html");
   if (!candidate.startsWith(`${root}${path.sep}`) && candidate !== root)
@@ -2176,7 +2208,7 @@ app.whenReady().then(async () => {
   } catch {
     shortcutOverrides = {};
   }
-  debugLogService.setEnabled(parsePersistedDebugLogEnabled(persistedSettings));
+  setDebugLogEnabled(parsePersistedDebugLogEnabled(persistedSettings));
   activateDebugLogService(debugLogService);
   if (debugLogService.isEnabled) {
     electronLog.info(`debug log enabled: ${debugLogService.filePath}`);
@@ -2223,7 +2255,7 @@ app.whenReady().then(async () => {
     fetch: (url, options) => net.fetch(url, options)
   });
   replayTranscoder = new ReplayTranscoder(
-    projectRoot,
+    path.join(electronDir, "replay-renderer-preload.js"),
     (payload, label) => emitDesktopEvent("transcode-progress", payload, label),
     ffmpegPlugin
   );

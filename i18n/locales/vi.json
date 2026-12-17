@@ -10,6 +10,8 @@
     "Task": "ID tác vụ: {id}"
   },
   "Monitor": {
+    "Pause": "Tạm dừng",
+    "Resume": "Khôi phục",
     "Unavailable": "Phiên đã kết thúc hoặc không thể giám sát.",
     "PauseSent": "Đã gửi tác vụ tạm dừng",
     "ResumeSent": "Đã gửi tác vụ tiếp tục"
@@ -24,6 +26,7 @@
     "Play": "Phát",
     "Pause": "Tạm dừng",
     "Restart": "Phát lại từ đầu",
+    "Markers": "Dấu mốc bản ghi",
     "HistoryCommands": "Lịch sử lệnh",
     "Playlist": "Danh sách phát",
     "SearchCommands": "Tìm kiếm lệnh...",
@@ -909,7 +912,7 @@
     "OutputTitle": "Thư mục đầu ra",
     "OutputHint": "Tệp MP4 được tạo sẽ được ghi vào thư mục này.",
     "OutputDirectory": "Thư mục đầu ra",
-    "OutputDirPlaceholder": "Chưa chọn thư mục đầu ra",
+    "OutputDirPlaceholder": "Chọn thư mục lưu tệp MP4",
     "SelectOutputDir": "Chọn thư mục đầu ra",
     "Start": "Bắt đầu chuyển mã",
     "Running": "Đang chuyển mã",
@@ -929,8 +932,8 @@
     "CompletedSummaryWithErrors": "{success} thành công, {failed} thất bại",
     "StartFailed": "Không thể bắt đầu chuyển mã",
     "SelectArchivesFirst": "Hãy chọn tệp lưu trữ bản phát lại trước",
-    "SelectOutputDirFirst": "Chưa đặt thư mục đầu ra. Đi tới cài đặt ngay?",
-    "OutputDirRequired": "Vui lòng chọn thư mục đầu ra",
+    "SelectOutputDirFirst": "Vui lòng xác nhận lại thư mục lưu tệp MP4.",
+    "OutputDirRequired": "Chọn thư mục để lưu các tệp MP4",
     "SelectArchivesFailed": "Không thể chọn tệp lưu trữ bản phát lại",
     "SelectOutputDirFailed": "Không thể chọn thư mục đầu ra",
     "StatusPending": "Đang chờ",
@@ -971,7 +974,10 @@
     "PowerFast": "Nhanh (3/4 CPU)",
     "PowerMedium": "Trung bình (1/2 CPU)",
     "PowerLow": "Thấp (1/4 CPU)",
-    "ReplayArchiveFile": "Tệp lưu trữ bản ghi"
+    "ReplayArchiveFile": "Tệp lưu trữ bản ghi",
+    "SelectAndStart": "Chọn thư mục và bắt đầu",
+    "ConfirmAndStart": "Xác nhận thư mục và bắt đầu",
+    "OutputDirUnavailable": "Không thể lưu tệp MP4 vào thư mục này. Vui lòng chọn thư mục khác."
   },
   "AssetCard": {
     "Organization": "Tổ chức",
@@ -1089,7 +1095,12 @@
     "TourHistoryTitle": "Lịch sử đầy đủ",
     "TourHistoryDescription": "Panel này chỉ hiện lượt hiện tại. History mở toàn bộ hội thoại.",
     "TourCloseTitle": "Đóng",
-    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại."
+    "TourCloseDescription": "Đóng bất cứ lúc nào. Nhấn {shortcut} để mở lại.",
+    "AskCommand": "Hỏi AI: {question}",
+    "SuggestionFailed": "Không thể lấy gợi ý. Nhấn {shortcut} để thử lại.",
+    "NoSuggestions": "Không có gợi ý lệnh.",
+    "AskSelection": "Hỏi AI",
+    "ExplainOutput": "Kết quả đầu ra này có nghĩa là gì và tôi nên kiểm tra như thế nào?"
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
@@ -1150,7 +1161,8 @@
     "OptionalProtocol": "Giao thức",
     "ConnectMethod": "Phương thức kết nối",
     "OptionalAccount": "Tài khoản",
-    "CurrentOnline": "Đang trực tuyến: {count}"
+    "CurrentOnline": "Đang trực tuyến: {count}",
+    "DownloadSvncFile": "Tải tệp SVNC"
   },
   "Layout": {
     "Grid": "Dạng lưới",
@@ -1268,7 +1280,9 @@
     "Connected": "Đã kết nối",
     "OpenAgain": "Mở lại",
     "BackToForm": "Quay lại biểu mẫu",
-    "StartFaceVerify": "Bắt đầu xác minh"
+    "StartFaceVerify": "Bắt đầu xác minh",
+    "DownloadJumpVncViewer": "Tải xuống JumpVNC Viewer",
+    "DownloadJumpServerClient": "Tải xuống ứng dụng khách JumpServer"
   },
   "ConnectionGuide": {
     "OceanBaseNativeHelp": "Cả hai chế độ tenant OceanBase đều kết nối đến Magnus qua giao thức MySQL. Khi cấu hình DBX thủ công cho tenant Oracle, hãy chọn OceanBase Oracle Mode và cài trình điều khiển tương ứng. Trình điều khiển MySQL thông thường không đọc được siêu dữ liệu Oracle.",
@@ -1378,8 +1392,8 @@
     "SearchPlaceholder": "Tìm kiếm cài đặt",
     "NoSearchResults": "Không có cài đặt phù hợp",
     "UserDescription": "Hồ sơ người dùng, trạng thái bảo mật và tài khoản trang web.",
-    "GeneralDescription": "Ngôn ngữ và mặc định kết nối.",
-    "AppearanceDescription": "Giao diện, màu sắc, phông chữ và giao diện trình soạn thảo.",
+    "AdvancedDescription": "Bộ mã hóa bản ghi và nhật ký gỡ lỗi của ứng dụng khách.",
+    "AppearanceDescription": "Chủ đề, màu sắc và phông chữ.",
     "ThemeModeDescription": "Theo hệ thống hoặc luôn dùng giao diện sáng/tối.",
     "ThemePalette": "Kiểu giao diện",
     "ThemePaletteDescription": "Chọn kiểu giao diện và màu nhấn cho chế độ sáng và tối.",
@@ -1445,15 +1459,20 @@
     "TerminalBackspace": "Backspace terminal dưới dạng Ctrl + H",
     "TerminalBackspaceDescription": "Chọn xem Backspace có gửi Ctrl + H trong phiên terminal dòng lệnh hay không.",
     "TerminalRightClickPaste": "Dán nhanh bằng chuột phải",
-    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu.",
-    "TerminalCommandSuggestions": "Gợi ý lệnh terminal",
+    "TerminalRightClickPasteDescription": "Dán clipboard khi nhấp chuột phải trong terminal. Ctrl+chuột phải vẫn mở menu. Tắt tùy chọn này để hỏi AI về văn bản đã chọn trong terminal.",
+    "CompletionSources": "Nguồn gợi ý",
+    "CompletionDisplay": "Cách hiển thị",
+    "CompletionInline": "Hoàn thành nội dòng",
+    "CompletionList": "Danh sách gợi ý",
+    "TerminalCommandSuggestions": "Tự động hoàn thành lệnh",
+    "DisableCompletionForSession": "Tắt tự động hoàn thành lệnh trong phiên này",
     "TerminalCommandSuggestionsDescription": "Hiện gợi ý từ danh mục lệnh cục bộ và lịch sử khi nhập trong terminal từ xa.",
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
     "TerminalCommandHistoryCleared": "Đã xóa lịch sử lệnh terminal",
     "Resolution": "Độ phân giải",
     "ResolutionDescription": "Các thay đổi được đồng bộ làm độ phân giải mặc định trong tùy chọn nâng cao cho các kết nối Windows sau này. Lựa chọn trong một kết nối riêng lẻ chỉ áp dụng cho kết nối đó và không thay đổi cài đặt này.",
-    "ConnectionResolutionDescription": "Chỉ áp dụng cho kết nối này và không thay đổi cài đặt chung.",
+    "ConnectionResolutionDescription": "Chỉ áp dụng cho kết nối này. Độ phân giải mặc định vẫn giữ nguyên.",
     "RdpColorQuality": "Chất lượng màu RDP",
     "RdpColorQuality8": "8 bit",
     "RdpColorQuality16": "16 bit",
@@ -1552,7 +1571,29 @@
     "DisableAutoCompletion": "Tắt tự động hoàn thành",
     "JumpServerPluginFile": "Plugin JumpServer",
     "ZipArchiveFile": "Tệp lưu trữ ZIP",
-    "ExecutableFile": "Tệp thực thi"
+    "ExecutableFile": "Tệp thực thi",
+    "SessionSettings": "Kết nối",
+    "SessionDescription": "Tùy chọn mặc định cho phiên terminal và màn hình từ xa.",
+    "LocalRdpClient": "Ứng dụng RDP cục bộ",
+    "Advanced": "Nâng cao",
+    "AiPreferencesDescription": "Quản lý AI trên thiết bị này và các tùy chọn mặc định cho phiên mới.",
+    "AiDeviceEnabled": "Dùng trợ lý AI trên thiết bị này",
+    "AiTerminalCompletion": "Hoàn thành lệnh bằng AI",
+    "AiTerminalCompletionHint": "Hiển thị Hỏi AI trong danh sách gợi ý lệnh. Chọn mục này để yêu cầu gợi ý từ máy chủ.",
+    "AiDefaultApproval": "Chế độ phê duyệt mặc định",
+    "AiDefaultApprovalHint": "Áp dụng cho phiên AI mới của terminal và tệp. Có thể thay đổi trong bảng điều khiển của phiên.",
+    "AiDefaultExecution": "Chế độ thực thi terminal mặc định",
+    "AiDefaultExecutionHint": "Áp dụng cho kết nối terminal mới. Nếu không được hỗ trợ, chế độ sẽ chuyển về tự động.",
+    "SvncFileReusable": "Tái sử dụng tệp SVNC",
+    "GeneralDescription": "Chọn ngôn ngữ giao diện và tùy chỉnh thanh bên.",
+    "Sidebar": "Thanh bên",
+    "AssetTreeOrder": "Sắp xếp tài sản theo",
+    "ShowAssetAddress": "Hiển thị địa chỉ sau tên tài sản",
+    "AssetConnectionRecords": "Thông tin kết nối tài sản",
+    "AssetConnectionRecordsDescription": "Xóa cài đặt tự động kết nối, mật khẩu tài sản và tùy chọn kết nối lưu trên thiết bị này.",
+    "ClearAssetConnections": "Xóa thông tin kết nối tài sản?",
+    "ClearAssetConnectionsConfirm": "Các lựa chọn tài khoản, mật khẩu, giao thức và phương thức kết nối đã lưu cho tài khoản hiện tại trong mọi tổ chức sẽ bị xóa. Các kết nối gần đây, phiên đang mở và thông tin xác thực cá nhân trên máy chủ sẽ được giữ lại.",
+    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản"
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1608,7 +1649,8 @@
     "DbAppMissing": "Chưa cấu hình hoặc không tìm thấy ứng dụng cơ sở dữ liệu. Hãy đặt đường dẫn tệp thực thi trong Cài đặt.",
     "RdpAppFailed": "Không thể khởi động ứng dụng RDP.",
     "VncAppFailed": "Không thể khởi động ứng dụng VNC.",
-    "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu."
+    "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu.",
+    "DownloadSvncFailed": "Không thể tải tệp SVNC"
   },
   "AclDialog": {
     "SendMfaCode": "Gửi mã",
@@ -1739,8 +1781,7 @@
       "downloadProgress": "Tải {name}: {size} {percent}%",
       "uploadProgress": "Tải lên {name}: {size} {percent}% [{progress}]",
       "uploadTitle": "Tải tệp lên",
-      "uploadTips": "Chọn tệp để tải lên",
-      "uploadComplete": "Tải lên hoàn tất",
+      "uploadTips": "Kéo tệp vào đây hoặc nhấp để chọn",
       "downloaded": "Đã tải xuống",
       "transferComplete": "Truyền tệp hoàn tất",
       "transferSizeExceeded": "Vượt quá giới hạn kích thước truyền",
@@ -1794,7 +1835,12 @@
       "commandSuggestionHistory": "Lịch sử",
       "commandSuggestionCatalog": "Danh mục",
       "space": "Phím cách",
-      "enter": "Phím Enter"
+      "enter": "Phím Enter",
+      "commandSuggestionSnippet": "Tập lệnh",
+      "commandSuggestionHint": "→ chấp nhận · {word} từ tiếp theo · ↑↓ chọn · Esc đóng",
+      "historySearch": "Tìm trong lịch sử lệnh",
+      "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
+      "historySearchEmpty": "Không có lệnh phù hợp"
     },
     "drawer": {
       "general": "Chung",
@@ -2216,7 +2262,20 @@
     "factIndexCondition": "Điều kiện chỉ mục",
     "factFilter": "Bộ lọc",
     "factOutput": "Đầu ra",
-    "factStartupCost": "Chi phí khởi động"
+    "factStartupCost": "Chi phí khởi động",
+    "summary": "Tóm tắt",
+    "database": "Cơ sở dữ liệu",
+    "version": "Phiên bản",
+    "nodes": "Nút",
+    "rawFormat": "Định dạng gốc",
+    "rawTruncated": "Kế hoạch gốc đã bị cắt bớt",
+    "step": "Bước",
+    "operation": "Thao tác",
+    "object": "Đối tượng",
+    "keyDetail": "Chi tiết chính",
+    "noDetails": "Không có chi tiết nút bổ sung",
+    "costMeaning": "Ý nghĩa chi phí",
+    "mixedCostMeaning": "Ý nghĩa chi phí khác nhau tùy theo nút"
   },
   "Chen": {
     "GoBrowseLastHint": "Hãy đếm số dòng trước. Không khả dụng khi chưa biết tổng số dòng hoặc trang cuối vượt giới hạn máy chủ.",
@@ -2457,6 +2516,10 @@
     "CloseLogConsole": "Đóng bảng nhật ký",
     "NoSessionLogs": "Không có nhật ký trong phiên cơ sở dữ liệu này.",
     "SaveSql": "Lưu SQL",
+    "ShareSqlWithEveryone": "Chia sẻ với mọi người",
+    "ReplaceSql": "Thay thế",
+    "ReplaceSqlConfirm": "Bạn đã có một SQL đã lưu tên {name}. Thay nội dung của nó bằng SQL trong trình soạn thảo?",
+    "SaveSqlNameConflict": "Bạn đã có tập lệnh đã lưu tên {name} thuộc loại khác. Hãy dùng tên khác.",
     "SelectSql": "Chọn SQL",
     "NoSavedSql": "Chưa có SQL đã lưu.",
     "Content": "Nội dung",
@@ -2663,6 +2726,7 @@
     "GoV1Connecting": "Authenticating and connecting…",
     "GoV1ConnectionFailed": "Database connection failed",
     "GoV1FindTable": "Find tables or views",
+    "GoV1FindTableOrDatabase": "Find databases, tables or views",
     "GoV1FindTableHint": "Nhập một phần tên bảng hoặc khung nhìn để tìm kiếm.",
     "GoV1NoRelations": "No matching relations",
     "GoV1Database": "Database",
@@ -3670,7 +3734,8 @@
       "newSession": "Kết nối mới",
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
-      "lockClient": "Khóa ứng dụng khách"
+      "lockClient": "Khóa ứng dụng khách",
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",

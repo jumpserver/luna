@@ -47,7 +47,7 @@ Web 镜像继续使用 `v<version>` tag 发布。
 
 ## 本地启动
 
-需要 Node.js 24 和 pnpm 11.4.0。运行桌面端还需 Go 1.25 及以上版本和对应平台的原生编译工具。
+需要 Node.js 24 和 pnpm 11.4.0。运行桌面端还需 Go 1.26.11 及以上版本和对应平台的原生编译工具。
 
 ```bash
 git clone https://github.com/jumpserver/luna.git
@@ -70,6 +70,8 @@ pnpm electron:dev
 
 ## 许可证
 
-本项目采用 GNU General Public License version 3（GPLv3），与 [JumpServer 主库](https://github.com/jumpserver/jumpserver)保持一致。完整许可条款见 [LICENSE](LICENSE)。
+Copyright (c) 2014-2026 FIT2CLOUD, All rights reserved.
+
+本项目基于 GNU General Public License version 3（GPLv3）许可，与 [JumpServer 主仓库](https://github.com/jumpserver/jumpserver)一致。完整许可文本请参阅 [LICENSE](LICENSE)。
 
 第三方版权声明保留在 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

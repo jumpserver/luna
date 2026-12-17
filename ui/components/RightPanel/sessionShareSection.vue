@@ -186,9 +186,16 @@ function handleCopyShareURL() {
 <template>
   <section>
     <div class="mb-2 flex items-center gap-2">
-      <div class="flex min-w-0 items-center gap-2 text-[12px] font-medium text-gray-800 dark:text-gray-100">
+      <div
+        class="flex min-w-0 items-center gap-2 text-(length:--app-ui-font-sm) font-medium text-gray-800 dark:text-gray-100"
+      >
         <span>{{ t("RightPanel.OnlineUsers") }}</span>
-        <UBadge color="success" variant="subtle" size="xs">
+        <UBadge
+          class="text-(length:--session-badge-font-size) leading-normal"
+          color="success"
+          variant="subtle"
+          size="xs"
+        >
           {{ onlineUsers.length }}
         </UBadge>
       </div>
@@ -200,6 +207,7 @@ function handleCopyShareURL() {
           color="primary"
           variant="soft"
           icon="i-lucide-share-2"
+          :ui="{ leadingIcon: 'size-[calc(16*var(--app-ui-unit))]' }"
           :label="t('RightPanel.Share')"
           :disabled="props.disabled"
           @click="openShareModal"
@@ -211,24 +219,36 @@ function handleCopyShareURL() {
       <div
         v-for="user in onlineUsers"
         :key="user.user_id"
-        class="flex items-center justify-between gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-[11px] dark:border-white/10"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-(length:--app-ui-font-xs) dark:border-white/10"
       >
-        <div class="min-w-0">
+        <div class="min-w-0 max-w-full">
           <div class="truncate font-medium text-gray-800 dark:text-gray-100">
             {{ user.user }}
           </div>
           <UTooltip v-if="user.remote_addr" :text="t('RightPanel.OnlineUserSourceIpHint')">
-            <div class="truncate text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="truncate text-(length:--app-ui-font-2xs) text-gray-500 dark:text-gray-400">
               {{ t("RightPanel.OnlineUserSourceIp") }} {{ user.remote_addr }}
             </div>
           </UTooltip>
         </div>
 
-        <div class="flex shrink-0 items-center gap-1">
-          <UBadge v-if="user.primary" size="xs" color="success" variant="subtle">
+        <div class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
+          <UBadge
+            v-if="user.primary"
+            class="text-(length:--session-badge-font-size) leading-normal"
+            size="xs"
+            color="success"
+            variant="subtle"
+          >
             {{ t("RightPanel.PrimaryUser") }}
           </UBadge>
-          <UBadge v-else size="xs" color="info" variant="subtle">
+          <UBadge
+            v-else
+            class="text-(length:--session-badge-font-size) leading-normal"
+            size="xs"
+            color="info"
+            variant="subtle"
+          >
             {{ user.writable ? t("RightPanel.Writable") : t("RightPanel.ReadOnly") }}
           </UBadge>
           <UButton
@@ -237,13 +257,14 @@ function handleCopyShareURL() {
             color="error"
             variant="ghost"
             icon="i-lucide-trash-2"
+            :ui="{ leadingIcon: 'size-[calc(16*var(--app-ui-unit))]' }"
             :aria-label="t('RightPanel.RemoveShareUser')"
             @click="handleRemoveShareUser(user.user_id)"
           />
         </div>
       </div>
     </div>
-    <p v-else class="text-[11px] text-gray-500 dark:text-gray-400">
+    <p v-else class="text-(length:--app-ui-font-xs) text-gray-500 dark:text-gray-400">
       {{ t("RightPanel.NoOnlineUsers") }}
     </p>
 
