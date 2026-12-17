@@ -263,5 +263,7 @@ function autofillClassic({ app, ax }, session, ui) {
   const password = find(opened.prompt, secureField);
   fill(password, session.password);
   openModal(button(opened.prompt, ["OK"]));
-  waitFor(() => versionWarning() || (!passwordPrompt() && editor()));
+  // Cold starts can take more than eight seconds to finish login and expose
+  // the version warning through Accessibility, even after selecting a schema.
+  waitFor(() => versionWarning() || (!passwordPrompt() && editor()), 25);
 }
