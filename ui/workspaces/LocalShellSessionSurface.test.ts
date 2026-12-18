@@ -59,6 +59,7 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     getDefaultTerminalConfig: () => ({}),
     appTerminalTheme: () => ({}),
     syncXtermBackground: vi.fn(),
+    watchTerminalHighlights: vi.fn(() => vi.fn()),
     createTerminalCopyInterruptHandler: (opts: Parameters<typeof createTerminalCopyInterruptHandler>[0]) =>
       createTerminalCopyInterruptHandler({
         ...opts,
@@ -70,7 +71,7 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     defineExpose: vi.fn(),
     useWorkspaceTabs: () => ({ markSessionConnected: vi.fn() }),
     useI18n: () => ({ t: (key: string) => key }),
-    useSettingManager: () => ({ codeFontSize: shallowRef(14) }),
+    useSettingManager: () => ({ codeFontSize: shallowRef(14), terminalHighlightRules: shallowRef([]) }),
     isDesktopRuntime: () => true,
     useDebounceFn: (fn: () => void) => fn,
     onMounted: vi.fn(),
