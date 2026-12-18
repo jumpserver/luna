@@ -124,6 +124,15 @@ const rowActions = computed<DropdownMenuItem[]>(() =>
           onSelect: () => {
             batchOpen.value = true;
           }
+        },
+        {
+          label: t("Chen.DeleteRow"),
+          icon: "i-lucide-trash-2",
+          disabled:
+            !canChange.value ||
+            !selected.value.length ||
+            (draft.value.source === "csv" && selected.value.some((row) => row < props.query.rows!.rows.length)),
+          onSelect: deleteRows
         }
       ]
     : []
@@ -467,7 +476,6 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             @click="addRow"
           />
           <UButton
-            v-if="draft.metadata?.mode === 'table'"
             icon="i-lucide-trash-2"
             size="xs"
             color="neutral"
