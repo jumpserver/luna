@@ -1478,7 +1478,6 @@
     "NoHighlightRules": "아직 규칙이 없습니다. ERROR, WARN, Exception 같은 단어에 색을 지정하려면 규칙을 추가하세요.",
     "EnableHighlightRule": "규칙 사용",
     "HighlightPattern": "단어 또는 패턴",
-    "HighlightInvalidRegex": "잘못된 정규 표현식입니다",
     "HighlightTextColor": "글자 색",
     "RemoveHighlightTextColor": "글자 색 제거",
     "HighlightBackgroundColor": "배경색",

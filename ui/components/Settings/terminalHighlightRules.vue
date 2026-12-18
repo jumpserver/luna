@@ -3,7 +3,6 @@ import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 
 import { useSettingManager } from "~/composables/useSettingManager";
 import {
-  compileTerminalHighlightPattern,
   compileTerminalHighlightRules,
   createTerminalHighlightRule,
   findTerminalHighlightSpans
@@ -25,17 +24,13 @@ const SWATCHES = [
   "#14532d",
   "#1e3a8a"
 ];
+const MAX_PATTERN_LENGTH = 200;
 const PREVIEW_TEXT = "10:42:07 ERROR Connection refused by 10.0.0.12, WARN retrying in 5s: java.io.IOException";
 
 const { t } = useI18n();
 const { terminalHighlightRules, setTerminalHighlightRules } = useSettingManager();
 const previewText = ref(PREVIEW_TEXT);
 const addedRuleId = ref("");
-
-const matchOptions = computed(() => [
-  { key: "caseSensitive" as const, icon: "i-lucide-case-sensitive", label: t("koko.search.caseSensitive") },
-  { key: "regex" as const, icon: "i-lucide-regex", label: t("koko.search.regex") }
-]);
 
 const colorControls = computed(() => [
   {
@@ -59,9 +54,6 @@ const updateRule = (id: string, patch: Partial<TerminalHighlightRule>) =>
     terminalHighlightRules.value.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule))
   );
 
-const toggleOption = (rule: TerminalHighlightRule, key: "caseSensitive" | "regex") =>
-  updateRule(rule.id, key === "regex" ? { regex: !rule.regex } : { caseSensitive: !rule.caseSensitive });
-
 const setColor = (id: string, key: ColorKey, color: string | null) =>
   updateRule(id, key === "foreground" ? { foreground: color } : { background: color });
 
@@ -73,9 +65,6 @@ function addRule() {
 
 const removeRule = (id: string) =>
   setTerminalHighlightRules(terminalHighlightRules.value.filter((rule) => rule.id !== id));
-
-const isInvalid = (rule: TerminalHighlightRule) =>
-  rule.regex && rule.pattern !== "" && !compileTerminalHighlightPattern(rule);
 
 const previewSegments = computed(() => {
   const text = previewText.value;
@@ -118,37 +107,31 @@ const previewSegments = computed(() => {
           @update:model-value="updateRule(rule.id, { enabled: $event })"
         />
 
-        <div class="min-w-48 flex-1">
-          <UInput
-            :model-value="rule.pattern"
-            placeholder="ERROR"
-            :aria-label="t('Setting.HighlightPattern')"
-            :color="isInvalid(rule) ? 'error' : 'neutral'"
-            :highlight="isInvalid(rule)"
-            :autofocus="rule.id === addedRuleId"
-            size="sm"
-            class="w-full"
-            :ui="{ base: 'font-mono', trailing: 'gap-0.5 pe-1' }"
-            @update:model-value="updateRule(rule.id, { pattern: String($event) })"
-          >
-            <template #trailing>
-              <UButton
-                v-for="option in matchOptions"
-                :key="option.key"
-                color="neutral"
-                variant="ghost"
-                size="xs"
-                :icon="option.icon"
-                :class="rule[option.key] ? 'bg-[var(--app-hover-strong)]' : ''"
-                :title="option.label"
-                :aria-label="option.label"
-                :aria-pressed="rule[option.key]"
-                @click="toggleOption(rule, option.key)"
-              />
-            </template>
-          </UInput>
-          <p v-if="isInvalid(rule)" class="mt-1 text-xs text-error">{{ t("Setting.HighlightInvalidRegex") }}</p>
-        </div>
+        <UInput
+          :model-value="rule.pattern"
+          placeholder="ERROR"
+          :maxlength="MAX_PATTERN_LENGTH"
+          :aria-label="t('Setting.HighlightPattern')"
+          :autofocus="rule.id === addedRuleId"
+          size="sm"
+          class="min-w-48 flex-1"
+          :ui="{ base: 'font-mono', trailing: 'pe-1' }"
+          @update:model-value="updateRule(rule.id, { pattern: String($event) })"
+        >
+          <template #trailing>
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-case-sensitive"
+              :class="rule.caseSensitive ? 'bg-[var(--app-hover-strong)]' : ''"
+              :title="t('koko.search.caseSensitive')"
+              :aria-label="t('koko.search.caseSensitive')"
+              :aria-pressed="rule.caseSensitive"
+              @click="updateRule(rule.id, { caseSensitive: !rule.caseSensitive })"
+            />
+          </template>
+        </UInput>
 
         <div v-for="control in colorControls" :key="control.key" class="flex items-center">
           <template v-if="rule[control.key]">

@@ -1,7 +1,7 @@
 export interface TerminalHighlightRule {
   id: string;
+  /** Plain text; matching is literal, so it stays linear in the line length. */
   pattern: string;
-  regex: boolean;
   caseSensitive: boolean;
   enabled: boolean;
   /** `#rrggbb`; null keeps the color the program printed. */
@@ -35,7 +35,6 @@ const createRuleId = () => {
 export const createTerminalHighlightRule = (foreground = "#ef4444"): TerminalHighlightRule => ({
   id: createRuleId(),
   pattern: "",
-  regex: false,
   caseSensitive: false,
   enabled: true,
   foreground,
@@ -52,7 +51,6 @@ export function normalizeTerminalHighlightRules(value: unknown): TerminalHighlig
       {
         id: rule.id,
         pattern: rule.pattern,
-        regex: rule.regex === true,
         caseSensitive: rule.caseSensitive === true,
         enabled: rule.enabled !== false,
         foreground: normalizeColor(rule.foreground),
@@ -62,20 +60,14 @@ export function normalizeTerminalHighlightRules(value: unknown): TerminalHighlig
   });
 }
 
-/** Returns null for an empty pattern or an invalid regular expression. */
-export function compileTerminalHighlightPattern(
-  rule: Pick<TerminalHighlightRule, "pattern" | "regex" | "caseSensitive">
-) {
+/** Matches the pattern as plain text; returns null for an empty pattern. */
+export function compileTerminalHighlightPattern(rule: Pick<TerminalHighlightRule, "pattern" | "caseSensitive">) {
   if (!rule.pattern) return null;
-  const source = rule.regex ? rule.pattern : rule.pattern.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
-  try {
-    return new RegExp(source, rule.caseSensitive ? "g" : "gi");
-  } catch {
-    return null;
-  }
+  const source = rule.pattern.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  return new RegExp(source, rule.caseSensitive ? "g" : "gi");
 }
 
-/** Enabled rules that change at least one color and compile. */
+/** Enabled rules with a pattern and at least one color. */
 export function compileTerminalHighlightRules(
   rules: readonly TerminalHighlightRule[]
 ): CompiledTerminalHighlightRule[] {

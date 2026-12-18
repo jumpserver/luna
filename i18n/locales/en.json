@@ -1479,7 +1479,6 @@
     "NoHighlightRules": "No rules yet. Add one to color words such as ERROR, WARN or Exception.",
     "EnableHighlightRule": "Enable rule",
     "HighlightPattern": "Word or pattern",
-    "HighlightInvalidRegex": "Invalid regular expression",
     "HighlightTextColor": "Text color",
     "RemoveHighlightTextColor": "Remove text color",
     "HighlightBackgroundColor": "Background color",

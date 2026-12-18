@@ -9,7 +9,6 @@ import "@xterm/xterm/css/xterm.css";
 const rule = (patch: Partial<TerminalHighlightRule>): TerminalHighlightRule => ({
   id: patch.pattern || "rule",
   pattern: "",
-  regex: false,
   caseSensitive: false,
   enabled: true,
   foreground: "#ef4444",
@@ -87,6 +86,25 @@ it.skipIf(typeof document === "undefined")("follows rule changes and releases de
     expect(live()).toHaveLength(0);
   } finally {
     stop();
+    close();
+  }
+});
+
+it.skipIf(typeof document === "undefined")("decorates only the rows in the viewport", async () => {
+  const { terminal, live, write, close } = openTerminal();
+  const highlighter = new TerminalHighlighter(terminal, [rule({ pattern: "ERROR" })]);
+  try {
+    await write(`ERROR at the top\r\n${Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\r\n")}`);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(live()).toHaveLength(0);
+
+    terminal.scrollToTop();
+    await vi.waitFor(() => expect(spans(live())).toEqual([[0, 0, 5, "#ef4444", undefined]]));
+
+    terminal.scrollToBottom();
+    await vi.waitFor(() => expect(live()).toHaveLength(0));
+  } finally {
+    highlighter.dispose();
     close();
   }
 });

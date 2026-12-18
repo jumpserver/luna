@@ -3,49 +3,42 @@ import type { IBufferCell, IDecoration, IDisposable, IMarker, Terminal } from "@
 import { watch } from "vue";
 import { compileTerminalHighlightRules, findTerminalHighlightSpans } from "~/shared/terminalHighlights";
 
-interface RowRange {
-  from: number;
-  to: number;
-}
-
 interface CellRef {
   row: number;
   col: number;
   width: number;
 }
 
-/** Decorations of one logical line, including its wrapped rows. */
-interface DecoratedLine {
+/** A visible logical line (with its wrapped rows) that has matches, and the decorations drawn on it. */
+interface ScannedLine {
   /** Follows the first row as the buffer scrolls. */
   marker: IMarker;
-  /** Text when decorated; an unchanged line on the active page is not decorated again. */
+  /** Text when scanned; an unchanged line is not matched again. */
   text: string;
   rowMarkers: IMarker[];
   decorations: IDecoration[];
 }
 
-const SCAN_DELAY_MS = 40;
-// Single huge lines (minified JSON, base64) are skipped so a user regex cannot stall the UI.
+// Single huge lines (minified JSON, base64) are left plain.
 const MAX_LINE_LENGTH = 8000;
+// Streaming output is rescanned at most this often; scrolling back is rescanned on the next frame.
+const OUTPUT_SCAN_MS = 100;
 
 /**
- * Colors rule matches with xterm decorations; the data written to the terminal is not changed.
+ * Colors rule matches on the visible rows with xterm decorations; the data written to the terminal is not changed, so
+ * copy/paste, search and recordings see the original output.
  *
- * Only the viewport plus one screen above and below is decorated, because xterm keeps a trim listener per marker and
- * decorating the whole scrollback makes every new line expensive once it is full. Scrollback lines do not change, so
- * they are scanned once; lines on the active page can be rewritten by programs and are rescanned when their text
- * changes. The alternate screen is scanned the same way. Rule, size and buffer changes rebuild everything. Hidden
- * terminals are not scanned until they are visible again.
+ * Only the rows in the viewport are scanned: on the next frame after scrolling back, a resize or a rule change, and at
+ * most every OUTPUT_SCAN_MS while output streams. Lines whose text did not change are not matched again, and lines
+ * that leave the viewport release their decorations. Hidden terminals are not scanned until they are visible again.
  */
 export class TerminalHighlighter {
-  private rules: CompiledTerminalHighlightRule[] = [];
-  private lines: DecoratedLine[] = [];
-  /** First and last scrollback row already scanned, on logical line boundaries. */
-  private scannedFrom: IMarker | null = null;
-  private scannedTo: IMarker | null = null;
-  /** First row of the active page at the previous scan; rows that scrolled off it since then are checked again. */
-  private pageTop: IMarker | null = null;
-  private timer: ReturnType<typeof setTimeout> | null = null;
+  private rules: CompiledTerminalHighlightRule[];
+  private lines: ScannedLine[] = [];
+  /** Text of visible rows without matches, by first row, so they are not matched again. */
+  private plain = new Map<number, string>();
+  private frame = 0;
+  private outputTimer: ReturnType<typeof setTimeout> | null = null;
   private full = true;
   private visible = true;
   private pending = false;
@@ -59,8 +52,13 @@ export class TerminalHighlighter {
   ) {
     this.rules = compileTerminalHighlightRules(rules);
     this.disposables.push(
-      terminal.onWriteParsed(() => this.schedule()),
-      terminal.onScroll(() => this.schedule()),
+      terminal.onWriteParsed(() => this.scheduleOutput()),
+      // Output also scrolls the buffer; only a viewport moved away from the bottom is the user scrolling.
+      terminal.onScroll(() => {
+        const buffer = terminal.buffer.active;
+        if (buffer.viewportY === buffer.baseY) this.scheduleOutput();
+        else this.schedule();
+      }),
       terminal.onResize(() => this.rebuild()),
       terminal.buffer.onBufferChange(() => this.rebuild())
     );
@@ -79,8 +77,10 @@ export class TerminalHighlighter {
   }
 
   dispose() {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (this.outputTimer) clearTimeout(this.outputTimer);
+    this.outputTimer = null;
     this.visibilityObserver?.disconnect();
     this.clearAll();
     for (const disposable of this.disposables) disposable.dispose();
@@ -100,19 +100,27 @@ export class TerminalHighlighter {
     this.schedule();
   }
 
+  private scheduleOutput() {
+    if (this.outputTimer) return;
+    this.outputTimer = setTimeout(() => {
+      this.outputTimer = null;
+      this.schedule();
+    }, OUTPUT_SCAN_MS);
+  }
+
   private schedule() {
     if (!this.visible) {
       this.pending = true;
       return;
     }
-    if (this.timer) return;
-    this.timer = setTimeout(() => {
-      this.timer = null;
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
       this.scan();
-    }, SCAN_DELAY_MS);
+    });
   }
 
-  private disposeLine(line: DecoratedLine) {
+  private disposeLine(line: ScannedLine) {
     for (const decoration of line.decorations) decoration.dispose();
     for (const marker of line.rowMarkers) marker.dispose();
   }
@@ -120,80 +128,35 @@ export class TerminalHighlighter {
   private clearAll() {
     for (const line of this.lines) this.disposeLine(line);
     this.lines = [];
-    this.resetScanned();
-    this.pageTop?.dispose();
-    this.pageTop = null;
-  }
-
-  private resetScanned() {
-    this.scannedFrom?.dispose();
-    this.scannedTo?.dispose();
-    this.scannedFrom = null;
-    this.scannedTo = null;
+    this.plain.clear();
   }
 
   private scan() {
-    const buffer = this.terminal.buffer.active;
     if (this.full || this.rules.length === 0) this.clearAll();
     this.full = false;
     if (this.rules.length === 0) return;
 
-    const pageStart = buffer.type === "alternate" ? buffer.baseY : this.logicalStart(buffer.baseY);
-    const scrollback = this.scrollbackRange(pageStart);
-    const byStart = this.keepLines(pageStart, scrollback);
-    this.refreshRange(pageStart, Math.min(buffer.baseY + this.terminal.rows - 1, buffer.length - 1), byStart);
-    this.refreshScrollback(scrollback, pageStart, byStart);
-    this.pageTop?.dispose();
-    this.pageTop = buffer.type === "normal" ? (this.marker(pageStart) ?? null) : null;
-  }
-
-  /** Scrollback kept decorated: from one screen above the viewport to one screen below it, up to the active page. */
-  private scrollbackRange(pageStart: number): RowRange | null {
     const buffer = this.terminal.buffer.active;
-    const rows = this.terminal.rows;
-    if (buffer.type !== "normal" || pageStart === 0) return null;
-    const from = this.logicalStart(Math.max(0, buffer.viewportY - rows));
-    const to = this.logicalEnd(Math.min(pageStart - 1, buffer.viewportY + 2 * rows - 1), pageStart);
-    return to < from ? null : { from, to };
-  }
-
-  /** Releases lines outside the active page and the scrollback range; xterm disposes trimmed rows itself. */
-  private keepLines(pageStart: number, scrollback: RowRange | null) {
-    const byStart = new Map<number, DecoratedLine>();
+    const top = this.logicalStart(buffer.viewportY);
+    const bottom = Math.min(buffer.viewportY + this.terminal.rows - 1, buffer.length - 1);
+    const byStart = new Map<number, ScannedLine>();
+    const plain = this.plain;
+    this.plain = new Map();
     this.lines = this.lines.filter((line) => {
       const y = line.marker.line;
-      const inScrollback = scrollback !== null && y >= scrollback.from && y <= scrollback.to;
-      const keep = !line.marker.isDisposed && y >= 0 && (y >= pageStart || inScrollback);
+      const keep = !line.marker.isDisposed && y >= top && y <= bottom;
       if (keep) byStart.set(y, line);
       else this.disposeLine(line);
       return keep;
     });
-    return byStart;
-  }
 
-  /** Scans scrollback rows not scanned yet, and rows that left the active page since the previous scan. */
-  private refreshScrollback(scrollback: RowRange | null, pageStart: number, byStart: Map<number, DecoratedLine>) {
-    const scannedFrom = this.alive(this.scannedFrom);
-    const scannedTo = this.alive(this.scannedTo);
-    this.resetScanned();
-    if (!scrollback) return;
-    const { from, to } = scrollback;
-    if (scannedFrom === null || scannedTo === null || scannedTo < from || scannedFrom > to) {
-      this.refreshRange(from, to, byStart);
-    } else {
-      if (from < scannedFrom) this.refreshRange(from, scannedFrom - 1, byStart);
-      if (to > scannedTo) this.refreshRange(scannedTo + 1, to, byStart);
-      const previousTop = this.alive(this.pageTop);
-      if (previousTop !== null && previousTop < pageStart) {
-        this.refreshRange(Math.max(from, previousTop), Math.min(to, pageStart - 1), byStart);
-      }
+    let y = top;
+    while (y <= bottom) {
+      const rows = [y];
+      while (y + rows.length < buffer.length && buffer.getLine(y + rows.length)?.isWrapped) rows.push(y + rows.length);
+      this.refreshLine(rows, byStart, plain);
+      y += rows.length;
     }
-    this.scannedFrom = this.marker(from) ?? null;
-    this.scannedTo = this.marker(to) ?? null;
-  }
-
-  private alive(marker: IMarker | null) {
-    return marker && !marker.isDisposed && marker.line >= 0 ? marker.line : null;
   }
 
   private logicalStart(y: number) {
@@ -202,40 +165,27 @@ export class TerminalHighlighter {
     return y;
   }
 
-  /** Last row of the logical line containing `y`, before `limit`. */
-  private logicalEnd(y: number, limit: number) {
-    const buffer = this.terminal.buffer.active;
-    while (y + 1 < limit && buffer.getLine(y + 1)?.isWrapped) y++;
-    return y;
-  }
-
-  private refreshRange(from: number, to: number, byStart: Map<number, DecoratedLine>) {
-    const buffer = this.terminal.buffer.active;
-    const end = Math.min(to, buffer.length - 1);
-    let y = this.logicalStart(Math.max(0, from));
-    while (y <= end) {
-      const rows = [y];
-      let next = y + 1;
-      while (next < buffer.length && buffer.getLine(next)?.isWrapped) rows.push(next++);
-      this.refreshLogicalLine(rows, byStart);
-      y = next;
-    }
-  }
-
-  private refreshLogicalLine(rows: number[], byStart: Map<number, DecoratedLine>) {
+  private refreshLine(rows: number[], byStart: Map<number, ScannedLine>, plain: Map<number, string>) {
     const buffer = this.terminal.buffer.active;
     const text = rows
       .map((row, index) => buffer.getLine(row)?.translateToString(index === rows.length - 1) ?? "")
       .join("");
-    const existing = byStart.get(rows[0]!);
+    const start = rows[0]!;
+    const existing = byStart.get(start);
     if (existing?.text === text) return;
+    // Row numbers shift when scrollback is trimmed; comparing the text catches that.
+    if (!existing && plain.get(start) === text) {
+      this.plain.set(start, text);
+      return;
+    }
     if (existing) {
       this.disposeLine(existing);
       this.lines.splice(this.lines.indexOf(existing), 1);
-      byStart.delete(rows[0]!);
     }
-    if (!text.trim() || text.length > MAX_LINE_LENGTH) return;
-    if (findTerminalHighlightSpans(text, this.rules).length === 0) return;
+    if (!text.trim() || text.length > MAX_LINE_LENGTH || findTerminalHighlightSpans(text, this.rules).length === 0) {
+      this.plain.set(start, text);
+      return;
+    }
 
     const { text: cellText, cells } = this.readCells(rows);
     const markers = new Map<number, IMarker>();
@@ -243,16 +193,14 @@ export class TerminalHighlighter {
     for (const span of findTerminalHighlightSpans(cellText, this.rules)) {
       this.decorateSpan(cells, span.start, span.end, span.rule, markers, decorations);
     }
-    const first = markers.get(rows[0]!) ?? this.marker(rows[0]!);
+    const first = markers.get(start) ?? this.marker(start);
     if (!first) {
       for (const decoration of decorations) decoration.dispose();
       for (const marker of markers.values()) marker.dispose();
       return;
     }
-    markers.set(rows[0]!, first);
-    const line: DecoratedLine = { marker: first, text, rowMarkers: [...markers.values()], decorations };
-    this.lines.push(line);
-    byStart.set(rows[0]!, line);
+    markers.set(start, first);
+    this.lines.push({ marker: first, text, rowMarkers: [...markers.values()], decorations });
   }
 
   /** Reads cell by cell so every UTF-16 unit maps to its cell, including wide characters and emoji. */
@@ -271,7 +219,6 @@ export class TerminalHighlighter {
         if (width === 0) continue;
         const chars = cell.getChars() || " ";
         text += chars;
-        // One entry per UTF-16 unit, so match indexes map to cells.
         for (let unit = chars.length; unit > 0; unit--) cells.push({ row, col, width });
       }
     }

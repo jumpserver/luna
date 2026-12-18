@@ -1478,7 +1478,6 @@
     "NoHighlightRules": "Правил пока нет. Добавьте правило, чтобы выделять цветом такие слова, как ERROR, WARN или Exception.",
     "EnableHighlightRule": "Включить правило",
     "HighlightPattern": "Слово или шаблон",
-    "HighlightInvalidRegex": "Недопустимое регулярное выражение",
     "HighlightTextColor": "Цвет текста",
     "RemoveHighlightTextColor": "Убрать цвет текста",
     "HighlightBackgroundColor": "Цвет фона",

@@ -1478,7 +1478,6 @@
     "NoHighlightRules": "Chưa có quy tắc nào. Thêm quy tắc để tô màu các từ như ERROR, WARN hoặc Exception.",
     "EnableHighlightRule": "Bật quy tắc",
     "HighlightPattern": "Từ hoặc mẫu",
-    "HighlightInvalidRegex": "Biểu thức chính quy không hợp lệ",
     "HighlightTextColor": "Màu chữ",
     "RemoveHighlightTextColor": "Xóa màu chữ",
     "HighlightBackgroundColor": "Màu nền",

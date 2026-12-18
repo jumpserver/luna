@@ -11,7 +11,6 @@ import {
 const rule = (patch: Partial<TerminalHighlightRule>): TerminalHighlightRule => ({
   id: patch.pattern || "rule",
   pattern: "",
-  regex: false,
   caseSensitive: false,
   enabled: true,
   foreground: "#ef4444",
@@ -23,7 +22,7 @@ describe("terminal highlight rules", () => {
   it("drops malformed rules and colors xterm cannot draw", () => {
     expect(
       normalizeTerminalHighlightRules([
-        { id: "a", pattern: "ERROR", foreground: "#EF4444", background: "red", regex: "yes" },
+        { id: "a", pattern: "ERROR", foreground: "#EF4444", background: "red", regex: true },
         { id: "b", pattern: "WARN", enabled: false, caseSensitive: true, background: "#112233" },
         { id: 1, pattern: "x" },
         null,
@@ -43,33 +42,39 @@ describe("terminal highlight rules", () => {
     expect(second).toMatchObject({ pattern: "", enabled: true, foreground: "#22c55e", background: null });
   });
 
-  it("escapes plain text and reports invalid regular expressions", () => {
-    expect(compileTerminalHighlightPattern(rule({ pattern: "a.b" }))?.test("axb")).toBe(false);
-    expect(compileTerminalHighlightPattern(rule({ pattern: "a.b", regex: true }))?.test("axb")).toBe(true);
-    expect(compileTerminalHighlightPattern(rule({ pattern: "error" }))?.flags).toBe("gi");
-    expect(compileTerminalHighlightPattern(rule({ pattern: "error", caseSensitive: true }))?.flags).toBe("g");
-    expect(compileTerminalHighlightPattern(rule({ pattern: "(", regex: true }))).toBeNull();
+  it("matches patterns as plain text", () => {
+    const match = (pattern: string, text: string, caseSensitive = false) =>
+      compileTerminalHighlightPattern(rule({ pattern, caseSensitive }))?.test(text);
+    expect(match("a.b", "axb")).toBe(false);
+    expect(match("a.b", "a.b")).toBe(true);
+    expect(match("(a+)+$", "(a+)+$ at the end")).toBe(true);
+    expect(match("error", "ERROR")).toBe(true);
+    expect(match("error", "ERROR", true)).toBe(false);
     expect(compileTerminalHighlightPattern(rule({ pattern: "" }))).toBeNull();
   });
 
-  it("skips disabled, colorless and invalid rules", () => {
+  it("skips disabled, colorless and empty rules", () => {
     const compiled = compileTerminalHighlightRules([
       rule({ pattern: "ERROR" }),
       rule({ pattern: "WARN", enabled: false }),
       rule({ pattern: "INFO", foreground: null }),
-      rule({ pattern: "[", regex: true })
+      rule({ pattern: "" })
     ]);
     expect(compiled.map(({ rule }) => rule.pattern)).toEqual(["ERROR"]);
   });
 
   it("returns spans in text order and lets the first rule win overlaps", () => {
-    const error = rule({ pattern: "ERROR" });
-    const word = rule({ pattern: "\\w+OR", regex: true });
-    const empty = rule({ pattern: "x*", regex: true });
-    const spans = findTerminalHighlightSpans("ERROR in VECTOR", compileTerminalHighlightRules([error, word, empty]));
+    const spans = findTerminalHighlightSpans(
+      "ERROR in VECTOR: refused",
+      compileTerminalHighlightRules([
+        rule({ pattern: "ERROR" }),
+        rule({ pattern: "OR in" }),
+        rule({ pattern: "refused" })
+      ])
+    );
     expect(spans.map(({ start, end, rule }) => [start, end, rule.pattern])).toEqual([
       [0, 5, "ERROR"],
-      [9, 15, "\\w+OR"]
+      [17, 24, "refused"]
     ]);
   });
 });

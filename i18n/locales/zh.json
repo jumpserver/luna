@@ -1478,7 +1478,6 @@
     "NoHighlightRules": "暂无规则。添加规则即可为 ERROR、WARN、Exception 等词语着色。",
     "EnableHighlightRule": "启用规则",
     "HighlightPattern": "词语或模式",
-    "HighlightInvalidRegex": "无效的正则表达式",
     "HighlightTextColor": "文字颜色",
     "RemoveHighlightTextColor": "移除文字颜色",
     "HighlightBackgroundColor": "背景颜色",

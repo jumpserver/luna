@@ -1478,7 +1478,6 @@
     "NoHighlightRules": "ルールはまだありません。ERROR、WARN、Exception などの語句に色を付けるには、ルールを追加してください。",
     "EnableHighlightRule": "ルールを有効化",
     "HighlightPattern": "語句またはパターン",
-    "HighlightInvalidRegex": "無効な正規表現です",
     "HighlightTextColor": "文字色",
     "RemoveHighlightTextColor": "文字色を削除",
     "HighlightBackgroundColor": "背景色",
