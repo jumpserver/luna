@@ -2529,6 +2529,7 @@
     "Apply": "Áp dụng",
     "AddRow": "Thêm hàng",
     "DeleteRow": "Xóa hàng",
+    "DuplicateRow": "Nhân bản hàng",
     "UpdateRows": "Cập nhật hàng",
     "RefreshBeforeSavingAgain": "Làm mới trước khi lưu lại",
     "LoadingTableMetadata": "Đang tải siêu dữ liệu bảng...",

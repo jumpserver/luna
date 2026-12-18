@@ -93,7 +93,8 @@ export function stageEditCell(
   return true;
 }
 export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: number[]) {
-  if (draft.metadata?.mode !== "table" || draft.refreshRequired) return false;
+  // Query results whose source is a proven single table may delete rows too.
+  if (!draft.metadata || draft.refreshRequired) return false;
   if (draft.source === "csv" && indexes.some((index) => index < rows.rows.length)) return false;
   const next = { ...draft.changes };
   for (const index of indexes) {
@@ -107,6 +108,25 @@ export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: numbe
   draft.changes = next;
   draft.inserts = inserts;
   if (!Object.keys(next).length && !inserts.length) draft.source = "grid";
+  draft.plan = null;
+  return true;
+}
+// Copies existing rows as new insertions with every insertable value, so the
+// user edits only what must differ. Generated and identity columns, such as an
+// auto-increment key, are not insertable and are left to the database.
+export function stageDuplicateRows(draft: GoEditDraft, rows: GoRows, indexes: number[], newId: () => string) {
+  const columns = draft.metadata?.columns.filter((column) => column.insertable) || [];
+  if (!columns.length || draft.refreshRequired || draft.source === "csv") return false;
+  const sources = indexes.filter((index) => index < rows.rows.length).map((index) => rows.rows[index]!);
+  if (!sources.length || editChanges(draft).length + sources.length > GO_EDIT_LIMIT) return false;
+  for (const row of sources) {
+    const values: Record<string, string | null> = {};
+    for (const column of columns) {
+      const value = row[column.index];
+      values[column.index] = value == null ? null : typeof value === "object" ? JSON.stringify(value) : String(value);
+    }
+    draft.inserts.push({ id: newId(), values });
+  }
   draft.plan = null;
   return true;
 }
