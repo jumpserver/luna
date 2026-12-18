@@ -20,8 +20,8 @@ import type {
   GoExport,
   GoExportFormat,
   GoQueryPageRequest,
-  GoSession,
-  GoTransactionRequest
+  GoTransactionRequest,
+  GoWorkspaceSession
 } from "./api";
 import type { ProgramInvokeDraft, ProgramBottomPanel } from "./programInvocation";
 import { isMySQLRoutine, isPostgresRoutine, newProgramActionLabel, readProgramMetadata, supportsMySQLRoutineEditor } from "./programActions";
@@ -89,6 +89,7 @@ import GoQueryPane from "./GoQueryPane.vue";
 import GoConnectionHistory from "./GoConnectionHistory.vue";
 import GoObjectActionDialog from "./GoObjectActionDialog.vue";
 import GoSchemaEditor from "./GoSchemaEditor.vue";
+import MongoSessionWorkspace from "./mongo/MongoSessionWorkspace.vue";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 import { usePaneResize } from "./usePaneResize";
@@ -216,6 +217,11 @@ const workspace = props.tab ? useWorkspaceTabs() : null;
 const userInfo = props.tab ? useUserInfoStore() : null;
 // Freeze the authenticated Core site for this workspace; a Chen endpoint or renderer URL is not a Core site.
 const reviewCoreSite = userInfo?.currentSite || undefined;
+const ownerIdentity = () => JSON.stringify([
+  userInfo?.currentSite, userInfo?.currentAccountId, userInfo?.currentUser?.userId, userInfo?.orgId, props.tab?.orgId
+]);
+const originalOwner = ownerIdentity();
+const ownerActive = () => originalOwner === ownerIdentity();
 const single = props.selector !== undefined;
 const endpoint = computed(
   () =>
@@ -234,15 +240,15 @@ interface SessionConnection {
   credential: string;
   api: ReturnType<typeof createChenGoApi>;
   controller: AbortController;
-  session: GoSession | null;
-  previous?: Pick<GoSession, "asset" | "account" | "dialect">;
+  session: GoWorkspaceSession | null;
+  previous?: Pick<GoWorkspaceSession, "asset" | "account" | "dialect">;
   connecting?: Promise<void>;
 }
 let api = createChenGoApi(endpoint.value, fetch, { mode: single ? "single" : "managed" });
 let connection: SessionConnection | null = null;
 let replacement = 0;
 let replacementConfirmation: Promise<boolean> | null = null;
-const session = ref<GoSession | null>(null);
+const session = ref<GoWorkspaceSession | null>(null);
 const tabs = ref<ChenWorkspaceTab[]>([]);
 const activeId = ref("");
 const defaultContext = ref<QueryContext>({ database: "", schema: "" });
@@ -297,7 +303,8 @@ function setDefinitionPane(id: string, pane: unknown) {
 const tabStrip = ref<HTMLElement>();
 const queries = computed(() => workspaceQueries(tabs.value));
 const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeId.value));
-const sessionReady = computed(() => session.value?.state === "ready");
+const mongoWorkspace = useTemplateRef<InstanceType<typeof MongoSessionWorkspace>>("mongoWorkspace");
+const sessionReady = computed(() => session.value?.state === "ready" && session.value.data_model !== "document");
 const insertTarget = computed(() =>
   activeTab.value && ["query", "console"].includes(activeTab.value.kind) ? workspaceQuery(activeTab.value) : undefined
 );
@@ -363,7 +370,7 @@ const aiAvailable = computed(() => !!props.tab && !!getChenSqlAiSession(props.ta
 let aiGeneration = 0;
 function sqlAiContext(): ChenSqlEditorContext | null {
   const active = activeTab.value;
-  if (!props.tab || !sessionReady.value || !session.value) return null;
+  if (!props.tab || !sessionReady.value || !session.value || session.value.data_model === "document") return null;
   if (active?.kind === "preview" || active?.kind === "program") return null;
   const query = active ? workspaceQuery(active) : null;
   const editor = active && (active.kind === "query" || active.kind === "console");
@@ -1061,7 +1068,7 @@ function acceptEvent(event: GoEvent) {
     );
     if (query) acceptExport(query, value);
   }
-  if (event.type === "session.updated") session.value = event.data as GoSession;
+  if (event.type === "session.updated") session.value = event.data as GoWorkspaceSession;
   if (event.type === "console.updated") {
     const value = event.data as GoConsole;
     for (const query of queries.value.filter((query) => query.console?.id === value.id)) {
@@ -1077,7 +1084,7 @@ function acceptEvent(event: GoEvent) {
     markDisconnected(error.value);
   }
   if (event.type === "reset") {
-    const snapshot = event.data as { session: GoSession; consoles: GoConsole[]; executions: GoExecution[] };
+    const snapshot = event.data as { session: GoWorkspaceSession; consoles: GoConsole[]; executions: GoExecution[] };
     session.value = snapshot.session;
     if (sessionReady.value) void connectSqlAi();
     for (const query of queries.value) {
@@ -3172,6 +3179,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     }
   }
   const scope = connection;
+  const mongo = options.includeSchema ? mongoWorkspace.value : null;
+  const mongoReview = mongo?.reviewClose();
   const source = options.includeSchema ? () => queries.value : () => list;
   const revisions = new Map(list.filter(q => !q.pinnedSource).map(q => [q, q.console?.transaction?.revision]));
   const signature = () =>
@@ -3201,6 +3210,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   const current = () =>
     !disposed &&
     scope === connection &&
+    (!options.includeSchema || (mongoWorkspace.value === mongo && (!mongoReview || mongoReview.current()))) &&
     source().every(q => sqlDrafts.get(q) === q.sql &&
       (q.pinnedSource || revisions.get(q) === q.console?.transaction?.revision)) &&
     programs.every((tab, index) => tab.source.draft === programDrafts[index]) &&
@@ -3222,6 +3232,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   if (!current()) return false;
   const warnings = { ...closeWarnings(list, states), schema: dirtySchema };
   const messages: string[] = [];
+  if (mongoReview?.dirty) messages.push(t("Chen.MongoDiscardChanges"));
   const preserving = options.preserveSqlDrafts || options.disconnect;
   const targetPrograms = programs.filter(tab => tab.ownsConsole);
   for (const tab of targetPrograms) {
@@ -3236,7 +3247,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
     if (identity) messages.push(identity);
   }
-  if (options.target === "reconnect") messages.unshift(t(preserving
+  if (options.target === "reconnect" && !mongo) messages.unshift(t(preserving
     ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
   if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
     warnings.sql = false;
@@ -3694,6 +3705,7 @@ async function reconnect(query: QueryWorkspaceTab): Promise<void> {
   }
 }
 async function replaceConnection(nextEndpoint: string, nextCredential: string, force = false) {
+  if (props.tab?.protocol === "mongodb" && !ownerActive()) return;
   const identity = JSON.stringify([nextEndpoint, nextCredential]);
   const request = ++replacement;
   if (!nextCredential || (!force && connection?.identity === identity)) return;
@@ -3766,13 +3778,15 @@ function startSession(): Promise<void> {
         defaultContext.value = { database: "", schema: "" };
       }
       session.value = authenticated;
-      for (const tab of tabs.value) if (tab.kind === "object" || tab.kind === "program") tab.sessionId = authenticated.id;
-      // Only SQL pages reconnect eagerly. Object data connects on its next explicit visit.
-      const sqlQueries = tabs.value.filter(isQueryWorkspaceTab);
-      if (sqlQueries.length) await Promise.all(sqlQueries.map(connectQuery));
-      else if (!tabs.value.length) await newQuery();
-      const active = activeTab.value;
-      if (active?.kind === "program" && active.ownsConsole) await ensureProgramConsole(active);
+      if (authenticated.data_model !== "document") {
+        for (const tab of tabs.value) if (tab.kind === "object" || tab.kind === "program") tab.sessionId = authenticated.id;
+        // Only SQL pages reconnect eagerly. Object data connects on its next explicit visit.
+        const sqlQueries = tabs.value.filter(isQueryWorkspaceTab);
+        if (sqlQueries.length) await Promise.all(sqlQueries.map(connectQuery));
+        else if (!tabs.value.length) await newQuery();
+        const active = activeTab.value;
+        if (active?.kind === "program" && active.ownsConsole) await ensureProgramConsole(active);
+      }
       if (!isConnectionCurrent(scope)) return;
       if (props.tab) workspace?.markSessionConnected(props.tab.id);
       void watchEvents(scope);
@@ -3807,6 +3821,11 @@ async function closeSession() {
     if (isConnectionCurrent(scope)) busy.value = false;
   }
 }
+function closeStandaloneDocumentSession(event: PageTransitionEvent) {
+  const scope = connection;
+  if (event.persisted || scope?.session?.data_model !== "document" || session.value?.state === "closed") return;
+  void scope.api.closeSession(scope.session.id, true).catch(() => {});
+}
 function beforeUnload(event: BeforeUnloadEvent) {
   if (
     programEditor.value?.dirty ||
@@ -3830,6 +3849,7 @@ const unregisterCloseGuard = props.tab
   : undefined;
 onMounted(() => {
   window.addEventListener("beforeunload", beforeUnload);
+  if (single) window.addEventListener("pagehide", closeStandaloneDocumentSession);
 });
 watch(
   [endpoint, credential],
@@ -3846,6 +3866,7 @@ onBeforeUnmount(() => {
   finishClose(false);
   unregisterCloseGuard?.();
   window.removeEventListener("beforeunload", beforeUnload);
+  if (single) window.removeEventListener("pagehide", closeStandaloneDocumentSession);
   eventController.abort();
   for (const query of queries.value) {
     query.closed = true;
@@ -3899,6 +3920,17 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         @click="startSession"
       />
     </div>
+    <MongoSessionWorkspace
+      v-else-if="session.data_model === 'document'"
+      :key="session.id"
+      ref="mongoWorkspace"
+      :api="api"
+      :session="session"
+      :selector="selector"
+      :asset-id="tab?.assetId"
+      :workspace-tab="tab"
+      :owner-active="ownerActive"
+    />
     <div v-else :key="session.id" ref="workspaceBody" class="relative flex min-h-0 flex-1">
       <button
         v-if="drawer && !desktopTree"
@@ -4263,7 +4295,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
     </div>
     <DefineQueryPane v-slot="{ query, item, resultsOnly }">
       <GoQueryPane
-        v-if="session"
+        v-if="session && session.data_model !== 'document'"
         :results-only="resultsOnly"
         :can-locate-definition="item.kind === 'program' && canLocateDefinition(query)"
         :id="item.kind === 'program' && !resultsOnly ? `${item.id}-sql-console` : undefined"
@@ -4290,6 +4322,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         :single="single"
         :visible="workspaceWidth > 0 && queryVisible(query) && (item.kind !== 'program' || !!resultsOnly === (item.section !== 'execution'))"
         :review-core-site="reviewCoreSite"
+        :org-id="tab?.orgId"
+        :owner-active="ownerActive"
         :ai-available="aiAvailable"
         :sql-keyword-case="workspacePreferences.sqlKeywordCase"
         @ai="requestSqlAi"
@@ -4338,7 +4372,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       @close="triggerTablePicker = undefined"
     />
     <GoObjectActionDialog
-      v-if="programIntent && session"
+      v-if="programIntent && session && session.data_model !== 'document'"
       :key="JSON.stringify([session.id, programIntent])"
       ref="programEditor"
       :intent="programIntent"
@@ -4365,7 +4399,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       @close="dismissProgramPreview"
     />
     <GoSchemaEditor
-      v-if="schemaEdit && session"
+      v-if="schemaEdit && session && session.data_model !== 'document'"
       :key="schemaEdit.id"
       ref="schemaEditor"
       :session="session"

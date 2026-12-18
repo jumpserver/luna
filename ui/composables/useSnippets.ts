@@ -2,7 +2,7 @@ import type { CommandSnippetPayload } from "~/composables/useApiRequest";
 import type { SnippetVariableDefinition } from "~/utils/snippetVariables";
 import {
   createCommandSnippet,
-  deleteSqlSnippet as deleteCommandSnippet,
+  deleteCommandSnippet,
   getCommandSnippetVariableForm,
   updateCommandSnippet
 } from "~/composables/useApiRequest";
