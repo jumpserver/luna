@@ -5,7 +5,7 @@ import type { MongoQueryDraft, MongoQueryExecution, MongoQueryField } from "../m
 import type { MongoSource, MongoWrite } from "../mongo/mongoSource";
 import { portalTargetInjectionKey } from "@nuxt/ui/composables/usePortal";
 import { useElementBounding } from "@vueuse/core";
-import { computed, onBeforeUnmount, provide, reactive, ref, shallowRef, watch } from "vue";
+import { computed, onBeforeUnmount, provide, reactive, ref, shallowReactive, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import ChenWorkspaceModal from "~/chen/components/WorkspaceModal.vue";
 import { writeClipboardText } from "~/utils/clipboard";
@@ -272,11 +272,38 @@ async function saveDocument(change: MongoWrite, signal: AbortSignal) {
   }
 }
 const lifetime = new AbortController();
+async function refreshEditedDocument(row: number, doc: MongoDocument) {
+  const documents = page.value?.documents;
+  if (!documents || row < 0) return;
+  documents[row] = doc;
+  if (!props.active || !props.connected) return;
+
+  // Keep the row in place even if the edit changed a filter or sort field.
+  const result = await props.source
+    .find({
+      database: props.database,
+      collection: props.collection,
+      filter: JSON.stringify({ _id: { $eq: doc._id } }),
+      pageSize: 1,
+      signal: lifetime.signal
+    })
+    .catch(() => undefined);
+  if (lifetime.signal.aborted || documents !== page.value?.documents || documents[row] !== doc) return;
+  const refreshed = result?.documents[0];
+  if (!refreshed || !sameMongoId(doc._id!, refreshed._id!)) {
+    toast.add({ title: t("Chen.GoSavedRefreshFailed"), color: "warning" });
+    return;
+  }
+  documents[row] = refreshed;
+  toast.add({ title: t("Chen.Mongo.Saved"), color: "success" });
+}
 async function saved(doc?: MongoDocument) {
   if (lifetime.signal.aborted) return;
+  const existing = editingExisting.value;
+  const row = editingRow.value;
   cancelEdit();
-  // A single row can move across the skip/limit boundary or change the
-  // following cursor. Re-read the actual Applied window, never the draft.
+  if (doc && existing) return refreshEditedDocument(row, doc);
+  // Inserts and deletes can change the page size and the following cursor.
   clearDiscovery();
   page.value = undefined;
   editNotice.value = doc ? t("Chen.Mongo.Saved") : t("Chen.Mongo.Deleted");
@@ -356,7 +383,8 @@ async function load(remember = false, submitted = { ...applied.value }, afterWri
       return load(false, submitted, true);
     }
     applied.value = submitted;
-    page.value = result;
+    // A new array resets the document tree. Track row replacements without proxying BSON values.
+    page.value = { ...result, documents: shallowReactive(result.documents) };
     authorized.value = true;
     if (!metadata.value && !metadataRequest) void loadMetadata();
     observed.value = [...new Set([...inferFields(result.documents), ...observed.value])].slice(0, 100);
