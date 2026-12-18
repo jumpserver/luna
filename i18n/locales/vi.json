@@ -338,7 +338,12 @@
     "VariableOptionsHint": "Mỗi dòng một mục theo định dạng nhãn:giá trị",
     "VariableTips": "Văn bản trợ giúp",
     "VariableInvalid": "Biến script chưa đầy đủ",
-    "VariableInvalidHint": "Kiểm tra tên hiển thị, tên biến, trùng lặp và tùy chọn."
+    "VariableInvalidHint": "Kiểm tra tên hiển thị, tên biến, trùng lặp và tùy chọn.",
+    "TerminalVariablesTitle": "Điền biến: {name}",
+    "TerminalVariablesDescription": "Giá trị sẽ thay cho biến trước khi lệnh được gửi đến terminal.",
+    "TerminalUnavailable": "Terminal đang hoạt động hiện không nhận được dữ liệu nhập",
+    "InsertToTerminal": "Dán vào terminal đang hoạt động",
+    "RunInTerminal": "Chạy trong terminal đang hoạt động"
   },
   "RecentConnections": {
     "Empty": "Không có kết nối gần đây",
@@ -839,7 +844,16 @@
     "AIToolArguments": "Tham số",
     "AIToolResult": "Kết quả",
     "MoveVirtualKeyboard": "Di chuyển bàn phím ảo",
-    "AIApprovalModeUpdateFailed": "Không thể cập nhật chế độ phê duyệt"
+    "AIApprovalModeUpdateFailed": "Không thể cập nhật chế độ phê duyệt",
+    "Commands": "Lệnh",
+    "CommandsSnippets": "Tập lệnh",
+    "CommandsHistory": "Lịch sử",
+    "CommandsSearch": "Tìm lệnh",
+    "CommandsSnippetsEmpty": "Không có tập lệnh cho terminal này",
+    "CommandsHistoryEmpty": "Chưa có lệnh nào được ghi trên tài sản này",
+    "CommandsInsert": "Dán vào dòng lệnh",
+    "CommandsRun": "Chạy",
+    "CommandsBroadcast": "Lệnh này sẽ được gửi đến {count} thiết bị đầu cuối."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Kết nối SFTP từ xa",

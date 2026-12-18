@@ -340,22 +340,28 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       if (tabId) {
         sessionReady = true;
         hostAdapter.markSessionConnected(tabId);
+        const canSend = (data: string, paste: boolean) =>
+          socketRef.value === socket &&
+          Boolean(terminalRef.value) &&
+          isSocketOpen(socket) &&
+          !terminalInputLocked() &&
+          !terminalAiBusy() &&
+          !zmodem.isActiveSession() &&
+          (!paste || validateClipboardText("paste", data));
         registerKokoTerminalSession(tabId, {
           socket,
           terminalId: id,
-          terminal: terminalRef.value || undefined
+          terminal: terminalRef.value || undefined,
+          pasteCommand: (text) => {
+            if (!canSend(text, true)) return false;
+            commandSuggestions.invalidate();
+            terminalRef.value!.paste(text);
+            return true;
+          }
         });
         registerKokoTerminalDataSender(tabId, sendExternalTerminalData);
         registerKokoBroadcastEndpoint(tabId, {
-          canSend: (data, paste) =>
-            unref(sessionCtxRef)?.terminalProfile?.protocol === "ssh" &&
-            socketRef.value === socket &&
-            Boolean(terminalRef.value) &&
-            isSocketOpen(socket) &&
-            !terminalInputLocked() &&
-            !terminalAiBusy() &&
-            !zmodem.isActiveSession() &&
-            (!paste || validateClipboardText("paste", data)),
+          canSend: (data, paste) => unref(sessionCtxRef)?.terminalProfile?.protocol === "ssh" && canSend(data, paste),
           send: (data, paste) => {
             commandSuggestions.invalidate();
             if (paste) terminalRef.value!.paste(data);

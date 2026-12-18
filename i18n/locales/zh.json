@@ -338,7 +338,12 @@
     "VariableOptionsHint": "每行一项，格式为显示内容:值",
     "VariableTips": "提示",
     "VariableInvalid": "脚本变量不完整",
-    "VariableInvalidHint": "请检查显示名称、变量名、重复项和选择项配置。"
+    "VariableInvalidHint": "请检查显示名称、变量名、重复项和选择项配置。",
+    "TerminalVariablesTitle": "填写变量：{name}",
+    "TerminalVariablesDescription": "发送到终端前，变量会替换为填写的值。",
+    "TerminalUnavailable": "当前终端暂时无法输入",
+    "InsertToTerminal": "粘贴到当前终端",
+    "RunInTerminal": "在当前终端执行"
   },
   "RecentConnections": {
     "Empty": "暂无最近连接",
@@ -839,7 +844,16 @@
     "BatchCommandSendResultDesc": "已发送 {sent}/{total} 个终端，未发送 {failed} 个",
     "BatchPanelClose": "关闭批量命令面板",
     "MoveVirtualKeyboard": "移动虚拟键盘",
-    "AIApprovalModeUpdateFailed": "更新审批模式失败"
+    "AIApprovalModeUpdateFailed": "更新审批模式失败",
+    "Commands": "命令",
+    "CommandsSnippets": "脚本库",
+    "CommandsHistory": "历史",
+    "CommandsSearch": "搜索命令",
+    "CommandsSnippetsEmpty": "没有适用于此终端的脚本",
+    "CommandsHistoryEmpty": "此资产还没有记录的命令",
+    "CommandsInsert": "粘贴到命令行",
+    "CommandsRun": "执行",
+    "CommandsBroadcast": "此命令将发送到 {count} 个终端。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "连接远程 SFTP",

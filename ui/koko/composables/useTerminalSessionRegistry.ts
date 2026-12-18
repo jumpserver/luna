@@ -1,11 +1,13 @@
 import type { Terminal } from "@xterm/xterm";
 import { FORMATTER_MESSAGE_TYPE } from "@jumpserver/connectors-core";
 import { isKokoTerminalAiInputLocked } from "#koko/composables/terminal/useTerminalAiSessions";
+import { dispatchKokoBroadcastInput } from "#koko/composables/terminal/useTerminalBroadcast";
 import { formatMessage } from "#koko/utils/terminalUtils";
 
 interface TerminalSession {
   socket: WebSocket;
   terminalId: string;
+  pasteCommand?: (text: string) => boolean;
   terminal?: Terminal;
 }
 
@@ -211,6 +213,23 @@ export function sendKokoTerminalData(tabId: string, data: string) {
   if (!localShellSession) return false;
 
   localShellSession.send(data);
+  return true;
+}
+
+/**
+ * Writes a command to a terminal pane as a paste, then presses Enter when `run` is set. Input broadcast from the
+ * pane reaches every pane of the group.
+ */
+export function writeKokoTerminalCommand(tabId: string, text: string, run = false) {
+  const command = text.replace(/\r?\n$/, "");
+  if (!command.trim() || isKokoTerminalAiInputLocked(tabId)) return false;
+  const pasted = dispatchKokoBroadcastInput(tabId, command, true);
+  if (pasted === "blocked" || (pasted === "inactive" && !sessions.get(tabId)?.pasteCommand?.(command))) return false;
+  if (run) {
+    const entered = dispatchKokoBroadcastInput(tabId, "\r");
+    if (entered === "blocked" || (entered === "inactive" && !sendKokoTerminalData(tabId, "\r"))) return false;
+  }
+  focusKokoTerminal(tabId);
   return true;
 }
 

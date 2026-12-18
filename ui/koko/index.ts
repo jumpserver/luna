@@ -15,7 +15,8 @@ export {
   sendKokoTerminalDataToMany,
   sendLocalShellTerminalData,
   subscribeKokoTerminalCursorAnchor,
-  subscribeKokoTerminalUserInput
+  subscribeKokoTerminalUserInput,
+  writeKokoTerminalCommand
 } from "./composables/useTerminalSessionRegistry";
 export type { LocalShellTerminalSnapshot, TerminalCursorAnchor } from "./composables/useTerminalSessionRegistry";
 export {
