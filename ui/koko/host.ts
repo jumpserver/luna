@@ -1,4 +1,5 @@
 import type { CompletionSources } from "~/shared/terminalCompletion";
+import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { Extension } from "@codemirror/state";
 import type { ITheme } from "@xterm/xterm";
 import type { Component, InjectionKey, Ref } from "vue";
@@ -249,6 +250,7 @@ export interface KokoHostAdapter {
   splitSession: (tabId: string, direction: "horizontal" | "vertical") => void;
   localFiles: KokoLocalFilesAdapter;
   terminalCommandSuggestions?: KokoTerminalCommandSuggestionsAdapter;
+  terminalHighlightRules?: () => readonly TerminalHighlightRule[];
   sftp: KokoSftpHostAdapter;
   theme: KokoThemeAdapter;
 }

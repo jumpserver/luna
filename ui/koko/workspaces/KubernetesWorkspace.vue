@@ -33,6 +33,7 @@ import {
   resolveClipboardAccess,
   validateClipboardText as validateClipboardAccess
 } from "#koko/utils/clipboardAcl";
+import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { applyXtermTheme, appTerminalTheme, syncXtermBackground } from "#koko/utils/terminalTheme";
 import BaseWorkspaceShell from "#koko/workspaces/BaseWorkspaceShell.vue";
 import { useBaseWorkspaceSession } from "#koko/workspaces/useBaseWorkspaceSession";
@@ -103,7 +104,10 @@ const terminalTabs = ref<TerminalTab[]>([]);
 const activeTabId = ref("");
 const globalTerminalId = ref("");
 
-const terminals = new Map<string, { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void }>();
+const terminals = new Map<
+  string,
+  { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void; stopHighlights: () => void }
+>();
 const defaultClipboardAccess = shallowRef(createUnrestrictedClipboardAccess());
 const sessionClipboardAccess = new Map<string, ClipboardAccess>();
 let themeObserver: MutationObserver | null = null;
@@ -435,7 +439,8 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
     terminalSocket.sendTerminalData(globalTerminalId.value, tabItem.id, target, data);
   };
   const cleanupClipboard = installClipboardControls(el, terminal, tabItem.id, sendInput);
-  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard });
+  const stopHighlights = watchTerminalHighlights(terminal, () => hostAdapter.terminalHighlightRules?.() ?? []);
+  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard, stopHighlights });
   syncActiveTerminalSession();
 
   terminal.onData(sendInput);
@@ -510,6 +515,7 @@ function closeTab(tabItem: TerminalTab) {
     terminalSocket.closeTerminal(globalTerminalId.value, tabItem.id);
   }
   terminals.get(tabItem.id)?.cleanupClipboard();
+  terminals.get(tabItem.id)?.stopHighlights();
   terminals.get(tabItem.id)?.terminal.dispose();
   terminals.delete(tabItem.id);
   sessionClipboardAccess.delete(tabItem.id);
@@ -664,8 +670,9 @@ onUnmounted(() => {
   stopMcpMessageListener();
   stopMessageListener();
   for (const tabItem of terminalTabs.value) unregisterKokoTerminalAiSession(tabItem.id);
-  for (const { terminal, cleanupClipboard } of terminals.values()) {
+  for (const { terminal, cleanupClipboard, stopHighlights } of terminals.values()) {
     cleanupClipboard();
+    stopHighlights();
     terminal.dispose();
   }
   terminals.clear();

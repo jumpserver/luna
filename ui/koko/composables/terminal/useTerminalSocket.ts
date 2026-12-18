@@ -55,6 +55,7 @@ import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
 import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { watchTerminalRenderer } from "#koko/utils/terminalRenderer";
 import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme } from "#koko/utils/terminalTheme";
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
@@ -79,6 +80,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
   let stopRendererWatch: (() => void) | undefined;
+  let stopHighlights: (() => void) | undefined;
   const toast = useToast();
   const zmodem = useKokoZmodem();
   const transport = useKokoTerminalTransport();
@@ -561,6 +563,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       if (terminalRef.value) {
         syncXtermBackground(terminalRef.value);
         stopRendererWatch = watchTerminalRenderer(terminalRef.value, isMobile, fitToContainer);
+        stopHighlights = watchTerminalHighlights(terminalRef.value, () => hostAdapter.terminalHighlightRules?.() ?? []);
       }
     });
   });
@@ -587,6 +590,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     transport.close();
     sentryRef.value = null;
     stopRendererWatch?.();
+    stopHighlights?.();
     try {
       terminalRef.value?.dispose();
     } catch (error) {

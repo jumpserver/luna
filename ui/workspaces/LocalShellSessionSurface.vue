@@ -11,7 +11,8 @@ import {
   KeyboardKey,
   registerLocalShellTerminalSession,
   syncXtermBackground,
-  unregisterLocalShellTerminalSession
+  unregisterLocalShellTerminalSession,
+  watchTerminalHighlights
 } from "#koko";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { desktopLocalShell } from "~/shared/desktop/bridge";
@@ -19,7 +20,7 @@ import { desktopLocalShell } from "~/shared/desktop/bridge";
 const props = defineProps<{ tab: WorkspaceSessionTab }>();
 const { markSessionConnected, markSessionDisconnected, markSessionFailed } = useWorkspaceTabs();
 const { t } = useI18n();
-const { codeFontSize, terminalThemePreset } = useSettingManager();
+const { codeFontSize, terminalHighlightRules, terminalThemePreset } = useSettingManager();
 const terminalConfig = getDefaultTerminalConfig();
 const containerRef = shallowRef<HTMLElement | null>(null);
 const terminal = shallowRef<Terminal | null>(null);
@@ -64,6 +65,7 @@ async function start() {
   instance.open(containerRef.value);
   syncXtermBackground(instance);
   terminal.value = instance;
+  unlisteners.push(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
   fitTerminal();
 
   unlisteners.push(
