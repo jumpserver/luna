@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   compileTerminalHighlightPattern,
   compileTerminalHighlightRules,
+  createTerminalHighlightRule,
   findTerminalHighlightSpans,
   normalizeTerminalHighlightRules
 } from "./terminalHighlights";
@@ -33,6 +34,13 @@ describe("terminal highlight rules", () => {
       rule({ id: "b", pattern: "WARN", enabled: false, caseSensitive: true, foreground: null, background: "#112233" })
     ]);
     expect(normalizeTerminalHighlightRules({ id: "a" })).toEqual([]);
+  });
+
+  it("creates enabled rules with distinct ids", () => {
+    const [first, second] = [createTerminalHighlightRule(), createTerminalHighlightRule("#22c55e")];
+    expect(first.id).toMatch(/^[0-9a-f]{16}$/);
+    expect(second.id).not.toBe(first.id);
+    expect(second).toMatchObject({ pattern: "", enabled: true, foreground: "#22c55e", background: null });
   });
 
   it("escapes plain text and reports invalid regular expressions", () => {

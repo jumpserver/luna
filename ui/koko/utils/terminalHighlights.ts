@@ -3,6 +3,11 @@ import type { IBufferCell, IDecoration, IDisposable, IMarker, Terminal } from "@
 import { watch } from "vue";
 import { compileTerminalHighlightRules, findTerminalHighlightSpans } from "~/shared/terminalHighlights";
 
+interface RowRange {
+  from: number;
+  to: number;
+}
+
 interface CellRef {
   row: number;
   col: number;
@@ -46,7 +51,7 @@ export class TerminalHighlighter {
   private pending = false;
   private cell: IBufferCell | undefined;
   private readonly disposables: IDisposable[] = [];
-  private visibilityObserver: IntersectionObserver | null = null;
+  private readonly visibilityObserver: IntersectionObserver | null = null;
 
   constructor(
     private readonly terminal: Terminal,
@@ -133,52 +138,58 @@ export class TerminalHighlighter {
     this.full = false;
     if (this.rules.length === 0) return;
 
-    const rows = this.terminal.rows;
-    const last = Math.min(buffer.baseY + rows - 1, buffer.length - 1);
     const pageStart = buffer.type === "alternate" ? buffer.baseY : this.logicalStart(buffer.baseY);
-    // Scrollback kept decorated: from one screen above the viewport to one screen below it, up to the active page.
-    let from = 0;
-    let to = -1;
-    if (buffer.type === "normal" && pageStart > 0) {
-      from = this.logicalStart(Math.max(0, buffer.viewportY - rows));
-      to = this.logicalEnd(Math.min(pageStart - 1, buffer.viewportY + 2 * rows - 1), pageStart);
-    }
-
-    // xterm disposes decorations of trimmed rows itself; lines outside the window are released here.
-    const kept: DecoratedLine[] = [];
-    for (const line of this.lines) {
-      const y = line.marker.line;
-      if (line.marker.isDisposed || y < 0) this.disposeLine(line);
-      else if (y >= pageStart || (y >= from && y <= to)) kept.push(line);
-      else this.disposeLine(line);
-    }
-    this.lines = kept;
-    const byStart = new Map<number, DecoratedLine>();
-    for (const line of this.lines) byStart.set(line.marker.line, line);
-
-    this.refreshRange(pageStart, last, byStart);
-
-    if (to < from) {
-      this.resetScanned();
-    } else {
-      const scannedFrom = this.alive(this.scannedFrom);
-      const scannedTo = this.alive(this.scannedTo);
-      if (scannedFrom === null || scannedTo === null || scannedTo < from || scannedFrom > to) {
-        this.refreshRange(from, to, byStart);
-      } else {
-        if (from < scannedFrom) this.refreshRange(from, scannedFrom - 1, byStart);
-        if (to > scannedTo) this.refreshRange(scannedTo + 1, to, byStart);
-        const previousTop = this.alive(this.pageTop);
-        if (previousTop !== null && previousTop < pageStart) {
-          this.refreshRange(Math.max(from, previousTop), Math.min(to, pageStart - 1), byStart);
-        }
-      }
-      this.resetScanned();
-      this.scannedFrom = this.marker(from) ?? null;
-      this.scannedTo = this.marker(to) ?? null;
-    }
+    const scrollback = this.scrollbackRange(pageStart);
+    const byStart = this.keepLines(pageStart, scrollback);
+    this.refreshRange(pageStart, Math.min(buffer.baseY + this.terminal.rows - 1, buffer.length - 1), byStart);
+    this.refreshScrollback(scrollback, pageStart, byStart);
     this.pageTop?.dispose();
     this.pageTop = buffer.type === "normal" ? (this.marker(pageStart) ?? null) : null;
+  }
+
+  /** Scrollback kept decorated: from one screen above the viewport to one screen below it, up to the active page. */
+  private scrollbackRange(pageStart: number): RowRange | null {
+    const buffer = this.terminal.buffer.active;
+    const rows = this.terminal.rows;
+    if (buffer.type !== "normal" || pageStart === 0) return null;
+    const from = this.logicalStart(Math.max(0, buffer.viewportY - rows));
+    const to = this.logicalEnd(Math.min(pageStart - 1, buffer.viewportY + 2 * rows - 1), pageStart);
+    return to < from ? null : { from, to };
+  }
+
+  /** Releases lines outside the active page and the scrollback range; xterm disposes trimmed rows itself. */
+  private keepLines(pageStart: number, scrollback: RowRange | null) {
+    const byStart = new Map<number, DecoratedLine>();
+    this.lines = this.lines.filter((line) => {
+      const y = line.marker.line;
+      const inScrollback = scrollback !== null && y >= scrollback.from && y <= scrollback.to;
+      const keep = !line.marker.isDisposed && y >= 0 && (y >= pageStart || inScrollback);
+      if (keep) byStart.set(y, line);
+      else this.disposeLine(line);
+      return keep;
+    });
+    return byStart;
+  }
+
+  /** Scans scrollback rows not scanned yet, and rows that left the active page since the previous scan. */
+  private refreshScrollback(scrollback: RowRange | null, pageStart: number, byStart: Map<number, DecoratedLine>) {
+    const scannedFrom = this.alive(this.scannedFrom);
+    const scannedTo = this.alive(this.scannedTo);
+    this.resetScanned();
+    if (!scrollback) return;
+    const { from, to } = scrollback;
+    if (scannedFrom === null || scannedTo === null || scannedTo < from || scannedFrom > to) {
+      this.refreshRange(from, to, byStart);
+    } else {
+      if (from < scannedFrom) this.refreshRange(from, scannedFrom - 1, byStart);
+      if (to > scannedTo) this.refreshRange(scannedTo + 1, to, byStart);
+      const previousTop = this.alive(this.pageTop);
+      if (previousTop !== null && previousTop < pageStart) {
+        this.refreshRange(Math.max(from, previousTop), Math.min(to, pageStart - 1), byStart);
+      }
+    }
+    this.scannedFrom = this.marker(from) ?? null;
+    this.scannedTo = this.marker(to) ?? null;
   }
 
   private alive(marker: IMarker | null) {
@@ -213,9 +224,9 @@ export class TerminalHighlighter {
 
   private refreshLogicalLine(rows: number[], byStart: Map<number, DecoratedLine>) {
     const buffer = this.terminal.buffer.active;
-    let text = "";
-    for (let i = 0; i < rows.length; i++)
-      text += buffer.getLine(rows[i]!)?.translateToString(i === rows.length - 1) ?? "";
+    const text = rows
+      .map((row, index) => buffer.getLine(row)?.translateToString(index === rows.length - 1) ?? "")
+      .join("");
     const existing = byStart.get(rows[0]!);
     if (existing?.text === text) return;
     if (existing) {
@@ -260,7 +271,8 @@ export class TerminalHighlighter {
         if (width === 0) continue;
         const chars = cell.getChars() || " ";
         text += chars;
-        for (let i = 0; i < chars.length; i++) cells.push({ row, col, width });
+        // One entry per UTF-16 unit, so match indexes map to cells.
+        for (let unit = chars.length; unit > 0; unit--) cells.push({ row, col, width });
       }
     }
     return { text, cells };

@@ -26,8 +26,14 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const normalizeColor = (value: unknown) =>
   typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : null;
 
+// getRandomValues also works on plain HTTP, where randomUUID is unavailable.
+const createRuleId = () => {
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
+
 export const createTerminalHighlightRule = (foreground = "#ef4444"): TerminalHighlightRule => ({
-  id: globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  id: createRuleId(),
   pattern: "",
   regex: false,
   caseSensitive: false,
@@ -61,7 +67,7 @@ export function compileTerminalHighlightPattern(
   rule: Pick<TerminalHighlightRule, "pattern" | "regex" | "caseSensitive">
 ) {
   if (!rule.pattern) return null;
-  const source = rule.regex ? rule.pattern : rule.pattern.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const source = rule.regex ? rule.pattern : rule.pattern.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
   try {
     return new RegExp(source, rule.caseSensitive ? "g" : "gi");
   } catch {
