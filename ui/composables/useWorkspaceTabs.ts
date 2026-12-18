@@ -192,6 +192,7 @@ let tabSequence = 0;
 let paneSequence = 0;
 let sessionDisposer: ((id: string) => void | Promise<void>) | null = null;
 export interface WorkspaceCloseReview {
+  finalize?: () => Promise<boolean>;
   messages: string[];
   current: () => boolean;
 }
@@ -788,11 +789,11 @@ export const useWorkspaceTabs = () => {
     return true;
   }
 
-  async function canCloseTabs(targets: WorkspaceSessionTab[]) {
+  async function closeReviewedTabs(targets: WorkspaceSessionTab[], remove: () => boolean) {
     const panes = targets.flatMap((tab) =>
       tab.panes.map((pane) => ({ tab, pane, guard: sessionCloseGuards.get(pane.id) }))
     );
-    if (panes.length === 1) return canCloseWorkspaceSession(panes[0]!.pane.id);
+    if (panes.length === 1) return (await canCloseWorkspaceSession(panes[0]!.pane.id)) && remove();
     if (workspaceCloseSummary.value) return false;
     // Connectors with an interactive-only guard keep their existing close checks.
     for (const { pane, guard } of panes) {
@@ -833,14 +834,20 @@ export const useWorkspaceTabs = () => {
       });
       if (!accepted) return false;
     }
-    return (
+    const current = () => (
       targets.every((tab) => tabs.value.includes(tab)) &&
       targets.reduce((count, tab) => count + tab.panes.length, 0) === panes.length &&
       panes.every(
-        ({ tab, pane, guard }, i) =>
-          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard && (!reviews[i] || reviews[i].current())
-      )
+        ({ tab, pane, guard }) =>
+          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard
+      ) &&
+      reviews.every(review => !review || review.current())
     );
+    if (!current()) return false;
+    for (const review of reviews) {
+      if (review && review.finalize && (!(await review.finalize()) || !current())) return false;
+    }
+    return remove();
   }
 
   async function closeSession(id: string, assertCurrent: () => void = () => {}) {
@@ -852,15 +859,16 @@ export const useWorkspaceTabs = () => {
     const tab = tabs.value[index]!;
     if (aiTaskTabCloseConfirm && !(await aiTaskTabCloseConfirm([tab.id]))) return false;
     const originalPanes = [...tab.panes];
-    if (!(await canCloseTabs([tab]))) return false;
-    assertCurrent();
-    if (
-      tabs.value.find((item) => item.id === id) !== tab ||
-      tab.panes.length !== originalPanes.length ||
-      tab.panes.some((pane, index) => pane !== originalPanes[index])
-    )
-      return false;
-    return removeSession(tab);
+    return closeReviewedTabs([tab], () => {
+      assertCurrent();
+      if (
+        tabs.value.find((item) => item.id === id) !== tab ||
+        tab.panes.length !== originalPanes.length ||
+        tab.panes.some((pane, index) => pane !== originalPanes[index])
+      )
+        return false;
+      return removeSession(tab);
+    });
   }
 
   async function closePane(paneId: string, assertCurrent: () => void = () => {}) {
@@ -895,9 +903,10 @@ export const useWorkspaceTabs = () => {
   const closeTabs = async (targets: WorkspaceSessionTab[]) => {
     if (aiTaskTabCloseConfirm && targets.length && !(await aiTaskTabCloseConfirm(targets.map((tab) => tab.id))))
       return false;
-    if (!(await canCloseTabs(targets))) return false;
-    for (const tab of targets) removeSession(tab);
-    return true;
+    return closeReviewedTabs(targets, () => {
+      for (const tab of targets) removeSession(tab);
+      return true;
+    });
   };
 
   const closeAllSessions = async (options?: { force?: boolean }) => {

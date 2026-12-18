@@ -25,6 +25,7 @@ function databaseErrorCode(code: string): string | undefined {
     ],
     database_missing_table: ["42P01", "MYSQL_1146", "OCEANBASE_1146", "MSSQL_208", "ORA_00942", "CLICKHOUSE_60"],
     database_missing_column: ["42703", "MYSQL_1054", "OCEANBASE_1054", "MSSQL_207", "ORA_00904", "CLICKHOUSE_47"],
+    database_dependent_objects: ["2BP01"],
     database_duplicate: ["23505", "MYSQL_1062", "OCEANBASE_1062", "MSSQL_2601", "MSSQL_2627", "ORA_00001"],
     database_constraint: [
       "23502",
@@ -79,6 +80,7 @@ export function chenErrorText(cause: unknown, t: Translate, fallback = "unexpect
       ? (cause as { code?: unknown; message?: unknown; reason?: unknown; status?: unknown })
       : {};
   const code = typeof value.code === "string" ? value.code : "";
+  if (code === "catalog_operation_unsupported" || code === "catalog_unsupported") return t("Chen.ProgramUnsupported");
   const raw = typeof cause === "string" ? cause : (value.message ?? value.reason);
   const message = typeof raw === "string" ? raw.trim() : "";
   const translate = (key: string, values?: Record<string, string | number>) => t(`Chen.Errors.${key}`, values);

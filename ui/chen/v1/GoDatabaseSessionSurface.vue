@@ -1,7 +1,18 @@
 <script setup lang="ts">
 import type {
   GoBrowseRequest,
-  GoCatalogObject,
+  GoCatalogRelation,
+  GoCatalogEntry,
+  GoCatalogCapabilities,
+  GoProgramIdentity,
+  GoProgramSummary,
+  GoProgramRef,
+  GoProgramIntent,
+  GoProgramDraft,
+  GoProgramDefinition,
+  GoProgramDetail,
+  GoProgramPlan,
+  GoProgramRequest,
   GoConsole,
   GoEditPlan,
   GoEvent,
@@ -12,13 +23,18 @@ import type {
   GoSession,
   GoTransactionRequest
 } from "./api";
+import type { ProgramInvokeDraft, ProgramBottomPanel } from "./programInvocation";
+import { isMySQLRoutine, isPostgresRoutine, newProgramActionLabel, readProgramMetadata, supportsMySQLRoutineEditor } from "./programActions";
+import { programInvocationSignature } from "./programInvocation";
 import type { GoSqlEditorSnapshot } from "./sqlAi";
 import type {
   ChenWorkspaceTab,
+  CloseReceipt,
   ExportTaskAction,
   GoResultLoadingSettings,
   ObjectWorkspaceSection,
   ObjectWorkspaceTab,
+  ProgramWorkspaceTab,
   QueryContext,
   QueryWorkspaceTab
 } from "./workspace";
@@ -30,7 +46,7 @@ import type {
 } from "~/chen/composables/useChenSqlAiSessions";
 import type { ChenLogConsoleEntry } from "~/chen/types";
 import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
-import { useElementSize, useIntervalFn, useLocalStorage } from "@vueuse/core";
+import { createReusableTemplate, useElementSize, useIntervalFn, useLocalStorage } from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -63,22 +79,31 @@ import { ChenGoError, createChenGoApi, executionActive, executionCanCancel } fro
 import { acceptEditExecution, createEditDraft, editDirty } from "./dataEditing";
 import { readChenEvents } from "./events";
 import { downloadGoExportFile } from "./exportDownload";
+import { sameProgramRef } from "./catalogIdentity";
 import GoCatalogTree from "./GoCatalogTree.vue";
+import GoProgramPane from "./GoProgramPane.vue";
+import GoTriggerTablePicker from "./GoTriggerTablePicker.vue";
 import GoObjectPane from "./GoObjectPane.vue";
 import GoOverviewPane from "./GoOverviewPane.vue";
 import GoQueryPane from "./GoQueryPane.vue";
+import GoConnectionHistory from "./GoConnectionHistory.vue";
+import GoObjectActionDialog from "./GoObjectActionDialog.vue";
 import GoSchemaEditor from "./GoSchemaEditor.vue";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 import { usePaneResize } from "./usePaneResize";
 import {
+  archiveConnection,
   acceptQueryExecution,
+  appendResultRows,
   closeQueryPlan,
   closeQuerySession,
   closeWarnings,
+  committedObjectChange,
   createQueryTab,
   exportActive,
   exportNeedsSync,
+  finishResultTransaction,
   hasMoreResultRows,
   interruptQueryPlans,
   isQueryWorkspaceTab,
@@ -89,6 +114,13 @@ import {
   objectWorkspaceKey,
   openQueryPlan,
   reconcileExport,
+  programDirty,
+  programEditorLocked,
+  mysqlRoutineTemplate,
+  mysqlTriggerTemplate,
+  postgresRoutineTemplate,
+  postgresTriggerTemplate,
+  recoverableObjectDraft,
   resultLoadingLocked,
   reviewSubmission,
   tabContext,
@@ -99,13 +131,38 @@ import {
   workspaceQuery
 } from "./workspace";
 
+import type { DraftLocation } from "./definitionPosition";
+import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } from "./programRunRecord";
+
 const props = defineProps<{ tab?: WorkspaceSessionTab; selector?: string }>();
 const { t } = useI18n();
 const toast = useToast();
 const loadingPreferences = useResultLoadingPreferences();
 const workspacePreferences = useChenWorkspacePreferences();
 // Session-scoped metadata and logs never persist credentials, SQL, or object names to disk.
-const recentObjects = ref<GoCatalogObject[]>([]);
+const recentObjects = ref<GoCatalogEntry[]>([]);
+const programIntent = ref<GoProgramIntent | null>(null);
+interface SubmittedProgram {
+  consoleId: string;
+  planId: string;
+  createdRef?: GoProgramRef;
+  draftAtSubmit: string;
+  submitted: string;
+  rollbackBaseline?: GoProgramDefinition | null;
+}
+const submittedPrograms = new WeakMap<ProgramWorkspaceTab, SubmittedProgram>();
+interface ProgramSaveFollowup {
+  tab: ProgramWorkspaceTab;
+  planId?: string;
+  resolve: (success: boolean) => void;
+}
+let saveFollowup: ProgramSaveFollowup | undefined;
+let closeResolver: ((value: boolean) => void) | undefined;
+const programRevision = ref(0);
+const catalogCapabilities = ref(new Map<string, GoCatalogCapabilities>());
+function supportsTriggers(database: string) {
+  return catalogCapabilities.value.get(database)?.collections.trigger?.actions.includes("inspect") ?? false;
+}
 const logs = ref<ChenLogConsoleEntry[]>([]);
 const logsOpen = ref(false);
 const unreadLogErrors = ref(0);
@@ -121,10 +178,32 @@ watch(logsOpen, (open) => {
   if (open) unreadLogErrors.value = 0;
 });
 function objectTitle(tab: ChenWorkspaceTab) {
+  if (tab.kind === "program") {
+    const peers = tabs.value.filter((item): item is ProgramWorkspaceTab =>
+      item.kind === "program" && item.id !== tab.id && item.title === tab.title
+    );
+    if (!peers.length) return tab.title;
+    const ref = tab.object.ref;
+    const inSchema = peers.filter((item) => item.object.ref.schema === ref.schema);
+    if (!inSchema.length) return [ref.schema, tab.title].filter(Boolean).join(".");
+    const inDatabase = inSchema.filter((item) => item.object.ref.database === ref.database);
+    const scope = [ref.database === ref.schema ? "" : ref.database, ref.schema, tab.title].filter(Boolean).join(".");
+    if (!inDatabase.length) return scope;
+    if (tab.createState === "draft" && inDatabase.some((item) => item.createState === "draft"))
+      return `${scope} · ${tab.id.slice(0, 8)}`;
+    if (inDatabase.every((item) => item.object.ref.kind !== ref.kind))
+      return `${scope} · ${t(`Chen.ProgramKind.${ref.kind}`)}`;
+    return `${scope} · ${tab.sessionId}`;
+  }
   if (tab.kind !== "object" || tab.title !== tab.object.name) return tab.title;
   return workspacePreferences.value.tabTitleFormat === "table-schema" && tab.object.schema
     ? `${tab.object.name}.${tab.object.schema}`
     : tab.title;
+}
+function queryTarget(query: QueryWorkspaceTab, owner?: ProgramWorkspaceTab) {
+  const { database, schema } = query.context;
+  return [database === schema ? "" : database, schema || database, owner?.object.ref.table,
+    owner?.object.signature || owner?.object.ref.name].filter(Boolean).join(".");
 }
 function newQueryTab(...args: Parameters<typeof createQueryTab>) {
   const query = createQueryTab(...args);
@@ -151,10 +230,12 @@ const credential = computed(() => {
 });
 interface SessionConnection {
   identity: string;
+  assetKey: string;
   credential: string;
   api: ReturnType<typeof createChenGoApi>;
   controller: AbortController;
   session: GoSession | null;
+  previous?: Pick<GoSession, "asset" | "account" | "dialect">;
   connecting?: Promise<void>;
 }
 let api = createChenGoApi(endpoint.value, fetch, { mode: single ? "single" : "managed" });
@@ -168,6 +249,7 @@ const defaultContext = ref<QueryContext>({ database: "", schema: "" });
 const error = ref("");
 const busy = ref(true);
 const authenticationUnknown = ref(false);
+const sessionCapacityReached = ref(false);
 const eventConnected = ref(false);
 const drawer = ref(false);
 const workspaceBody = useTemplateRef<HTMLElement>("workspaceBody");
@@ -207,6 +289,11 @@ interface QueryPaneHandle {
   replaceDocument: (sql: string) => boolean;
 }
 const queryPanes = new Map<string, QueryPaneHandle>();
+const definitionPanes = new Map<string, { focusDefinition: (location?: DraftLocation) => void }>();
+function setDefinitionPane(id: string, pane: unknown) {
+  if (pane) definitionPanes.set(id, pane as { focusDefinition: (location?: DraftLocation) => void });
+  else definitionPanes.delete(id);
+}
 const tabStrip = ref<HTMLElement>();
 const queries = computed(() => workspaceQueries(tabs.value));
 const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeId.value));
@@ -227,14 +314,17 @@ const tabDefinitions = computed(() =>
   tabs.value.map((tab) => ({
     id: tab.id,
     label: objectTitle(tab),
+    dirty: tab.kind === "program" && programDirty(tab),
     icon:
       tab.kind === "overview"
         ? "i-lucide-list-tree"
-        : tab.kind === "object"
-          ? "i-lucide-table-properties"
-          : tab.kind === "console"
-            ? "i-lucide-square-terminal"
-            : "i-lucide-terminal-square",
+        : tab.kind === "program"
+          ? "i-lucide-braces"
+          : tab.kind === "object"
+            ? "i-lucide-table-properties"
+            : tab.kind === "console"
+              ? "i-lucide-square-terminal"
+              : "i-lucide-terminal-square",
     title: objectTitle(tab)
   }))
 );
@@ -274,7 +364,7 @@ let aiGeneration = 0;
 function sqlAiContext(): ChenSqlEditorContext | null {
   const active = activeTab.value;
   if (!props.tab || !sessionReady.value || !session.value) return null;
-  if (active?.kind === "preview") return null;
+  if (active?.kind === "preview" || active?.kind === "program") return null;
   const query = active ? workspaceQuery(active) : null;
   const editor = active && (active.kind === "query" || active.kind === "console");
   const catalogTable = active?.kind === "object" && getChenSqlAiSession(props.tab.id)?.supportsSelectedTable;
@@ -428,6 +518,7 @@ function setQueryPane(id: string, value: unknown) {
 function selectTab(tab: ChenWorkspaceTab) {
   activeId.value = tab.id;
   if (tab.kind === "object" && tab.section === "data") void enterObjectData(tab);
+  if (tab.kind === "program" && tab.ownsConsole && !tab.data.console) void ensureProgramConsole(tab);
 }
 function insertName(text: string) {
   if (!session.value?.permissions.can_paste || !insertTarget.value) return;
@@ -530,6 +621,7 @@ async function loadRows(
   try {
     const settings = query.pendingLoading || query.loadingSettings;
     const limit = settings.batchSize;
+    const transactionRevision = query.console?.transaction?.revision;
     let page = await api.rows(id, offset, limit);
     const replacesSource =
       execution.id === query.execution?.id &&
@@ -582,11 +674,11 @@ async function loadRows(
           page_size: page.browse.page_size
         };
       }
+      if (page.cursor_source && query.console?.transaction?.revision !== transactionRevision) delete page.cursor_source;
       if (append) {
-        const previous = query.rows;
-        if (!previous || previous.id !== page.id || previous.offset !== 0 || previous.rows.length !== page.offset)
-          return;
-        query.rows = { ...page, offset: 0, rows: [...previous.rows, ...page.rows] };
+        const merged = appendResultRows(query.rows, page);
+        if (!merged) return;
+        query.rows = merged;
       } else query.rows = page;
       if (query.pendingLoading) {
         query.loadingSettings = { ...query.pendingLoading };
@@ -624,7 +716,7 @@ async function loadRows(
           query.edit.status = previousEdit.status;
           query.edit.saveError = previousEdit.saveError;
           if (previousEdit.transactionStale && (query.console?.transaction?.revision ?? 0) > (resultRevision ?? -1)) {
-            query.edit.transactionStale = true;
+            query.edit.transactionStale = previousEdit.transactionStale;
             query.edit.refreshRequired = true;
           }
           const currentOffset = page.browse?.supported
@@ -750,8 +842,10 @@ function recordSavedRefreshError(query: QueryWorkspaceTab, message: string) {
   if (query.edit.refreshRequired && (query.edit.status === "committed" || query.edit.status === "staged"))
     query.edit.refreshError = message;
 }
-function acceptExecution(query: QueryWorkspaceTab, value: GoExecution) {
+function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId?: string) {
   if (!isCurrent(query) || !acceptQueryExecution(query, value)) return;
+  const record = runForExecution(query, value, requestId);
+  if (record && query.execution) void updateRunRecord(query, record, query.execution, api, eventController.signal, failureText);
   acceptEditExecution(query.edit, value);
   if (!query.pinnedSource && query.resultTabs.some((result) => result.execution.id === value.id)) {
     for (const id of value.result_ids) {
@@ -768,6 +862,17 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution) {
     }
   }
   const logState = `${value.status}:${value.audit_status}`;
+  if (loggedExecutions.get(value.id)?.split(":")[0] !== value.status && !executionActive(value)) {
+    if (
+      committedObjectChange(value) ||
+      value.transaction?.outcome === "committed" ||
+      value.transaction?.outcome === "implicit_commit"
+    ) {
+      programRevision.value++;
+    }
+    const owner = programOwner(query);
+    if (owner) finishProgramExecution(owner, value);
+  }
   const notExecuted = value.error?.code === "implicit_commit_confirmation_required";
   if (loggedExecutions.get(value.id) !== logState) {
     loggedExecutions.set(value.id, logState);
@@ -893,24 +998,50 @@ function syncTrackedExports() {
 }
 // A fast job can finish before its submission response identifies it to the event listener.
 useIntervalFn(syncTrackedExports, 3000);
+function disconnectProgram(query: QueryWorkspaceTab) {
+  if (saveFollowup?.tab.data === query) endSaveFollowup(false);
+  const owner = programOwner(query);
+  if (!owner) return;
+  if (submittedPrograms.get(owner)?.createdRef) {
+    owner.createState = "unknown";
+    owner.readError = t("Chen.Transaction.OutcomeUnknown");
+  }
+  finishProgramTransaction(owner, "unknown");
+}
+function closeWorkspaceQuery(query: QueryWorkspaceTab) {
+  archiveConnection(query, session.value?.id || "");
+  query.busy = false;
+  disconnectProgram(query);
+  closeQuerySession(query);
+}
 function loseConsole(query: QueryWorkspaceTab) {
+  archiveConnection(query, session.value?.id || "");
+  query.busy = false;
+  disconnectProgram(query);
   interruptQueryPlans(query);
   if (query.console) query.console.state = "lost";
   if (query.execution && executionActive(query.execution)) query.execution = { ...query.execution, status: "unknown" };
   query.error = t("Chen.GoV1ConnectionLost");
 }
+// A missing SSE snapshot also marks the local console lost. Only an explicit
+// server state authorizes retiring the old handle without an idle probe.
+const confirmedLost = new WeakSet<GoConsole>();
 function acceptConsole(query: QueryWorkspaceTab, value: GoConsole) {
-  if ((value.transaction?.revision ?? 0) < (query.console?.transaction?.revision ?? 0)) return;
+  if (query.console?.id !== value.id || (value.transaction?.revision ?? 0) < (query.console?.transaction?.revision ?? 0)) return;
   if (
     query.rows &&
     value.transaction?.notice &&
     value.transaction.notice.id !== query.console?.transaction?.notice?.id
   ) {
-    query.edit.refreshRequired = true;
-    query.edit.transactionStale = true;
-    if (query.edit.status === "staged") query.edit.status = value.transaction.notice.outcome;
+    finishResultTransaction(query, value.transaction.notice.outcome);
+  }
+  const notice = value.transaction?.notice;
+  if (notice && notice.id !== query.console?.transaction?.notice?.id) {
+    const owner = programOwner(query);
+    if (owner) finishProgramTransaction(owner, notice.outcome);
   }
   query.console = value;
+  if (value.state === "lost") confirmedLost.add(query.console);
   query.context = { database: value.database, schema: value.schema };
 }
 function acceptEvent(event: GoEvent) {
@@ -942,7 +1073,7 @@ function acceptEvent(event: GoEvent) {
     if (session.value) session.value.state = "closed";
     eventController.abort();
     error.value = chenErrorText((event.data as { reason?: string }).reason, t, "session_closed");
-    for (const query of queries.value) closeQuerySession(query);
+    for (const query of queries.value) closeWorkspaceQuery(query);
     markDisconnected(error.value);
   }
   if (event.type === "reset") {
@@ -959,7 +1090,7 @@ function acceptEvent(event: GoEvent) {
     }
     if (snapshot.session.state === "closed") {
       eventController.abort();
-      for (const query of queries.value) closeQuerySession(query);
+      for (const query of queries.value) closeWorkspaceQuery(query);
       markDisconnected(t("Chen.GoV1SessionClosed"));
     }
   }
@@ -1004,7 +1135,7 @@ async function watchEvents(scope: SessionConnection) {
       if (cause instanceof ChenGoError && [401, 403, 404, 410].includes(cause.status)) {
         error.value = failureText(cause);
         if (session.value) session.value.state = "closed";
-        for (const query of queries.value) closeQuerySession(query);
+        for (const query of queries.value) closeWorkspaceQuery(query);
         markDisconnected(error.value);
         break;
       }
@@ -1025,18 +1156,26 @@ async function watchEvents(scope: SessionConnection) {
     delay = Math.min(delay * 2, 10_000);
   }
 }
+const connectionLimit = reactive(new WeakSet<QueryWorkspaceTab>());
+function capacityConnections(current: ChenWorkspaceTab) {
+  const query = workspaceQuery(current);
+  if (!query || !connectionLimit.has(query)) return [];
+  return tabs.value.filter((tab) => tab !== current && workspaceQuery(tab)?.console?.state === "ready")
+    .map((tab) => ({ label: objectTitle(tab), onSelect: () => selectTab(tab) }));
+}
 async function connectQuery(query: QueryWorkspaceTab) {
   if (!sessionReady.value || !session.value || query.busy) return;
   const sessionId = session.value.id;
   const queryApi = api;
   query.busy = true;
+  connectionLimit.delete(query);
   query.error = "";
   try {
     const console = await queryApi.openConsole(sessionId, {
       database: query.context.database || undefined,
       schema: query.context.schema || undefined
     });
-    if (!isCurrent(query)) {
+    if (!isCurrent(query) || session.value?.id !== sessionId || api !== queryApi) {
       await queryApi.closeConsole(console.id);
       return;
     }
@@ -1047,14 +1186,17 @@ async function connectQuery(query: QueryWorkspaceTab) {
     query.console = console;
     query.context = { database: console.database, schema: console.schema };
   } catch (cause) {
-    if (isCurrent(query)) query.error = failureText(cause);
+    if (isCurrent(query)) {
+      query.error = failureText(cause);
+      if (cause instanceof ChenGoError && cause.code === "console_limit") connectionLimit.add(query);
+    }
   } finally {
     if (isCurrent(query)) query.busy = false;
   }
 }
 async function newQuery(
   context = tabContext(activeTab.value, defaultContext.value),
-  object?: GoCatalogObject,
+  object?: GoCatalogRelation,
   preview = false,
   browse = false,
   kind: "query" | "console" = "query"
@@ -1083,6 +1225,7 @@ async function newQuery(
   if (!isCurrent(query)) return;
   if (browse && object && query.console) await browseTable(query);
   else if (preview && query.console) await submit(query, sql, 1);
+  return query;
 }
 async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, refresh = false): Promise<void> {
   if (
@@ -1233,6 +1376,10 @@ async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afte
     afterSave = true;
   }
   if (!isCurrent(query) || !sessionReady.value || resultLoadingLocked(query, true) || !query.rows) return;
+  if (query.resultExecution?.object_plan) {
+    await loadRows(query, query.rows.id, targetOffset ?? query.rows.offset, query.resultExecution, query.resultSql);
+    return;
+  }
   if (query.browseObject)
     await browseTable(
       query,
@@ -1308,11 +1455,427 @@ watch(
   }
 );
 
+const [DefineQueryPane, ReuseQueryPane] = createReusableTemplate<{
+  item: ChenWorkspaceTab;
+  query: QueryWorkspaceTab;
+  resultsOnly?: boolean;
+}>();
+const programEditor = useTemplateRef<InstanceType<typeof GoObjectActionDialog>>("programEditor");
+const restoredProgram = shallowRef<GoProgramDraft>();
+const stagedPrograms = shallowReactive(new WeakMap<ProgramWorkspaceTab, SubmittedProgram>());
+const createdInTransaction = new WeakMap<ProgramWorkspaceTab, string>();
+const pendingRenames = new WeakMap<
+  QueryWorkspaceTab,
+  { planId: string; object: GoProgramSummary; name: string; oid: number }
+>();
+const renamedInTransaction = new WeakMap<
+  QueryWorkspaceTab,
+  { object: GoProgramSummary; title: string; baseline: GoProgramDefinition | null }
+>();
+const sourceReads = shallowReactive(new WeakMap<ProgramWorkspaceTab, { save: SubmittedProgram; rollback: boolean }>());
+const definitionRequests = new WeakMap<ProgramWorkspaceTab, { key: string; promise: Promise<GoProgramDefinition> }>();
+const programSourceBaseline = shallowRef<GoProgramDefinition>();
+let previewEditRevision: number | undefined;
+const dialogQueries = computed(() => {
+  const bound = programIntent.value?.consoleId || restoredProgram.value?.consoleId;
+  return bound ? queries.value.filter((query) => query.console?.id === bound) : tabs.value.filter(isQueryWorkspaceTab);
+});
+function canLocateDefinition(query: QueryWorkspaceTab) {
+  const owner = programOwner(query);
+  const draft = recoverableObjectDraft(query);
+  return !!owner && !!draft && !draft.requiresRecovery && !!draft.definition &&
+    query.execution?.status === "failed" && query.execution.object_plan?.plan_id === draft.planId &&
+    (draft.intent.action === "create" || (draft.intent.action === "edit" && !mysqlRoutineTab(owner))) &&
+    (!owner.createState || owner.createState === "draft");
+}
+async function restoreProgram(query: QueryWorkspaceTab) {
+  const draft = recoverableObjectDraft(query);
+  if (!draft || !sessionReady.value || !query.console || programIntent.value) return;
+  if (canLocateDefinition(query)) {
+    const owner = programOwner(query)!;
+    activeId.value = owner.id;
+    owner.section = "definition";
+    const execution = query.execution!;
+    const plan = execution.object_plan!;
+    const oldObject = draft.intent.ref;
+    const sameTarget = sameProgramRef(owner.object.ref, plan.ref) ||
+      (owner.createState === "draft" && draft.intent.action === "create" &&
+        owner.object.ref.database === plan.ref.database && owner.object.ref.schema === plan.ref.schema &&
+        owner.object.ref.kind === plan.ref.kind && owner.object.ref.table === plan.ref.table &&
+        (!oldObject.name || sameProgramRef(oldObject, plan.ref)));
+    const location = execution.console_id === query.console.id && sameTarget &&
+      (!draft.intent.oid || draft.intent.oid === owner.object.oid) &&
+      !!execution.error?.message && plan.draft_position !== undefined && owner.source.draft === draft.definition
+      ? { sql: draft.definition, position: plan.draft_position } : undefined;
+    await nextTick();
+    if (activeTab.value === owner && query.execution?.id === execution.id)
+      definitionPanes.get(owner.id)?.focusDefinition(location);
+    return;
+  }
+  if (draft.submissionRejected) {
+    reopenProgram(draft);
+    return;
+  }
+  let recovery: GoProgramDraft = draft;
+  const execution = query.execution;
+  if (
+    draft.requiresRecovery &&
+    execution?.object_plan &&
+    execution.object_plan.plan_id === query.executionObjectPlan &&
+    ["failed", "unknown", "canceled"].includes(execution.status)
+  ) {
+    const scope = connection;
+    const consoleId = query.console.id;
+    try {
+      const recoveryExecutionId = draft.recoveryExecutionId || execution.id;
+      const saved = await api.objectRecovery(consoleId, recoveryExecutionId);
+      if (
+        connection !== scope ||
+        !isCurrent(query) ||
+        query.console?.id !== consoleId ||
+        query.execution?.id !== execution.id ||
+        query.objectDraft !== draft ||
+        programIntent.value
+      )
+        return;
+      recovery = {
+        ...draft,
+        recoveryExecutionId,
+        original: { status: "complete", ref: saved.ref, source: "SHOW CREATE", text: saved.definition },
+        environment: saved.environment,
+        currentStatus: saved.current_status
+      };
+    } catch (cause) {
+      if (connection === scope && isCurrent(query) && query.console?.id === consoleId) query.error = failureText(cause);
+      return;
+    }
+  }
+  if (draft.requiresRecovery && !recovery.currentStatus) return;
+  reopenProgram(recovery);
+}
+interface ProgramPanelState {
+  panel: ProgramBottomPanel;
+  inputs: ProgramInvokeDraft | null;
+  signature: string;
+  detail?: GoProgramDetail;
+  effectiveVersion?: string;
+  consoleReturnSection?: "definition" | "properties";
+  boundQueryOpened?: boolean;
+  editRevision: number;
+  allowed?: { draft: string; version: string; consoleId: string };
+}
+const programPanels = new WeakMap<ProgramWorkspaceTab, ProgramPanelState>();
+function panelState(tab: ProgramWorkspaceTab): ProgramPanelState {
+  let state = programPanels.get(tab);
+  if (!state) {
+    state = reactive<ProgramPanelState>({ panel: null, inputs: null, signature: "", editRevision: 0 });
+    programPanels.set(tab, state);
+  }
+  return state;
+}
+function updateProgramDraft(tab: ProgramWorkspaceTab, draft: string) {
+  if (draft === tab.source.draft) return;
+  tab.source.draft = draft;
+  const panel = panelState(tab);
+  panel.editRevision++;
+  panel.allowed = undefined;
+}
+type ProgramChoice = "save" | "existing" | "cancel";
+interface ProgramPrompt {
+  tab: ProgramWorkspaceTab;
+  portal: boolean;
+}
+const programPrompt = shallowRef<ProgramPrompt>();
+let answerProgramPrompt: ((value: ProgramChoice) => void) | undefined;
+function chooseProgram(prompt: ProgramPrompt) {
+  if (answerProgramPrompt || closeResolver || disposed) return Promise.resolve<ProgramChoice>("cancel");
+  programPrompt.value = prompt;
+  return new Promise<ProgramChoice>((resolve) => {
+    answerProgramPrompt = resolve;
+  });
+}
+function answerProgram(value: ProgramChoice) {
+  programPrompt.value = undefined;
+  answerProgramPrompt?.(value);
+  answerProgramPrompt = undefined;
+}
+
+function endSaveFollowup(success: boolean) {
+  saveFollowup?.resolve(success);
+  saveFollowup = undefined;
+}
+async function saveBeforeContinuing(tab: ProgramWorkspaceTab) {
+  if (saveFollowup || programIntent.value || tab.readError || !isCurrent(tab.data)) return false;
+  activeId.value = tab.id;
+  tab.section = "definition";
+  const done = new Promise<boolean>((resolve) => {
+    saveFollowup = { tab, resolve };
+  });
+  const action = tab.createState === "draft" ? "create" : "edit";
+  await programAction({ ...tab.object, action }, tab);
+  if (!previewIsOpen(action)) endSaveFollowup(false);
+  return done;
+}
+function previewIsOpen(action: GoProgramIntent["action"]) {
+  return programIntent.value?.action === action;
+}
+async function returnToSourceDraft() {
+  const intent = programIntent.value;
+  if (!intent?.consoleId || !["create", "edit"].includes(intent.action)) return;
+  const owner = tabs.value.find((tab): tab is ProgramWorkspaceTab =>
+    tab.kind === "program" && tab.ownsConsole && tab.data.console?.id === intent.consoleId);
+  if (!owner || (intent.action === "edit" && (!sameProgramRef(owner.object.ref, intent.ref) || mysqlRoutineTab(owner))))
+    return;
+  dismissProgramPreview();
+  activeId.value = owner.id;
+  owner.section = "definition";
+  await nextTick();
+  if (activeTab.value === owner) definitionPanes.get(owner.id)?.focusDefinition();
+}
+function dismissProgramPreview() {
+  previewEditRevision = undefined;
+  if (!saveFollowup?.planId) endSaveFollowup(false);
+  programIntent.value = null;
+  restoredProgram.value = undefined;
+  programSourceBaseline.value = undefined;
+}
+function mysqlRoutineTab(tab: ProgramWorkspaceTab) {
+  return tab.ownsConsole && isMySQLRoutine(session.value?.dialect, tab.object.ref.kind);
+}
+function mysqlTriggerTab(tab: ProgramWorkspaceTab) {
+  return tab.ownsConsole && session.value?.dialect === "mysql" && tab.object.ref.kind === "trigger";
+}
+function mysqlProcedureTab(tab: ProgramWorkspaceTab) {
+  return tab.ownsConsole && session.value?.dialect === "mysql" && tab.object.ref.kind === "procedure";
+}
+function canInvokeDefinition(tab: ProgramWorkspaceTab) {
+  if (tab.object.ref.kind === "trigger" || tab.createState || tab.readError || sourceReads.has(tab)) return false;
+  if (mysqlRoutineTab(tab) ? !tab.object.ref.name : !tab.object.oid) return false;
+  if (!programDirty(tab)) return true;
+  const allowed = panelState(tab).allowed;
+  return (
+    !!allowed &&
+    allowed.draft === tab.source.draft &&
+    allowed.version === panelState(tab).effectiveVersion &&
+    allowed.consoleId === tab.data.console?.id
+  );
+}
+async function openProgramInvocation(tab: ProgramWorkspaceTab) {
+  if (
+    !sessionReady.value ||
+    !isCurrent(tab.data) ||
+    programEditorLocked(tab.data) ||
+    tab.readError ||
+    sourceReads.has(tab) ||
+    (tab.createState && tab.createState !== "draft")
+  )
+    return;
+  const console = await ensureProgramConsole(tab);
+  if (!console || activeTab.value !== tab) return;
+  const panel = panelState(tab);
+  if (programDirty(tab) || tab.createState === "draft") {
+    const draft = tab.source.draft;
+    const baseline = tab.source.baseline;
+    const choice = await chooseProgram({ tab, portal: false });
+    if (
+      choice === "cancel" ||
+      activeTab.value !== tab ||
+      tab.source.draft !== draft ||
+      tab.source.baseline !== baseline ||
+      tab.data.console?.id !== console.id
+    )
+      return;
+    if (choice === "save") {
+      if (!(await saveBeforeContinuing(tab)) || programDirty(tab)) return;
+    } else if (choice === "existing" && baseline?.version && !tab.createState) {
+      panel.allowed = { draft, version: panel.effectiveVersion ?? baseline.version, consoleId: console.id };
+    } else return;
+  }
+  if (activeTab.value !== tab || !isCurrent(tab.data) || tab.createState) return;
+  tab.section = "definition";
+  panel.panel = "parameters";
+}
+function rememberProgramDetail(tab: ProgramWorkspaceTab, detail: GoProgramDetail) {
+  const panel = panelState(tab);
+  panel.signature = programInvocationSignature(detail);
+  panel.detail = detail;
+}
+function rejectedInvocation(tab: ProgramWorkspaceTab, cause: unknown) {
+  const panel = panelState(tab);
+  if (!panel.detail || !panel.inputs || !session.value || !isCurrent(tab.data)) return;
+  const record = beginInvocationRun(tab.data, newChenRequestId(), session.value.dialect, panel.detail, panel.inputs);
+  if (!record) return;
+  record.status = "failed";
+  record.finishedAt = new Date().toISOString();
+  record.error = cause instanceof ChenGoError ? { code: cause.code, message: cause.message } : { message: failureText(cause) };
+  panel.panel = "results";
+}
+function runProgramInvocation(
+  tab: ProgramWorkspaceTab,
+  plan: GoProgramPlan,
+  request: GoProgramRequest,
+  signature: string,
+  confirmImplicit: boolean
+) {
+  const console = tab.data.console;
+  const panel = panelState(tab);
+  if (
+    activeTab.value !== tab ||
+    !sessionReady.value ||
+    tab.sessionId !== session.value?.id ||
+    !canInvokeDefinition(tab) ||
+    !console ||
+    console.state !== "ready" ||
+    programEditorLocked(tab.data) ||
+    plan.action !== "invoke" ||
+    request.action !== "invoke" ||
+    (request.oid || 0) !== (tab.object.oid || 0) ||
+    (mysqlRoutineTab(tab) &&
+      objectWorkspaceKey(tab.sessionId, { ...request, label: "" }) !== objectWorkspaceKey(tab.sessionId, tab.object)) ||
+    (request.baseline !== undefined && request.baseline !== panel.effectiveVersion) ||
+    (plan.requires_implicit_commit && !confirmImplicit) ||
+    objectWorkspaceKey(tab.sessionId, { ...plan, label: "" }) !== objectWorkspaceKey(tab.sessionId, tab.object) ||
+    !signature ||
+    panel.signature !== signature ||
+    plan.transaction_revision !== (console.transaction?.revision ?? 0) ||
+    Date.parse(plan.expires_at) <= Date.now()
+  ) {
+    tab.data.error = t("Chen.ProgramDefinitionChanged");
+    return;
+  }
+  const requestId = newChenRequestId();
+  if (panel.detail && panel.inputs) beginInvocationRun(tab.data, requestId, session.value!.dialect, panel.detail, panel.inputs, plan);
+  panel.panel = "results";
+  tab.data.objectDraft = undefined;
+  tab.data.pending = {
+    sql: plan.sql,
+    version: 1,
+    id: requestId,
+    objectPlanId: plan.plan_id,
+    ...(plan.requires_implicit_commit && confirmImplicit
+      ? { transaction: { confirmImplicit: true, revision: plan.transaction_revision } }
+      : {})
+  };
+  void recoverSubmission(tab.data);
+}
+
+function reopenProgram(draft: GoProgramDraft) {
+  previewEditRevision = undefined;
+  programSourceBaseline.value = undefined;
+  restoredProgram.value = draft;
+  programIntent.value = { ...draft.intent, consoleId: draft.consoleId };
+}
+function objectPlanLocked(query: QueryWorkspaceTab, action: GoProgramIntent["action"]) {
+  return programOwner(query) && action !== "fetchCursor" ? programEditorLocked(query) : resultLoadingLocked(query);
+}
+function applyObjectPlan(
+  query: QueryWorkspaceTab,
+  plan: GoProgramPlan & { renameTo?: string },
+  consoleId: string,
+  draft?: GoProgramDraft
+) {
+  if (
+    !sessionReady.value ||
+    !queries.value.includes(query) ||
+    query.console?.id !== consoleId ||
+    query.console.database !== plan.ref.database ||
+    (query.execution?.object_plan?.plan_id === plan.plan_id && committedObjectChange(query.execution)) ||
+    objectPlanLocked(query, plan.action)
+  )
+    return false;
+  const owner = programOwner(query);
+  const boundConsole = programIntent.value?.consoleId || restoredProgram.value?.consoleId;
+  if (boundConsole && boundConsole !== consoleId) return false;
+  if (owner) {
+    if (
+      owner.sessionId !== session.value?.id ||
+      !programIntent.value ||
+      programIntent.value.action !== plan.action ||
+      (programIntent.value.consoleId || restoredProgram.value?.consoleId) !== consoleId
+    )
+      return false;
+    if (
+      programSourceBaseline.value &&
+      (!owner.source.baseline ||
+        owner.source.baseline.version !== programSourceBaseline.value.version ||
+        owner.source.baseline.oid !== programSourceBaseline.value.oid ||
+        (owner.object.oid && owner.object.oid !== programSourceBaseline.value.oid) ||
+        (!mysqlRoutineTab(owner) && owner.source.draft !== restoredProgram.value?.definition))
+    ) {
+      dismissProgramPreview();
+      owner.section = "definition";
+      toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+      return false;
+    }
+    if (
+      previewEditRevision !== undefined &&
+      ["create", "edit"].includes(plan.action) &&
+      panelState(owner).editRevision !== previewEditRevision
+    ) {
+      dismissProgramPreview();
+      toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+      return false;
+    }
+    const creating = plan.action === "create" && owner.createState === "draft";
+    if (
+      (owner.object.ref.kind === "trigger" || mysqlRoutineTab(owner)) &&
+      !creating &&
+      objectWorkspaceKey(owner.sessionId, { ref: plan.ref, label: "" }) !==
+        objectWorkspaceKey(owner.sessionId, owner.object)
+    )
+      return false;
+    if (
+      creating &&
+      (!draft ||
+        owner.source.draft !== draft.definition ||
+        plan.ref.database !== owner.object.ref.database ||
+        plan.ref.schema !== owner.object.ref.schema ||
+        plan.ref.kind !== owner.object.ref.kind ||
+        plan.ref.table !== owner.object.ref.table ||
+        !plan.ref.name)
+    )
+      return false;
+    if (plan.action === "rename" && session.value?.dialect === "postgresql") {
+      const oid = programIntent.value.oid;
+      if (!plan.renameTo || !oid || (owner.object.oid && owner.object.oid !== oid) || !sameProgramRef(owner.object.ref, plan.ref))
+        return false;
+      pendingRenames.set(query, { planId: plan.plan_id, object: owner.object, name: plan.renameTo, oid });
+    }
+    if (saveFollowup && saveFollowup.tab === owner) saveFollowup.planId = plan.plan_id;
+    const commentEdit = plan.action === "edit" && mysqlRoutineTab(owner);
+    owner.section = commentEdit ? "properties" : "definition";
+    panelState(owner).panel = "results";
+    if (((plan.action === "edit" && !commentEdit) || creating) && draft) {
+      submittedPrograms.set(owner, {
+        consoleId,
+        planId: plan.plan_id,
+        ...(creating ? { createdRef: plan.ref } : {}),
+        rollbackBaseline:
+          stagedPrograms.get(owner)?.rollbackBaseline ?? renamedInTransaction.get(query)?.baseline ?? owner.source.baseline,
+        draftAtSubmit: owner.source.draft,
+        submitted: draft.definition || owner.source.draft
+      });
+    }
+  }
+  activeId.value = owner?.id || query.id;
+  query.objectDraft = draft && { ...draft, planId: plan.plan_id };
+  query.pending = {
+    sql: plan.sql,
+    version: 1,
+    id: newChenRequestId(),
+    objectPlanId: plan.plan_id,
+    ...(plan.requires_implicit_commit
+      ? { transaction: { confirmImplicit: true, revision: plan.transaction_revision } }
+      : {})
+  };
+  void recoverSubmission(query);
+  return true;
+}
 interface SchemaEdit {
   id: string;
   sessionId: string;
   context: QueryContext;
-  object?: GoCatalogObject;
+  object?: GoCatalogRelation;
   mode: "create" | "alter" | "index";
   transferSql: (sql: string, execute: boolean) => boolean;
   close: () => void;
@@ -1325,12 +1888,12 @@ async function confirmSchemaDiscard() {
   const confirmed = await schemaEditor.value?.confirmDiscard();
   return !!confirmed && !disposed && schemaEdit.value === target;
 }
-function confirmSessionLeave(options?: Pick<CloseOptions, "preserveSqlDrafts" | "portal">) {
+function confirmSessionLeave(options?: Pick<CloseOptions, "preserveSqlDrafts" | "portal" | "disconnect">) {
   return confirmClose(queries.value, { ...options, includeSchema: true });
 }
 async function openSchemaEditor(
   mode: "create" | "alter" | "index",
-  object?: GoCatalogObject,
+  object?: GoCatalogRelation,
   context = tabContext(activeTab.value, defaultContext.value)
 ) {
   const sessionId = session.value?.id;
@@ -1397,17 +1960,13 @@ function queryVisible(query: QueryWorkspaceTab) {
   return (
     !!owner &&
     (owner === query || owner.pinnedResultId === query.id) &&
-    (tab!.kind !== "object" || tab!.section === "data")
+    (tab!.kind !== "object" || tab!.section === "data") &&
+    (tab!.kind !== "program" || tab!.section === "execution" || panelState(tab!).panel === "results")
   );
 }
 async function enterObjectData(tab: ObjectWorkspaceTab) {
   if (!sessionReady.value || tab.section !== "data") return;
-  recentObjects.value = [
-    { ...tab.object },
-    ...recentObjects.value.filter(
-      (item) => objectWorkspaceKey(session.value!.id, item) !== objectWorkspaceKey(session.value!.id, tab.object)
-    )
-  ].slice(0, 10);
+  rememberObject(tab.object);
   if (!tab.data) {
     const query = newQueryTab(
       tab.title,
@@ -1430,8 +1989,664 @@ function objectSection(tab: ObjectWorkspaceTab, section: ObjectWorkspaceSection)
   if (section === "diagram" && tab.object.kind !== "table") return;
   tab.section = section;
   if (section === "data") void enterObjectData(tab);
+  if (
+    section === "triggers" &&
+    session.value?.dialect === "mysql" &&
+    supportsTriggerEditor(tab.object.database) &&
+    tab.object.can_create_trigger === undefined
+  ) {
+    // Related objects can omit table capabilities. Resolve the exact parent on the current session.
+    const parent = tab.object;
+    void triggerParentTable(tab.sessionId, parent.database, parent.schema, parent.name).then(
+      (found) => {
+        if (session.value?.id === tab.sessionId && tab.object === parent)
+          parent.can_create_trigger = found?.can_create_trigger === true;
+      },
+      (cause) => {
+        if (session.value?.id === tab.sessionId && tab.section === "triggers")
+          toast.add({ title: failureText(cause), color: "error" });
+      }
+    );
+  }
 }
-function openObject(object: GoCatalogObject, section: ObjectWorkspaceSection = "data") {
+function rememberObject(object: GoCatalogEntry) {
+  const sessionId = session.value?.id;
+  if (!sessionId) return;
+  const key = objectWorkspaceKey(sessionId, object);
+  recentObjects.value = [
+    object,
+    ...recentObjects.value.filter((item) => objectWorkspaceKey(sessionId, item) !== key)
+  ].slice(0, 10);
+}
+function programOwner(query: QueryWorkspaceTab) {
+  return tabs.value.find(
+    (tab): tab is ProgramWorkspaceTab => tab.kind === "program" && tab.ownsConsole && tab.data === query
+  );
+}
+const connectingPrograms = new WeakMap<ProgramWorkspaceTab, Promise<void>>();
+async function ensureProgramConsole(tab: ProgramWorkspaceTab) {
+  if (tab.dropState === "removed" || !tab.ownsConsole || !sessionReady.value || tab.sessionId !== session.value?.id || !isCurrent(tab.data)) return;
+  if (!tab.data.console && !connectingPrograms.has(tab)) {
+    const pending = connectQuery(tab.data).finally(() => connectingPrograms.delete(tab));
+    connectingPrograms.set(tab, pending);
+  }
+  await connectingPrograms.get(tab);
+  if (tab.sessionId !== session.value?.id || !isCurrent(tab.data)) return;
+  if (tab.data.console?.state === "ready" && tab.data.console.database === tab.object.ref.database)
+    return tab.data.console;
+  if (tab.data.console?.state === "ready") tab.data.error = t("Chen.GoV1ConnectionLost");
+}
+const triggerTablePicker = ref<{ sessionId: string; database: string; schema: string }>();
+function supportsTriggerEditor(database: string) {
+  return (
+    (session.value?.dialect === "postgresql" || session.value?.dialect === "mysql") &&
+    !!catalogCapabilities.value.get(database)?.collections.trigger?.actions.includes("sourceEditor")
+  );
+}
+async function hasObjectSourceEditor(object: GoProgramIntent | GoProgramSummary) {
+  if (!session.value) return false;
+  const { kind, database } = object.ref;
+  if (!(kind === "trigger" && supportsTriggerEditor(database)) && !isMySQLRoutine(session.value.dialect, kind))
+    return false;
+  const detail = await api.catalogObjectDetail(session.value.id, object, eventController.signal);
+  if (session.value?.dialect === "mysql" && !sameProgramRef(object.ref, detail.ref))
+    throw new Error(t("Chen.ProgramDefinitionChanged"));
+  return detail.actions.includes("sourceEditor");
+}
+async function openCatalogProgram(object: GoProgramSummary) {
+  const sessionId = session.value?.id;
+  // A newly staged trigger may be visible only in its owning console.
+  const existing =
+    session.value?.dialect === "postgresql" &&
+    object.ref.kind === "trigger" &&
+    tabs.value.find(
+      (tab): tab is ProgramWorkspaceTab =>
+        tab.kind === "program" &&
+        tab.ownsConsole &&
+        tab.sessionId === sessionId &&
+        tab.object.oid === object.oid &&
+        objectWorkspaceKey(tab.sessionId, tab.object) === objectWorkspaceKey(tab.sessionId, object)
+    );
+  if (existing) {
+    selectTab(existing);
+    drawer.value = false;
+    return;
+  }
+  try {
+    const sourceEditor = await hasObjectSourceEditor(object);
+    if (sessionReady.value && sessionId === session.value?.id) openProgram(object, undefined, sourceEditor);
+  } catch (cause) {
+    if (sessionId === session.value?.id) toast.add({ title: failureText(cause), color: "error" });
+  }
+}
+async function triggerParentTable(sessionId: string, database: string, schema: string, name: string) {
+  let cursor: string | undefined;
+  do {
+    const page = await api.catalogRelations(
+      sessionId,
+      { database, schema, kind: "table", q: name, cursor },
+      eventController.signal
+    );
+    const parent = page.items.find(
+      (item) => item.kind === "table" && item.database === database && item.schema === schema && item.name === name
+    );
+    if (parent) return parent;
+    cursor = page.has_more ? page.next_cursor : undefined;
+  } while (cursor && session.value?.id === sessionId);
+}
+function openTriggerDraft(table: GoCatalogRelation) {
+  if (!sessionReady.value || table.kind !== "table" || !table.can_create_trigger || !supportsTriggerEditor(table.database))
+    return;
+  triggerTablePicker.value = undefined;
+  openProgram(
+    {
+      ref: { database: table.database, schema: table.schema, kind: "trigger", table: table.name, name: "" },
+      label: newProgramTitle("trigger")
+    },
+    session.value?.dialect === "mysql"
+      ? mysqlTriggerTemplate(table.schema, table.name)
+      : postgresTriggerTemplate(table.schema, table.name),
+    true
+  );
+}
+function openProgram(object: GoProgramSummary, initialSource?: string, sourceEditor = false) {
+  if (!sessionReady.value || !session.value) return;
+  const create = initialSource !== undefined;
+  const sessionId = session.value.id;
+  const key = objectWorkspaceKey(sessionId, object);
+  let tab = create
+    ? undefined
+    : tabs.value.find(
+        (item): item is ProgramWorkspaceTab =>
+          item.kind === "program" &&
+          !item.createState && item.dropState !== "removed" &&
+          objectWorkspaceKey(item.sessionId, item.object) === key &&
+          (!object.oid || item.object.oid === object.oid)
+      );
+  tab ??= create
+    ? undefined
+    : tabs.value.find(
+        (item): item is ProgramWorkspaceTab =>
+          item.kind === "program" &&
+          item.dropState !== "removed" && (!item.createState || item.createState === "binding") &&
+          objectWorkspaceKey(item.sessionId, item.object) === key
+      );
+  if (!tab) {
+    const title = object.signature || [object.ref.table, object.label].filter(Boolean).join(" · ");
+    const data = newQueryTab(title, { database: object.ref.database, schema: object.ref.schema }, "");
+    tab = reactive<ProgramWorkspaceTab>({
+      id: data.id,
+      kind: "program",
+      ownsConsole: sourceEditor || isPostgresRoutine(session.value.dialect, object.ref.kind),
+      title,
+      sessionId,
+      object,
+      data,
+      section: "definition",
+      createState: create ? "draft" : undefined,
+      source: { baseline: null, draft: initialSource ?? "" },
+      revision: 0,
+      readError: ""
+    });
+    tabs.value.push(tab);
+  } else if (!tab.createState && object.oid && object.oid !== tab.object.oid) {
+    if (
+      programDirty(tab) ||
+      tab.data.console?.transaction?.state === "active" ||
+      tab.data.pending ||
+      tab.data.busy ||
+      executionActive(tab.data.execution)
+    ) {
+      toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+    } else {
+      tab.object = object;
+      tab.source = { baseline: null, draft: "" };
+    }
+  }
+  if (!create) rememberObject(object);
+  activeId.value = tab.id;
+  drawer.value = false;
+  if (tab.ownsConsole) void ensureProgramConsole(tab);
+  return tab;
+}
+function matchesProgramDefinition(
+  tab: ProgramWorkspaceTab,
+  value: GoProgramDefinition
+): value is GoProgramDefinition & { text: string; version: string } {
+  return (
+    tab.sessionId === session.value?.id &&
+    (value.status === "complete" ||
+      (value.status === "truncated" && (mysqlRoutineTab(tab) || mysqlTriggerTab(tab)))) &&
+    !!value.version &&
+    typeof value.text === "string" &&
+    (!tab.object.oid || value.oid === tab.object.oid) &&
+    objectWorkspaceKey(tab.sessionId, { ...value, label: "" }) === objectWorkspaceKey(tab.sessionId, tab.object)
+  );
+}
+function acceptProgramDefinition(tab: ProgramWorkspaceTab, definition: GoProgramDefinition, discard = false) {
+  if (tab.createState || !matchesProgramDefinition(tab, definition)) return;
+  panelState(tab).effectiveVersion = definition.version;
+  if (definition.status !== "complete" || sourceReads.has(tab)) return;
+  if (!discard && programDirty(tab)) {
+    const previous = tab.source.baseline;
+    if (previous?.oid && previous.oid === definition.oid && !sameProgramRef(previous.ref, definition.ref))
+      tab.source.baseline = definition;
+    return;
+  }
+  tab.source = { baseline: definition, draft: definition.text };
+}
+async function readProgramDefinition(
+  tab: ProgramWorkspaceTab,
+  consoleId: string,
+  signal?: AbortSignal
+): Promise<GoProgramDefinition> {
+  if (
+    signal?.aborted ||
+    tab.sessionId !== session.value?.id ||
+    !isCurrent(tab.data) ||
+    tab.data.console?.id !== consoleId
+  )
+    throw new DOMException("Object context closed", "AbortError");
+  const key = JSON.stringify([consoleId, tab.object.ref, tab.object.oid, tab.revision, programRevision.value]);
+  const active = definitionRequests.get(tab);
+  if (active) {
+    if (active.key === key) return active.promise;
+    await active.promise.catch(() => {});
+    return readProgramDefinition(tab, consoleId, signal);
+  }
+  // A hidden pane can stop consuming the result while the owning tab still needs the same readback.
+  const requestSignal = eventController.signal;
+  const identity = tab.object;
+  const promise = readProgramMetadata(
+    () => api.consoleObjectDefinition(consoleId, identity, requestSignal),
+    requestSignal
+  ).finally(() => {
+    definitionRequests.delete(tab);
+  });
+  definitionRequests.set(tab, { key, promise });
+  return promise;
+}
+function bindProgramObject(tab: ProgramWorkspaceTab, identity: GoProgramIdentity) {
+  const name = identity.ref.name;
+  const types = (identity.ref.input_types || []).map(({ schema, name }) =>
+    schema === "pg_catalog" ? name : `${schema}.${name}`
+  );
+  const signature =
+    identity.ref.input_types || (!mysqlRoutineTab(tab) && identity.ref.kind !== "trigger")
+      ? `${name}(${types.join(", ")})`
+      : undefined;
+  tab.object = { ref: identity.ref, ...(identity.oid ? { oid: identity.oid } : {}), label: name, signature };
+  tab.title = signature || [identity.ref.table, name].filter(Boolean).join(" · ");
+  tab.data.title = tab.title;
+}
+async function readAppliedProgram(tab: ProgramWorkspaceTab) {
+  const read = sourceReads.get(tab);
+  if (!read) return;
+  const current = () =>
+    sourceReads.get(tab) === read &&
+    isCurrent(tab.data) &&
+    tab.sessionId === session.value?.id &&
+    tab.data.console?.id === read.save.consoleId &&
+    tab.data.console.state === "ready";
+  if (!current()) return;
+  tab.readError = "";
+  try {
+    // The create plan contains the logical identity. Resolve the actual instance
+    // in this transaction before treating the tab as an existing object.
+    const requested = read.save.createdRef;
+    const signal = eventController.signal;
+    const created = requested
+      ? await readProgramMetadata(
+          () => api.consoleObjectDetail(read.save.consoleId, { ref: requested }, signal),
+          signal
+        )
+      : undefined;
+    if (!current()) return;
+    if (
+      created &&
+      ((!mysqlRoutineTab(tab) && !mysqlTriggerTab(tab) && !created.oid) ||
+        objectWorkspaceKey(tab.sessionId, { ...created, label: "" }) !== objectWorkspaceKey(tab.sessionId, tab.object))
+    )
+      throw new Error(t("Chen.ProgramDefinitionChanged"));
+    if (created) {
+      bindProgramObject(tab, created);
+      if (mysqlRoutineTab(tab) || (mysqlTriggerTab(tab) && created.actions.includes("definition"))) {
+        // The pane reads SHOW CREATE on the same console after the name and parent table are bound.
+        // Source visibility and paging are independent of a successful creation.
+        tab.createState = undefined;
+        tab.source = { baseline: null, draft: "" };
+        sourceReads.delete(tab);
+        if (saveFollowup?.tab === tab && saveFollowup.planId === read.save.planId) endSaveFollowup(true);
+        return;
+      }
+      if (created.ref.kind === "trigger" && !created.actions.includes("definition")) {
+        const replace = !read.rollback && tab.source.draft === read.save.draftAtSubmit;
+        tab.createState = undefined;
+        tab.section = "properties";
+        tab.source = { baseline: null, draft: replace ? "" : tab.source.draft };
+        sourceReads.delete(tab);
+        tab.readError = t("Chen.ProgramDefinitionUnavailable");
+        if (saveFollowup?.tab === tab && saveFollowup.planId === read.save.planId) endSaveFollowup(replace);
+        return;
+      }
+    }
+    const value = created
+      ? await readProgramMetadata(() => api.consoleObjectDefinition(read.save.consoleId, created, signal), signal)
+      : await readProgramDefinition(tab, read.save.consoleId);
+    if (!current()) return;
+    if (value.status !== "complete" || !matchesProgramDefinition(tab, value) || (created && value.oid !== created.oid))
+      throw new Error(t("Chen.ProgramDefinitionChanged"));
+    const replace = !read.rollback && tab.source.draft === read.save.draftAtSubmit;
+    if (created) tab.createState = undefined;
+    panelState(tab).effectiveVersion = value.version;
+    tab.source = { baseline: value, draft: replace ? value.text : tab.source.draft };
+    sourceReads.delete(tab);
+    if (saveFollowup?.tab === tab && saveFollowup.planId === read.save.planId)
+      endSaveFollowup(replace);
+  } catch (cause) {
+    if (current() && saveFollowup?.tab === tab && saveFollowup.planId === read.save.planId) endSaveFollowup(false);
+    if (current())
+      tab.readError = [
+        t(read.rollback ? "Chen.Transaction.RolledBack" : "Chen.GoSavedRefreshFailed"),
+        failureText(cause)
+      ].join(" · ");
+  }
+}
+function finishProgramTransaction(tab: ProgramWorkspaceTab, outcome: string, closeReceipt = false) {
+  if (tab.dropState === "staged" && outcome === "rolled_back") tab.dropState = undefined;
+  if (tab.data.closeActivity === "rollback" && !closeReceipt) return;
+  const original = renamedInTransaction.get(tab.data);
+  if (original) {
+    renamedInTransaction.delete(tab.data);
+    if (outcome === "rolled_back") {
+      tab.object = original.object;
+      tab.title = tab.data.title = original.title;
+      tab.source = {
+        baseline: original.baseline,
+        draft: programDirty(tab) ? tab.source.draft : original.baseline?.text ?? ""
+      };
+      panelState(tab).effectiveVersion = original.baseline?.version;
+    }
+  }
+  const staged = stagedPrograms.get(tab);
+  if (!staged || staged.consoleId !== tab.data.console?.id) return;
+  stagedPrograms.delete(tab);
+  const createdSource = createdInTransaction.get(tab);
+  createdInTransaction.delete(tab);
+  if (outcome === "rolled_back") {
+    // Closing does not replace the visible execution. Resolve its pending steps
+    // without rewriting the original execution in the run history.
+    const shown = tab.data.execution;
+    const plan = shown?.object_plan;
+    if (shown?.console_id === staged.consoleId && plan?.plan_id === staged.planId && plan.outcome === "staged") {
+      tab.data.execution = { ...shown, object_plan: {
+        ...plan,
+        outcome,
+        steps: plan.steps.map(step => step.durability === "pending" ? { ...step, durability: outcome } : step)
+      } };
+    }
+    if (!programDirty(tab) || tab.source.draft === staged.draftAtSubmit) tab.source.draft = staged.submitted;
+    if (createdSource !== undefined) {
+      const { database, schema, kind, table } = tab.object.ref;
+      if (tab.source.draft === staged.submitted && !staged.createdRef) {
+        const canonical = tab.source.baseline?.text;
+        if (kind === "trigger") {
+          // pg_get_triggerdef deparses the complete definition as CREATE TRIGGER.
+          tab.source.draft = canonical?.startsWith("CREATE TRIGGER ")
+            ? canonical
+            : staged.submitted.replace(/^(\s*CREATE)\s+OR\s+REPLACE(?=\s+TRIGGER\b)/i, "$1");
+        } else {
+          const prefix = `CREATE OR REPLACE ${kind.toUpperCase()} `;
+          tab.source.draft = canonical?.startsWith(prefix)
+            ? canonical.replace("CREATE OR REPLACE", "CREATE")
+            : createdSource;
+        }
+      }
+      sourceReads.delete(tab);
+      const title = newProgramTitle(kind);
+      tab.object = {
+        ref: { database, schema, kind, ...(table ? { table } : {}), name: "" },
+        label: title
+      };
+      tab.title = tab.data.title = [table, title].filter(Boolean).join(" · ");
+      tab.source = { baseline: null, draft: tab.source.draft };
+      tab.createState = "draft";
+      tab.readError = "";
+      tab.section = "definition";
+      tab.revision++;
+      return;
+    }
+    // The connection can disappear immediately after a confirmed close rollback.
+    // Restore the pre-transaction baseline without racing a final metadata request.
+    if (closeReceipt && staged.rollbackBaseline) {
+      sourceReads.delete(tab);
+      tab.source.baseline = staged.rollbackBaseline;
+      panelState(tab).effectiveVersion = staged.rollbackBaseline.version;
+      tab.readError = "";
+      tab.revision++;
+      return;
+    }
+    sourceReads.set(tab, { save: staged, rollback: true });
+    tab.revision++;
+    void readAppliedProgram(tab);
+  } else if (outcome === "unknown") {
+    sourceReads.delete(tab);
+    if (!programDirty(tab)) tab.source.draft = staged.submitted;
+    if (createdSource !== undefined) tab.createState = "unknown";
+    tab.readError = t("Chen.Transaction.OutcomeUnknown");
+  }
+}
+async function releaseDeletedObject(tab: ProgramWorkspaceTab) {
+  const q = tab.data;
+  const c = q.console;
+  if (tab.dropState === "removed" || !c || c.state !== "ready") return;
+  tab.dropState = "removed";
+  archiveConnection(q, tab.sessionId);
+  try {
+    await api.closeConsole(c.id, c.transaction?.supported ? c.transaction.revision : undefined);
+    if (isCurrent(q) && q.console?.id === c.id) {
+      q.console = { ...c, state: "closed" };
+      q.busy = false;
+    }
+  } catch (cause) {
+    if (isCurrent(q)) q.error = failureText(cause);
+  }
+}
+function finishProgramExecution(tab: ProgramWorkspaceTab, value: GoExecution) {
+  const plan = value.object_plan;
+  const committed = committedObjectChange(value);
+  if (value.console_id === tab.data.console?.id && (value.status === "succeeded" || committed)) {
+    const rename = pendingRenames.get(tab.data);
+    if (
+      plan?.action === "rename" &&
+      rename &&
+      rename.planId === plan.plan_id &&
+      rename.object === tab.object &&
+      sameProgramRef(plan.ref, tab.object.ref) &&
+      (plan.outcome === "committed" || plan.outcome === "staged")
+    ) {
+      pendingRenames.delete(tab.data);
+      if (plan.outcome === "staged" && !renamedInTransaction.has(tab.data))
+        renamedInTransaction.set(tab.data, {
+          object: tab.object.oid ? tab.object : { ...tab.object, oid: rename.oid },
+          title: tab.title,
+          baseline: tab.source.baseline
+        });
+      bindProgramObject(tab, { ref: { ...tab.object.ref, name: rename.name }, oid: rename.oid });
+    }
+    if (tab.dropState === "staged") {
+      if (value.transaction?.outcome === "rolled_back") tab.dropState = undefined;
+      if (value.transaction?.outcome === "committed") void releaseDeletedObject(tab);
+    }
+    if (value.object_plan?.action === "drop" && sameProgramRef(value.object_plan.ref, tab.object.ref)) {
+      if (value.object_plan.outcome === "committed") void releaseDeletedObject(tab);
+      else if (value.object_plan.outcome === "staged") tab.dropState = "staged";
+    }
+  }
+  if (value.console_id === tab.data.console?.id && value.transaction?.outcome)
+    finishProgramTransaction(tab, value.transaction.outcome);
+  const save = submittedPrograms.get(tab);
+  if (!plan || !save || plan.plan_id !== save.planId || value.console_id !== save.consoleId) return;
+  if (
+    [
+      "command_review_required",
+      "command_warning_confirmation_required",
+      "implicit_commit_confirmation_required"
+    ].includes(value.error?.code || "")
+  )
+    return;
+  if (saveFollowup?.tab === tab && saveFollowup.planId === plan.plan_id && value.status !== "succeeded")
+    endSaveFollowup(false);
+  submittedPrograms.delete(tab);
+  if (!committed && !(value.status === "succeeded" && plan.outcome === "staged")) {
+    if (save.createdRef && (value.status === "unknown" || plan.outcome === "unknown" || plan.outcome === "partial")) {
+      tab.createState = "unknown";
+      tab.readError = t("Chen.Transaction.OutcomeUnknown");
+    }
+    return;
+  }
+  if (save.createdRef) {
+    tab.createState = "binding";
+    tab.object = { ref: save.createdRef, label: tab.title };
+    if (plan.outcome === "staged") createdInTransaction.set(tab, save.submitted);
+  }
+  if (plan.outcome === "staged") stagedPrograms.set(tab, save);
+  sourceReads.set(tab, { save, rollback: false });
+  tab.revision++;
+  void readAppliedProgram(tab);
+}
+function newProgramTitle(kind: GoProgramRef["kind"]) {
+  if (kind === "event") return `${t("Chen.ProgramAction.create")} · ${t("Chen.ProgramKind.event")}`;
+  return newProgramActionLabel(kind, t);
+}
+async function programAction(intent: GoProgramIntent, owner?: ProgramWorkspaceTab, parentTable?: GoCatalogRelation) {
+  if (owner?.dropState || !sessionReady.value || programIntent.value || !session.value) return;
+  const { database, schema, kind, table } = intent.ref;
+  const sessionId = session.value.id;
+  const mysqlTrigger = session.value.dialect === "mysql" && kind === "trigger" && supportsTriggerEditor(database);
+  if (mysqlTrigger && (intent.action === "edit" || intent.action === "invoke")) return;
+  let triggerEditor = owner?.ownsConsole && kind === "trigger";
+  let mysqlEditor = !!owner && mysqlRoutineTab(owner);
+  if (!owner && isMySQLRoutine(session.value.dialect, kind)) {
+    try {
+      mysqlEditor =
+        intent.action === "create"
+          ? supportsMySQLRoutineEditor(session.value.dialect, kind, catalogCapabilities.value.get(database))
+          : await hasObjectSourceEditor(intent);
+    } catch (cause) {
+      if (session.value?.id === sessionId) toast.add({ title: failureText(cause), color: "error" });
+      return;
+    }
+    if (session.value?.id !== sessionId || !sessionReady.value || programIntent.value) return;
+  }
+  if (!owner && kind === "trigger" && supportsTriggerEditor(database)) {
+    if (intent.action === "create" && !table) {
+      triggerTablePicker.value = { sessionId, database, schema };
+      return;
+    }
+    try {
+      if (intent.action === "create" && table) {
+        let parent = parentTable;
+        if (parent?.can_create_trigger === undefined)
+          parent = await triggerParentTable(sessionId, database, schema, table);
+        if (session.value?.id !== sessionId || !sessionReady.value) return;
+        if (
+          parent?.can_create_trigger &&
+          parent.kind === "table" &&
+          parent.name === table &&
+          parent.database === database &&
+          parent.schema === schema
+        ) {
+          openTriggerDraft(parent);
+          return;
+        }
+        if (mysqlTrigger) {
+          toast.add({ title: t("Chen.ProgramMySQLTriggerTableRequired"), color: "warning" });
+          return;
+        }
+      } else {
+        triggerEditor = await hasObjectSourceEditor(intent);
+      }
+    } catch (cause) {
+      if (session.value?.id === sessionId) toast.add({ title: failureText(cause), color: "error" });
+      return;
+    }
+    if (session.value?.id !== sessionId || !sessionReady.value || programIntent.value) return;
+  }
+  if (
+    !mysqlEditor &&
+    intent.action === "edit" &&
+    supportsMySQLRoutineEditor(session.value.dialect, kind, catalogCapabilities.value.get(database))
+  ) {
+    toast.add({ title: t("Chen.ProgramMySQLRoutineCommentUnavailable"), color: "warning" });
+    return;
+  }
+  if (mysqlEditor && intent.action === "create" && !owner && isMySQLRoutine(session.value.dialect, kind)) {
+    openProgram(
+      { ref: { database, schema, kind, name: "" }, label: newProgramTitle(kind) },
+      mysqlRoutineTemplate(kind, schema),
+      true
+    );
+    return;
+  }
+  if (!mysqlEditor && !triggerEditor && !isPostgresRoutine(session.value?.dialect, kind)) {
+    programIntent.value = intent;
+    return;
+  }
+  if (intent.action === "create" && !owner && isPostgresRoutine(session.value?.dialect, kind)) {
+    openProgram(
+      { ref: { database, schema, kind, name: "" }, label: newProgramTitle(kind) },
+      postgresRoutineTemplate(kind, schema)
+    );
+    return;
+  }
+  if (kind === "trigger" && intent.action === "invoke") return;
+  if (owner?.createState && (owner.createState !== "draft" || !["create", "invoke"].includes(intent.action))) return;
+  const signature = kind === "trigger" ? undefined : intent.ref.input_types?.map((type) => type.name).join(", ");
+  const tab =
+    owner ||
+    openProgram(
+      {
+        ref: intent.ref,
+        oid: intent.oid,
+        label: intent.ref.name,
+        signature: signature === undefined ? undefined : `${intent.ref.name}(${signature})`
+      },
+      undefined,
+      triggerEditor || mysqlEditor
+    );
+  if (!tab) return;
+  if (triggerEditor && !owner && intent.action === "edit") {
+    tab.section = "definition";
+    return;
+  }
+  if (intent.action === "invoke" && tab.ownsConsole) {
+    await openProgramInvocation(tab);
+    return;
+  }
+  if (
+    (intent.action === "edit" || (intent.action === "rename" && session.value.dialect === "postgresql")) &&
+    sourceReads.has(tab)
+  ) {
+    toast.add({ title: tab.readError || t("Chen.GoV1Loading"), color: "warning" });
+    return;
+  }
+  if (intent.oid && tab.object.oid && intent.oid !== tab.object.oid) {
+    toast.add({ title: t("Chen.ProgramDefinitionChanged"), color: "warning" });
+    return;
+  }
+  const console = await ensureProgramConsole(tab);
+  if (!console || activeTab.value !== tab || programIntent.value) return;
+  const baseline = tab.source.baseline;
+  const savedVersion = baseline && sameProgramRef(tab.object.ref, baseline.ref) ? baseline.version : undefined;
+  const dropVersion = mysqlRoutineTab(tab) || mysqlTriggerTab(tab)
+    ? panelState(tab).effectiveVersion ?? savedVersion
+    : savedVersion;
+  const bound = {
+    ...intent,
+    ref: tab.object.ref,
+    oid: tab.object.oid || intent.oid || tab.source.baseline?.oid,
+    ...(intent.action === "drop" && dropVersion ? { baseline: dropVersion } : {}),
+    consoleId: console.id
+  };
+  if (intent.action === "create" && tab.createState === "draft") {
+    if (!tab.source.draft.trim() || programEditorLocked(tab.data)) return;
+    restoredProgram.value = { intent: bound, consoleId: console.id, definition: tab.source.draft };
+  }
+  if (mysqlEditor && intent.action === "edit") {
+    programSourceBaseline.value = tab.source.baseline ?? undefined;
+    tab.section = "properties";
+    programIntent.value = bound;
+    return;
+  }
+  if (intent.action === "edit" && tab.source.baseline) {
+    programSourceBaseline.value = tab.source.baseline;
+    restoredProgram.value = { intent: bound, consoleId: console.id, definition: tab.source.draft };
+  }
+  previewEditRevision = ["edit", "create"].includes(intent.action) ? panelState(tab).editRevision : undefined;
+  programIntent.value = bound;
+}
+async function toggleProgramConsole(tab: ProgramWorkspaceTab) {
+  if (!tab.ownsConsole || activeTab.value !== tab) return;
+  const state = panelState(tab);
+  const opening = tab.section !== "execution";
+  if (tab.section === "execution") {
+    tab.section = tab.createState ? "definition" : state.consoleReturnSection || "definition";
+  } else {
+    state.consoleReturnSection = tab.section;
+    state.boundQueryOpened = true;
+    tab.section = "execution";
+  }
+  await nextTick();
+  if (activeTab.value !== tab || opening !== (tab.section === "execution")) return;
+  if (opening) {
+    document.getElementById(`${tab.id}-sql-console`)?.focus();
+    queryPanes.get(tab.id)?.focus();
+  } else {
+    document.getElementById(`${tab.id}-bound-entry`)?.focus();
+  }
+}
+function openRelation(object: GoCatalogRelation, section: ObjectWorkspaceSection = "data") {
   if (!session.value) return;
   const key = objectWorkspaceKey(session.value.id, object);
   let tab = tabs.value.find(
@@ -1473,6 +2688,7 @@ function openOverview(context: QueryContext, section: "diagram" | "basic" = "bas
 async function submit(query: QueryWorkspaceTab, sql: string, version: number, plan = false, refresh = false) {
   if (
     !isCurrent(query) ||
+    !!query.closeActivity || query.closeReceipt?.outcome === "unknown" ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
     executionActive(query.execution) ||
@@ -1494,11 +2710,17 @@ async function submit(query: QueryWorkspaceTab, sql: string, version: number, pl
     refresh,
     ...(plan ? { planNumber: openQueryPlan(query, sql) } : {})
   };
+  if (!plan && !refresh && !query.browseObject && (query.kind === "query" || query.kind === "console")) {
+    const owner = programOwner(query);
+    beginQueryRun(query, { requestId: query.pending.id, sql, dialect: session.value!.dialect,
+      target: queryTarget(query, owner), bound: !!owner });
+  }
   await recoverSubmission(query);
 }
 async function transactionAction(query: QueryWorkspaceTab, transaction: GoTransactionRequest) {
   if (
     !isCurrent(query) ||
+    !!query.closeActivity || query.closeReceipt?.outcome === "unknown" ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
     query.busy ||
@@ -1526,6 +2748,7 @@ async function transactionAction(query: QueryWorkspaceTab, transaction: GoTransa
 async function confirmImplicitCommit(query: QueryWorkspaceTab, executionId: string) {
   if (
     !isCurrent(query) ||
+    !!query.closeActivity || query.closeReceipt?.outcome === "unknown" ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
     query.busy ||
@@ -1543,6 +2766,7 @@ async function confirmImplicitCommit(query: QueryWorkspaceTab, executionId: stri
     version: query.executionVersion,
     id: newChenRequestId(),
     transaction: { confirmImplicit: true, revision },
+    objectPlanId: query.executionObjectPlan,
     submitReview: query.executionSubmitReview,
     confirmWarnings: query.executionConfirmWarnings
   };
@@ -1553,8 +2777,17 @@ async function explainQuery(query: QueryWorkspaceTab, sql: string, version: numb
 }
 async function recoverSubmission(query: QueryWorkspaceTab) {
   const pending = query.pending;
-  if (!pending || !sessionReady.value || query.console?.state !== "ready" || query.busy) return;
+  if (!pending || !sessionReady.value || query.console?.state !== "ready" || query.busy || query.closeActivity || query.closeReceipt?.outcome === "unknown") return;
+  const origin = connection;
+  const sessionId = session.value?.id;
+  const ownerId = query.console.id;
+  const ownsRequest = () => isCurrent(query) && connection === origin && session.value?.id === sessionId &&
+    query.console?.id === ownerId && query.console.state === "ready";
   const transactionRevision = query.console.transaction?.revision;
+  const continuing = pending.submitReview || pending.confirmWarnings || pending.transaction?.confirmImplicit;
+  const prior = continuing && query.execution && query.executionSql === pending.sql
+    ? runForExecution(query, query.execution) : undefined;
+  const recordId = prior?.key || pending.id;
   const run = query.planRuns.find((item) => item.number === pending.planNumber);
   if (run) {
     run.state = "pending";
@@ -1567,54 +2800,65 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
   query.error = "";
   query.edit.refreshError = undefined;
   try {
-    const value = pending.queryPage
-      ? await api.queryPage(
+    const value = pending.objectPlanId
+      ? await api.applyProgram(
           query.console.id,
-          pending.queryPage,
+          pending.objectPlanId,
           pending.id,
           pending.submitReview,
-          pending.confirmWarnings
+          pending.confirmWarnings,
+          pending.transaction,
+          true
         )
-      : pending.editPlanId
-        ? await api.applyEdits(
+      : pending.queryPage
+        ? await api.queryPage(
             query.console.id,
-            pending.editPlanId,
+            pending.queryPage,
             pending.id,
             pending.submitReview,
             pending.confirmWarnings
           )
-        : pending.browse
-          ? await api.browse(
+        : pending.editPlanId
+          ? await api.applyEdits(
               query.console.id,
-              pending.browse.schema || "",
-              pending.browse.table || "",
+              pending.editPlanId,
               pending.id,
               pending.submitReview,
-              pending.confirmWarnings,
-              pending.browse
+              pending.confirmWarnings
             )
-          : pending.exportFormat
-            ? await api.exportQuery(
+          : pending.browse
+            ? await api.browse(
                 query.console.id,
-                pending.sql,
-                pending.version,
-                pending.id,
-                pending.exportFormat,
-                pending.submitReview,
-                pending.confirmWarnings
-              )
-            : await api.execute(
-                query.console.id,
-                pending.sql,
-                pending.version,
+                pending.browse.schema || "",
+                pending.browse.table || "",
                 pending.id,
                 pending.submitReview,
                 pending.confirmWarnings,
-                !!pending.planNumber,
-                pending.transaction,
-                query.kind === "console" && !pending.planNumber && !pending.transaction?.action
-              );
-    if (!isCurrent(query)) return;
+                pending.browse
+              )
+            : pending.exportFormat
+              ? await api.exportQuery(
+                  query.console.id,
+                  pending.sql,
+                  pending.version,
+                  pending.id,
+                  pending.exportFormat,
+                  pending.submitReview,
+                  pending.confirmWarnings
+                )
+              : await api.execute(
+                  query.console.id,
+                  pending.sql,
+                  pending.version,
+                  pending.id,
+                  pending.submitReview,
+                  pending.confirmWarnings,
+                  !!pending.planNumber,
+                  pending.transaction,
+                  query.kind === "console" && !pending.planNumber && !pending.transaction?.action,
+                  session.value?.exclusive_execution === true
+                );
+    if (!ownsRequest() || query.pending?.id !== pending.id || value.console_id !== ownerId) return;
     query.pending = null;
     query.execution = value;
     query.executionSql = value.sql || pending.sql;
@@ -1631,6 +2875,7 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
     query.executionSubmitReview = !!pending.submitReview;
     query.executionExportFormat = pending.exportFormat;
     query.executionEditPlan = pending.editPlanId;
+    query.executionObjectPlan = pending.objectPlanId;
     query.executionRefresh =
       pending.refresh && query.rows
         ? {
@@ -1644,29 +2889,45 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
     if (value.export_id && pending.exportFormat) requestExportDownload(query, value.export_id);
     // A close event may precede the HTTP response. Do not revive a running spinner after SSE has ended.
     if (session.value?.state === "closed" || (query.console as GoConsole).state === "closed") {
-      closeQuerySession(query);
+      closeWorkspaceQuery(query);
       return;
     }
-    acceptExecution(query, value);
+    acceptExecution(query, value, recordId);
     if (value.export_id)
       void syncExport(query, value.export_id).catch((cause) => {
         if (isCurrent(query)) query.error = failureText(cause);
       });
     await syncExecution(query);
   } catch (cause) {
-    if (!isCurrent(query)) return;
-    if (cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500) {
+    if (!ownsRequest()) return;
+    // A denied retry cannot establish what happened to an earlier request whose response was lost.
+    if (cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 && !pending.submissionUnknown) {
+      if (
+        query.pending &&
+        query.objectDraft &&
+        query.objectDraft.planId === pending.objectPlanId &&
+        query.execution?.object_plan?.plan_id !== pending.objectPlanId
+      )
+        query.objectDraft.submissionRejected = true;
       query.pending = null;
       query.pendingLoading = null;
-    }
+    } else if (query.pending === pending) pending.submissionUnknown = true;
     query.error = query.pending ? `${t("Chen.GoV1SubmissionUnknown")} ${failureText(cause)}` : failureText(cause);
+    const record = query.runs?.find((item) => item.key === recordId && item.consoleId === query.console?.id);
+    if (record && !record.executionId) {
+      record.status = query.pending ? "unknown" : "failed";
+      record.error = cause instanceof ChenGoError ? { code: cause.code, message: cause.message } : { message: query.error };
+      record.finishedAt = new Date().toISOString();
+    }
+    if (saveFollowup && saveFollowup.tab.data === query && saveFollowup.planId === pending.objectPlanId)
+      endSaveFollowup(false);
     if (pending.refresh) recordSavedRefreshError(query, query.error);
     if (run && !run.executionId) {
       run.state = "failed";
       run.error = query.error;
     }
   } finally {
-    if (isCurrent(query)) query.busy = false;
+    if (ownsRequest()) query.busy = false;
   }
 }
 async function startExport(
@@ -1687,7 +2948,7 @@ async function startExport(
   )
     return;
   if (mode === "query") {
-    if (query.pendingCachedExport) return;
+    if (query.pendingCachedExport || query.resultExecution?.object_plan) return;
     if (query.console?.state !== "ready" || executionActive(query.execution) || !snapshot.sql.trim()) return;
     if (query.browseObject && !query.rows?.browse?.supported) return;
     query.pending = {
@@ -1850,6 +3111,7 @@ async function cancel(query: QueryWorkspaceTab) {
 
 const closeTitles = {
   connection: "Chen.GoV1ConfirmClose",
+  program: "Chen.GoV1CloseTab",
   table: "Chen.GoV1ConfirmCloseTable",
   query: "Chen.GoV1ConfirmCloseQuery",
   console: "Chen.GoV1ConfirmCloseConsole",
@@ -1874,14 +3136,28 @@ const closeWarningText = {
   transaction: "Chen.Transaction.RollbackOnClose",
   transactionUnknown: "Chen.GoV1CloseDescription"
 } as const;
-const closeDialog = ref<{ title: string; messages: string[] } | null>(null);
-let closeResolver: ((value: boolean) => void) | undefined;
+const closeDialog = ref<{ title: string; messages: string[]; confirm: string } | null>(null);
+let closeFocus: HTMLElement | null = null;
+function restoreCloseFocus(event: Event) {
+  if (closeFocus?.isConnected) {
+    event.preventDefault();
+    closeFocus.focus({ preventScroll: true });
+  }
+  closeFocus = null;
+}
 interface CloseOptions {
   preserveSqlDrafts?: boolean;
   keepConnection?: boolean;
   includeSchema?: boolean;
   portal?: boolean;
   target?: keyof typeof closeTitles;
+  disconnect?: boolean;
+}
+function queryCloseState(q: QueryWorkspaceTab) {
+  return [
+    q.id, q.console?.id, q.execution?.id, q.pending?.id, q.pendingCachedExport?.id,
+    q.edit.busy, q.edit.changes, q.edit.inserts
+  ];
 }
 async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}) {
   if (disposed || closeResolver || (options.includeSchema && schemaEdit.value && !schemaEditor.value?.canLeave))
@@ -1897,71 +3173,316 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   }
   const scope = connection;
   const source = options.includeSchema ? () => queries.value : () => list;
+  const revisions = new Map(list.filter(q => !q.pinnedSource).map(q => [q, q.console?.transaction?.revision]));
   const signature = () =>
     JSON.stringify(
       source().map((q) => [
-        q.id,
-        q.console?.id,
+        ...queryCloseState(q),
         q.console?.state,
-        q.console?.transaction?.revision,
-        q.execution?.id,
-        q.pending?.id,
-        q.pendingCachedExport?.id,
         q.busy,
         q.exportBusy,
         Object.entries(q.exportActions).filter(([, action]) => action.busy),
         q.exportJobs.filter(exportActive).map((job) => job.id),
         q.sql !== q.baselineSql,
-        editDirty(q.edit),
         executionActive(q.execution),
         q.execution?.status === "unknown",
         session.value?.can_cancel === false && q.execution?.status === "waiting_review"
       ])
     );
+  const programs = tabs.value.filter(
+    (tab): tab is ProgramWorkspaceTab => tab.kind === "program" && list.includes(tab.data)
+  );
+  const programDrafts = programs.map((tab) => tab.source.draft);
+  const sqlDrafts = new Map(source().map((query) => [query, query.sql]));
   const before = signature();
   const schema = options.includeSchema ? schemaEdit.value : null;
-  const dirtySchema = !!(schema && schemaEditor.value?.dirty);
+  const draftDirty = () => !!(options.includeSchema && (schemaEditor.value?.dirty || programEditor.value?.dirty));
+  const dirtySchema = draftDirty();
   const current = () =>
     !disposed &&
     scope === connection &&
-    before === signature() &&
-    (!options.includeSchema ||
-      (schema === schemaEdit.value && dirtySchema === !!(schema && schemaEditor.value?.dirty)));
+    source().every(q => sqlDrafts.get(q) === q.sql &&
+      (q.pinnedSource || revisions.get(q) === q.console?.transaction?.revision)) &&
+    programs.every((tab, index) => tab.source.draft === programDrafts[index]) &&
+    (!options.includeSchema || (schema === schemaEdit.value && dirtySchema === draftDirty())) &&
+    before === signature();
   const states = new Map<string, string>();
+  const owners = [...new Map(list.filter(q => !q.pinnedSource && q.console).map(q => [q.console!.id, q])).values()];
   if (!options.keepConnection) {
-    const ids = new Set(list.filter(needsCloseTransactionCheck).map((query) => query.console!.id));
-    await Promise.all(
-      [...ids].map(async (id) => {
-        try {
-          states.set(id, (await api.transactionState(id)).state);
-        } catch {
-          states.set(id, "unknown");
-        }
-      })
-    );
+    await Promise.all(owners.map(async (q) => {
+      const c = q.console!;
+      if (c.state !== "ready") return;
+      if (session.value?.dialect === "clickhouse" && c.transaction?.supported === false && !c.transaction.manual) return;
+      if (c.transaction?.supported || needsCloseTransactionCheck(q)) {
+        try { states.set(c.id, (await api.transactionState(c.id)).state); }
+        catch { states.set(c.id, "unknown"); }
+      }
+    }));
   }
   if (!current()) return false;
   const warnings = { ...closeWarnings(list, states), schema: dirtySchema };
-  if (options.keepConnection) warnings.transaction = warnings.transactionUnknown = false;
-  if (options.preserveSqlDrafts) warnings.sql = false;
-  const messages = (Object.keys(closeWarningText) as (keyof typeof closeWarningText)[])
-    .filter((key) => warnings[key])
-    .map((key) => t(closeWarningText[key]));
-  return { messages, current };
-}
-async function confirmClose(list: QueryWorkspaceTab[], options: CloseOptions = {}) {
-  const review = await reviewClose(list, options);
-  if (!review || closeResolver) return false;
-  if (!review.messages.length) return review.current();
-  closeDialogPortal.value = options.portal === true;
-  closeDialog.value = {
-    title: options.keepConnection ? "Chen.UnpinResult" : closeTitles[options.target ?? "connection"],
-    messages: review.messages
+  const messages: string[] = [];
+  const preserving = options.preserveSqlDrafts || options.disconnect;
+  const targetPrograms = programs.filter(tab => tab.ownsConsole);
+  for (const tab of targetPrograms) {
+    const target = targetPrograms.length > 1 ? tab.title + " · " : "";
+    if (!preserving && programDirty(tab)) messages.push(target + t("Chen.CloseLifecycle.Definition"));
+    if (!preserving && tab.data.sql !== tab.data.baselineSql) messages.push(target + t("Chen.CloseLifecycle.Query"));
+  }
+  if (options.target === "program" && targetPrograms.length && (messages.length || warnings.transaction || warnings.running || warnings.unknown || warnings.transactionUnknown))
+    messages.unshift(t("Chen.CloseLifecycle.Targets", { name: targetPrograms[0]!.title }));
+  if (options.disconnect) {
+    messages.unshift(t("Chen.CloseLifecycle.DisconnectKeep"));
+    const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
+    if (identity) messages.push(identity);
+  }
+  if (options.target === "reconnect") messages.unshift(t(preserving
+    ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
+  if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
+    warnings.sql = false;
+  const rollbacks: QueryWorkspaceTab[] = [];
+  for (const query of owners) {
+    if (options.keepConnection) break;
+    const c = query.console!;
+    const state = states.get(c.id) ?? c.transaction?.state;
+    const lost = c.state !== "ready" || session.value?.state === "closed";
+    const unknown = state === "unknown" ||
+      (query.closeReceipt?.outcome === "unknown" && !(state === "active" && retryableRollback(query)));
+    if (unknown || lost && state === "active") messages.push(t("Chen.CloseLifecycle.PendingVerification", { connection: c.id }));
+    if (!lost && !unknown && (state === "active" || state === "failed")) {
+      if (!c.transaction?.manual) {
+        query.error = t("Chen.CloseLifecycle.FinishSqlTransaction", { connection: c.id });
+        toast.add({ title: [session.value?.asset, query.title].filter(Boolean).join(" · "), description: query.error, color: "warning" });
+        return false;
+      }
+      messages.push(t("Chen.CloseLifecycle.ActiveTransaction", { connection: c.id }));
+      rollbacks.push(query);
+    }
+    if ((unknown || lost && state === "active") &&
+        !(options.target === "reconnect" && (lost || !options.includeSchema && (query.closeReceipt?.outcome === "unknown" || c.transaction?.state === "unknown"))) &&
+        !(options.disconnect && lost)) {
+      query.error = t("Chen.CloseLifecycle.PendingVerification", { connection: c.id });
+      return false;
+    }
+  }
+  warnings.transaction = warnings.transactionUnknown = false;
+  for (const key of Object.keys(closeWarningText) as (keyof typeof closeWarningText)[])
+    if (warnings[key]) messages.push(t(closeWarningText[key]));
+  const finalize = async () => {
+    if (!current()) return false;
+    for (const q of rollbacks) {
+      const activity = q.closeActivity;
+      try {
+        const revision = await rollbackForClose(q);
+        if (revision === false) return false;
+        // Only this receipt can advance the reviewed revision. Another execution may already have arrived.
+        revisions.set(q, revision);
+        const unchanged = current();
+        const index = programs.findIndex(tab => tab.data === q);
+        const owner = programs[index];
+        if (owner) {
+          finishProgramTransaction(owner, "rolled_back", true);
+          programDrafts[index] = owner.source.draft;
+        }
+        if (!unchanged) return false;
+      } finally {
+        q.closeActivity = activity;
+      }
+    }
+    return current();
   };
-  const accepted = await new Promise<boolean>((resolve) => {
-    closeResolver = resolve;
-  });
-  return accepted && review.current();
+  const hasDraft = warnings.sql || warnings.data || warnings.schema || targetPrograms.some(tab => programDirty(tab) || tab.data.sql !== tab.data.baselineSql);
+  const confirm = options.disconnect
+    ? rollbacks.length ? "Chen.CloseLifecycle.RollbackDisconnect" : "Chen.CloseLifecycle.Disconnect"
+    : options.target === "reconnect" ? rollbacks.length ? "Chen.CloseLifecycle.RollbackReconnect" : "Chen.GoV1NewConnection"
+    : rollbacks.length ? hasDraft ? "Chen.CloseLifecycle.DiscardRollback" : "Chen.CloseLifecycle.RollbackClose"
+    : "Chen.CloseLifecycle.DiscardClose";
+  return { messages: [...new Set(messages)], current, finalize, confirm };
+}
+
+const ambiguousCloseErrors = new Set(["transaction_outcome_unknown", "transaction_state_unknown", "connection_lost", "session_closed", "console_closed"]);
+
+// A negative lookup is a point-in-time observation. The original POST can still arrive.
+function retryableRollback(query: QueryWorkspaceTab) {
+  const receipt = query.closeReceipt;
+  const c = query.console;
+  return receipt?.outcome === "unknown" && receipt.notReceived && !receipt.executionId &&
+    receipt.sessionId === session.value?.id && c?.id === receipt.consoleId && c.state === "ready" &&
+    c.transaction?.manual && c.transaction.state === "active" && c.transaction.revision === receipt.revision;
+}
+
+// Keep a close approval separate from the editor's last execution and its results.
+const rollbackPolicies = shallowReactive(new WeakMap<QueryWorkspaceTab, GoExecution>());
+const answeredRollback = new WeakMap<CloseReceipt, string>();
+async function respondToRollback(query: QueryWorkspaceTab, policy: GoExecution, accepted: boolean) {
+  const receipt = query.closeReceipt;
+  const c = query.console;
+  if (!isCurrent(query) || !sessionReady.value || query.busy || query.closeActivity || query.pending || query.edit.busy ||
+      receipt?.outcome !== "unknown" || receipt.sessionId !== session.value?.id || receipt.consoleId !== c?.id ||
+      c.state !== "ready" || !c.transaction?.manual || c.transaction.state !== "active" ||
+      c.transaction.revision !== receipt.revision || rollbackPolicies.get(query) !== policy ||
+      receipt.executionId !== policy.id || policy.console_id !== c.id) return;
+  const prompt = policy.confirmation;
+  if (!prompt && (accepted || policy.review?.state !== "pending")) return;
+  query.busy = true;
+  rollbackPolicies.delete(query);
+  try {
+    if (prompt) {
+      await api.confirmExecution(policy.id, prompt.id, accepted);
+      answeredRollback.set(receipt, prompt.id);
+    } else {
+      await api.cancel(policy.id);
+    }
+  } catch (cause) {
+    if (isCurrent(query)) query.error = failureText(cause);
+    return;
+  } finally {
+    if (isCurrent(query)) query.busy = false;
+  }
+  if (isCurrent(query) && query.closeReceipt === receipt) await verifyCloseReceipt(query);
+}
+
+// Apply the same identity and transaction checks to the POST response and a later lookup.
+function settleRollback(query: QueryWorkspaceTab, receipt: CloseReceipt, result: GoExecution) {
+  const tx = result.transaction;
+  rollbackPolicies.delete(query);
+  if (!result.id || (receipt.executionId && result.id !== receipt.executionId) ||
+      result.console_id !== receipt.consoleId || (tx?.action && tx.action !== "rollback")) {
+    receipt.outcome = "unknown";
+    return false;
+  }
+  receipt.executionId = result.id;
+  if (result.status === "succeeded" && tx?.outcome === "rolled_back" &&
+      tx.state === "idle" && tx.revision > receipt.revision) {
+    receipt.outcome = "rolled_back";
+    receipt.error = undefined;
+    query.error = "";
+    acceptConsole(query, { ...query.console!, transaction: tx });
+    appendLog(query.id, query.title, "info", t("Chen.Transaction.RolledBack"));
+    return true;
+  }
+  const originalActive = tx?.action === "rollback" && tx.manual && tx.state === "active" &&
+    !tx.outcome && tx.revision === receipt.revision;
+  if (result.status === "waiting_review" && originalActive &&
+      (result.confirmation?.id ? result.confirmation.id !== answeredRollback.get(receipt) : result.review?.state === "pending"))
+    rollbackPolicies.set(query, result);
+  const canceled = result.status === "canceled" && originalActive;
+  receipt.outcome = (canceled || result.status === "failed") && tx?.outcome !== "unknown" &&
+    !ambiguousCloseErrors.has(result.error?.code || "") ? "failed" : "unknown";
+  receipt.error = result.error?.message;
+  return false;
+}
+
+// A close intent sends one rollback. Only GET may be repeated while waiting for that receipt.
+async function rollbackForClose(query: QueryWorkspaceTab): Promise<number | false> {
+  const c = query.console;
+  if (!c || c.state !== "ready" || !c.transaction || query.pending || query.busy ||
+      executionActive(query.execution)) return false;
+  const retry = query.closeReceipt?.outcome === "unknown";
+  if (retry && !retryableRollback(query)) return false;
+  const sessionId = session.value?.id;
+  if (!sessionId) return false;
+  const scope = connection;
+  query.closeReceipt = { sessionId, consoleId: c.id, revision: c.transaction.revision,
+    requestId: retry ? query.closeReceipt!.requestId : newChenRequestId(), outcome: "pending" };
+  const receipt = query.closeReceipt;
+  query.closeActivity = "rollback";
+  const current = () => isCurrent(query) && session.value?.id === sessionId && session.value.state !== "closed" &&
+    connection === scope && query.console?.id === c.id && query.console.state === "ready" &&
+    query.closeReceipt?.requestId === receipt.requestId;
+  const signal = AbortSignal.timeout(12_000);
+  const closeApi = api;
+  let submitted = false;
+  try {
+    let result = await closeApi.execute(c.id, "ROLLBACK", 0, receipt.requestId, false, false, false,
+      { action: "rollback", revision: receipt.revision }, false, session.value?.exclusive_execution === true, signal);
+    submitted = true;
+    if (!result.id || result.console_id !== c.id) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
+    receipt.executionId = result.id;
+    while (current() && executionActive(result) && result.status !== "waiting_review" && !signal.aborted) {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      result = await closeApi.execution(receipt.executionId, signal);
+    }
+    if (!current() || signal.aborted) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
+    if (settleRollback(query, receipt, result)) return result.transaction!.revision;
+    if (rollbackPolicies.has(query)) return false;
+  } catch (cause) {
+    receipt.outcome = !retry && !submitted && cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 &&
+      ![404, 410].includes(cause.status) && !ambiguousCloseErrors.has(cause.code) ? "failed" : "unknown";
+    receipt.error = failureText(cause);
+  }
+  if (current()) {
+    query.error = [t(receipt.outcome === "unknown" ? "Chen.CloseLifecycle.RollbackUnknown" : "Chen.CloseLifecycle.RollbackFailed"), receipt.error].filter(Boolean).join(" · ");
+    appendLog(query.id, query.title, "error", query.error);
+  }
+  return false;
+}
+
+async function verifyCloseReceipt(query: QueryWorkspaceTab) {
+  const receipt = query.closeReceipt;
+  if (receipt?.outcome !== "unknown" || query.busy || query.closeActivity || query.console?.id !== receipt.consoleId ||
+      session.value?.id !== receipt.sessionId || !sessionReady.value) return;
+  const scope = connection;
+  const current = () => isCurrent(query) && scope === connection && sessionReady.value &&
+    query.closeReceipt === receipt && session.value?.id === receipt.sessionId &&
+    query.console?.id === receipt.consoleId && query.console.state === "ready";
+  query.busy = true;
+  receipt.notReceived = false;
+  try {
+    const signal = AbortSignal.timeout(4000);
+    const lookup: { execution?: GoExecution; not_received?: boolean } = receipt.executionId
+      ? { execution: await api.execution(receipt.executionId, signal) }
+      : await api.rollbackReceipt(receipt.consoleId, receipt.requestId, receipt.revision, signal);
+    if (!current()) return;
+    const result = lookup.execution;
+    if (!result) {
+      if (lookup.not_received === true && !receipt.executionId &&
+          query.console.transaction?.revision === receipt.revision &&
+          query.console.transaction.manual && query.console.transaction.state === "active") {
+        receipt.notReceived = true;
+        query.error = "";
+      }
+      return;
+    }
+    if (settleRollback(query, receipt, result)) {
+      const owner = programOwner(query);
+      if (owner) finishProgramTransaction(owner, "rolled_back", true);
+    } else if (query.closeReceipt?.outcome !== "unknown") {
+      query.error = [t("Chen.CloseLifecycle.RollbackFailed"), result.error?.message].filter(Boolean).join(" · ");
+    }
+  } catch (cause) {
+    if (current()) query.error = failureText(cause);
+  } finally {
+    if (isCurrent(query)) query.busy = false;
+  }
+}
+
+async function confirmClose(list: QueryWorkspaceTab[], options: CloseOptions = {}) {
+  if (programPrompt.value || list.some(query => query.closeActivity)) return false;
+  if (saveFollowup && list.includes(saveFollowup.tab.data)) {
+    if (programIntent.value) return false;
+    endSaveFollowup(false);
+  }
+  const focused = typeof document !== "undefined" && typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement
+    ? document.activeElement : null;
+  for (const q of list) q.closeActivity = "review";
+  try {
+    const review = await reviewClose(list, options);
+    if (!review || closeResolver) return false;
+    if (review.messages.length) {
+      closeFocus = focused;
+      closeDialogPortal.value = options.portal === true;
+      closeDialog.value = {
+        title: options.keepConnection ? "Chen.UnpinResult" : options.disconnect ? "Chen.CloseLifecycle.DisconnectTitle"
+          : options.target === "program" ? "Chen.CloseLifecycle.ObjectTitle" : closeTitles[options.target ?? "connection"],
+        messages: review.messages, confirm: review.confirm
+      };
+      if (!(await new Promise<boolean>(resolve => { closeResolver = resolve; }))) return false;
+    }
+    return await review.finalize();
+  } finally {
+    for (const q of list) delete q.closeActivity;
+  }
 }
 function finishClose(value: boolean) {
   closeDialog.value = null;
@@ -2028,7 +3549,21 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
 async function closeTabs(list: ChenWorkspaceTab[]) {
   const queries = workspaceQueries(list);
   if (queries.some((query) => query.busy) || !(await confirmClose(queries, { target: "tabs" }))) return;
-  for (const tab of list) await closeTab(tab, true);
+  // Another tab can change while a preceding console is being released.
+  const targets = list.map(tab => ({ tab, unchanged: tabDraftGuard(tab) }));
+  for (const { tab, unchanged } of targets) {
+    if (!unchanged()) break;
+    await closeTab(tab, true);
+  }
+}
+function tabDraftGuard(tab: ChenWorkspaceTab) {
+  const query = workspaceQuery(tab);
+  const sql = query?.sql;
+  const snapshot = () => JSON.stringify(workspaceQueries([tab]).map(q => [...queryCloseState(q), q.console?.transaction?.revision]));
+  const state = snapshot();
+  const definition = tab.kind === "program" ? tab.source.draft : undefined;
+  return () => query === workspaceQuery(tab) && query?.sql === sql && state === snapshot() &&
+    (tab.kind !== "program" || tab.source.draft === definition);
 }
 async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
@@ -2037,7 +3572,12 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       [query, ...query.pinnedResults].some((item) => item.busy || item.exportBusy) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
-          target: tab.kind === "object" || query.kind === "preview" ? "table" : query.kind
+          target:
+            tab.kind === "program"
+              ? "program"
+              : tab.kind === "object" || query.kind === "preview"
+                ? "table"
+                : query.kind
         }))) ||
       !isCurrent(query)
     )
@@ -2050,6 +3590,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       query.error = t("Chen.GoV1CloseCancelUnsupported");
       return;
     }
+    const unchanged = tabDraftGuard(tab);
     query.busy = true;
     const queryApi = api;
     try {
@@ -2058,13 +3599,19 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
         for (const job of item.exportJobs.filter(exportActive)) await queryApi.cancelExport(job.id);
       }
       if (query.console && query.console.state !== "closed" && session.value?.state !== "closed")
-        await queryApi.closeConsole(query.console.id);
+        await releaseConsole(queryApi, query.console);
     } catch (cause) {
       query.error = failureText(cause);
       query.busy = false;
       return;
     }
     if (!isCurrent(query)) return;
+    if (!unchanged()) {
+      // The server released the console, but the user edited the buffer after confirming.
+      for (const item of [query, ...query.pinnedResults]) closeWorkspaceQuery(item);
+      query.error = t("Chen.GoV1SessionClosedDraft");
+      return;
+    }
     for (const item of [query, ...query.pinnedResults]) {
       item.closed = true;
       item.loadGeneration++;
@@ -2075,100 +3622,117 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   tabs.value.splice(index, 1);
   if (activeId.value === tab.id) activeId.value = tabs.value[Math.max(0, index - 1)]?.id || "";
 }
-async function reconnect(query: QueryWorkspaceTab): Promise<void> {
-  const owner = queries.value.find((item) => item.pinnedResults.includes(query));
-  if (owner) return reconnect(owner);
-  if (
-    !sessionReady.value ||
-    query.busy ||
-    !(await confirmClose([query, ...query.pinnedResults], { preserveSqlDrafts: true, target: "reconnect" })) ||
-    !isCurrent(query)
-  )
-    return;
-  try {
-    if (query.console) await api.closeConsole(query.console.id);
-  } catch (cause) {
-    if (!(cause instanceof ChenGoError && [404, 410].includes(cause.status))) {
-      query.error = failureText(cause);
-      return;
-    }
+// Allocate a fresh local owner as well as a fresh pinned console. Old async handlers retain only the retired owner.
+function retireQueryOwner(query: QueryWorkspaceTab, sessionId: string): QueryWorkspaceTab {
+  archiveConnection(query, sessionId);
+  const history = [...(query.history || [])];
+  for (const pin of query.pinnedResults) {
+    archiveConnection(pin, sessionId);
+    for (const entry of pin.history || []) if (entry.columns.length) history.push(entry);
+    pin.closed = true;
+    pin.loadGeneration++;
   }
-  if (!isCurrent(query)) return;
-  if (query.execution && executionActive(query.execution)) query.execution = { ...query.execution, status: "unknown" };
-  for (const pinned of query.pinnedResults) pinned.closed = true;
-  query.pinnedResults = [];
-  query.pinnedResultId = null;
-  query.pending = null;
-  query.edit = createEditDraft();
-  query.rows = null;
-  query.cachedResult = undefined;
-  query.resultId = "";
-  query.resultExecution = null;
-  query.resultTabs = [];
-  query.replacedResultIds = [];
-  query.loadedExecutionId = undefined;
-  query.resultSql = "";
+  query.closed = true;
   query.loadGeneration++;
-  query.planRuns = [];
-  query.executionPlanNumber = undefined;
-  query.resultPane = "results";
-  await connectQuery(query);
-  if (tabs.value.some((tab) => tab.kind === "object" && tab.data === query) && isCurrent(query)) {
-    if (query.browseObject) await browseTable(query);
-    else await submit(query, query.sql, 1);
+  const restored = reactive({
+    ...newQueryTab(query.title, query.context, query.sql),
+    id: query.id, kind: query.kind, baselineSql: query.baselineSql,
+    browseObject: query.browseObject, readOnly: query.readOnly, loadingSettings: { ...query.loadingSettings },
+    browseDraft: structuredClone(toRaw(query.browseDraft)), history, runs: query.runs, sqlHistory: query.sqlHistory
+  });
+  return restored;
+}
+function replaceQueryOwner(query: QueryWorkspaceTab, sessionId: string) {
+  const index = tabs.value.findIndex(tab => workspaceQuery(tab) === query);
+  if (index < 0) return;
+  const tab = tabs.value[index]!;
+  const restored = retireQueryOwner(query, sessionId);
+  if (tab.kind === "program") {
+    submittedPrograms.delete(tab);
+    stagedPrograms.delete(tab);
+    sourceReads.delete(tab);
+    createdInTransaction.delete(tab);
+    panelState(tab).allowed = undefined;
+    panelState(tab).effectiveVersion = undefined;
+    tab.data = restored;
+    if (tab.dropState === "staged") tab.dropState = undefined;
+    tab.revision++;
+  } else if (tab.kind === "object") tab.data = restored;
+  else tabs.value[index] = restored;
+  return restored;
+}
+function releaseConsole(client: typeof api, console: GoConsole) {
+  const lost = console.state === "lost" && confirmedLost.has(console);
+  return client.closeConsole(console.id, !lost && console.transaction?.supported ? console.transaction.revision : undefined);
+}
+async function reconnect(query: QueryWorkspaceTab): Promise<void> {
+  const parent = queries.value.find(item => item.pinnedResults.includes(query));
+  if (parent) return reconnect(parent);
+  if (!sessionReady.value || !session.value || query.busy || query.closeActivity ||
+      !(await confirmClose([query, ...query.pinnedResults], { preserveSqlDrafts: true, target: "reconnect" })) ||
+      !isCurrent(query)) return;
+  const scope = connection;
+  const sessionId = session.value.id;
+  const console = query.console;
+  query.busy = true;
+  try {
+    // A ready original must pass the idle/revision check. On failure keep its owner accessible.
+    // A physically lost console has no reusable transport. Its unresolved outcome stays in history.
+    if (console && (console.state === "ready" || (console.state === "lost" && confirmedLost.has(console))))
+      await releaseConsole(api, console);
+    if (!isCurrent(query) || connection !== scope || session.value?.id !== sessionId) return;
+    const restored = replaceQueryOwner(query, sessionId);
+    if (!restored) return;
+    await connectQuery(restored);
+    if (restored.browseObject && isCurrent(restored) && restored.console?.state === "ready" &&
+        tabs.value.some(tab => tab.kind === "object" && tab.data === restored && tab.section === "data"))
+      await browseTable(restored);
+  } catch (cause) {
+    if (isCurrent(query)) query.error = failureText(cause);
+  } finally {
+    if (isCurrent(query)) query.busy = false;
   }
 }
-async function replaceConnection(nextEndpoint: string, nextCredential: string) {
+async function replaceConnection(nextEndpoint: string, nextCredential: string, force = false) {
   const identity = JSON.stringify([nextEndpoint, nextCredential]);
   const request = ++replacement;
-  if (!nextCredential || connection?.identity === identity) return;
-  // SQL drafts survive reconnect. Server-bound edits, pending submissions and transactions do not.
-  const confirmation = (replacementConfirmation ||= confirmSessionLeave({ preserveSqlDrafts: true }));
-  const confirmed = await confirmation;
-  if (replacementConfirmation === confirmation) replacementConfirmation = null;
-  if (!confirmed) {
-    if (!disposed && request === replacement && props.tab) {
-      if (session.value && session.value.state !== "closed") workspace?.markSessionConnected(props.tab.id);
-      else markDisconnected(t("Chen.GoV1SessionClosed"));
-    }
-    return;
+  if (!nextCredential || (!force && connection?.identity === identity)) return;
+  // The managed identity belongs to Core. A different gateway can serve the same
+  // authorized asset. Standalone selectors, in contrast, are local to one endpoint.
+  const tab = props.tab;
+  const assetKey = single ? identity : tab?.assetId && tab.account
+    ? JSON.stringify([userInfo?.currentSite, userInfo?.currentAccountId, tab.orgId || "", tab.assetId, tab.account, tab.protocol])
+    : "";
+  const sameAsset = !!assetKey && connection?.assetKey === assetKey;
+  if (connection) {
+    const confirmation = (replacementConfirmation ||= confirmClose(queries.value, {
+      preserveSqlDrafts: sameAsset, includeSchema: true, target: "reconnect"
+    }));
+    const confirmed = await confirmation;
+    if (replacementConfirmation === confirmation) replacementConfirmation = null;
+    if (!confirmed || disposed || request !== replacement) return;
   }
-  if (disposed || request !== replacement) return;
+  const previous = connection?.session;
+  const previousIdentity = sameAsset ? previous ?? connection?.previous : undefined;
   retireConnection(connection);
   closeSqlAi();
-  tabs.value = tabs.value
-    .filter((tab) => tab.kind !== "overview")
-    .map((tab) => {
-      const query = workspaceQuery(tab);
-      if (!query) return { ...tab };
-      query.closed = true;
-      query.loadGeneration++;
-      const restored = {
-        ...newQueryTab(query.title, query.context, query.sql),
-        id: query.id,
-        kind: query.kind,
-        baselineSql: query.baselineSql,
-        browseObject: query.browseObject,
-        readOnly: query.readOnly,
-        loadingSettings: { ...query.loadingSettings },
-        browseDraft: structuredClone(toRaw(query.browseDraft))
-      };
-      return tab.kind === "object" ? { ...tab, data: restored } : restored;
-    });
-  if (!tabs.value.some((tab) => tab.id === activeId.value)) activeId.value = tabs.value[0]?.id || "";
-  session.value = null;
+  if (previous) {
+    for (const q of [...queries.value]) if (!q.closed && !q.pinnedSource) replaceQueryOwner(q, previous.id);
+  }
+  programIntent.value = null;
+  restoredProgram.value = undefined;
+  programSourceBaseline.value = undefined;
+  catalogCapabilities.value.clear();
   recentObjects.value = [];
-  logs.value = [];
-  unreadLogErrors.value = 0;
-  loggedExecutions.clear();
-  defaultContext.value = { database: "", schema: "" };
+  session.value = null;
   schemaEdit.value = null;
   renameTarget.value = null;
   eventConnected.value = false;
   sequence = 0;
   api = createChenGoApi(nextEndpoint, fetch, { mode: single ? "single" : "managed" });
   eventController = new AbortController();
-  connection = { identity, credential: nextCredential, api, controller: eventController, session: null };
+  connection = { identity, assetKey, credential: nextCredential, api, controller: eventController, session: null,
+    previous: previousIdentity };
   await startSession();
 }
 function startSession(): Promise<void> {
@@ -2178,6 +3742,7 @@ function startSession(): Promise<void> {
   busy.value = true;
   error.value = "";
   authenticationUnknown.value = false;
+  sessionCapacityReached.value = false;
   // A retry after an unknown response must reuse this API's authentication request_id.
   scope.connecting = (async () => {
     try {
@@ -2189,19 +3754,31 @@ function startSession(): Promise<void> {
         retireConnection(scope);
         return;
       }
+      const previous = scope.previous;
+      if (!previous || previous.asset !== authenticated.asset || previous.account !== authenticated.account ||
+          previous.dialect !== authenticated.dialect) {
+        // A different authorized asset or account gets its own empty workspace.
+        tabs.value = [];
+        activeId.value = "";
+        logs.value = [];
+        unreadLogErrors.value = 0;
+        loggedExecutions.clear();
+        defaultContext.value = { database: "", schema: "" };
+      }
       session.value = authenticated;
-      for (const tab of tabs.value) if (tab.kind === "object") tab.sessionId = authenticated.id;
+      for (const tab of tabs.value) if (tab.kind === "object" || tab.kind === "program") tab.sessionId = authenticated.id;
       // Only SQL pages reconnect eagerly. Object data connects on its next explicit visit.
       const sqlQueries = tabs.value.filter(isQueryWorkspaceTab);
       if (sqlQueries.length) await Promise.all(sqlQueries.map(connectQuery));
       else if (!tabs.value.length) await newQuery();
       const active = activeTab.value;
-      if (active?.kind === "object" && active.section === "data") await enterObjectData(active);
+      if (active?.kind === "program" && active.ownsConsole) await ensureProgramConsole(active);
       if (!isConnectionCurrent(scope)) return;
       if (props.tab) workspace?.markSessionConnected(props.tab.id);
       void watchEvents(scope);
     } catch (cause) {
       if (isConnectionCurrent(scope)) {
+        sessionCapacityReached.value = !session.value && cause instanceof ChenGoError && cause.status === 429 && cause.code === "session_limit";
         authenticationUnknown.value = !session.value && (!(cause instanceof ChenGoError) || cause.status >= 500);
         error.value = failureText(cause);
         markDisconnected(error.value);
@@ -2215,14 +3792,14 @@ function startSession(): Promise<void> {
 }
 async function closeSession() {
   const scope = connection;
-  if (!scope?.session || busy.value || !(await confirmSessionLeave()) || !isConnectionCurrent(scope)) return;
+  if (!scope?.session || busy.value || !(await confirmSessionLeave({ disconnect: true })) || !isConnectionCurrent(scope)) return;
   busy.value = true;
   try {
     await scope.api.closeSession(scope.session.id);
     if (!isConnectionCurrent(scope)) return;
     if (session.value) session.value.state = "closed";
     scope.controller.abort();
-    for (const query of queries.value) closeQuerySession(query);
+    for (const query of queries.value) closeWorkspaceQuery(query);
     markDisconnected(t("Chen.GoV1SessionClosed"));
   } catch (cause) {
     if (isConnectionCurrent(scope)) error.value = failureText(cause);
@@ -2231,7 +3808,12 @@ async function closeSession() {
   }
 }
 function beforeUnload(event: BeforeUnloadEvent) {
-  if (schemaEditor.value?.dirty || Object.values(closeWarnings(queries.value)).some(Boolean)) {
+  if (
+    programEditor.value?.dirty ||
+    schemaEditor.value?.dirty ||
+    tabs.value.some((tab) => tab.kind === "program" && programDirty(tab)) ||
+    Object.values(closeWarnings(queries.value)).some(Boolean)
+  ) {
     event.preventDefault();
     event.returnValue = "";
   }
@@ -2258,6 +3840,8 @@ watch(
 );
 onBeforeUnmount(() => {
   disposed = true;
+  endSaveFollowup(false);
+  answerProgram("cancel");
   closeSqlAi();
   finishClose(false);
   unregisterCloseGuard?.();
@@ -2306,9 +3890,9 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
       {{ busy ? t("Chen.GoV1Connecting") : t("Chen.GoV1ConnectionFailed") }}
       <UButton
-        v-if="authenticationUnknown && !busy"
-        :label="t('Chen.GoV1RecoverAuthentication')"
-        :title="t('Chen.GoV1RecoverAuthenticationHint')"
+        v-if="(authenticationUnknown || sessionCapacityReached) && !busy"
+        :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
+        :title="authenticationUnknown ? t('Chen.GoV1RecoverAuthenticationHint') : undefined"
         color="warning"
         variant="soft"
         size="xs"
@@ -2346,7 +3930,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           :can-copy="session.permissions.can_copy"
           :can-insert="!!insertTarget"
           :recent-objects="recentObjects"
-          :active-object="activeTab?.kind === 'object' ? activeTab.object : undefined"
+          :revision="programRevision"
+          @capabilities="(database, caps) => catalogCapabilities.set(database, caps)"
+          @program="openCatalogProgram"
+          @object-action="programAction($event)"
+          :active-object="activeTab?.kind === 'object' || activeTab?.kind === 'program' ? activeTab.object : undefined"
           :active-scope="activeTab ? tabContext(activeTab, defaultContext) : undefined"
           @default-context="defaultContext = $event"
           @remove-recent="
@@ -2357,12 +3945,10 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           "
           @clear-recent="recentObjects = []"
           @insert="insertName"
-          @object="(object, section) => openObject(object, section)"
-          @browse="(object) => openObject(object)"
+          @object="openRelation"
           @overview="openOverview"
           @create-table="(context) => openSchemaEditor('create', undefined, context)"
           @query="(context, object) => newQuery(context, object)"
-          @preview="(object) => openObject(object)"
         />
       </aside>
       <div
@@ -2441,15 +4027,15 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               />
               <UButton
                 v-if="!tab"
-                icon="i-lucide-unplug"
-                :aria-label="t('Chen.GoV1Close')"
-                :title="t('Chen.GoV1Close')"
+                :icon="session.state === 'closed' ? 'i-lucide-plug' : 'i-lucide-unplug'"
+                :aria-label="t(session.state === 'closed' ? 'Chen.GoV1NewConnection' : 'Chen.CloseLifecycle.Disconnect')"
+                :title="t(session.state === 'closed' ? 'Chen.GoV1NewConnection' : 'Chen.CloseLifecycle.Disconnect')"
                 size="xs"
                 color="neutral"
                 variant="ghost"
                 :class="buttonClass"
-                :disabled="session.state === 'closed' || busy"
-                @click="closeSession"
+                :disabled="busy"
+                @click="session.state === 'closed' ? replaceConnection(endpoint, credential, true) : closeSession()"
               />
               <div class="relative shrink-0">
                 <UButton
@@ -2489,6 +4075,15 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           <UButton :label="t('Chen.NewQuery')" size="sm" :disabled="!sessionReady" @click="newQuery()" />
         </div>
         <div v-for="item in tabs" v-show="activeId === item.id" :key="item.id" class="flex min-h-0 flex-1 flex-col">
+          <GoConnectionHistory v-if="workspaceQuery(item)" :query="workspaceQuery(item)!"
+            :policy="rollbackPolicies.get(workspaceQuery(item)!)"
+            @decide="(policy, accepted) => respondToRollback(workspaceQuery(item)!, policy, accepted)"
+            @verify="verifyCloseReceipt(workspaceQuery(item)!)" @reconnect="reconnect(workspaceQuery(item)!)" />
+          <div v-if="activeId === item.id && capacityConnections(item).length" class="shrink-0 border-b border-default px-3 py-1">
+            <UDropdownMenu :items="capacityConnections(item)">
+              <UButton icon="i-lucide-panels-top-left" size="xs" color="neutral" variant="ghost" :label="t('Chen.QueryCloseIdleRetry')" />
+            </UDropdownMenu>
+          </div>
           <GoOverviewPane
             v-if="item.kind === 'overview'"
             :api="api"
@@ -2500,13 +4095,140 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             :visible="activeId === item.id"
             :can-copy="session.permissions.can_copy"
             @section="item.section = $event"
-            @object="openObject"
-            @diagram-object="openObject($event, 'diagram')"
+            @object="openRelation"
+            @diagram-object="openRelation($event, 'diagram')"
           />
+          <section v-else-if="item.kind === 'program' && item.dropState === 'removed'" class="overflow-auto p-3 text-sm">
+            <p role="status">{{ t("Chen.CloseLifecycle.Removed") }}</p>
+            <p v-if="item.data.execution?.audit_status === 'failed'" role="alert" class="text-error">
+              {{ t("Chen.ProgramOutcome.committed") }} · {{ t("Chen.GoV1Audit_failed") }}
+            </p>
+            <p v-if="item.data.error" role="alert" class="text-error">{{ item.data.error }}</p>
+            <pre v-if="item.source.draft" class="my-2 whitespace-pre-wrap">{{ item.source.draft }}</pre>
+            <pre v-if="item.data.sql" class="my-2 whitespace-pre-wrap">{{ item.data.sql }}</pre>
+            <code v-if="item.data.executionSql">{{ item.data.executionSql }}</code>
+          </section>
+          <template v-else-if="item.kind === 'program'">
+            <nav v-if="item.ownsConsole && item.section !== 'execution'" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1">
+              <UButton
+                size="xs"
+                color="neutral"
+                :variant="item.section === 'definition' ? 'soft' : 'ghost'"
+                :aria-pressed="item.section === 'definition'"
+                :label="t('Chen.Definition')"
+                @click="item.section = 'definition'"
+              />
+              <UButton
+                size="xs"
+                color="neutral"
+                :variant="item.section === 'properties' ? 'soft' : 'ghost'"
+                :aria-pressed="item.section === 'properties'"
+                :disabled="!!item.createState"
+                :label="t('Chen.GoOverviewProperties')"
+                @click="item.section = 'properties'"
+              />
+              <span v-if="stagedPrograms.has(item)" class="px-2 text-xs text-muted" role="status">
+                {{ t("Chen.ProgramOutcome.staged") }}
+              </span>
+
+            </nav>
+            <p v-if="item.section !== 'execution' && item.data.error" class="px-3 py-2 text-xs text-error" role="alert">
+              {{ item.data.error }}
+              <UButton
+                v-if="!item.data.console"
+                size="xs"
+                variant="ghost"
+                :label="t('Chen.GoV1Retry')"
+                :disabled="item.data.busy || !sessionReady"
+                @click="ensureProgramConsole(item)"
+              />
+            </p>
+            <p v-if="item.readError" class="px-3 py-2 text-xs text-warning" role="alert">
+              {{ item.readError }}
+              <UButton
+                v-if="sourceReads.has(item)"
+                size="xs"
+                variant="ghost"
+                :label="t('Chen.GoV1Refresh')"
+                :disabled="!sessionReady || !item.data.console || item.data.console.state !== 'ready'"
+                @click="readAppliedProgram(item)"
+              />
+            </p>
+            <GoProgramPane
+              v-show="item.section !== 'execution'"
+              :visible="activeId === item.id && item.section !== 'execution'"
+              :section="item.section === 'execution' ? panelState(item).consoleReturnSection || 'definition' : item.section"
+              :ref="(pane) => setDefinitionPane(item.id, pane)"
+              :query="item.ownsConsole ? item.data : undefined"
+              :panel="panelState(item).panel"
+              :invoke-draft="panelState(item).inputs"
+              :invoke-allowed="canInvokeDefinition(item)"
+              :logs="logs.filter((entry) => entry.sourceId === item.id)"
+              :can-cancel="session.can_cancel"
+              :action-busy="programEditorLocked(item.data) || sourceReads.has(item)"
+              @panel="panelState(item).panel = $event"
+              @invoke-draft="panelState(item).inputs = $event"
+              @detail="rememberProgramDetail(item, $event)"
+              @preflight-error="rejectedInvocation(item, $event)"
+              @invoke="
+                (plan, request, signature, confirmed) => runProgramInvocation(item, plan, request, signature, confirmed)
+              "
+              @transaction="transactionAction(item.data, $event)"
+              @cancel="cancel(item.data)"
+              @clear-logs="logs = logs.filter((entry) => entry.sourceId !== item.id)"
+              :object="item.object"
+              :create-state="item.createState"
+              :source="item.source"
+              :read-definition="(id, signal) => readProgramDefinition(item, id, signal)"
+              :console-id="
+                item.data.console?.state === 'ready' && item.data.console.database === item.object.ref.database
+                  ? item.data.console.id
+                  : undefined
+              "
+              :can-paste="session.permissions.can_paste"
+              :dialect="session.dialect"
+              :api="api"
+              :session-id="item.sessionId"
+              :ready="sessionReady && eventConnected && !authenticationUnknown"
+              :revision="item.revision"
+              :catalog-revision="programRevision"
+              :can-copy="session.permissions.can_copy"
+              :trigger-catalog="supportsTriggers(item.object.ref.database)"
+              @relation="openRelation($event, 'basic')"
+              @program="openCatalogProgram"
+              @definition="acceptProgramDefinition(item, $event)"
+              @restore="acceptProgramDefinition(item, $event, true)"
+              @draft="updateProgramDraft(item, $event)"
+              @object-action="programAction($event, item)"
+            >
+              <template #query-entry>
+                <UButton
+                  v-if="item.ownsConsole"
+                  :id="`${item.id}-bound-entry`"
+                  icon="i-lucide-terminal"
+                  size="xs"
+                  color="neutral"
+                  variant="soft"
+                  :aria-controls="`${item.id}-sql-console`"
+                  :label="t('Chen.BoundQueryOpen')"
+                  @click="toggleProgramConsole(item)"
+                />
+              </template>
+              <template #results><ReuseQueryPane :query="item.data" :item="item" :results-only="true" /></template>
+            </GoProgramPane>
+          </template>
           <GoObjectPane
             v-else-if="item.kind === 'object'"
             :object="item.object"
             :section="item.section"
+            :trigger-catalog="supportsTriggers(item.object.database)"
+            :revision="programRevision"
+            :create-trigger="
+              catalogCapabilities.get(item.object.database)?.collections.trigger?.actions.includes('create') &&
+              (session.dialect !== 'mysql' || !supportsTriggerEditor(item.object.database) || item.object.can_create_trigger === true)
+            "
+            @program="openCatalogProgram"
+            @object-action="programAction($event, undefined, item.object)"
             :diagram-ready="eventConnected && !authenticationUnknown"
             :active="activeId === item.id"
             :dialect="session.dialect"
@@ -2515,55 +4237,16 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             :ready="sessionReady"
             :can-copy="session.permissions.can_copy"
             :can-paste="session.permissions.can_paste"
-            @object="openObject($event, 'diagram')"
+            @object="openRelation($event, 'diagram')"
             @section="objectSection(item, $event)"
             @query="newQuery({ database: item.object.database, schema: item.object.schema }, item.object)"
             @schema-edit="openSchemaEditor($event, item.object)"
           />
           <template v-for="query in [workspaceQuery(item)]" :key="query?.id">
-            <GoQueryPane
-              v-if="query"
-              v-show="queryVisible(query)"
-              :ref="(value) => setQueryPane(item.id, value)"
-              :data-only="item.kind === 'object'"
+            <ReuseQueryPane
+              v-if="query && (item.kind !== 'program' || panelState(item).boundQueryOpened)"
               :query="query"
-              :session="session"
-              :api="api"
-              :single="single"
-              :visible="workspaceWidth > 0 && queryVisible(query)"
-              :review-core-site="reviewCoreSite"
-              :ai-available="aiAvailable"
-              :sql-keyword-case="workspacePreferences.sqlKeywordCase"
-              @ai="requestSqlAi"
-              @apply-edits="(plan, target) => applyEdits(target || query, plan)"
-              @refresh-data="(target) => refreshData(target || query)"
-              @browse="(request, target) => browseTable(target || query, request)"
-              @query-page="(request, target) => pageQuery(target || query, request)"
-              @cached-result="(target) => restoreCachedResult(target || query)"
-              @loading-settings="(settings, target) => changeLoading(target || query, settings)"
-              @load-more="(automatic, target) => loadMore(target || query, automatic)"
-              @sql="updateQuerySql(query, $event)"
-              @restore="(sql: string) => restoreQuery(query.context, sql)"
-              @upload-sql="restoreQuery(query.context, $event, true)"
-              @run="(sql, version) => submit(query, sql, version)"
-              @explain="(sql, version) => explainQuery(query, sql, version)"
-              @cancel="(target) => cancel(target || query)"
-              @review="(id, confirmationId, target) => requestReview(target || query, id, confirmationId)"
-              @confirm-warning="(id, confirmationId, target) => confirmWarning(target || query, id, confirmationId)"
-              @policy-cancel="(id, confirmationId, target) => confirmPolicy(target || query, id, confirmationId, false)"
-              @transaction="(request, target) => transactionAction(target || query, request)"
-              @confirm-implicit="(id, target) => confirmImplicitCommit(target || query, id)"
-              @export="(mode, format, snapshot, target) => startExport(target || query, mode, format, snapshot)"
-              @export-action="(id, action, target) => handleExportAction(target || query, id, action)"
-              @recover="(target) => recoverSubmission(target || query)"
-              @reconnect="(target) => reconnect(target || query)"
-              @rows="(id, offset, target) => loadRows(target || query, id, offset)"
-              @retry-rows="(target) => retryRows(target || query)"
-              @close-plan="(number, target) => closeQueryPlan(target || query, number)"
-              @pane="(pane, target) => ((target || query).resultPane = pane)"
-              @close-pinned="(target) => closePinned(query, target)"
-              @pin="(sql, title, view) => pinResult(query, sql, title, view)"
-              @select-pinned="(id) => (query.pinnedResultId = id)"
+              :item="item"
             />
           </template>
         </div>
@@ -2578,6 +4261,109 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         />
       </div>
     </div>
+    <DefineQueryPane v-slot="{ query, item, resultsOnly }">
+      <GoQueryPane
+        v-if="session"
+        :results-only="resultsOnly"
+        :can-locate-definition="item.kind === 'program' && canLocateDefinition(query)"
+        :id="item.kind === 'program' && !resultsOnly ? `${item.id}-sql-console` : undefined"
+        :role="item.kind === 'program' && !resultsOnly ? 'region' : undefined"
+        :aria-label="item.kind === 'program' && !resultsOnly ? t('Chen.BoundQueryOpen') : undefined"
+        :query-source="!resultsOnly && (item.kind === 'program' || item.kind === 'query') ? {
+          label: t(item.kind === 'program' ? 'Chen.BoundQuerySource' : 'Chen.IndependentQuery'),
+          target: queryTarget(query, item.kind === 'program' ? item : undefined),
+          bound: item.kind === 'program'
+        } : undefined"
+        :tabindex="item.kind === 'program' && !resultsOnly ? -1 : undefined"
+        :mysql-procedure-editor="item.kind === 'program' && mysqlProcedureTab(item)"
+        :mysql-function-ref="
+          item.kind === 'program' && item.object.ref.kind === 'function' && mysqlRoutineTab(item)
+            ? item.object.ref
+            : undefined
+        "
+        v-show="queryVisible(query) && (item.kind !== 'program' || !!resultsOnly === (item.section !== 'execution'))"
+        :ref="(value) => !resultsOnly && setQueryPane(item.id, value)"
+        :data-only="item.kind === 'object'"
+        :query="query"
+        :session="session"
+        :api="api"
+        :single="single"
+        :visible="workspaceWidth > 0 && queryVisible(query) && (item.kind !== 'program' || !!resultsOnly === (item.section !== 'execution'))"
+        :review-core-site="reviewCoreSite"
+        :ai-available="aiAvailable"
+        :sql-keyword-case="workspacePreferences.sqlKeywordCase"
+        @ai="requestSqlAi"
+        @apply-edits="(plan, target) => applyEdits(target || query, plan)"
+        @refresh-data="(target) => refreshData(target || query)"
+        @browse="(request, target) => browseTable(target || query, request)"
+        @query-page="(request, target) => pageQuery(target || query, request)"
+        @cached-result="(target) => restoreCachedResult(target || query)"
+        @loading-settings="(settings, target) => changeLoading(target || query, settings)"
+        @load-more="(automatic, target) => loadMore(target || query, automatic)"
+        @return-to-owner="item.kind === 'program' && toggleProgramConsole(item)"
+        @sql="updateQuerySql(query, $event)"
+        @restore="(sql: string) => restoreQuery(query.context, sql)"
+        @upload-sql="restoreQuery(query.context, $event, true)"
+        @run="(sql, version) => submit(query, sql, version)"
+        @explain="(sql, version) => explainQuery(query, sql, version)"
+        @cancel="(target) => cancel(target || query)"
+        @review="(id, confirmationId, target) => requestReview(target || query, id, confirmationId)"
+        @confirm-warning="(id, confirmationId, target) => confirmWarning(target || query, id, confirmationId)"
+        @policy-cancel="(id, confirmationId, target) => confirmPolicy(target || query, id, confirmationId, false)"
+        @transaction="(request, target) => transactionAction(target || query, request)"
+        @confirm-implicit="(id, target) => confirmImplicitCommit(target || query, id)"
+        @export="(mode, format, snapshot, target) => startExport(target || query, mode, format, snapshot)"
+        @export-action="(id, action, target) => handleExportAction(target || query, id, action)"
+        @recover="(target) => recoverSubmission(target || query)"
+        @reconnect="(target) => reconnect(target || query)"
+        @rows="(id, offset, target) => loadRows(target || query, id, offset)"
+        @retry-rows="(target) => retryRows(target || query)"
+        @cursor="programIntent = $event"
+        @restore-program="restoreProgram(query)"
+        @close-plan="(number, target) => closeQueryPlan(target || query, number)"
+        @pane="(pane, target) => ((target || query).resultPane = pane)"
+        @close-pinned="(target) => closePinned(query, target)"
+        @pin="(sql, title, view) => pinResult(query, sql, title, view)"
+        @select-pinned="(id) => (query.pinnedResultId = id)"
+      />
+    </DefineQueryPane>
+    <GoTriggerTablePicker
+      v-if="triggerTablePicker && triggerTablePicker.sessionId === session?.id"
+      :api="api"
+      :session-id="triggerTablePicker.sessionId"
+      :database="triggerTablePicker.database"
+      :schema="triggerTablePicker.schema"
+      :ready="sessionReady"
+      @select="openTriggerDraft"
+      @close="triggerTablePicker = undefined"
+    />
+    <GoObjectActionDialog
+      v-if="programIntent && session"
+      :key="JSON.stringify([session.id, programIntent])"
+      ref="programEditor"
+      :intent="programIntent"
+      :restored="restoredProgram"
+      :session="session"
+      :api="api"
+      :queries="dialogQueries"
+      :query-locked="objectPlanLocked"
+      :source-baseline="programSourceBaseline"
+      :comment-only="
+        programIntent.action === 'edit' &&
+        !!programIntent.consoleId &&
+        tabs.some(
+          (tab) => tab.kind === 'program' && mysqlRoutineTab(tab) && tab.data.console?.id === programIntent!.consoleId
+        )
+      "
+      :source-create="
+        programIntent.action === 'create' && !!programIntent.consoleId && !programIntent.ref.name && !!restoredProgram
+      "
+      :create-console="(context) => newQuery(context)"
+      :apply-plan="applyObjectPlan"
+      @reopen="reopenProgram"
+      @locate-draft="returnToSourceDraft"
+      @close="dismissProgramPreview"
+    />
     <GoSchemaEditor
       v-if="schemaEdit && session"
       :key="schemaEdit.id"
@@ -2612,10 +4398,39 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       </template>
     </UModal>
     <ChenWorkspaceModal
+      :open="!!programPrompt"
+      :portal="!!programPrompt?.portal || portalCloseDialog"
+      :title="programPrompt?.tab.title"
+      :description="t('Chen.ProgramChooseDefinition')"
+      @update:open="!$event && answerProgram('cancel')"
+    >
+      <template #footer>
+        <div v-if="programPrompt" class="flex w-full flex-wrap justify-end gap-2">
+          <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="answerProgram('cancel')" />
+          <UButton
+              v-if="!programPrompt.tab.createState && programPrompt.tab.source.baseline"
+              color="neutral"
+              variant="soft"
+              :label="t('Chen.ProgramInvokeExisting')"
+              @click="answerProgram('existing')"
+            />
+            <UButton
+              :label="t('Chen.ProgramSaveAndInvoke')"
+              :disabled="
+                !sessionReady ||
+                !!programPrompt.tab.readError ||
+                (programPrompt.tab.createState !== 'draft' && !programPrompt.tab.source.baseline)
+              "
+              @click="answerProgram('save')"
+            />
+        </div>
+      </template>
+    </ChenWorkspaceModal>
+    <ChenWorkspaceModal
       :open="!!closeDialog"
       :portal="portalCloseDialog"
       :title="closeDialog ? t(closeDialog.title) : ''"
-      :content="{ 'aria-describedby': closeDescriptionId }"
+      :content="{ 'aria-describedby': closeDescriptionId, onCloseAutoFocus: restoreCloseFocus }"
       @update:open="!$event && finishClose(false)"
     >
       <template #body>
@@ -2627,7 +4442,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         <div class="flex w-full flex-wrap justify-end gap-2">
           <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="finishClose(false)" />
           <UButton
-            :label="t('Chen.GoV1ConfirmDiscardClose')"
+            :label="closeDialog ? t(closeDialog.confirm) : ''"
             color="error"
             icon="i-lucide-trash-2"
             @click="finishClose(true)"

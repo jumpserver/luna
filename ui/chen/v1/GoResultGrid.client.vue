@@ -50,6 +50,7 @@ import "ag-grid-community/styles/ag-theme-balham.css";
 
 const props = defineProps<{
   rows: GoRows;
+  scalarHeading?: string;
   viewId?: string;
   initialView?: QueryWorkspaceTab["gridView"];
   canCopy: boolean;
@@ -441,7 +442,10 @@ const columns = computed<ColDef[]>(() => [
       colId: resultColumnId(ordinal),
       field: resultColumnId(ordinal),
       headerName: columnNames.value[ordinal],
-      headerTooltip: `${column.name} · ${column.data_type} · ${t(props.loadingSettings?.mode === "continuous" ? "Chen.GoBrowseLoadedOnly" : "Chen.GoV1GridPageOnly")}`,
+      headerValueGetter: props.scalarHeading
+        ? ({ location }) => (location === "header" ? (props.scalarHeading ?? column.name) : column.name)
+        : undefined,
+      headerTooltip: `${props.scalarHeading ?? column.name} · ${column.data_type} · ${t(props.loadingSettings?.mode === "continuous" ? "Chen.GoBrowseLoadedOnly" : "Chen.GoV1GridPageOnly")}`,
       headerComponentParams: {
         innerHeaderComponent: ResultColumnHeader,
         innerHeaderComponentParams: { dataType: column.data_type }
