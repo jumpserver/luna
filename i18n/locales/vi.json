@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "tạm dừng / tiếp tục",
     "ShortcutFullscreen": "chuyển đổi chế độ toàn màn hình",
     "ShortcutKeystrokeOverlay": "chuyển đổi lớp phủ phím gõ",
-    "ShortcutHelp": "hiển thị cửa sổ trợ giúp này"
+    "ShortcutHelp": "hiển thị cửa sổ trợ giúp này",
+    "SplitView": "Chia đôi màn hình",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "Danh sách phát",
@@ -1840,7 +1842,8 @@
       "commandSuggestionHint": "→ chấp nhận · {word} từ tiếp theo · ↑↓ chọn · Esc đóng",
       "historySearch": "Tìm trong lịch sử lệnh",
       "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
-      "historySearchEmpty": "Không có lệnh phù hợp"
+      "historySearchEmpty": "Không có lệnh phù hợp",
+      "X11Display": "Màn hình X11"
     },
     "drawer": {
       "general": "Chung",

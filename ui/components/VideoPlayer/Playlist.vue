@@ -161,6 +161,7 @@ function shortStamp(value?: string) {
 function itemSubline(item: VideoPlayerItem, active: boolean) {
   const bits: string[] = [];
   if (active) bits.push(t("VideoPlayer.Playing"));
+  if (item.x11) bits.push(t("Replay.X11"));
   const user = displayValue(item.meta?.user);
   const account = displayValue(item.meta?.account);
   const protocol = typeof item.meta?.protocol === "string" ? item.meta.protocol.toUpperCase() : "";

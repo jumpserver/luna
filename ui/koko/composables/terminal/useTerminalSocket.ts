@@ -60,6 +60,7 @@ import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme }
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
+import { createX11Channel } from "./x11Channel";
 import {
   createKokoStartupOutputCapture,
   describeTerminalClose,
@@ -113,6 +114,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const connectionError = ref("");
   const sentryRef = ref<KokoZmodemSentry | null>(null);
   const socketRef = transport.socket;
+  const x11 = shallowRef<ReturnType<typeof createX11Channel> | null>(null);
   const featureSetting = ref<Partial<SettingConfig>>({});
   const warningInterval = ref<ReturnType<typeof setInterval> | null>(null);
   const searchAddon = shallowRef<SearchAddon | null>(null);
@@ -386,6 +388,16 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     }
   };
   const messageHandler = useKokoTerminalMessageHandler(terminalMessageHandlers, {
+    onX11: (id, data) => {
+      const socket = socketRef.value;
+      if (id !== Number(terminalId.value) || !socket || !isSocketOpen(socket)) return;
+      if (!data.length) {
+        x11.value = null;
+        return;
+      }
+      x11.value ??= createX11Channel(socket, id, () => (x11.value = null));
+      x11.value.receive(data);
+    },
     onTerminalOutput: (messageTerminalId, data) => {
       if (messageTerminalId === Number(terminalId.value)) {
         startupOutput.append(data);
@@ -421,6 +433,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     };
 
     const handleSocketClose = (event: CloseEvent) => {
+      x11.value = null;
       clearPermissionWarning();
       heartbeat.stop();
       if (paneId) unregisterKokoBroadcastEndpoint(paneId);
@@ -586,6 +599,8 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   });
 
   return {
+    x11,
+    focusTerminal: () => terminalRef.value?.focus(),
     searchAddon,
     commandSuggestions,
     connectionError,

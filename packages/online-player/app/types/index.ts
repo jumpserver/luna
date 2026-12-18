@@ -73,6 +73,7 @@ export interface ReplayIndex {
 }
 
 export interface ReplayPartFile {
+  track?: string;
   duration: number;
   end: number;
   name: string;

@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "pausar / reanudar",
     "ShortcutFullscreen": "alternar el modo de pantalla completa",
     "ShortcutKeystrokeOverlay": "alternar la superposición de pulsaciones",
-    "ShortcutHelp": "mostrar este pop-up de ayuda"
+    "ShortcutHelp": "mostrar este pop-up de ayuda",
+    "SplitView": "Vista dividida",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "Lista de reproducción",
@@ -1840,7 +1842,8 @@
       "commandSuggestionHint": "→ aceptar · {word} siguiente palabra · ↑↓ elegir · Esc cerrar",
       "historySearch": "Buscar en el historial de comandos",
       "historySearchPlaceholder": "Buscar en el historial y los scripts",
-      "historySearchEmpty": "No hay comandos coincidentes"
+      "historySearchEmpty": "No hay comandos coincidentes",
+      "X11Display": "Pantalla X11"
     },
     "drawer": {
       "general": "General",

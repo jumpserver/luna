@@ -39,7 +39,7 @@ function createPaneHandlers(paneId: string) {
     followAppTheme: computed(() => true),
     sessionCtxRef: computed(() => ({ tabId: paneId })),
     t: ((key: string) => key) as never,
-    toast: { add: vi.fn() } as never,
+    toast: { add: vi.fn(), remove: vi.fn() } as never,
     connectionStore: useKokoConnectionStore(),
     terminalSettingsStore: { setDefaultTerminalConfig: vi.fn() } as never,
     hostAdapter: {
@@ -90,6 +90,20 @@ describe("koko pane connection isolation", () => {
     setActivePinia(createPinia());
     clearWorkspaceSessionDetails(PANE_A);
     clearWorkspaceSessionDetails(PANE_B);
+  });
+
+  it("requests X11 only on terminals where Koko advertises support", () => {
+    for (const enabled of [true, false]) {
+      const pane = createPaneHandlers(enabled ? PANE_A : PANE_B);
+      pane.handlers[MESSAGE_TYPE.CONNECT]({
+        id: "",
+        type: MESSAGE_TYPE.CONNECT,
+        data: JSON.stringify({ setting: {}, capabilities: enabled ? { x11: true } : undefined })
+      });
+      const sent = vi.mocked(pane.socket.send).mock.calls[0]![0] as ArrayBuffer;
+      const { params } = parseJSONPayload<{ params: { x11?: boolean } }>(parseEnvelope(sent).payload);
+      expect(params.x11).toBe(enabled ? true : undefined);
+    }
   });
 
   it("replies to Koko heartbeats and records its close reason before acknowledging close", () => {

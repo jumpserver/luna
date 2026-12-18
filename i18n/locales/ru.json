@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "пауза / продолжить",
     "ShortcutFullscreen": "переключить полноэкранный режим",
     "ShortcutKeystrokeOverlay": "переключить оверлей нажатий",
-    "ShortcutHelp": "показать это окно справки"
+    "ShortcutHelp": "показать это окно справки",
+    "SplitView": "Разделённый экран",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "Плейлист",
@@ -1840,7 +1842,8 @@
       "commandSuggestionHint": "→ принять · {word} следующее слово · ↑↓ выбор · Esc закрыть",
       "historySearch": "Поиск по истории команд",
       "historySearchPlaceholder": "Поиск по истории и скриптам",
-      "historySearchEmpty": "Нет подходящих команд"
+      "historySearchEmpty": "Нет подходящих команд",
+      "X11Display": "Экран X11"
     },
     "drawer": {
       "general": "Общие",

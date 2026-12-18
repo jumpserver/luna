@@ -66,7 +66,9 @@
     "ShortcutPlayPause": "일시정지 / 재개",
     "ShortcutFullscreen": "전체 화면 모드 전환",
     "ShortcutKeystrokeOverlay": "키 입력 오버레이 전환",
-    "ShortcutHelp": "이 도움말 표시"
+    "ShortcutHelp": "이 도움말 표시",
+    "SplitView": "분할 보기",
+    "X11": "X11"
   },
   "VideoPlayer": {
     "Playlist": "재생 목록",
@@ -1840,7 +1842,8 @@
       "commandSuggestionHint": "→ 적용 · {word} 다음 단어 · ↑↓ 선택 · Esc 닫기",
       "historySearch": "명령 기록 검색",
       "historySearchPlaceholder": "기록 및 스크립트 검색",
-      "historySearchEmpty": "일치하는 명령이 없습니다"
+      "historySearchEmpty": "일치하는 명령이 없습니다",
+      "X11Display": "X11 화면"
     },
     "drawer": {
       "general": "일반",

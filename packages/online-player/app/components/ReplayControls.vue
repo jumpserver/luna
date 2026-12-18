@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { ReplayCommand, ReplayIndexEvent, ReplayMarker, ReplayPartItem } from "#online-player/types";
+import type { X11Timeline, X11View } from "#online-player/utils/x11Timeline";
 import { REPLAY_SPEEDS } from "#online-player/types";
 import {
   eventExcerpt,
@@ -12,6 +13,7 @@ import {
 import { formatClock } from "#online-player/utils/time";
 
 const props = defineProps<{
+  timeline?: X11Timeline;
   playing: boolean;
   seeking: boolean;
   positionMs: number;
@@ -51,6 +53,15 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const partsOpen = ref(false);
+const view = defineModel<X11View>("view");
+const views = computed(
+  () =>
+    [
+      { id: "terminal", label: t("koko.terminal.title"), icon: "i-lucide-terminal" },
+      { id: "x11", label: t("Replay.X11"), icon: "i-lucide-monitor" },
+      { id: "split", label: t("Replay.SplitView"), icon: "i-lucide-columns-2" }
+    ] as const
+);
 
 const activePartIndex = computed(() => {
   const index = props.parts.findIndex((item) => item.src === props.activePartSrc);
@@ -62,10 +73,22 @@ function onSelectPart(item: ReplayPartItem) {
   partsOpen.value = false;
 }
 
+// Dragging across the X11 boundary must not start an asynchronous video
+// seek (and disable the slider) before the pointer reaches its destination.
+const previewMs = shallowRef<number>();
 function onSlide(value: number | number[] | undefined) {
   const next = Array.isArray(value) ? value[0] : value;
   if (typeof next !== "number") return;
-  emit("seek", next);
+  if (props.timeline) previewMs.value = next;
+  else emit("seek", next);
+}
+
+async function commitSlide() {
+  if (!props.timeline) return;
+  // Keyboard interaction commits just before its model update.
+  await nextTick();
+  if (previewMs.value !== undefined) emit("seek", previewMs.value);
+  previewMs.value = undefined;
 }
 
 const recordingTicks = computed(() =>
@@ -116,7 +139,8 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
   <div class="replay-controls relative z-20 flex shrink-0 flex-col" data-replay-controls>
     <div class="replay-progress-bar relative" data-replay-progress>
       <USlider
-        :model-value="positionMs"
+        :model-value="previewMs ?? positionMs"
+        :thumb-alignment="timeline ? 'overflow' : 'contain'"
         :min="0"
         :max="Math.max(durationMs, 1)"
         :step="1"
@@ -131,6 +155,21 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
             : 'hidden'
         }"
         @update:model-value="onSlide"
+        @change="commitSlide"
+        @pointercancel="previewMs = undefined"
+      />
+      <button
+        v-if="timeline"
+        type="button"
+        data-x11-interval
+        :disabled="seeking"
+        class="absolute bottom-full h-1 cursor-pointer bg-[var(--ui-color-info-500)] hover:h-2"
+        :style="{
+          left: `${(timeline.videoStartMs / timeline.durationMs) * 100}%`,
+          width: `${((timeline.videoEndMs - timeline.videoStartMs) / timeline.durationMs) * 100}%`
+        }"
+        :title="`${t('Replay.X11')} · ${formatClock(timeline.videoStartMs)} – ${formatClock(timeline.videoEndMs)}`"
+        @click="emit('seek', timeline.videoStartMs)"
       />
       <button
         v-for="tick in ticks"
@@ -173,7 +212,7 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
       </button>
     </div>
 
-    <div class="replay-controls-row flex h-16 items-center gap-4 px-5">
+    <div class="replay-controls-row flex min-h-16 flex-wrap items-center gap-x-2 px-2 md:gap-x-4 md:px-5">
       <div class="flex items-center gap-1.5">
         <UButton
           color="neutral"
@@ -201,7 +240,7 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
         />
       </div>
       <span class="ml-1 flex items-center gap-2 font-mono text-xs tabular text-[var(--replay-muted)]">
-        {{ formatClock(positionMs) }}
+        {{ formatClock(previewMs ?? positionMs) }}
         <span class="opacity-45">/</span>
         {{ formatClock(durationMs) }}
       </span>
@@ -209,6 +248,23 @@ const sliderReady = computed(() => Boolean(props.durationReady) && props.duratio
       <div class="flex-1" />
 
       <div class="replay-controls-actions flex h-8 shrink-0 items-center gap-1">
+        <UFieldGroup v-if="timeline">
+          <UButton
+            v-for="mode in views"
+            :key="mode.id"
+            :data-x11-mode="mode.id"
+            :icon="mode.icon"
+            :variant="view === mode.id ? 'soft' : 'ghost'"
+            :color="view === mode.id ? 'primary' : 'neutral'"
+            :aria-label="mode.label"
+            :aria-pressed="view === mode.id"
+            :title="mode.label"
+            size="sm"
+            @click="view = mode.id"
+          >
+            <span class="hidden lg:inline">{{ mode.label }}</span>
+          </UButton>
+        </UFieldGroup>
         <UPopover
           v-if="showParts && parts.length > 0"
           v-model:open="partsOpen"

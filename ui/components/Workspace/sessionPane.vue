@@ -573,7 +573,11 @@ onBeforeUnmount(() => {
             </UBadge>
           </div>
 
-          <div class="relative z-[1] min-h-0 flex-1" @mousedown="focusPane(pane.id, $event)">
+          <div
+            class="relative z-[1] min-h-0 flex-1"
+            @pointerdown.capture="activePaneId !== pane.id && setActivePane(pane.id)"
+            @mousedown="focusPane(pane.id, $event)"
+          >
             <div
               v-if="pane.mode === 'empty'"
               class="grid h-full place-items-center p-6 text-center"
