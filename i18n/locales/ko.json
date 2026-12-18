@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "터미널 결과는 위에 남아 있습니다. 어시스턴트가 후속 답변을 완료하지 못했습니다.",
     "AIModelRequestRejected": "모델 서비스가 이 요청을 거부했습니다.",
     "AIModelRetrying": "재시도 중 {attempt}/{total}",
-    "AIModelRetryingHttp": "재시도 중 {attempt}/{total} (HTTP {status})"
+    "AIModelRetryingHttp": "재시도 중 {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "답변이 길이 제한에 도달하여 일부 내용이 누락되었습니다. 질문을 나누거나 도우미에게 답변을 계속해 달라고 요청하세요."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "원격 SFTP 연결",

@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "Os resultados do terminal continuam disponíveis acima. O assistente não concluiu a resposta seguinte.",
     "AIModelRequestRejected": "O serviço do modelo recusou a solicitação.",
     "AIModelRetrying": "Tentando novamente {attempt}/{total}",
-    "AIModelRetryingHttp": "Tentando novamente {attempt}/{total} (HTTP {status})"
+    "AIModelRetryingHttp": "Tentando novamente {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "A resposta atingiu o limite de tamanho e está incompleta. Divida a pergunta em partes ou peça ao assistente para continuar."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Conectar SFTP remoto",

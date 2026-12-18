@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "Kết quả thiết bị đầu cuối vẫn ở phía trên. Trợ lý chưa hoàn tất phản hồi tiếp theo.",
     "AIModelRequestRejected": "Dịch vụ mô hình đã từ chối yêu cầu này.",
     "AIModelRetrying": "Đang thử lại {attempt}/{total}",
-    "AIModelRetryingHttp": "Đang thử lại {attempt}/{total} (HTTP {status})"
+    "AIModelRetryingHttp": "Đang thử lại {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "Câu trả lời đã đạt giới hạn độ dài và chưa hoàn chỉnh. Hãy chia nhỏ câu hỏi hoặc yêu cầu trợ lý tiếp tục."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Kết nối SFTP từ xa",

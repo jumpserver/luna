@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "Результаты терминала доступны выше. Ассистент не смог завершить последующий ответ.",
     "AIModelRequestRejected": "Сервис модели отклонил запрос.",
     "AIModelRetrying": "Повторная попытка {attempt}/{total}",
-    "AIModelRetryingHttp": "Повторная попытка {attempt}/{total} (HTTP {status})"
+    "AIModelRetryingHttp": "Повторная попытка {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "Ответ достиг предельной длины и не завершён. Разбейте вопрос на части или попросите помощника продолжить."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Подключить удаленный SFTP",

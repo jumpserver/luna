@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "终端结果已保留在上方，助手未能完成后续回复。",
     "AIModelRequestRejected": "模型服务拒绝了本次请求。",
     "AIModelRetrying": "正在重试 {attempt}/{total}",
-    "AIModelRetryingHttp": "正在重试 {attempt}/{total}（HTTP {status}）"
+    "AIModelRetryingHttp": "正在重试 {attempt}/{total}（HTTP {status}）",
+    "AIModelOutputLimitExceeded": "回答已达到长度限制，部分内容未完整生成。请分段提问或要求助手继续生成。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "连接远程 SFTP",

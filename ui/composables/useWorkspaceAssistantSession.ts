@@ -1364,6 +1364,8 @@ export function workspaceAssistantRunErrorText(error: WorkspaceAssistantEventDat
       return t("RightPanel.AIModelTimeout");
     case "model_context_exceeded":
       return t("RightPanel.AIModelContextExceeded");
+    case "model_output_limit_exceeded":
+      return t("RightPanel.AIModelOutputLimitExceeded");
     case "model_invalid_output":
       return t("RightPanel.AIModelInvalidOutput");
     case "approval_expired":

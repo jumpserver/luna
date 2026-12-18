@@ -853,7 +853,8 @@
     "LunaAiTerminalResultRetained": "端末の結果は上に残っています。アシスタントはその後の回答を完了できませんでした。",
     "AIModelRequestRejected": "モデルサービスがリクエストを拒否しました。",
     "AIModelRetrying": "再試行中 {attempt}/{total}",
-    "AIModelRetryingHttp": "再試行中 {attempt}/{total}（HTTP {status}）"
+    "AIModelRetryingHttp": "再試行中 {attempt}/{total}（HTTP {status}）",
+    "AIModelOutputLimitExceeded": "回答が長さの上限に達し、途中で切れました。質問を分けるか、アシスタントに続きを依頼してください。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "リモート SFTP に接続",

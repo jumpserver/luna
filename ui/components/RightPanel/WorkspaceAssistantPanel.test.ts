@@ -206,8 +206,11 @@ it("replaces the loading row with the current retry count without adding error a
   expect(alerts).toHaveLength(0);
 });
 
-it("hides unknown model diagnostics while preserving other public failure details", () => {
+it("localizes model errors while preserving other public failure details", () => {
   const t = (key: string) => key;
+  expect(workspaceAssistantRunErrorText({ code: "model_output_limit_exceeded", message: "partial" }, t)).toBe(
+    "RightPanel.AIModelOutputLimitExceeded"
+  );
   expect(workspaceAssistantRunErrorText({ code: "model_future", message: "provider diagnostic" }, t)).toBe(
     "RightPanel.LunaAiRunFailed"
   );
