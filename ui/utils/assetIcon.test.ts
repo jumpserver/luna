@@ -3,6 +3,7 @@ import {
   resolveAssetIconFromCandidates,
   resolveAssetIconFromFields,
   resolveAssetIconSrc,
+  resolveDatabaseIconSrc,
   resolveSiteAssetIconSrc
 } from "./assetIcon";
 import { transformAssetData, transformAssetDetail } from "./index";
@@ -147,4 +148,13 @@ describe("asset icon URLs", () => {
       fallback: "i-lucide-router"
     });
   });
+});
+
+it("uses exact database brands for the catalog under the app base URL", () => {
+  expect(resolveDatabaseIconSrc("mysql", "/jms/luna/")).toBe("/jms/luna/icons/mysql.svg");
+  expect(resolveDatabaseIconSrc("postgresql")).toBe("/icons/postgre.svg");
+  expect(resolveDatabaseIconSrc("oceanbase-mysql")).toBe("/icons/oceanbase.svg");
+  expect(resolveDatabaseIconSrc("oceanbase-oracle")).toBe("/icons/oceanbase.svg");
+  expect(resolveDatabaseIconSrc("not-a-mysql-dialect")).toBe("");
+  expect(resolveDatabaseIconSrc()).toBe("");
 });

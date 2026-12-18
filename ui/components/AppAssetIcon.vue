@@ -2,6 +2,7 @@
 const props = defineProps<{
   src: string;
   fallback?: string;
+  originalColor?: boolean;
 }>();
 
 const imageFailed = ref(false);
@@ -37,7 +38,7 @@ const maskColor = computed(() => {
     aria-hidden="true"
   />
   <span
-    v-else-if="maskColor"
+    v-else-if="!originalColor && maskColor"
     class="app-tree-icon sidebar-icon-img bg-current"
     :class="maskColor"
     :style="{
