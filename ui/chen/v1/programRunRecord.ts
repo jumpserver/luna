@@ -1,6 +1,6 @@
-import type { ChenGoApi, GoExecution, GoProgramPlan, GoRows } from "./api";
-import { copyInvokeDraft, invocationInputs, invocationSQL, type ProgramInvokeDraft } from "./programInvocation";
-import type { GoProgramDetail } from "./api";
+import type { ChenGoApi, GoExecution, GoProgramDetail, GoProgramPlan, GoRows } from "./api";
+import type { ProgramInvokeDraft } from "./programInvocation";
+import { copyInvokeDraft, invocationInputs, invocationSQL } from "./programInvocation";
 import { programSideEffectsMessage, transactionNoticeKey } from "./resultPresentation";
 import type { QueryWorkspaceTab } from "./workspace";
 
@@ -102,7 +102,7 @@ export function beginInvocationRun(query: QueryWorkspaceTab, requestId: string, 
   record.scalar = scalarInvocation(detail, dialect);
   record.draft = copyInvokeDraft(draft);
   record.parametersKey = draft.signature;
-  record.argumentLabels = invocationInputs(detail).map((p) => p.name || "$" + p.position);
+  record.argumentLabels = invocationInputs(detail).map((p) => p.name || `$${p.position}`);
   record.planId = plan?.plan_id;
   record.steps = plan?.steps.map((s) => ({ sql: s.sql })) || [];
   return record;
@@ -169,8 +169,17 @@ export async function updateRunRecord(query: QueryWorkspaceTab, run: ProgramRunR
   const pending = ids.filter((id) => !run.sets.some((s) => s.id === id));
   for (const id of pending) {
     const statement = rows.find((s) => s.result_id === id);
-    const titleKey = statement?.result_role ? "Chen.ProgramResult." + statement.result_role : "Chen.GoV1Result";
-    run.sets.push({ id, titleKey, ordinal: business.length > 1 && statement?.result_role === "business_result" ? business.indexOf(statement) + 1 : !statement?.result_role && ids.length > 1 ? ids.indexOf(id) + 1 : undefined });
+    const titleKey = statement?.result_role ? `Chen.ProgramResult.${statement.result_role}` : "Chen.GoV1Result";
+    run.sets.push({
+      id,
+      titleKey,
+      ordinal:
+        business.length > 1 && statement?.result_role === "business_result"
+          ? business.indexOf(statement) + 1
+          : !statement?.result_role && ids.length > 1
+            ? ids.indexOf(id) + 1
+            : undefined
+    });
   }
   await Promise.all(pending.map(async (id) => {
     const set = run.sets.find((s) => s.id === id);
@@ -186,7 +195,8 @@ export async function updateRunRecord(query: QueryWorkspaceTab, run: ProgramRunR
 
 export function locateInvocationArgument(run: ProgramRunRecord) {
   if (run.error?.code !== "22P02" || !run.draft) return -1;
-  const indexes = run.draft.arguments.flatMap((a, i) => a.mode === "value" && a.value &&
-    run.error!.message.includes('"' + a.value + '"') ? [i] : []);
+  const indexes = run.draft.arguments.flatMap((a, i) =>
+    a.mode === "value" && a.value && run.error!.message.includes(`"${a.value}"`) ? [i] : []
+  );
   return indexes.length === 1 ? indexes[0]! : -1;
 }

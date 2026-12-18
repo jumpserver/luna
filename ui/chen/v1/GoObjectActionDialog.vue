@@ -3,20 +3,20 @@ import type {
   ChenGoApi,
   GoProgramArgument,
   GoProgramDefinition,
-  GoProgramDraft,
   GoProgramDetail,
+  GoProgramDraft,
   GoProgramIntent,
   GoProgramPlan,
-  GoProgramRequest,
   GoProgramRef,
+  GoProgramRequest,
   GoSession
 } from "./api";
 import type { QueryContext, QueryWorkspaceTab } from "./workspace";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { ChenGoError, programParameterType } from "./api";
+import { sameProgramRef } from "./catalogIdentity";
 import GoEventSchedule from "./GoEventSchedule.vue";
 import GoProgramHelp from "./GoProgramHelp.vue";
-import { sameProgramRef } from "./catalogIdentity";
 import { definitionStatusMessage, needsRecordColumns } from "./programActions";
 import { mysqlRoutineTemplate, postgresRoutineTemplate, quoteIdentifier } from "./workspace";
 
@@ -444,10 +444,10 @@ async function prepare() {
           found.table
         ) {
           const qualify = (id: string) => [found.schema, id].map((part) => quoteIdentifier(part, "mysql")).join(".");
-          error.value += "\n" + t("Chen.ProgramMySQLTriggerNameConflict", {
+          error.value += `\n${t("Chen.ProgramMySQLTriggerNameConflict", {
             trigger: qualify(found.name),
             table: qualify(found.table)
-          });
+          })}`;
         } else if (
           action === "create" &&
           found?.kind === requested.kind &&
@@ -672,13 +672,13 @@ defineExpose({ dirty: unsaved });
           </p>
           <ul v-if="outputs.length" :aria-label="t('Chen.ProgramResult.output_parameters')" class="space-y-1">
             <li v-for="p in outputs" :key="p.position">
-              {{ p.name || "$" + p.position }} · {{ p.mode }} · {{ programParameterType(p) }}
+              {{ p.name || `$${p.position}` }} · {{ p.mode }} · {{ programParameterType(p) }}
             </li>
           </ul>
           <UFormField
             v-for="(p, i) in inputs"
             :key="p.position"
-            :label="(p.name || '$' + p.position) + ' · ' + p.mode + ' · ' + programParameterType(p)"
+            :label="`${p.name || `$${p.position}`} · ${p.mode} · ${programParameterType(p)}`"
           >
             <div v-if="args[i]" class="flex gap-2">
               <USelect
@@ -694,7 +694,7 @@ defineExpose({ dirty: unsaved });
                 v-if="args[i]!.mode === 'value'"
                 v-model="args[i]!.value"
                 class="flex-1"
-                :aria-label="p.name || '$' + p.position"
+                :aria-label="p.name || `$${p.position}`"
               />
             </div>
             <div v-if="args[i]?.actual_type && args[i]?.mode !== 'default'" class="mt-1 flex gap-2">
@@ -812,7 +812,7 @@ defineExpose({ dirty: unsaved });
                 ? t('Chen.ApplyChanges')
                 : action === 'invoke'
                   ? t('Chen.ProgramExecute')
-                  : t('Chen.ProgramAction.' + action)
+                  : t(`Chen.ProgramAction.${action}`)
           "
           :disabled="!valid || !preview || endsAt || (preview.requires_implicit_commit && !confirmCommit)"
           @click="apply"

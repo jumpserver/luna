@@ -11,16 +11,18 @@ import source from "./GoProgramInvokePanel.vue?raw";
 
 const compiled = compileScript(parse(source).descriptor, { id: "invoke-confirmation", inlineTemplate: false });
 const { outputText } = ts.transpileModule(compiled.content, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
-const component = new Function("require", "const exports={};\n" + outputText + "\nreturn exports.default;")((name: string) => {
-  if (name === "vue") return { ...Vue, onBeforeUnmount: () => {} };
-  if (name === "vue-i18n") return { useI18n: () => ({ t: (key: string) => key }) };
-  if (name === "./programInvocation") return invocation;
-  if (name === "./programActions") return actions;
-  if (name === "./catalogIdentity") return identity;
-  if (name === "./api") return apiModule;
-  if (name === "~/chen/utils/errorMessages") return { chenErrorText: (cause: Error) => cause.message };
-  throw new Error(name);
-});
+const component = new Function("require", `const exports={};\n${outputText}\nreturn exports.default;`)(
+  (name: string) => {
+    if (name === "vue") return { ...Vue, onBeforeUnmount: () => {} };
+    if (name === "vue-i18n") return { useI18n: () => ({ t: (key: string) => key }) };
+    if (name === "./programInvocation") return invocation;
+    if (name === "./programActions") return actions;
+    if (name === "./catalogIdentity") return identity;
+    if (name === "./api") return apiModule;
+    if (name === "~/chen/utils/errorMessages") return { chenErrorText: (cause: Error) => cause.message };
+    throw new Error(name);
+  }
+);
 const scopes: Vue.EffectScope[] = [];
 afterEach(() => scopes.splice(0).forEach((scope) => scope.stop()));
 const detail: GoProgramDetail = { ref: { database: "db", schema: "db", kind: "function", name: "score" },

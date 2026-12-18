@@ -4,13 +4,14 @@ import type {
   GoBrowseRequest,
   GoEditPlan,
   GoExecution,
+  GoExportFormat,
   GoProgramIntent,
   GoProgramRef,
-  GoExportFormat,
   GoQueryPageRequest,
   GoSession,
   GoTransactionRequest
 } from "./api";
+import type { ProgramRunRecord } from "./programRunRecord";
 import type { GoSqlEditorSnapshot } from "./sqlAi";
 import type { ExportTaskAction, GoResultLoadingSettings, QueryPlanRun, QueryWorkspaceTab } from "./workspace";
 import type { ChenSqlAiOperation } from "~/chen/composables/useChenSqlAiSessions";
@@ -33,9 +34,6 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { executionActive, executionCanCancel } from "./api";
 import { editDirty } from "./dataEditing";
-import GoRunSnapshot from "./GoRunSnapshot.vue";
-import GoRunHistory from "./GoRunHistory.vue";
-import { queryResultSnapshot, type ProgramRunRecord } from "./programRunRecord";
 import GoBrowseFooter from "./GoBrowseFooter.vue";
 import GoBrowsePanel from "./GoBrowsePanel.vue";
 import GoConsolePane from "./GoConsolePane.vue";
@@ -43,17 +41,20 @@ import GoExportPanel from "./GoExportPanel.vue";
 import GoQueryContextMenu from "./GoQueryContextMenu.vue";
 import GoQueryPagePanel from "./GoQueryPagePanel.vue";
 import GoResultSql from "./GoResultSql.vue";
+import GoRunHistory from "./GoRunHistory.vue";
+import GoRunSnapshot from "./GoRunSnapshot.vue";
 import GoTransactionControls from "./GoTransactionControls.vue";
 import GoWritePanel from "./GoWritePanel.vue";
 import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
+import { queryResultSnapshot } from "./programRunRecord";
 import {
   additionalRunOutcome,
-  objectGridVisible,
   isMySQLFunctionReturn,
+  objectGridVisible,
   programResultTitle,
   programSideEffectsMessage,
-  transactionNoticeKey,
-  queryResultTitle
+  queryResultTitle,
+  transactionNoticeKey
 } from "./resultPresentation";
 import { reviewTicketUrl } from "./review";
 import { usePaneResize } from "./usePaneResize";
@@ -347,6 +348,7 @@ function closePin(id: string) {
 }
 const historyOpen = ref(false);
 const queryRecords = computed(() => (props.query.runs || []).filter((r) => r.source === "query"));
+const resultsCollapsed = ref(false);
 const selectedResultId = ref("");
 const showObjectGrid = computed(() => objectGridVisible(props.resultsOnly, props.query.execution,
   props.query.pending?.objectPlanId, props.query.rows?.id));
@@ -636,7 +638,6 @@ function selectPin(id: string) {
   pinnedId.value = id;
   emit("pane", "results");
 }
-const resultsCollapsed = ref(false);
 const hasOutput = computed(() => {
   if (visibleSnapshot.value || selectedPlan.value || showingPin.value) return true;
   if (selectedResultId.value && liveResults.value.includes(selectedResultId.value)) return true;
@@ -853,8 +854,15 @@ defineExpose({
           {{ querySource.target }}<template v-if="query.console"> · {{ query.console.id.slice(0, 8) }}</template>
         </span>
       </span>
-      <UButton v-if="querySource?.bound" size="xs" color="neutral" variant="ghost"
-        icon="i-lucide-arrow-left" :label="t('Chen.BoundQueryReturn')" @click="emit('returnToOwner')" />
+      <UButton
+        v-if="querySource?.bound"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-arrow-left"
+        :label="t('Chen.BoundQueryReturn')"
+        @click="emit('returnToOwner')"
+      />
       <UButton
         v-if="session.state === 'ready' && !connected"
         :label="t('Chen.GoV1NewConnection')"
@@ -1144,15 +1152,17 @@ defineExpose({
     </div>
     <div v-if="query.execution?.object_plan && !hideObjectOutput" role="status" class="shrink-0 border-b border-default px-3 py-2 text-xs">
       <strong>{{ query.execution.object_plan.ref.name }}</strong>
-      <template v-if="!resultsOnly || extraObjectOutcome"> · {{ t("Chen.ProgramOutcome." + query.execution.object_plan.outcome) }}</template>
+      <template v-if="!resultsOnly || extraObjectOutcome">
+        · {{ t(`Chen.ProgramOutcome.${query.execution.object_plan.outcome}`) }}
+      </template>
       <ol class="mt-1 list-decimal pl-4">
         <li v-for="(step, index) in query.execution.object_plan.steps" :key="index">
           {{
             step.result_role
-              ? t("Chen.ProgramResult." + step.result_role)
-              : t("Chen.ProgramAction." + query.execution.object_plan.action)
+              ? t(`Chen.ProgramResult.${step.result_role}`)
+              : t(`Chen.ProgramAction.${query.execution.object_plan.action}`)
           }}
-          · {{ t("Chen.ProgramStep." + step.status) }}
+          · {{ t(`Chen.ProgramStep.${step.status}`) }}
           <span
             v-if="
               query.objectDraft?.planId === query.execution.object_plan.plan_id &&
@@ -1164,7 +1174,7 @@ defineExpose({
           <span v-if="step.durability">
             ·
             {{
-              t(step.durability === "pending" ? "Chen.ProgramOutcome.staged" : "Chen.ProgramOutcome." + step.durability)
+              t(step.durability === "pending" ? "Chen.ProgramOutcome.staged" : `Chen.ProgramOutcome.${step.durability}`)
             }}
           </span>
         </li>

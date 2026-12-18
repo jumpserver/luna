@@ -3,7 +3,7 @@ import { sameProgramRef } from "./catalogIdentity";
 
 export function runStatusKey(status: GoExecution["status"], errorCode?: string) {
   if (status === "canceled" && errorCode === "query_timeout") return "RightPanel.AIStatusTimeout";
-  return "Chen.GoV1Status_" + status;
+  return `Chen.GoV1Status_${status}`;
 }
 
 export function additionalRunOutcome(status: GoExecution["status"], outcome?: string) {

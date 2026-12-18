@@ -101,7 +101,7 @@ describe("native MySQL function editor", () => {
   });
 });
 
-describe("PostgreSQL routine editor", () => {
+describe("routine editor for PostgreSQL", () => {
   it("opens functions and procedures in their own PostgreSQL editor", () => {
     expect(isPostgresRoutine("postgresql", "function")).toBe(true);
     expect(isPostgresRoutine("postgresql", "procedure")).toBe(true);

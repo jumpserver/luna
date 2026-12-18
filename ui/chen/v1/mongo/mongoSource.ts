@@ -30,33 +30,33 @@ export interface MongoWriteReceipt {
   affected: number;
 }
 export interface MongoSource {
-  find(query: MongoQuery): Promise<MongoPage>;
-  metadata(database: string, collection: string, signal: AbortSignal): Promise<MongoCollectionMetadata | undefined>;
+  find: (query: MongoQuery) => Promise<MongoPage>;
+  metadata: (database: string, collection: string, signal: AbortSignal) => Promise<MongoCollectionMetadata | undefined>;
   sample: (
     database: string,
     collection: string,
     signal: AbortSignal
   ) => Promise<{ fields: string[]; sampled: number; schema: MongoSchemaField[] }>;
-  pipeline?(
+  pipeline?: (
     database: string,
     collection: string,
     request: MongoPipelineRequest,
     signal: AbortSignal
-  ): Promise<MongoPipelinePage>;
-  explain?(
+  ) => Promise<MongoPipelinePage>;
+  explain?: (
     database: string,
     collection: string,
     request: MongoQueryDraft | MongoPipelineRequest,
     signal: AbortSignal
-  ): Promise<unknown>;
+  ) => Promise<unknown>;
   writeActions?: readonly string[];
-  write?(
+  write?: (
     database: string,
     collection: string,
     change: MongoWrite,
     signal: AbortSignal,
     requestId?: string
-  ): Promise<MongoWriteReceipt>;
+  ) => Promise<MongoWriteReceipt>;
 }
 export const mongoOperations = [
   "databases",

@@ -1,24 +1,15 @@
 <script setup lang="ts">
 import type {
   ChenGoApi,
-  GoCatalogRelation,
-  GoCatalogPage,
   GoCatalogCapabilities,
   GoCatalogEntry,
-  GoProgramSummary,
+  GoCatalogPage,
+  GoCatalogRelation,
   GoProgramIntent,
-  GoProgramKind
+  GoProgramKind,
+  GoProgramSummary
 } from "./api";
 import type { ObjectWorkspaceSection, QueryContext } from "./workspace";
-import { ChenGoError } from "./api";
-import { catalogRef, isProgram } from "./catalogIdentity";
-import {
-  newProgramActionLabel,
-  programActions,
-  isPostgresRoutine,
-  isProgramKind,
-  supportsMySQLRoutineEditor
-} from "./programActions";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChenWorkspacePreferences } from "~/chen/composables/useChenWorkspacePreferences";
@@ -26,6 +17,15 @@ import { chenErrorText } from "~/chen/utils/errorMessages";
 import { canonicalChenDialect, chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { resolveDatabaseIconSrc } from "~/utils/assetIcon";
 import { writeClipboardText } from "~/utils/clipboard";
+import { ChenGoError } from "./api";
+import { catalogRef, isProgram } from "./catalogIdentity";
+import {
+  isPostgresRoutine,
+  isProgramKind,
+  newProgramActionLabel,
+  programActions,
+  supportsMySQLRoutineEditor
+} from "./programActions";
 import { mergeCatalogNodes, objectKey, qualifiedObjectName, quoteIdentifier } from "./workspace";
 
 const props = defineProps<{
@@ -1037,9 +1037,9 @@ onBeforeUnmount(() => {
       v-else
       ref="tree"
       role="tree"
-      @pointerleave="releaseRecent"
       :aria-label="t('Chen.GoV1Objects')"
       class="app-tree min-h-0 flex-1 overflow-auto px-2 py-1 text-xs"
+      @pointerleave="releaseRecent"
     >
       <template v-for="row in rows" :key="`${row.node.id}-${row.type}`">
         <UContextMenu v-if="row.type === 'node'" :items="menu(row.node)">

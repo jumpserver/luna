@@ -4,7 +4,10 @@ import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import source from "./GoResultCellEditor.vue?raw";
 
-type Editor = { isCancelBeforeStart: () => boolean; getValue: () => unknown };
+interface Editor {
+  isCancelBeforeStart: () => boolean;
+  getValue: () => unknown;
+}
 
 function setupEditor(value: unknown, eventKey: string | null = null) {
   const { descriptor } = parse(source);

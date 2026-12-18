@@ -15,7 +15,11 @@ export interface MongoFavorite {
 }
 
 export const favoritePageSize = 10;
-type FavoritePage = { entries: MongoFavorite[]; total: number; page: number };
+interface FavoritePage {
+  entries: MongoFavorite[];
+  total: number;
+  page: number;
+}
 type MaybePromise<T> = T | Promise<T>;
 
 export interface MongoFavoriteStore {

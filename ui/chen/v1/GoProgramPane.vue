@@ -2,27 +2,37 @@
 import type {
   ChenGoApi,
   GoCatalogRelation,
-  GoProgramSummary,
-  GoProgramIntent,
-  GoProgramRef,
-  GoProgramDetail,
   GoProgramDefinition,
+  GoProgramDetail,
+  GoProgramIntent,
   GoProgramParameter,
-  GoProgramRequest,
   GoProgramPlan,
+  GoProgramRef,
+  GoProgramRequest,
+  GoProgramSummary,
   GoTransactionRequest
 } from "./api";
 import type { DraftLocation } from "./definitionPosition";
-import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
-import { useElementSize } from "@vueuse/core";
+import type { ProgramBottomPanel, ProgramInvokeDraft } from "./programInvocation";
+import type { ProgramRunRecord } from "./programRunRecord";
+import type { ProgramWorkspaceTab, QueryWorkspaceTab } from "./workspace";
 import type { ChenLogConsoleEntry } from "~/chen/types";
-import LogConsolePanel from "~/chen/components/LogConsolePanel.vue";
+import { useElementSize } from "@vueuse/core";
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { writeClipboardText } from "~/utils/clipboard";
-import { chenErrorText } from "~/chen/utils/errorMessages";
 
+import LogConsolePanel from "~/chen/components/LogConsolePanel.vue";
+import { chenErrorText } from "~/chen/utils/errorMessages";
+import { writeClipboardText } from "~/utils/clipboard";
 import { ChenGoError, executionActive, executionCanCancel, programParameterType } from "./api";
 import { objectKey, sameProgramRef } from "./catalogIdentity";
+import GoProgramHelp from "./GoProgramHelp.vue";
+import GoProgramInvokePanel from "./GoProgramInvokePanel.vue";
+import GoRunHistory from "./GoRunHistory.vue";
+import GoRunSnapshot from "./GoRunSnapshot.vue";
+import GoTransactionControls from "./GoTransactionControls.vue";
+import GoTriggerList from "./GoTriggerList.vue";
+import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
 import {
   definitionStatusMessage,
   isMySQLRoutine,
@@ -31,18 +41,8 @@ import {
   programActions,
   readProgramMetadata
 } from "./programActions";
-import GoTriggerList from "./GoTriggerList.vue";
-import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
-import GoProgramInvokePanel from "./GoProgramInvokePanel.vue";
-import GoRunHistory from "./GoRunHistory.vue";
-import GoRunSnapshot from "./GoRunSnapshot.vue";
 import { copyInvokeDraft, programInvocationSignature } from "./programInvocation";
-import type { ProgramRunRecord } from "./programRunRecord";
-import GoProgramHelp from "./GoProgramHelp.vue";
-import GoTransactionControls from "./GoTransactionControls.vue";
 import { usePaneResize } from "./usePaneResize";
-import type { ProgramBottomPanel, ProgramInvokeDraft } from "./programInvocation";
-import type { ProgramWorkspaceTab, QueryWorkspaceTab } from "./workspace";
 
 const props = defineProps<{
   api: ChenGoApi;
@@ -121,6 +121,7 @@ const selectedRun = ref("");
 const liveGrid = ref("");
 const parametersOpened = ref(false);
 watch(() => props.panel, (panel) => { if (panel === "parameters") parametersOpened.value = true; }, { immediate: true });
+const record = computed(() => records.value.find((item) => item.key === selectedRun.value) || records.value[0]);
 const canOpenLiveGrid = computed(() => !selectedRun.value && !!record.value?.executionId &&
   record.value.status === "succeeded" && record.value.executionId === props.query?.execution?.id &&
   record.value.consoleId === props.query?.console?.id && props.query?.console?.state === "ready" && record.value.sets.length > 0);
@@ -128,7 +129,6 @@ watch(() => records.value[0]?.key, () => { selectedRun.value = ""; }, { flush: "
 watch(() => props.query?.pending?.objectPlanId, (planId) => {
   if (planId) selectedRun.value = "";
 }, { flush: "sync" });
-const record = computed(() => records.value.find((item) => item.key === selectedRun.value) || records.value[0]);
 const usesInvocationRecords = computed(() => ["function", "procedure"].includes(props.object.ref.kind) && !props.createState);
 const showRecord = computed(() => {
   const run = record.value;
@@ -246,6 +246,7 @@ function save() {
 const mysqlDefinition = computed(() => {
   const current = definition.value;
   if (mysqlSourceEditor.value && (current?.status === "complete" || current?.status === "truncated")) return current;
+  return undefined;
 });
 const visibleProperties = computed(() => {
   const properties = { ...detail.value?.properties };
@@ -660,10 +661,10 @@ watch(
         @click="action.onSelect"
       />
       <UButton
+        v-if="!createState"
         size="xs"
         variant="ghost"
         :color="catalogChanged ? 'warning' : 'neutral'"
-        v-if="!createState"
         icon="i-lucide-refresh-cw"
         :aria-label="t('Chen.GoV1Refresh')"
         :title="t('Chen.GoV1Refresh')"
@@ -722,13 +723,13 @@ watch(
                   scope="col"
                   class="px-2 py-1 font-medium"
                 >
-                  {{ t("Chen." + key) }}
+                  {{ t(`Chen.${key}`) }}
                 </th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="parameter in detail.parameters" :key="parameter.position" class="border-b border-default">
-                <td class="px-2 py-1">{{ parameter.name || "#" + parameter.position }}</td>
+                <td class="px-2 py-1">{{ parameter.name || `#${parameter.position}` }}</td>
                 <td class="px-2 py-1">{{ parameter.mode }}</td>
                 <td class="px-2 py-1">{{ programParameterType(parameter) }}</td>
                 <td class="px-2 py-1">
@@ -761,7 +762,7 @@ watch(
               :label="
                 [
                   triggerEditor
-                    ? t(item.ref.kind === 'table' ? 'Chen.Table' : 'Chen.ProgramKind.' + item.ref.kind)
+                    ? t(item.ref.kind === 'table' ? 'Chen.Table' : `Chen.ProgramKind.${item.ref.kind}`)
                     : '',
                   item.ref.schema,
                   item.signature || item.label
@@ -980,9 +981,23 @@ watch(
           @invoke="(plan, request, signature, confirmed) => emit('invoke', plan, request, signature, confirmed)"
         />
         <div v-if="panel === 'results'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <GoRunSnapshot v-if="record && showRecord" :record="record" :can-copy="canCopy" :historical="!!selectedRun || record.consoleId !== query?.console?.id || (record.revision !== undefined && record.revision !== query?.console?.transaction?.revision)"
-            :reusable="reusable" :runnable="ready && !!invokeAllowed && !actionBusy" :live-grid="canOpenLiveGrid"
-            @grid="liveGrid = record.key" @reuse="reuseRun()" @locate="reuseRun" @rerun="rerun" />
+          <GoRunSnapshot
+            v-if="record && showRecord"
+            :record="record"
+            :can-copy="canCopy"
+            :historical="
+              !!selectedRun ||
+              record.consoleId !== query?.console?.id ||
+              (record.revision !== undefined && record.revision !== query?.console?.transaction?.revision)
+            "
+            :reusable="reusable"
+            :runnable="ready && !!invokeAllowed && !actionBusy"
+            :live-grid="canOpenLiveGrid"
+            @grid="liveGrid = record.key"
+            @reuse="reuseRun()"
+            @locate="reuseRun"
+            @rerun="rerun"
+          />
           <slot v-else name="results" />
         </div>
         <GoRunHistory v-if="panel === 'logs' && usesInvocationRecords" :records="records" :can-copy="canCopy" @select="showSnapshot" />

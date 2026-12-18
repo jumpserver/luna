@@ -1,31 +1,30 @@
 <script setup lang="ts">
 import type {
   GoBrowseRequest,
-  GoCatalogRelation,
-  GoCatalogEntry,
   GoCatalogCapabilities,
-  GoProgramIdentity,
-  GoProgramSummary,
-  GoProgramRef,
-  GoProgramIntent,
-  GoProgramDraft,
-  GoProgramDefinition,
-  GoProgramDetail,
-  GoProgramPlan,
-  GoProgramRequest,
+  GoCatalogEntry,
+  GoCatalogRelation,
   GoConsole,
   GoEditPlan,
   GoEvent,
   GoExecution,
   GoExport,
   GoExportFormat,
+  GoProgramDefinition,
+  GoProgramDetail,
+  GoProgramDraft,
+  GoProgramIdentity,
+  GoProgramIntent,
+  GoProgramPlan,
+  GoProgramRef,
+  GoProgramRequest,
+  GoProgramSummary,
   GoQueryPageRequest,
   GoTransactionRequest,
   GoWorkspaceSession
 } from "./api";
-import type { ProgramInvokeDraft, ProgramBottomPanel } from "./programInvocation";
-import { isMySQLRoutine, isPostgresRoutine, newProgramActionLabel, readProgramMetadata, supportsMySQLRoutineEditor } from "./programActions";
-import { programInvocationSignature } from "./programInvocation";
+import type { DraftLocation } from "./definitionPosition";
+import type { ProgramBottomPanel, ProgramInvokeDraft } from "./programInvocation";
 import type { GoSqlEditorSnapshot } from "./sqlAi";
 import type {
   ChenWorkspaceTab,
@@ -76,27 +75,37 @@ import WorkspaceSubTabStrip from "~/components/Workspace/subTabStrip.vue";
 import { registerWorkspaceSessionCloseGuard } from "~/composables/useWorkspaceTabs";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { ChenGoError, createChenGoApi, executionActive, executionCanCancel } from "./api";
+import { sameProgramRef } from "./catalogIdentity";
 import { acceptEditExecution, createEditDraft, editDirty } from "./dataEditing";
 import { readChenEvents } from "./events";
 import { downloadGoExportFile } from "./exportDownload";
-import { sameProgramRef } from "./catalogIdentity";
 import GoCatalogTree from "./GoCatalogTree.vue";
-import GoProgramPane from "./GoProgramPane.vue";
-import GoTriggerTablePicker from "./GoTriggerTablePicker.vue";
-import GoObjectPane from "./GoObjectPane.vue";
-import GoOverviewPane from "./GoOverviewPane.vue";
-import GoQueryPane from "./GoQueryPane.vue";
 import GoConnectionHistory from "./GoConnectionHistory.vue";
 import GoObjectActionDialog from "./GoObjectActionDialog.vue";
+import GoObjectPane from "./GoObjectPane.vue";
+import GoOverviewPane from "./GoOverviewPane.vue";
+import GoProgramPane from "./GoProgramPane.vue";
+import GoQueryPane from "./GoQueryPane.vue";
 import GoSchemaEditor from "./GoSchemaEditor.vue";
+import GoTriggerTablePicker from "./GoTriggerTablePicker.vue";
 import MongoSessionWorkspace from "./mongo/MongoSessionWorkspace.vue";
+import {
+  isMySQLRoutine,
+  isPostgresRoutine,
+  newProgramActionLabel,
+  readProgramMetadata,
+  supportsMySQLRoutineEditor
+} from "./programActions";
+import { programInvocationSignature } from "./programInvocation";
+import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } from "./programRunRecord";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
+
 import { usePaneResize } from "./usePaneResize";
 import {
-  archiveConnection,
   acceptQueryExecution,
   appendResultRows,
+  archiveConnection,
   closeQueryPlan,
   closeQuerySession,
   closeWarnings,
@@ -109,18 +118,18 @@ import {
   interruptQueryPlans,
   isQueryWorkspaceTab,
   loadQueryPlan,
+  mysqlRoutineTemplate,
+  mysqlTriggerTemplate,
   needsCloseTransactionCheck,
   normalizeResultLoading,
   objectSelect,
   objectWorkspaceKey,
   openQueryPlan,
-  reconcileExport,
-  programDirty,
-  programEditorLocked,
-  mysqlRoutineTemplate,
-  mysqlTriggerTemplate,
   postgresRoutineTemplate,
   postgresTriggerTemplate,
+  programDirty,
+  programEditorLocked,
+  reconcileExport,
   recoverableObjectDraft,
   resultLoadingLocked,
   reviewSubmission,
@@ -132,15 +141,13 @@ import {
   workspaceQuery
 } from "./workspace";
 
-import type { DraftLocation } from "./definitionPosition";
-import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } from "./programRunRecord";
-
 const props = defineProps<{ tab?: WorkspaceSessionTab; selector?: string }>();
 const { t } = useI18n();
 const toast = useToast();
 const loadingPreferences = useResultLoadingPreferences();
 const workspacePreferences = useChenWorkspacePreferences();
 // Session-scoped metadata and logs never persist credentials, SQL, or object names to disk.
+const tabs = ref<ChenWorkspaceTab[]>([]);
 const recentObjects = ref<GoCatalogEntry[]>([]);
 const programIntent = ref<GoProgramIntent | null>(null);
 interface SubmittedProgram {
@@ -249,7 +256,6 @@ let connection: SessionConnection | null = null;
 let replacement = 0;
 let replacementConfirmation: Promise<boolean> | null = null;
 const session = ref<GoWorkspaceSession | null>(null);
-const tabs = ref<ChenWorkspaceTab[]>([]);
 const activeId = ref("");
 const defaultContext = ref<QueryContext>({ database: "", schema: "" });
 const error = ref("");
@@ -3236,7 +3242,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   const preserving = options.preserveSqlDrafts || options.disconnect;
   const targetPrograms = programs.filter(tab => tab.ownsConsole);
   for (const tab of targetPrograms) {
-    const target = targetPrograms.length > 1 ? tab.title + " · " : "";
+    const target = targetPrograms.length > 1 ? `${tab.title} · ` : "";
     if (!preserving && programDirty(tab)) messages.push(target + t("Chen.CloseLifecycle.Definition"));
     if (!preserving && tab.data.sql !== tab.data.baselineSql) messages.push(target + t("Chen.CloseLifecycle.Query"));
   }
@@ -3963,11 +3969,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           :can-insert="!!insertTarget"
           :recent-objects="recentObjects"
           :revision="programRevision"
+          :active-object="activeTab?.kind === 'object' || activeTab?.kind === 'program' ? activeTab.object : undefined"
+          :active-scope="activeTab ? tabContext(activeTab, defaultContext) : undefined"
           @capabilities="(database, caps) => catalogCapabilities.set(database, caps)"
           @program="openCatalogProgram"
           @object-action="programAction($event)"
-          :active-object="activeTab?.kind === 'object' || activeTab?.kind === 'program' ? activeTab.object : undefined"
-          :active-scope="activeTab ? tabContext(activeTab, defaultContext) : undefined"
           @default-context="defaultContext = $event"
           @remove-recent="
             (object) =>
@@ -4107,11 +4113,18 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           <UButton :label="t('Chen.NewQuery')" size="sm" :disabled="!sessionReady" @click="newQuery()" />
         </div>
         <div v-for="item in tabs" v-show="activeId === item.id" :key="item.id" class="flex min-h-0 flex-1 flex-col">
-          <GoConnectionHistory v-if="workspaceQuery(item)" :query="workspaceQuery(item)!"
+          <GoConnectionHistory
+            v-if="workspaceQuery(item)"
+            :query="workspaceQuery(item)!"
             :policy="rollbackPolicies.get(workspaceQuery(item)!)"
             @decide="(policy, accepted) => respondToRollback(workspaceQuery(item)!, policy, accepted)"
-            @verify="verifyCloseReceipt(workspaceQuery(item)!)" @reconnect="reconnect(workspaceQuery(item)!)" />
-          <div v-if="activeId === item.id && capacityConnections(item).length" class="shrink-0 border-b border-default px-3 py-1">
+            @verify="verifyCloseReceipt(workspaceQuery(item)!)"
+            @reconnect="reconnect(workspaceQuery(item)!)"
+          />
+          <div
+            v-if="activeId === item.id && capacityConnections(item).length"
+            class="shrink-0 border-b border-default px-3 py-1"
+          >
             <UDropdownMenu :items="capacityConnections(item)">
               <UButton icon="i-lucide-panels-top-left" size="xs" color="neutral" variant="ghost" :label="t('Chen.QueryCloseIdleRetry')" />
             </UDropdownMenu>
@@ -4162,7 +4175,6 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               <span v-if="stagedPrograms.has(item)" class="px-2 text-xs text-muted" role="status">
                 {{ t("Chen.ProgramOutcome.staged") }}
               </span>
-
             </nav>
             <p v-if="item.section !== 'execution' && item.data.error" class="px-3 py-2 text-xs text-error" role="alert">
               {{ item.data.error }}
@@ -4188,9 +4200,9 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             </p>
             <GoProgramPane
               v-show="item.section !== 'execution'"
+              :ref="(pane) => setDefinitionPane(item.id, pane)"
               :visible="activeId === item.id && item.section !== 'execution'"
               :section="item.section === 'execution' ? panelState(item).consoleReturnSection || 'definition' : item.section"
-              :ref="(pane) => setDefinitionPane(item.id, pane)"
               :query="item.ownsConsole ? item.data : undefined"
               :panel="panelState(item).panel"
               :invoke-draft="panelState(item).inputs"
@@ -4198,16 +4210,6 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               :logs="logs.filter((entry) => entry.sourceId === item.id)"
               :can-cancel="session.can_cancel"
               :action-busy="programEditorLocked(item.data) || sourceReads.has(item)"
-              @panel="panelState(item).panel = $event"
-              @invoke-draft="panelState(item).inputs = $event"
-              @detail="rememberProgramDetail(item, $event)"
-              @preflight-error="rejectedInvocation(item, $event)"
-              @invoke="
-                (plan, request, signature, confirmed) => runProgramInvocation(item, plan, request, signature, confirmed)
-              "
-              @transaction="transactionAction(item.data, $event)"
-              @cancel="cancel(item.data)"
-              @clear-logs="logs = logs.filter((entry) => entry.sourceId !== item.id)"
               :object="item.object"
               :create-state="item.createState"
               :source="item.source"
@@ -4226,6 +4228,16 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               :catalog-revision="programRevision"
               :can-copy="session.permissions.can_copy"
               :trigger-catalog="supportsTriggers(item.object.ref.database)"
+              @panel="panelState(item).panel = $event"
+              @invoke-draft="panelState(item).inputs = $event"
+              @detail="rememberProgramDetail(item, $event)"
+              @preflight-error="rejectedInvocation(item, $event)"
+              @invoke="
+                (plan, request, signature, confirmed) => runProgramInvocation(item, plan, request, signature, confirmed)
+              "
+              @transaction="transactionAction(item.data, $event)"
+              @cancel="cancel(item.data)"
+              @clear-logs="logs = logs.filter((entry) => entry.sourceId !== item.id)"
               @relation="openRelation($event, 'basic')"
               @program="openCatalogProgram"
               @definition="acceptProgramDefinition(item, $event)"
@@ -4259,8 +4271,6 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               catalogCapabilities.get(item.object.database)?.collections.trigger?.actions.includes('create') &&
               (session.dialect !== 'mysql' || !supportsTriggerEditor(item.object.database) || item.object.can_create_trigger === true)
             "
-            @program="openCatalogProgram"
-            @object-action="programAction($event, undefined, item.object)"
             :diagram-ready="eventConnected && !authenticationUnknown"
             :active="activeId === item.id"
             :dialect="session.dialect"
@@ -4269,6 +4279,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             :ready="sessionReady"
             :can-copy="session.permissions.can_copy"
             :can-paste="session.permissions.can_paste"
+            @program="openCatalogProgram"
+            @object-action="programAction($event, undefined, item.object)"
             @object="openRelation($event, 'diagram')"
             @section="objectSection(item, $event)"
             @query="newQuery({ database: item.object.database, schema: item.object.schema }, item.object)"
@@ -4296,9 +4308,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
     <DefineQueryPane v-slot="{ query, item, resultsOnly }">
       <GoQueryPane
         v-if="session && session.data_model !== 'document'"
+        v-show="queryVisible(query) && (item.kind !== 'program' || !!resultsOnly === (item.section !== 'execution'))"
+        :id="item.kind === 'program' && !resultsOnly ? `${item.id}-sql-console` : undefined"
+        :ref="(value) => !resultsOnly && setQueryPane(item.id, value)"
         :results-only="resultsOnly"
         :can-locate-definition="item.kind === 'program' && canLocateDefinition(query)"
-        :id="item.kind === 'program' && !resultsOnly ? `${item.id}-sql-console` : undefined"
         :role="item.kind === 'program' && !resultsOnly ? 'region' : undefined"
         :aria-label="item.kind === 'program' && !resultsOnly ? t('Chen.BoundQueryOpen') : undefined"
         :query-source="!resultsOnly && (item.kind === 'program' || item.kind === 'query') ? {
@@ -4313,8 +4327,6 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             ? item.object.ref
             : undefined
         "
-        v-show="queryVisible(query) && (item.kind !== 'program' || !!resultsOnly === (item.section !== 'execution'))"
-        :ref="(value) => !resultsOnly && setQueryPane(item.id, value)"
         :data-only="item.kind === 'object'"
         :query="query"
         :session="session"

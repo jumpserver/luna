@@ -91,8 +91,8 @@ describe("execution plan history", () => {
     expect(acceptQueryExecution(query, { ...reply, console_id: "other" })).toBe(false);
     for (let i = 2; i <= 51; i++) {
       query.execution = null;
-      query.executionSql = "SELECT " + i;
-      acceptQueryExecution(query, { ...reply, id: "explain-" + i });
+      query.executionSql = `SELECT ${i}`;
+      acceptQueryExecution(query, { ...reply, id: `explain-${i}` });
     }
     expect(query.sqlHistory).toHaveLength(50);
     expect(query.sqlHistory![0]!.sql).toBe("SELECT 51");

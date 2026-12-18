@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createChenGoApi, type GoCatalogRelation } from "./api";
+import { createChenGoApi } from "./api";
+import type { GoCatalogRelation } from "./api";
 import { objectKey } from "./catalogIdentity";
 import { diagramObjectId } from "./diagram";
 

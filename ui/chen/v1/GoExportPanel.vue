@@ -141,6 +141,7 @@ function size(bytes: number) {
               @click="mode = 'cached'"
             />
             <UButton
+              v-if="!query.resultExecution?.object_plan"
               :label="
                 t(
                   query.rows?.query_page?.mode === 'database'
@@ -150,7 +151,6 @@ function size(bytes: number) {
                       : 'Chen.GoV1ExportFull'
                 )
               "
-              v-if="!query.resultExecution?.object_plan"
               :aria-pressed="mode === 'query'"
               :variant="mode === 'query' ? 'soft' : 'ghost'"
               color="neutral"

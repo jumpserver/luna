@@ -119,7 +119,7 @@ describe("routine input panel lifetime", () => {
     expect(tag).toContain('v-show="panel === \'parameters\'"');
   });
 });
-describe("MySQL routine creation properties", () => {
+describe("routine creation properties for MySQL", () => {
   it("publishes the version of a paged definition while keeping comment editing disabled", async () => {
     const ref = routine("points");
     const page = { ...createDefinition(ref, {}), status: "truncated" as const, next_offset: 100 };
@@ -242,8 +242,8 @@ describe("MySQL routine creation properties", () => {
   );
 
   it("rejects late responses after switching objects or refreshing the same routine", async () => {
-    const a = routine("first"),
-      b = routine("second");
+    const a = routine("first");
+    const b = routine("second");
     const lateA = deferred<GoProgramDetail>();
     const lateB = deferred<GoProgramDefinition>();
     const firstRead = vi

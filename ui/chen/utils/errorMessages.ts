@@ -153,7 +153,7 @@ export function chenErrorText(cause: unknown, t: Translate, fallback = "unexpect
     "RightPanel.SQLAIUnavailableDescription"
   ];
   if (!code && message && uiMessages.some((key) => message === t(key))) return message;
-  if (!code && /[\u3400-\u9fff]/u.test(message)) return message;
+  if (!code && /[\u3400-\u9FFF]/u.test(message)) return message;
   const knownCode = Object.hasOwn(chenErrorCatalog, code);
   const summary = translate(
     knownCode ? code : Object.hasOwn(chenErrorCatalog, fallback) ? fallback : "unexpected_error",

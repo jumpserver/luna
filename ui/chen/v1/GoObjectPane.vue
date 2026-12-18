@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChenGoApi, GoCatalogColumn, GoCatalogRelation, GoProgramSummary, GoProgramIntent } from "./api";
+import type { ChenGoApi, GoCatalogColumn, GoCatalogRelation, GoProgramIntent, GoProgramSummary } from "./api";
 import type { ObjectWorkspaceSection } from "./workspace";
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -7,9 +7,9 @@ import { chenErrorText } from "~/chen/utils/errorMessages";
 import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { diagramObjectId } from "./diagram";
 import GoCatalogDiagram from "./GoCatalogDiagram.vue";
-import GoTriggerList from "./GoTriggerList.vue";
 import GoObjectDetails from "./GoObjectDetails.vue";
 import GoObjectDiagram from "./GoObjectDiagram.vue";
+import GoTriggerList from "./GoTriggerList.vue";
 const props = defineProps<{
   object: GoCatalogRelation;
   section?: ObjectWorkspaceSection;
