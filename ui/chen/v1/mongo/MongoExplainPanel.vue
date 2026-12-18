@@ -134,7 +134,7 @@ const useRaw = computed(() => raw.value || (!summary.value.stages.length && !sum
     ref="panel"
     data-mongo-explain-panel
     :aria-label="t('Chen.MongoEditor.Explain')"
-    class="absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col border-t border-default bg-[var(--workspace-surface-main)]"
+    class="absolute inset-x-0 bottom-0 z-20 flex min-h-0 flex-col border-t border-default bg-[var(--workspace-surface-panel)]"
     :style="{ height: collapsed ? 'var(--workspace-sub-tab-height)' : `${100 - editorShare}%` }"
   >
     <div
