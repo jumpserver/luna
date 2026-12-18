@@ -22,10 +22,15 @@ import { useI18n } from "vue-i18n";
 import ExecutionPlanTree from "~/chen/components/ExecutionPlanTree.vue";
 import SqlSnippetSaveDialog from "~/chen/components/SqlSnippetSaveDialog.vue";
 import SqlSnippetSelectDialog from "~/chen/components/SqlSnippetSelectDialog.vue";
-import { useChenSqlSnippets } from "~/chen/composables/useChenSqlSnippets";
+import { chenSqlSnippetRequests, useChenSqlSnippets } from "~/chen/composables/useChenSqlSnippets";
 import { chenErrorText } from "~/chen/utils/errorMessages";
+import { chenSqlDialects } from "~/chen/utils/sqlDialect";
 import { chenUnrestrictedMutations } from "~/chen/utils/sqlSafety";
+import { isChenFavoriteOrg } from "~/composables/useApiRequest";
+import { useClientSessionReady } from "~/composables/useClientLockState";
+import { useWebSessionLock } from "~/composables/useWebSessionLock";
 import { useUserInfoStore } from "~/store/modules/userInfo";
+import { isDesktopRuntime } from "~/utils/runtime";
 import { executionActive, executionCanCancel } from "./api";
 import { editDirty } from "./dataEditing";
 import GoRunSnapshot from "./GoRunSnapshot.vue";
@@ -68,6 +73,8 @@ const props = defineProps<{
   mysqlFunctionRef?: GoProgramRef;
   pinnedView?: boolean;
   reviewCoreSite?: string;
+  orgId?: string;
+  ownerActive: () => boolean;
   aiAvailable?: boolean;
   sqlKeywordCase?: ChenSqlKeywordCase;
 }>();
@@ -126,20 +133,28 @@ const editor = ref<{
   replaceDocument: (sql: string) => boolean;
 } | null>(null);
 const coreUser = useUserInfoStore();
+const snippetOrgId = props.orgId || coreUser.orgId;
+const clientReady = useClientSessionReady(() => coreUser.currentAccountId);
+const webLock = !props.single && !isDesktopRuntime() ? useWebSessionLock().state : null;
+const coreReady = computed(() =>
+  coreUser.loggedIn && !!coreUser.currentUser?.userId && clientReady.value &&
+  (!webLock || (webLock.value.ready && !webLock.value.locked && !webLock.value.loggingOut))
+);
 const toast = useToast();
 const coreIdentity = () =>
-  JSON.stringify([coreUser.currentAccountId, coreUser.currentSite, coreUser.currentUser?.userId, coreUser.orgId]);
+  JSON.stringify([coreUser.currentAccountId, coreUser.currentSite, coreUser.currentUser?.userId, coreUser.orgId, props.orgId]);
 // Bind this query to its original Core account/organization; Chen credentials are never used here.
 const originalCoreIdentity = coreIdentity();
 const snippetUnavailable = computed(() => {
-  if (!coreUser.loggedIn) return t("Chen.GoSnippetNoCore");
+  if (!coreReady.value) return t("Chen.GoSnippetNoCore");
   if (
+    !props.ownerActive() ||
     coreIdentity() !== originalCoreIdentity ||
     (props.reviewCoreSite && props.reviewCoreSite !== coreUser.currentSite)
   )
     return t("Chen.GoSnippetCoreChanged");
-  // Core AdHocModules has no aliases for other Chen dialects.
-  if (!["mysql", "mariadb", "postgresql", "sqlserver", "oracle"].includes(props.session.dialect))
+  if (!isChenFavoriteOrg(snippetOrgId)) return t("Chen.FavoriteOrganizationRequired");
+  if (!Object.hasOwn(chenSqlDialects, props.session.dialect))
     return t("Chen.GoSnippetUnsupported", { dialect: props.session.dialect });
   return "";
 });
@@ -148,7 +163,7 @@ const canSaveSnippet = computed(() => snippetsAvailable.value && props.session.p
 const canInsertSnippet = computed(
   () => snippetsAvailable.value && props.session.permissions.can_paste && props.query.kind !== "preview"
 );
-const sqlSnippets = useChenSqlSnippets(() => props.session.dialect);
+const sqlSnippets = useChenSqlSnippets(() => props.session.dialect, chenSqlSnippetRequests(snippetOrgId));
 const saveSnippetOpen = ref(false);
 const selectSnippetOpen = ref(false);
 const snippetError = ref("");
@@ -171,7 +186,8 @@ watch(
     props.session.state,
     props.visible,
     coreIdentity(),
-    coreUser.loggedIn,
+    coreReady.value,
+    props.ownerActive(),
     props.session.permissions.can_copy,
     props.session.permissions.can_paste
   ],
@@ -243,7 +259,7 @@ function insertSnippet(snippet: ChenSqlSnippet) {
     snippet.module !== props.session.dialect
   )
     return;
-  if (editor.value?.appendText(snippet.args)) {
+  if (editor.value?.appendText(snippet.content)) {
     selectSnippetOpen.value = false;
   }
 }
@@ -251,6 +267,7 @@ async function deleteSnippet(snippet: ChenSqlSnippet) {
   if (
     !selectSnippetOpen.value ||
     !snippetsAvailable.value ||
+    !snippet.isOwner ||
     sqlSnippets.loading.value ||
     sqlSnippets.deletingId.value ||
     !sqlSnippets.snippets.value.includes(snippet)
@@ -259,9 +276,8 @@ async function deleteSnippet(snippet: ChenSqlSnippet) {
   const generation = snippetGeneration;
   snippetError.value = "";
   try {
-    // Core enforces AdHoc RBAC and IsOwnerOrAdminWritable; paste permission does not grant deletion.
-    await sqlSnippets.remove(snippet.id);
-    if (generation === snippetGeneration) toast.add({ title: t("Chen.DeleteSucceeded"), color: "success" });
+    const deleted = await sqlSnippets.remove(snippet.id);
+    if (deleted && generation === snippetGeneration) toast.add({ title: t("Chen.DeleteSucceeded"), color: "success" });
   } catch (cause) {
     if (generation === snippetGeneration)
       snippetError.value = `${t("Chen.DeleteSqlFailed")}: ${chenErrorText(cause, t)}`;
@@ -1802,6 +1818,8 @@ defineExpose({
               :single="single"
               :visible="visible && pinnedId === pinnedQuery.id && query.resultPane === 'results'"
               :review-core-site="reviewCoreSite"
+              :org-id="orgId"
+              :owner-active="ownerActive"
               data-only
               pinned-view
               class="min-h-0 flex-1"

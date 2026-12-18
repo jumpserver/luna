@@ -106,9 +106,9 @@ export interface SqlSnippetListParams extends Record<string, unknown> {
   module?: string;
   limit: number;
   offset: number;
-  order: string;
   name?: string;
   only_mine?: boolean;
+  is_legacy?: boolean;
 }
 
 export interface CommandSnippetPayload extends SqlSnippetPayload {
@@ -849,31 +849,42 @@ export function updateCommandSnippet(id: string, payload: CommandSnippetPayload)
   });
 }
 
-export function getSqlSnippets(query: SqlSnippetListParams): Promise<unknown> {
-  return apiRequest<unknown>({
-    method: "GET",
-    path: "/api/v1/ops/adhocs/",
-    query
-  });
-}
-
-export function createSqlSnippet(payload: SqlSnippetPayload): Promise<unknown> {
-  return apiRequest<unknown>({
-    method: "POST",
-    path: "/api/v1/ops/adhocs/",
-    body: payload
-  });
-}
-
-export function updateSqlSnippet(id: string, payload: Required<SqlSnippetPayload>): Promise<unknown> {
-  return updateCommandSnippet(id, payload);
-}
-
-export function deleteSqlSnippet(id: string): Promise<unknown> {
+export function deleteCommandSnippet(id: string): Promise<unknown> {
   return apiRequest<unknown>({
     method: "DELETE",
     path: `/api/v1/ops/adhocs/${encodeURIComponent(id)}/`
   });
+}
+
+export const chenFavoritesPath = "/api/v1/ops/chen-favorites/";
+
+// Core's virtual "All organizations" view cannot own a favorite.
+export const isChenFavoriteOrg = (orgId?: string): orgId is string =>
+  !!orgId && orgId !== "00000000-0000-0000-0000-000000000000";
+
+export function getSqlSnippets(query: SqlSnippetListParams, orgId: string): Promise<unknown> {
+  return apiRequest({ method: "GET", path: chenFavoritesPath, query, orgId });
+}
+
+function sqlFavoriteBody({ name, args, module, scope = "private" }: SqlSnippetPayload) {
+  return { name, content: args, module, scope };
+}
+
+export function createSqlSnippet(payload: SqlSnippetPayload, orgId: string): Promise<unknown> {
+  return apiRequest({ method: "POST", path: chenFavoritesPath, body: sqlFavoriteBody(payload), orgId });
+}
+
+export function updateSqlSnippet(id: string, payload: Required<SqlSnippetPayload>, orgId: string): Promise<unknown> {
+  return apiRequest({
+    method: "PATCH",
+    path: `${chenFavoritesPath}${encodeURIComponent(id)}/`,
+    body: sqlFavoriteBody(payload),
+    orgId
+  });
+}
+
+export function deleteSqlSnippet(id: string, orgId: string): Promise<unknown> {
+  return apiRequest({ method: "DELETE", path: `${chenFavoritesPath}${encodeURIComponent(id)}/`, orgId });
 }
 
 export function getAssetDetailRequest(assetId: string, orgId?: string): Promise<AssetDetail> {

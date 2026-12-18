@@ -6,7 +6,9 @@ import { createSqlSnippet, deleteSqlSnippet, getSqlSnippets, updateSqlSnippet } 
 export interface ChenSqlSnippet {
   id: string;
   name: string;
-  args: string;
+  content: string;
+  isOwner: boolean;
+  isLegacy: boolean;
   module: string;
   shared: boolean;
 }
@@ -22,12 +24,14 @@ interface ChenSqlSnippetRequests {
   remove: (id: string) => Promise<unknown>;
 }
 
-const defaultRequests: ChenSqlSnippetRequests = {
-  list: getSqlSnippets,
-  create: createSqlSnippet,
-  update: updateSqlSnippet,
-  remove: deleteSqlSnippet
-};
+export function chenSqlSnippetRequests(orgId: string): ChenSqlSnippetRequests {
+  return {
+    list: (query) => getSqlSnippets(query, orgId),
+    create: (payload) => createSqlSnippet(payload, orgId),
+    update: (id, payload) => updateSqlSnippet(id, payload, orgId),
+    remove: (id) => deleteSqlSnippet(id, orgId)
+  };
+}
 
 function rawSnippetList(value: unknown): any[] {
   if (Array.isArray(value)) return value;
@@ -54,7 +58,9 @@ function toChenSqlSnippet(raw: any): ChenSqlSnippet | null {
   return {
     id,
     name: String(raw?.name || id),
-    args: String(raw?.args || ""),
+    content: String(raw.content ?? ""),
+    isOwner: raw.is_owner === true,
+    isLegacy: raw.is_legacy === true,
     module: snippetModuleValue(raw?.module),
     shared: snippetModuleValue(raw?.scope) === "public"
   };
@@ -67,7 +73,7 @@ export function normalizeChenSqlSnippets(value: unknown, dbType: string): ChenSq
   });
 }
 
-export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSnippetRequests = defaultRequests) {
+export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSnippetRequests) {
   const pageSize = 10;
   const snippets = ref<ChenSqlSnippet[]>([]);
   const page = ref(1);
@@ -102,8 +108,7 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
       const data = await requests.list({
         module: dbType,
         limit: pageSize,
-        offset: (page.value - 1) * pageSize,
-        order: "-date_updated"
+        offset: (page.value - 1) * pageSize
       });
       if (!current()) return;
       const count = snippetCount(data, rawSnippetList(data).length);
@@ -122,17 +127,15 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     }
   }
 
-  // The core keeps (name, creator) unique across all modules, so look up the
-  // user's own snippet by name without restricting to the current module.
+  // Names are unique across SQL dialects within one organization. Legacy copies never reserve a name.
   async function findOwn(name: string) {
-    const data = await requests.list({ name, only_mine: true, limit: pageSize, offset: 0, order: "-date_updated" });
-    const match = rawSnippetList(data).find((raw) => String(raw?.id || "") && String(raw?.name || "") === name);
+    const data = await requests.list({ name, only_mine: true, is_legacy: false, limit: pageSize, offset: 0 });
+    const match = rawSnippetList(data).find(
+      (raw) => raw?.id && raw.name === name && !raw.is_legacy && raw.is_owner !== false
+    );
     return match ? toChenSqlSnippet(match) : undefined;
   }
 
-  // Saved SQL is private unless the user chooses to share it: the core
-  // creates ad hoc scripts as public by default. Replacing keeps a shared
-  // snippet shared.
   async function save(
     name: string,
     args: string,
@@ -145,22 +148,24 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
     saving.value = true;
     try {
       const existing = await findOwn(name);
+      if (started !== generation) return;
       if (existing && existing.module !== module) return "conflict";
       if (existing && !replace) return "exists";
       if (existing) {
         const scope = shared || existing.shared ? "public" : "private";
         await requests.update(existing.id, { name, args, module, scope });
-        return "replaced";
+        if (started === generation) return "replaced";
+        return;
       }
       await requests.create({ name, args, module, scope: shared ? "public" : "private" });
-      return "created";
+      if (started === generation) return "created";
     } finally {
       if (started === generation) saving.value = false;
     }
   }
 
   async function remove(id: string) {
-    if (deletingId.value || loading.value) return;
+    if (deletingId.value || loading.value || !snippets.value.some((item) => item.id === id && item.isOwner)) return;
     const started = generation;
     deletingId.value = id;
     try {
@@ -168,6 +173,7 @@ export function useChenSqlSnippets(getDbType: () => string, requests: ChenSqlSni
       if (started !== generation) return;
       if (snippets.value.length === 1 && page.value > 1) page.value -= 1;
       await load();
+      return started === generation;
     } finally {
       if (started === generation) deletingId.value = "";
     }

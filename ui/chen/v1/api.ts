@@ -10,6 +10,7 @@ import { newChenRequestId } from "./requestId";
 export interface GoSession {
   id: string;
   dialect: ChenSqlDialect;
+  data_model?: "relational";
   asset: string;
   account: string;
   permissions: { can_copy: boolean; can_paste: boolean; can_upload: boolean; can_download: boolean };
@@ -20,6 +21,14 @@ export interface GoSession {
   exclusive_execution?: boolean;
   cancellation_mode?: "connection" | "statement_reconnect";
 }
+export interface GoDocumentSession extends Omit<GoSession, "data_model" | "dialect" | "cancellation_mode"> {
+  data_model: "document";
+  dialect: "mongodb";
+  cancellation_mode?: "request";
+  document_operations?: string[];
+}
+export type GoWorkspaceSession = GoSession | GoDocumentSession;
+
 export interface GoTransaction {
   supported: boolean;
   manual: boolean;
@@ -481,7 +490,8 @@ export class ChenGoError extends Error {
     public readonly code: string,
     message: string,
     public readonly status: number,
-    public readonly conflictRef?: GoProgramRef
+    public readonly conflictRef?: GoProgramRef,
+    public readonly field?: string
   ) {
     super(message);
   }
@@ -502,7 +512,7 @@ export function createChenGoApi(
   }
   async function check(response: Response) {
     if (response.ok) return;
-    let payload: { error?: { code?: string; message?: string }; conflict_ref?: GoProgramRef } = {};
+    let payload: { error?: { code?: string; message?: string; field?: string }; conflict_ref?: GoProgramRef } = {};
     try {
       payload = (await response.json()) || {};
     } catch {
@@ -512,7 +522,8 @@ export function createChenGoApi(
       payload.error?.code || "http_error",
       payload.error?.message || `Chen request failed (${response.status})`,
       response.status,
-      payload.conflict_ref
+      payload.conflict_ref,
+      payload.error?.field
     );
   }
   async function fetchChen(path: string, init: RequestInit) {
@@ -528,10 +539,12 @@ export function createChenGoApi(
     method = "GET",
     body?: unknown,
     signal?: AbortSignal,
-    extraHeaders: HeadersInit = {}
+    extraHeaders: HeadersInit = {},
+    keepalive = false
   ): Promise<T> {
     const response = await fetchChen(path, {
       method,
+      ...(keepalive ? { keepalive } : {}),
       signal,
       headers: {
         ...headers(method !== "GET"),
@@ -553,7 +566,7 @@ export function createChenGoApi(
     async authenticate(connectToken: string) {
       if (single)
         throw new ChenGoError("mode_mismatch", "Direct connection mode does not accept a Core connection token", 400);
-      const response = await request<{ token: string; session: GoSession }>(
+      const response = await request<{ token: string; session: GoWorkspaceSession }>(
         "/sessions",
         "POST",
         { connect_token: connectToken, request_id: authenticationRequestId },
@@ -568,15 +581,22 @@ export function createChenGoApi(
       const capabilities = await request<GoCapabilities>("/capabilities");
       if (capabilities.mode !== "single")
         throw new ChenGoError("mode_mismatch", "Direct database selection is unavailable on this service", 409);
-      const response = await request<{ token: string; session: GoSession }>("/sessions", "POST", {
+      const response = await request<{ token: string; session: GoWorkspaceSession }>("/sessions", "POST", {
         selector,
         request_id: authenticationRequestId
       });
       token = response.token;
       return response.session;
     },
-    getSession: (sessionId: string) => request<GoSession>(`/sessions/${id(sessionId)}`),
-    closeSession: (sessionId: string) => request<void>(`/sessions/${id(sessionId)}`, "DELETE"),
+    mongoOperation: <T>(
+      sessionId: string,
+      operation: import("./mongo/mongoSource").MongoOperation,
+      body: object,
+      signal?: AbortSignal
+    ) => request<T>(`/sessions/${id(sessionId)}/mongo/${id(operation)}`, "POST", body, signal),
+    getSession: (sessionId: string) => request<GoWorkspaceSession>(`/sessions/${id(sessionId)}`),
+    closeSession: (sessionId: string, keepalive = false) =>
+      request<void>(`/sessions/${id(sessionId)}`, "DELETE", undefined, undefined, {}, keepalive),
     aiManifest: (sessionId: string, signal?: AbortSignal) =>
       request<unknown>(`/sessions/${id(sessionId)}/ai/manifest`, "GET", undefined, signal),
     aiMessage: (sessionId: string, frame: unknown, signal?: AbortSignal) =>

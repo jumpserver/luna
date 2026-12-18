@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import type {
   CellClassParams,
   CellContextMenuEvent,
+  CellDoubleClickedEvent,
   CellFocusedEvent,
   CellMouseOverEvent,
   ColDef,
@@ -56,6 +57,7 @@ const props = defineProps<{
   canCopy: boolean;
   readResultPage?: ChenGoApi["rows"];
   rowActions?: DropdownMenuItem[];
+  cellActions?: (sourceRow: number, column: number) => DropdownMenuItem[];
   displayMode?: "table" | "query";
   active?: boolean;
   loadingSettings?: GoResultLoadingSettings;
@@ -75,6 +77,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   edit: [row: number, column: number];
+  openCell: [row: number, column: number, cell?: HTMLElement];
   change: [row: number, column: number, value: string | null];
   selection: [rows: number[]];
   loadingSettings: [settings: GoResultLoadingSettings];
@@ -278,6 +281,9 @@ const contextMenuItems = computed<DropdownMenuItem[][]>(() => {
         disabled: !cell,
         onSelect: () => openValue(cell, row)
       },
+      ...(cell && row && contextRowNumber.value != null && props.cellActions && /^column_\d+$/.test(cell.colId)
+        ? props.cellActions(contextRowNumber.value - props.rows.offset - 1, Number(cell.colId.slice(7)))
+        : []),
       ...(canEdit
         ? [
             {
@@ -689,6 +695,13 @@ function preventCopy(event: ClipboardEvent) {
     event.preventDefault();
     event.stopPropagation();
   }
+}
+function openCell(event: CellDoubleClickedEvent) {
+  const col = props.rows.columns.findIndex((_, i) => resultColumnId(i) === event.column.getColId());
+  const target = event.event?.target;
+  const cell = target instanceof Element ? target.closest<HTMLElement>('[role="gridcell"]') : undefined;
+  if (event.data && col >= 0)
+    emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
 }
 function mouseOver(event: CellMouseOverEvent) {
   if (!selection.value.dragging || event.node.rowIndex == null) return;
@@ -1150,6 +1163,7 @@ onBeforeUnmount(() => {
         :suppress-overlays="['noRows', 'noMatchingRows']"
         @grid-ready="ready"
         @body-scroll-end="loadNearEnd"
+        @cell-double-clicked="openCell"
         @cell-mouse-over="mouseOver"
         @cell-focused="focused"
         @cell-context-menu="contextMenu"
