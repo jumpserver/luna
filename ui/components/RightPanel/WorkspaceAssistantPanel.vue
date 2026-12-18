@@ -100,6 +100,9 @@ const targetOptions = computed(() => [
     : [])
 ]);
 const messages = computed(() => workspaceAssistantMessages(session.value));
+const hasError = computed(() =>
+  Boolean(session.value?.runError || session.value?.errorCode || session.value?.errorText)
+);
 const draft = computed({
   get: () => session.value?.draft || "",
   set: (value: string) => {
@@ -114,7 +117,7 @@ const waitingStatus = computed(() => {
 });
 const statusTone = computed<"ready" | "active" | "warning" | "error" | "success">(() => {
   if (connection.blocked.value) return "warning";
-  if (session.value?.errorCode || session.value?.errorText) return "error";
+  if (hasError.value) return "error";
   if (!available.value) return "warning";
   if (waitingStatus.value) return "warning";
   if (running.value) return "active";
@@ -123,7 +126,7 @@ const statusTone = computed<"ready" | "active" | "warning" | "error" | "success"
 });
 const statusLabel = computed(() => {
   if (connection.statusKey.value) return t(connection.statusKey.value);
-  if (session.value?.errorCode || session.value?.errorText) return t("RightPanel.AIStatusFailed");
+  if (hasError.value) return t("RightPanel.AIStatusFailed");
   if (!available.value) return t("RightPanel.SessionStatusConnecting");
   if (waitingStatus.value) return t(waitingStatus.value);
   if (running.value) return t("RightPanel.AIStatusRunning");
@@ -314,6 +317,7 @@ watch(
         :scope-id="scopeId"
         :has-terminal="Boolean(currentTarget || localShellPane)"
         :running="Boolean(session.taskActive && !session.terminalTasks.some((task) => task.active))"
+        :model-retry="session.taskActive ? session.agent.state.modelRetry : undefined"
         :assistant-name="assistantName"
         :approval-processing="approvalProcessing"
         @decide-approval="decideApproval"

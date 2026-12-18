@@ -841,7 +841,19 @@
     "AIToolArguments": "呼叫參數",
     "AIToolResult": "返回結果",
     "MoveVirtualKeyboard": "移動虛擬鍵盤",
-    "AIApprovalModeUpdateFailed": "更新審批模式失敗"
+    "AIApprovalModeUpdateFailed": "更新審批模式失敗",
+    "AIModelInvalidRequest": "模型服務拒絕了這次請求。請聯絡管理員檢查模型設定。",
+    "AIModelUnavailable": "模型服務暫時無法使用。",
+    "AIModelAuthentication": "模型服務驗證失敗。請聯絡管理員檢查模型憑證。",
+    "AIModelRateLimit": "模型服務的請求頻率已達上限。",
+    "AIModelTimeout": "模型服務回應逾時。",
+    "AIModelContextExceeded": "對話和附件超出模型輸入上限，請縮短對話或減少附件。",
+    "AIModelInvalidOutput": "模型傳回的內容不完整或無法解析。",
+    "LunaAiRunFailed": "助理未能完成這次請求。請先確認已執行的操作。",
+    "LunaAiTerminalResultRetained": "終端機結果已保留在上方，助理未能完成後續回覆。",
+    "AIModelRequestRejected": "模型服務拒絕了這次請求。",
+    "AIModelRetrying": "正在重試 {attempt}/{total}",
+    "AIModelRetryingHttp": "正在重試 {attempt}/{total}（HTTP {status}）"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "連線遠端 SFTP",

@@ -21,6 +21,7 @@ const EVENT_TYPES = new Set<AgentEventType>([
   "run.cancelled",
   "run.interrupted",
   "model.requested",
+  "model.retrying",
   "model.completed",
   "approval.requested",
   "approval.resolved",

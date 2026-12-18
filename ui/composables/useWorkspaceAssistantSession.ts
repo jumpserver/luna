@@ -170,6 +170,7 @@ export interface WorkspaceAssistantSession {
   taskActive: boolean;
   draft: string;
   runtimeState: string;
+  runError?: WorkspaceAssistantEventData;
   errorCode: string;
   errorText: string;
 }
@@ -1348,6 +1349,37 @@ export function workspaceAssistantTimelineMessage(message: WorkspaceAssistantCha
   );
 }
 
+export function workspaceAssistantRunErrorText(error: WorkspaceAssistantEventData, t: (key: string) => string) {
+  const code = String(error.code || error.error_code || "");
+  switch (code) {
+    case "model_invalid_request":
+      return t("RightPanel.AIModelInvalidRequest");
+    case "model_unavailable":
+      return t("RightPanel.AIModelUnavailable");
+    case "model_authentication":
+      return t("RightPanel.AIModelAuthentication");
+    case "model_rate_limit":
+      return t("RightPanel.AIModelRateLimit");
+    case "model_timeout":
+      return t("RightPanel.AIModelTimeout");
+    case "model_context_exceeded":
+      return t("RightPanel.AIModelContextExceeded");
+    case "model_invalid_output":
+      return t("RightPanel.AIModelInvalidOutput");
+    case "approval_expired":
+      return t("RightPanel.AIApprovalExpired");
+    case "approval_rejected":
+      return t("RightPanel.AIErrorApprovalRejected");
+    case "run_timeout":
+      return t("RightPanel.AIRunTimeout");
+    case "tool_result_failed":
+      return t("RightPanel.AIToolResultUnknown");
+    default:
+      if (code === "run_failed" || code.startsWith("model_")) return t("RightPanel.LunaAiRunFailed");
+      return String(error.message || code || t("RightPanel.LunaAiRunFailed"));
+  }
+}
+
 export function workspaceAssistantTerminalTraceTaskId(
   data: WorkspaceAssistantEventData,
   tasks: WorkspaceTerminalTask[]
@@ -1413,8 +1445,8 @@ function handleWorkspaceAssistantMessage(scopeId: string, value: unknown) {
     terminalManagers.get(session)?.cancel();
     session.taskActive = false;
     session.inputLocked = false;
-    session.errorCode = String(runtimeError.code || "failed");
-    session.errorText = String(runtimeError.message || "Workspace Assistant failed");
+    // Run errors already appear in the timeline. Keep footer errors independent.
+    session.runError = runtimeError;
   }
 
   const timelineMessage = workspaceAssistantTimelineMessage(
@@ -1473,6 +1505,7 @@ function createWorkspaceAssistantSession(scopeId: string, dependencies: Workspac
         session.taskActive = false;
         session.inputLocked = false;
         session.runtimeState = "";
+        session.runError = undefined;
         session.errorCode = "";
         session.errorText = "";
       },
@@ -1615,6 +1648,7 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
   const transport = transports.get(session);
   if (!transport) throw new WorkspaceAssistantError("unavailable", "Workspace Assistant is unavailable");
 
+  session.runError = undefined;
   session.errorCode = "";
   session.errorText = "";
   session.chat.clearError();
@@ -1653,7 +1687,7 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
     const response = session.chat.sendMessage({ text, metadata: { domain: "workspace", targetId: scopeId } });
     void response.catch(() => {
       session.taskActive = false;
-      if (!session.errorCode && !session.errorText) session.errorCode = "send_failed";
+      if (!session.runError && !session.errorCode && !session.errorText) session.errorCode = "send_failed";
     });
     await dispatched;
   } catch (cause) {

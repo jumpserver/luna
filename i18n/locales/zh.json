@@ -841,7 +841,19 @@
     "BatchCommandSendResultDesc": "已发送 {sent}/{total} 个终端，未发送 {failed} 个",
     "BatchPanelClose": "关闭批量命令面板",
     "MoveVirtualKeyboard": "移动虚拟键盘",
-    "AIApprovalModeUpdateFailed": "更新审批模式失败"
+    "AIApprovalModeUpdateFailed": "更新审批模式失败",
+    "AIModelInvalidRequest": "模型服务拒绝了本次请求。请联系管理员检查模型配置。",
+    "AIModelUnavailable": "模型服务暂时不可用。",
+    "AIModelAuthentication": "模型服务认证失败。请联系管理员检查模型凭据。",
+    "AIModelRateLimit": "模型服务的请求频率已达上限。",
+    "AIModelTimeout": "模型服务响应超时。",
+    "AIModelContextExceeded": "对话和附件超出模型输入上限，请缩短对话或减少附件。",
+    "AIModelInvalidOutput": "模型返回的内容不完整或无法解析。",
+    "LunaAiRunFailed": "助手未能完成本次请求。请先核对已执行的操作。",
+    "LunaAiTerminalResultRetained": "终端结果已保留在上方，助手未能完成后续回复。",
+    "AIModelRequestRejected": "模型服务拒绝了本次请求。",
+    "AIModelRetrying": "正在重试 {attempt}/{total}",
+    "AIModelRetryingHttp": "正在重试 {attempt}/{total}（HTTP {status}）"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "连接远程 SFTP",

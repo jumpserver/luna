@@ -1,7 +1,7 @@
 import type { AgentClient } from "#koko/composables/agent/agentClient";
 import type { AgentSseConnection, AgentSseOptions } from "#koko/composables/agent/agentSse";
 import { AgentHttpError } from "#koko/composables/agent/agentClient";
-import { AgentStreamHttpError } from "#koko/composables/agent/agentSse";
+import { AgentStreamHttpError, createAgentSseParser } from "#koko/composables/agent/agentSse";
 import type { AgentDomain } from "#koko/composables/agent/types";
 import { beforeEach, expect, it, vi } from "vitest";
 import { agentEventLifecycle } from "#koko/composables/agent/agentChatStream";
@@ -59,10 +59,12 @@ function deferred<T>() {
 function panelRecoveryHarness() {
   const streams: AgentSseOptions[] = [];
   const stop = vi.fn();
+  const onMessage = vi.fn();
   const client = {
     retainResource: vi.fn(),
     releaseResource: vi.fn().mockReturnValue(true),
     bootstrap: vi.fn().mockResolvedValue({}),
+    history: vi.fn(),
     createSession: vi
       .fn()
       .mockResolvedValueOnce({ session_id: "panel-1" })
@@ -82,7 +84,7 @@ function panelRecoveryHarness() {
     client: client as unknown as AgentClient,
     relay: new AgentToolRelay({ resourceSessionId: () => "resource-1", sendFrame: vi.fn() }),
     messageMetadata: () => ({}),
-    onMessage: vi.fn(),
+    onMessage,
     onAvailability: vi.fn(),
     onHistoryReset,
     onUnavailable,
@@ -91,8 +93,61 @@ function panelRecoveryHarness() {
       return { start: vi.fn(), stop } as unknown as AgentSseConnection;
     }
   });
-  return { client, controller, streams, onHistoryReset, onUnavailable, stop };
+  return { client, controller, streams, onHistoryReset, onUnavailable, onMessage, stop };
 }
+
+it("replaces retry progress for the active run without adding chat messages, including on reconnect", async () => {
+  const { client, controller, streams, onMessage } = panelRecoveryHarness();
+  await controller.actions.attachManifest(manifest());
+  const stream = streams[0]!;
+  const parser = createAgentSseParser(stream.onEvent);
+  const retry = {
+    type: "model.retrying",
+    run_id: "run",
+    payload: { attempt: 1, max_retries: 5, error_code: "model_unavailable", http_status: 502 }
+  };
+  stream.onEvent({ type: "run.started", run_id: "run", seq: 1 });
+  onMessage.mockClear();
+  parser.push(`data: ${JSON.stringify({ ...retry, seq: 2 })}\n\n`);
+  expect(controller.state.modelRetry).toEqual({
+    attempt: 1,
+    maxRetries: 5,
+    code: "model_unavailable",
+    httpStatus: 502
+  });
+  parser.push(
+    `data: ${JSON.stringify({ ...retry, seq: 3, run_id: "old", payload: { ...retry.payload, attempt: 3 } })}\n\n`
+  );
+  stream.onEvent({ type: "heartbeat", seq: 4 });
+  expect(controller.state.modelRetry?.attempt).toBe(1);
+  client.history.mockResolvedValueOnce({
+    events: [{ ...retry, seq: 5, payload: { attempt: 5, max_retries: 5, error_code: "model_timeout" } }],
+    next_cursor: 5,
+    has_more: false
+  });
+  await stream.onCursorExpired!(4);
+  expect(controller.state.modelRetry).toEqual({ attempt: 5, maxRetries: 5, code: "model_timeout" });
+  expect(onMessage).not.toHaveBeenCalled();
+  stream.onEvent({ type: "run.failed", run_id: "run", seq: 6, payload: { error_code: "model_timeout" } });
+  expect(controller.state.modelRetry).toBeUndefined();
+  expect(onMessage).toHaveBeenCalledOnce();
+  await controller.actions.dispose();
+});
+
+it.each(["message.delta", "tool.result", "model.completed", "run.cancelled", "stream.reset"] as const)(
+  "clears the retry indication on %s",
+  async (type) => {
+    const { controller, streams } = panelRecoveryHarness();
+    await controller.actions.attachManifest(manifest());
+    const emit = streams[0]!.onEvent;
+    emit({ type: "run.started", seq: 1, run_id: "run" });
+    emit({ type: "model.retrying", seq: 2, run_id: "run", payload: { attempt: 1, max_retries: 5 } });
+    expect(controller.state.modelRetry?.attempt).toBe(1);
+    emit({ type, seq: 3, run_id: "run" });
+    expect(controller.state.modelRetry).toBeUndefined();
+    await controller.actions.dispose();
+  }
+);
 
 it("suspends and restores AI without reconnecting the resource or replaying tasks", async () => {
   setWorkspaceAiEnabled(false);

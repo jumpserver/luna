@@ -7,6 +7,7 @@ import { getKokoTerminalAiSession, isKokoTerminalAiAvailable } from "#koko/compo
 import { terminalAiPanelDomain } from "~/components/RightPanel/ai/domains/terminal/adapter";
 import { renderAiMarkdown } from "~/components/RightPanel/ai/presentation";
 import { AI_PANEL_RESIZE_HANDLES } from "~/components/RightPanel/aiPanelResizeHandles";
+import WorkspaceModelRetry from "~/components/RightPanel/workspace/WorkspaceModelRetry.vue";
 import WorkspaceTerminalTaskCard from "~/components/RightPanel/workspace/WorkspaceTerminalTask.vue";
 import { useTerminalAiHudLayout } from "~/composables/useTerminalAiHudLayout";
 import { useTerminalAiTour } from "~/composables/useTerminalAiTour";
@@ -19,6 +20,7 @@ import {
   submitWorkspaceAssistantPrompt,
   useWorkspaceAssistantRuntime,
   workspaceAssistantMessages,
+  workspaceAssistantRunErrorText,
   workspaceAssistantTerminalTargets
 } from "~/composables/useWorkspaceAssistantSession";
 import { resolveWorkspaceTerminalTarget } from "~/composables/useWorkspaceTerminalTasks";
@@ -53,6 +55,14 @@ const shortcutHint = computed(() =>
 );
 const sendLabel = computed(() => (submitting.value ? t("TerminalAi.Sending") : t("TerminalAi.Send")));
 const assistantBusy = computed(() => Boolean(scopeId.value && isWorkspaceAssistantBusy(scopeId.value)));
+const assistantError = computed(() => {
+  const current = assistantSession.value;
+  return (
+    current?.errorText ||
+    current?.errorCode ||
+    (current?.runError && workspaceAssistantRunErrorText(current.runError, t))
+  );
+});
 const liveTurn = computed(() =>
   terminalAiLiveTurn(workspaceAssistantMessages(assistantSession.value), assistantSession.value?.terminalTasks || [])
 );
@@ -67,6 +77,7 @@ const activeTerminalTasks = computed(() => assistantSession.value?.terminalTasks
 const live = computed(
   () =>
     assistantBusy.value ||
+    Boolean(assistantSession.value?.runError) ||
     liveTurn.value.live ||
     submitting.value ||
     activeTerminalTasks.value.length > 0 ||
@@ -529,15 +540,19 @@ onBeforeUnmount(() => {
               </template>
             </UAlert>
             <UAlert
-              v-if="assistantSession?.errorText || assistantSession?.errorCode"
+              v-if="assistantError"
               color="error"
               variant="subtle"
               icon="i-lucide-circle-alert"
-              :title="assistantSession.errorText || assistantSession.errorCode"
+              :title="assistantError"
             />
             <div v-if="assistantBusy && !liveTurn.waitingApproval" class="flex items-center gap-2 text-xs text-muted">
               <!-- An active task card already shows its own "running" spinner; avoid duplicating it here. -->
-              <template v-if="!activeTerminalTasks.length">
+              <WorkspaceModelRetry
+                v-if="assistantSession?.taskActive && assistantSession.agent.state.modelRetry"
+                :retry="assistantSession.agent.state.modelRetry"
+              />
+              <template v-else-if="!activeTerminalTasks.length">
                 <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
                 {{ t("RightPanel.AIResponding") }}
               </template>

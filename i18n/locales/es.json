@@ -841,7 +841,19 @@
     "AIToolArguments": "Argumentos",
     "AIToolResult": "Resultado",
     "MoveVirtualKeyboard": "Mover teclado virtual",
-    "AIApprovalModeUpdateFailed": "No se pudo actualizar el modo de aprobación"
+    "AIApprovalModeUpdateFailed": "No se pudo actualizar el modo de aprobación",
+    "AIModelInvalidRequest": "El servicio del modelo rechazó esta solicitud. Pida al administrador que revise la configuración del modelo.",
+    "AIModelUnavailable": "El servicio del modelo no está disponible temporalmente.",
+    "AIModelAuthentication": "Falló la autenticación del servicio del modelo. Pida al administrador que revise las credenciales.",
+    "AIModelRateLimit": "Se alcanzó el límite de frecuencia de solicitudes al servicio del modelo.",
+    "AIModelTimeout": "Se agotó el tiempo de espera del servicio del modelo.",
+    "AIModelContextExceeded": "La conversación y los adjuntos superan el límite de entrada del modelo. Acorte la conversación o quite adjuntos.",
+    "AIModelInvalidOutput": "La respuesta del modelo está incompleta o no se puede procesar.",
+    "LunaAiRunFailed": "El asistente no pudo completar la solicitud. Revise las acciones realizadas antes de continuar.",
+    "LunaAiTerminalResultRetained": "Los resultados de la terminal siguen disponibles arriba. El asistente no pudo terminar su respuesta posterior.",
+    "AIModelRequestRejected": "El servicio del modelo rechazó esta solicitud.",
+    "AIModelRetrying": "Reintentando {attempt}/{total}",
+    "AIModelRetryingHttp": "Reintentando {attempt}/{total} (HTTP {status})"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Conectar SFTP remoto",

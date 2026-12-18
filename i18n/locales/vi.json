@@ -841,7 +841,19 @@
     "AIToolArguments": "Tham số",
     "AIToolResult": "Kết quả",
     "MoveVirtualKeyboard": "Di chuyển bàn phím ảo",
-    "AIApprovalModeUpdateFailed": "Không thể cập nhật chế độ phê duyệt"
+    "AIApprovalModeUpdateFailed": "Không thể cập nhật chế độ phê duyệt",
+    "AIModelInvalidRequest": "Dịch vụ mô hình đã từ chối yêu cầu này. Hãy nhờ quản trị viên kiểm tra cấu hình mô hình.",
+    "AIModelUnavailable": "Dịch vụ mô hình tạm thời không khả dụng.",
+    "AIModelAuthentication": "Xác thực dịch vụ mô hình thất bại. Hãy nhờ quản trị viên kiểm tra thông tin xác thực.",
+    "AIModelRateLimit": "Đã đạt giới hạn tần suất yêu cầu của dịch vụ mô hình.",
+    "AIModelTimeout": "Đã hết thời gian chờ dịch vụ mô hình phản hồi.",
+    "AIModelContextExceeded": "Cuộc trò chuyện và tệp đính kèm vượt giới hạn đầu vào của mô hình. Hãy rút ngắn cuộc trò chuyện hoặc bớt tệp đính kèm.",
+    "AIModelInvalidOutput": "Phản hồi của mô hình không đầy đủ hoặc không thể xử lý.",
+    "LunaAiRunFailed": "Trợ lý chưa hoàn tất yêu cầu. Hãy kiểm tra các thao tác đã thực hiện trước khi tiếp tục.",
+    "LunaAiTerminalResultRetained": "Kết quả thiết bị đầu cuối vẫn ở phía trên. Trợ lý chưa hoàn tất phản hồi tiếp theo.",
+    "AIModelRequestRejected": "Dịch vụ mô hình đã từ chối yêu cầu này.",
+    "AIModelRetrying": "Đang thử lại {attempt}/{total}",
+    "AIModelRetryingHttp": "Đang thử lại {attempt}/{total} (HTTP {status})"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Kết nối SFTP từ xa",
