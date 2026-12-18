@@ -12,12 +12,19 @@ import type {
 import type { ObjectWorkspaceSection, QueryContext } from "./workspace";
 import { ChenGoError } from "./api";
 import { catalogRef, isProgram } from "./catalogIdentity";
-import { newProgramActionLabel, programActions, isPostgresRoutine, isProgramKind, supportsMySQLRoutineEditor } from "./programActions";
+import {
+  newProgramActionLabel,
+  programActions,
+  isPostgresRoutine,
+  isProgramKind,
+  supportsMySQLRoutineEditor
+} from "./programActions";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChenWorkspacePreferences } from "~/chen/composables/useChenWorkspacePreferences";
 import { chenErrorText } from "~/chen/utils/errorMessages";
-import { chenSqlDialect } from "~/chen/utils/sqlDialect";
+import { canonicalChenDialect, chenSqlDialect } from "~/chen/utils/sqlDialect";
+import { resolveDatabaseIconSrc } from "~/utils/assetIcon";
 import { writeClipboardText } from "~/utils/clipboard";
 import { mergeCatalogNodes, objectKey, qualifiedObjectName, quoteIdentifier } from "./workspace";
 
@@ -53,6 +60,8 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const toast = useToast();
 const preferences = useChenWorkspacePreferences();
+const appBaseURL = useRuntimeConfig().app.baseURL;
+const connectionLogo = computed(() => resolveDatabaseIconSrc(canonicalChenDialect(props.dialect), appBaseURL));
 const databaseNamespace = computed(() => chenSqlDialect(props.dialect).databaseNamespace);
 const connectionContext = ref<QueryContext>({ database: props.database, schema: props.schema || "" });
 interface Node {
@@ -449,25 +458,22 @@ function activate(current: Node) {
   } else if (current.object) emit("object", current.object, "data");
   else if (current.type === "schema") emit("overview", context(current));
 }
-function icon(current: Node) {
-  return {
-    connection: "i-lucide-database-zap",
-    recent: "i-lucide-history",
-    database: "i-lucide-database",
-    schema: "i-lucide-library-big",
-    group: current.expanded ? "i-lucide-folder-open" : "i-lucide-folder",
-    object:
-      current.kind === "view"
-        ? "i-lucide-eye"
-        : current.kind === "trigger"
-          ? "i-lucide-zap"
-          : current.kind === "event"
-            ? "i-lucide-clock"
-            : isProgramKind(current.kind)
-              ? "i-lucide-braces"
-              : "i-lucide-table-properties"
-  }[current.type];
-}
+const catalogIcons = new Map<string, { name: string; class?: string }>([
+  ["recent", { name: "i-lucide-history", class: "[--catalog-ink-scale:1.08]" }],
+  ["database", { name: "i-lucide-database" }],
+  ["schema", { name: "i-lucide-boxes", class: "[--catalog-ink-scale:0.96]" }],
+  ["table", { name: "i-lucide-table", class: "[--catalog-accent:#6286a9] [--catalog-ink-scale:1.08]" }],
+  ["view", { name: "i-lucide-panel-top", class: "[--catalog-accent:#54898d] [--catalog-ink-scale:1.08]" }],
+  ["function", { name: "i-tabler-math-function", class: "[--catalog-accent:#917aaa] [--catalog-ink-scale:1.08]" }],
+  ["procedure", { name: "i-lucide-file-code", class: "[--catalog-accent:#a67e56]" }],
+  ["trigger", { name: "i-lucide-zap", class: "[--catalog-accent:#a68a50]" }],
+  ["event", { name: "i-lucide-clock", class: "[--catalog-accent:#638c81]" }],
+  ["index", { name: "i-lucide-key-round" }],
+  ["collection", { name: "i-lucide-layers", class: "[--catalog-accent:#768e78]" }],
+  ["package", { name: "i-lucide-package", class: "[--catalog-accent:#91829e]" }]
+]);
+const fallbackIcon = { name: "i-lucide-file" };
+
 function label(current: Node) {
   if (current.type === "recent") return t("Chen.ProgramRecent");
   if (current.type === "group" && isProgramKind(current.kind)) return t(`Chen.ProgramKind.${current.kind}`);
@@ -1091,11 +1097,21 @@ onBeforeUnmount(() => {
               />
             </button>
             <span v-else class="w-5 shrink-0" />
-            <UIcon
-              :name="icon(row.node)"
-              class="app-tree-icon sidebar-icon shrink-0"
-              :class="{ 'tree-folder-icon': row.node.type === 'group' }"
-            />
+            <span class="app-tree-icon-slot flex shrink-0 items-center justify-center">
+              <AppAssetIcon
+                v-if="row.node.type === 'connection'"
+                :src="connectionLogo"
+                fallback="i-lucide-database"
+                original-color
+                class="catalog-logo"
+              />
+              <UIcon
+                v-else
+                v-bind="catalogIcons.get(row.node.kind ?? row.node.type) ?? fallbackIcon"
+                class="app-tree-icon catalog-icon shrink-0"
+                aria-hidden="true"
+              />
+            </span>
             <span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
               <span class="max-w-full shrink-0 truncate">{{ label(row.node) }}</span>
               <span
@@ -1153,3 +1169,29 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.app-tree-icon-slot {
+  --app-tree-icon-size: 14px;
+}
+
+.catalog-logo {
+  --app-tree-icon-size: 16px;
+  max-width: none;
+}
+
+.catalog-icon {
+  color: color-mix(in srgb, var(--catalog-accent, #74889a) 50%, var(--color-icon));
+}
+
+.catalog-icon :deep(*) {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Match the painted outlines inside their shared 14px slot. */
+.catalog-icon :deep(> *) {
+  scale: var(--catalog-ink-scale, 1);
+  transform-origin: center;
+}
+</style>

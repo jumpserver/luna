@@ -26,8 +26,8 @@ interface Node {
 
 const node = (type: string): Node => ({ type, props: {}, children: [] });
 
-function mountIcon(src: string) {
-  const props = Vue.reactive({ src, fallback: "i-lucide-database" });
+function mountIcon(src: string, originalColor = false) {
+  const props = Vue.reactive({ src, fallback: "i-lucide-database", originalColor });
   const root = node("root");
   const renderer = Vue.createRenderer<Node, Node>({
     createElement: node,
@@ -80,6 +80,20 @@ it.each(["mysql.svg", "website.svg"])("falls back and recovers after a failed %s
     await Vue.nextTick();
     expect(root.children[0]!.type).toBe("img");
     expect(root.children[0]!.props.src).toBe(props.src);
+  } finally {
+    unmount();
+  }
+});
+
+it("renders a branded local SVG in original color when requested", async () => {
+  const { root, unmount } = mountIcon("/luna/icons/mysql.svg", true);
+  try {
+    const image = root.children[0]!;
+    expect(image.type).toBe("img");
+    expect(image.props.src).toBe("/luna/icons/mysql.svg");
+    (image.props.onError as () => void)();
+    await Vue.nextTick();
+    expect(root.children[0]!.props["data-icon"]).toBe("i-lucide-database");
   } finally {
     unmount();
   }
