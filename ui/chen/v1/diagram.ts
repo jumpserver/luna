@@ -6,7 +6,8 @@ export type DiagramStatus = "Complete" | "Partial" | "Unknown" | "Restricted" | 
 type Row = NonNullable<GoCatalogSection["items"]>[number];
 const text = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 function ordinal(value: unknown): number | null {
-  const number = typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value)) ? Number(value) : NaN;
+  const number =
+    typeof value === "number" || (typeof value === "string" && /^\d+$/.test(value)) ? Number(value) : Number.NaN;
   return Number.isSafeInteger(number) && number > 0 ? number : null;
 }
 export function diagramObjectId(session: string, object: GoCatalogRelation): string {

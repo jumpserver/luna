@@ -2,7 +2,8 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
-import { ChenGoError, type GoProgramDefinition, type GoProgramPlan, type GoProgramRef } from "./api";
+import { ChenGoError } from "./api";
+import type { GoProgramDefinition, GoProgramPlan, GoProgramRef } from "./api";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import * as identity from "./catalogIdentity";
 import * as actions from "./programActions";
@@ -90,7 +91,7 @@ function mountDialog(props: Record<string, unknown>) {
   return { state, emit, translate };
 }
 
-describe("MySQL table trigger plans", () => {
+describe("table trigger plans for MySQL", () => {
   it.each(["create", "drop"] as const)(
     "requires an explicit confirmation before applying a manual %s plan",
     async (action) => {
@@ -327,7 +328,7 @@ describe("object page delete preview and cancellation", () => {
     const oid = dialect === "postgresql" ? 5432 : undefined;
     const sql =
       dialect === "mysql"
-        ? "DROP " + kind.toUpperCase() + " `ledger`.`audit`"
+        ? `DROP ${kind.toUpperCase()} \`ledger\`.\`audit\``
         : kind === "trigger"
           ? 'DROP TRIGGER "audit" ON "public"."entries" RESTRICT'
           : `DROP ${kind.toUpperCase()} "public"."audit"("pg_catalog"."int4") RESTRICT`;

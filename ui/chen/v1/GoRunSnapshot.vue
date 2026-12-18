@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import type { ProgramRunRecord } from "./programRunRecord";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { chenErrorText } from "~/chen/utils/errorMessages";
+import { locateInvocationArgument } from "./programRunRecord";
 import { additionalRunOutcome, runStatusKey } from "./resultPresentation";
-import { locateInvocationArgument, type ProgramRunRecord } from "./programRunRecord";
 
 const props = defineProps<{ record: ProgramRunRecord; canCopy: boolean; reusable?: boolean; runnable?: boolean; historical?: boolean; liveGrid?: boolean }>();
 const emit = defineEmits<{ reuse: []; rerun: []; locate: [index: number]; grid: [] }>();
@@ -31,7 +32,7 @@ function cell(value: unknown) {
       <strong>{{ t(historical ? "Chen.RunSnapshotTitle" : record.sourceKey) }}</strong>
       <span>{{ record.target }}</span><time>{{ new Date(record.startedAt).toLocaleTimeString() }}</time>
       <span>{{ t(runStatusKey(record.status, record.error?.code)) }}</span>
-      <span v-if="outcome">{{ t("Chen.ProgramOutcome." + outcome) }}</span>
+      <span v-if="outcome">{{ t(`Chen.ProgramOutcome.${outcome}`) }}</span>
       <span>{{ t(record.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}</span>
       <span>{{ t("Chen.RunSession") }} {{ record.consoleId.slice(0, 8) }}</span>
     </header>
@@ -43,8 +44,15 @@ function cell(value: unknown) {
     <template v-if="record.status === 'succeeded'">
       <p v-if="record.sets.length === 1 && set" class="font-medium">{{ t(set.titleKey) }}</p>
       <nav v-if="record.sets.length > 1" :aria-label="t('Chen.GoV1Result')" class="flex flex-wrap gap-1">
-        <UButton v-for="item in record.sets" :key="item.id" size="xs" :aria-pressed="item.id === set?.id"
-          :variant="item.id === set?.id ? 'soft' : 'ghost'" :label="t(item.titleKey) + (item.ordinal ? ' ' + item.ordinal : '')" @click="selected = item.id" />
+        <UButton
+          v-for="item in record.sets"
+          :key="item.id"
+          size="xs"
+          :aria-pressed="item.id === set?.id"
+          :variant="item.id === set?.id ? 'soft' : 'ghost'"
+          :label="t(item.titleKey) + (item.ordinal ? ` ${item.ordinal}` : '')"
+          @click="selected = item.id"
+        />
       </nav>
       <template v-if="set?.page">
         <div class="overflow-x-auto">
@@ -64,11 +72,27 @@ function cell(value: unknown) {
     <details :key="record.key" :open="!!record.error">
       <summary class="cursor-pointer font-medium">{{ t("Chen.RunDetails") }}</summary>
       <p class="mt-1 break-all">{{ t(record.sourceKey) }} · {{ t("Chen.RunSession") }} {{ record.consoleId }}</p>
-      <p v-for="(arg, i) in record.draft?.arguments" :key="i">{{ record.argumentLabels?.[i] }} = {{ arg.mode === 'default' ? 'DEFAULT' : arg.mode === 'null' ? 'NULL' : cell(arg.value ?? '') }}</p>
-      <p v-if="record.auditStatus && record.auditStatus !== 'failed'">{{ t('Chen.GoV1Audit') }} · {{ t('Chen.GoV1Audit_' + record.auditStatus) }}</p>
-      <p v-if="record.driverAffected?.length">{{ t('Chen.GoV1RowsAffected') }} · {{ record.driverAffected.join(' / ') }}</p>
+      <p v-for="(arg, i) in record.draft?.arguments" :key="i">
+        {{ record.argumentLabels?.[i] }} =
+        {{ arg.mode === "default" ? "DEFAULT" : arg.mode === "null" ? "NULL" : cell(arg.value ?? "") }}
+      </p>
+      <p v-if="record.auditStatus && record.auditStatus !== 'failed'">
+        {{ t("Chen.GoV1Audit") }} · {{ t(`Chen.GoV1Audit_${record.auditStatus}`) }}
+      </p>
+      <p v-if="record.driverAffected?.length">
+        {{ t("Chen.GoV1RowsAffected") }} · {{ record.driverAffected.join(" / ") }}
+      </p>
       <pre class="whitespace-pre-wrap break-words">{{ record.sql }}</pre>
-      <ol v-if="record.steps.length" class="list-decimal space-y-1 pl-5"><li v-for="(step, i) in record.steps" :key="i"><pre class="whitespace-pre-wrap">{{ step.sql }}</pre><span v-if="step.status">{{ t('Chen.ProgramStep.' + step.status) }}</span><span v-if="step.durability"> · {{ t('Chen.ProgramOutcome.' + (step.durability === 'pending' ? 'staged' : step.durability)) }}</span><span v-if="step.affected !== undefined"> · {{ t('Chen.GoV1RowsAffected') }} {{ step.affected }}</span></li></ol>
+      <ol v-if="record.steps.length" class="list-decimal space-y-1 pl-5">
+        <li v-for="(step, i) in record.steps" :key="i">
+          <pre class="whitespace-pre-wrap">{{ step.sql }}</pre>
+          <span v-if="step.status">{{ t(`Chen.ProgramStep.${step.status}`) }}</span>
+          <span v-if="step.durability">
+            · {{ t(`Chen.ProgramOutcome.${step.durability === "pending" ? "staged" : step.durability}`) }}
+          </span>
+          <span v-if="step.affected !== undefined">· {{ t("Chen.GoV1RowsAffected") }} {{ step.affected }}</span>
+        </li>
+      </ol>
     </details>
     <UButton v-if="liveGrid" size="xs" variant="ghost" icon="i-lucide-table" :label="t('Chen.DataView')" @click="emit('grid')" />
     <div v-if="reusable" class="flex flex-wrap gap-2">

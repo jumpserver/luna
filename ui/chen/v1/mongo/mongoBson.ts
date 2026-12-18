@@ -1,7 +1,9 @@
 import type { MongoQueryDraft, MongoQueryField } from "./mongoQuery";
 
 export type MongoValue = string | number | boolean | null | MongoValue[] | MongoDocument;
-export type MongoDocument = { [key: string]: MongoValue };
+export interface MongoDocument {
+  [key: string]: MongoValue;
+}
 
 export interface MongoQuery extends Partial<MongoQueryDraft> {
   database: string;

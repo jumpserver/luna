@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import type { ChenGoApi, GoProgramArgument, GoProgramDetail, GoProgramPlan, GoProgramRequest } from "./api";
+import type { ProgramInvokeDraft } from "./programInvocation";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { chenErrorText } from "~/chen/utils/errorMessages";
-import type { ChenGoApi, GoProgramArgument, GoProgramDetail, GoProgramPlan, GoProgramRequest } from "./api";
 import { programParameterType } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
-import type { ProgramInvokeDraft } from "./programInvocation";
 import { needsRecordColumns } from "./programActions";
 import {
   invocationInputs,
@@ -193,7 +193,7 @@ defineExpose({ prepare, focusArgument });
     <div v-for="(p, index) in inputs" :key="p.position" class="flex flex-wrap items-center gap-2">
       <template v-if="draft?.arguments[index]">
         <span class="min-w-36 font-medium">
-          {{ p.name || "$" + p.position }} · {{ p.mode }} · {{ programParameterType(p) }}
+          {{ p.name || `$${p.position}` }} · {{ p.mode }} · {{ programParameterType(p) }}
         </span>
         <USelect
           :model-value="draft.arguments[index]!.mode"
@@ -202,17 +202,17 @@ defineExpose({ prepare, focusArgument });
             { value: 'null', label: 'NULL' },
             ...(dialect === 'postgresql' && p.has_default ? [{ value: 'default', label: 'DEFAULT' }] : [])
           ]"
-          :aria-label="(p.name || '$' + p.position) + ' · ' + t('Chen.ProgramMode')"
+          :aria-label="`${p.name || `$${p.position}`} · ${t('Chen.ProgramMode')}`"
           @update:model-value="changeMode(index, $event)"
         />
         <UInput
           v-if="draft.arguments[index]!.mode === 'value'"
           :ref="(el) => rememberField(index, el)"
-          @focus="lastInput = index"
           :aria-invalid="invalidArgument === index"
           :model-value="draft.arguments[index]!.value"
           class="min-w-32 flex-1"
-          :aria-label="(p.name || '$' + p.position) + ' · ' + t('Chen.Value')"
+          :aria-label="`${p.name || `$${p.position}`} · ${t('Chen.Value')}`"
+          @focus="lastInput = index"
           @update:model-value="changeArgument(index, { value: String($event) })"
         />
         <span v-if="invalidArgument === index" class="text-error" role="alert">{{ t('Chen.InvocationRequiredValue') }}</span>
@@ -241,7 +241,7 @@ defineExpose({ prepare, focusArgument });
     <h4 v-if="outputs.length" class="font-medium">{{ t('Chen.ProgramResult.output_parameters') }}</h4>
     <ul v-if="outputs.length" :aria-label="t('Chen.ProgramResult.output_parameters')" class="space-y-1">
       <li v-for="p in outputs" :key="p.position">
-        {{ p.name || "$" + p.position }} · {{ p.mode }} · {{ programParameterType(p) }}
+        {{ p.name || `$${p.position}` }} · {{ p.mode }} · {{ programParameterType(p) }}
       </li>
     </ul>
     <template v-if="columnsRequired && draft">
@@ -274,26 +274,76 @@ defineExpose({ prepare, focusArgument });
     </template>
     <p v-if="error" role="alert" class="whitespace-pre-wrap text-error">{{ error }}</p>
     <div class="flex flex-wrap items-center gap-2">
-      <UButton size="xs" icon="i-lucide-play" :label="t('Chen.ProgramExecute')" :loading="preparing"
-        :disabled="disabled || preparing || !draft" @click="prepare" />
-      <UButton size="xs" variant="ghost" icon="i-lucide-code" :aria-expanded="showSQL"
-        :label="t(showSQL ? 'Chen.InvocationHideSQL' : 'Chen.SqlPreview')" @click="showSQL = !showSQL" />
-      <span class="break-all text-muted">{{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t('Chen.RunSession') }} {{ consoleId }} · {{ t(manual ? 'Chen.Transaction.Manual' : 'Chen.Transaction.Auto') }}</span>
+      <UButton
+        size="xs"
+        icon="i-lucide-play"
+        :label="t('Chen.ProgramExecute')"
+        :loading="preparing"
+        :disabled="disabled || preparing || !draft"
+        @click="prepare"
+      />
+      <UButton
+        size="xs"
+        variant="ghost"
+        icon="i-lucide-code"
+        :aria-expanded="showSQL"
+        :label="t(showSQL ? 'Chen.InvocationHideSQL' : 'Chen.SqlPreview')"
+        @click="showSQL = !showSQL"
+      />
+      <span class="break-all text-muted">
+        {{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t("Chen.RunSession") }} {{ consoleId }} ·
+        {{ t(manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}
+      </span>
     </div>
-    <section v-if="showSQL" class="space-y-1"><h4>{{ t('Chen.InvocationLocalSQL') }}</h4>
-      <pre class="overflow-auto whitespace-pre-wrap rounded border border-default p-2">{{ logicalSQL }}</pre></section>
+    <section v-if="showSQL" class="space-y-1">
+      <h4>{{ t("Chen.InvocationLocalSQL") }}</h4>
+      <pre class="overflow-auto whitespace-pre-wrap rounded border border-default p-2">{{ logicalSQL }}</pre>
+    </section>
     <UModal :open="!!preview" :title="t('Chen.InvocationConfirm')" @update:open="(open) => !open && invalidate()">
-      <template #body><div v-if="preview" class="space-y-3 text-sm">
-        <p class="break-all font-medium">{{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t('Chen.RunSession') }} {{ consoleId }} · {{ t(preview.manual ? 'Chen.Transaction.Manual' : 'Chen.Transaction.Auto') }}</p>
-        <p v-if="preview.execution_user">{{ t('Chen.ProgramExecutionUser', { user: preview.execution_user }) }}</p>
-        <pre class="overflow-auto whitespace-pre-wrap">{{ preview.sql }}</pre>
-        <p v-if="preview.invoke_effect !== 'verified_calculation'">{{ t('Chen.InvocationUnknownEffects') }}</p>
-        <p v-if="detail.ref.kind === 'procedure'">{{ t(dialect === 'postgresql' ? (preview.manual ? 'Chen.ProgramProcedureManualCall' : 'Chen.ProgramProcedureAutoCall') : 'Chen.ProgramMySQLCallNotice') }}</p>
-        <UCheckbox v-if="preview.requires_implicit_commit" v-model="confirmImplicit" :label="t(preview.transaction_state === 'idle' ? 'Chen.InvocationImplicitIdle' : !preview.transaction_state || preview.transaction_state === 'unknown' ? 'Chen.InvocationImplicitUnknown' : 'Chen.Transaction.ImplicitDescription')" />
-        <p v-if="expired" role="alert" class="text-warning">{{ t('Chen.ProgramExpired') }}</p>
-      </div></template>
-      <template #footer><UButton variant="ghost" :label="t('Common.Cancel')" @click="invalidate" />
-        <UButton :label="t('Chen.ProgramExecute')" :disabled="disabled || expired || (preview?.requires_implicit_commit && !confirmImplicit)" @click="confirm" /></template>
+      <template #body>
+        <div v-if="preview" class="space-y-3 text-sm">
+          <p class="break-all font-medium">
+            {{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t("Chen.RunSession") }} {{ consoleId }} ·
+            {{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}
+          </p>
+          <p v-if="preview.execution_user">{{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}</p>
+          <pre class="overflow-auto whitespace-pre-wrap">{{ preview.sql }}</pre>
+          <p v-if="preview.invoke_effect !== 'verified_calculation'">{{ t("Chen.InvocationUnknownEffects") }}</p>
+          <p v-if="detail.ref.kind === 'procedure'">
+            {{
+              t(
+                dialect === "postgresql"
+                  ? preview.manual
+                    ? "Chen.ProgramProcedureManualCall"
+                    : "Chen.ProgramProcedureAutoCall"
+                  : "Chen.ProgramMySQLCallNotice"
+              )
+            }}
+          </p>
+          <UCheckbox
+            v-if="preview.requires_implicit_commit"
+            v-model="confirmImplicit"
+            :label="
+              t(
+                preview.transaction_state === 'idle'
+                  ? 'Chen.InvocationImplicitIdle'
+                  : !preview.transaction_state || preview.transaction_state === 'unknown'
+                    ? 'Chen.InvocationImplicitUnknown'
+                    : 'Chen.Transaction.ImplicitDescription'
+              )
+            "
+          />
+          <p v-if="expired" role="alert" class="text-warning">{{ t("Chen.ProgramExpired") }}</p>
+        </div>
+      </template>
+      <template #footer>
+        <UButton variant="ghost" :label="t('Common.Cancel')" @click="invalidate" />
+        <UButton
+          :label="t('Chen.ProgramExecute')"
+          :disabled="disabled || expired || (preview?.requires_implicit_commit && !confirmImplicit)"
+          @click="confirm"
+        />
+      </template>
     </UModal>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { ProgramRunRecord } from "./programRunRecord";
 import { useI18n } from "vue-i18n";
 import { runStatusKey } from "./resultPresentation";
-import type { ProgramRunRecord } from "./programRunRecord";
 defineProps<{ records: ProgramRunRecord[]; canCopy: boolean }>();
 const emit = defineEmits<{ select: [record: ProgramRunRecord] }>();
 const { t } = useI18n();

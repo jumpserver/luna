@@ -59,7 +59,7 @@ describe("object execution result ownership", () => {
   });
 });
 
-describe("MySQL scalar result heading", () => {
+describe("scalar result heading for MySQL", () => {
   it("requires the exact function, execution role, loaded result ID and one returned column", () => {
     const base = failedProcedureCall();
     const ref = { ...base.object_plan.ref, kind: "function" as const };
@@ -97,7 +97,7 @@ describe("MySQL scalar result heading", () => {
   });
 });
 
-describe("MySQL procedure result tabs", () => {
+describe("procedure result tabs for MySQL", () => {
   it("numbers only multiple business result sets within this call, including empty sets, and keeps output parameters separate", () => {
     const execution = failedProcedureCall();
     execution.statement_results = [

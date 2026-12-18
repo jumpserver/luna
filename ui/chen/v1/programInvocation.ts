@@ -71,10 +71,10 @@ function displayedArgument(parameter: GoProgramParameter, arg: GoProgramArgument
   const numeric = /^(?:smallint|integer|bigint|int[248]?|tinyint|mediumint|decimal|numeric|real|double|float)/i.test(parameter.data_type || parameter.type?.name || "");
   if (numeric && /^[-+]?\d+(?:\.\d+)?$/.test(value)) return value;
   const escaped = value.replaceAll("'", "''");
-  if (!value.includes("\\")) return "'" + escaped + "'";
-  if (postgres) return "E'" + escaped.replaceAll("\\", "\\\\") + "'";
+  if (!value.includes("\\")) return `'${escaped}'`;
+  if (postgres) return `E'${escaped.replaceAll("\\", "\\\\")}'`;
   const hex = Array.from(new TextEncoder().encode(value), (b) => b.toString(16).padStart(2, "0")).join("");
-  return "CONVERT(X'" + hex + "' USING utf8mb4)";
+  return `CONVERT(X'${hex}' USING utf8mb4)`;
 }
 
 export function invocationSQL(detail: GoProgramDetail, draft: ProgramInvokeDraft, dialect: string) {
@@ -94,21 +94,26 @@ export function invocationSQL(detail: GoProgramDetail, draft: ProgramInvokeDraft
     if (arg.mode === "default") { omitted = true; continue; }
     const literal = displayedArgument(p, arg, pg);
     if (!pg && call && (p.mode === "OUT" || p.mode === "INOUT")) {
-      const variable = "@" + p.mode.toLowerCase() + "_" + p.position;
-      bindings.push(variable + " = " + literal);
-      outputs.push(variable + " AS " + quote(p.name || "$" + p.position));
+      const variable = `@${p.mode.toLowerCase()}_${p.position}`;
+      bindings.push(`${variable} = ${literal}`);
+      outputs.push(`${variable} AS ${quote(p.name || `$${p.position}`)}`);
       args.push(variable);
       continue;
     }
-    const type = "actual_type" in arg && arg.actual_type || p.type;
-    const cast = pg && type?.schema && type.name ? "::" + qualified(type.schema, type.name) : "";
-    const prefix = omitted && p.name ? quote(p.name) + " => " : p.mode === "VARIADIC" ? "VARIADIC " : "";
+    const type = ("actual_type" in arg && arg.actual_type) || p.type;
+    const cast = pg && type?.schema && type.name ? `::${qualified(type.schema, type.name)}` : "";
+    const prefix = omitted && p.name ? `${quote(p.name)} => ` : p.mode === "VARIADIC" ? "VARIADIC " : "";
     args.push(prefix + literal + cast);
   }
-  const columns = pg && draft.resultColumns.length ? " AS r(" + draft.resultColumns.map((col) => quote(col.name) + " " + qualified(col.type.schema, col.type.name)).join(", ") + ")" : "";
+  const columns =
+    pg && draft.resultColumns.length
+      ? ` AS r(${draft.resultColumns.map((col) => `${quote(col.name)} ${qualified(col.type.schema, col.type.name)}`).join(", ")})`
+      : "";
   const command = call ? "CALL " : pg ? "SELECT * FROM " : "SELECT ";
-  const statement = command + qualified(detail.ref.schema, detail.ref.name) + "(" + args.join(", ") + ")" + columns + ";";
-  return bindings.length ? ["SET " + bindings.join(", ") + ";", statement, "SELECT " + outputs.join(", ") + ";"].join("\n") : statement;
+  const statement = `${command}${qualified(detail.ref.schema, detail.ref.name)}(${args.join(", ")})${columns};`;
+  return bindings.length
+    ? [`SET ${bindings.join(", ")};`, statement, `SELECT ${outputs.join(", ")};`].join("\n")
+    : statement;
 }
 
 function validArgument(parameter: GoProgramParameter, argument?: GoProgramArgument) {

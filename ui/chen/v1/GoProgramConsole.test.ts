@@ -329,8 +329,8 @@ describe("object editor SQL console", () => {
     const other = state.openProgram({
       ...item.object, ref: { ...item.object.ref, schema: "archive" }
     });
-    expect(state.objectTitle(item)).toBe("public." + title);
-    expect(state.objectTitle(other)).toBe("archive." + title);
+    expect(state.objectTitle(item)).toBe(`public.${title}`);
+    expect(state.objectTitle(other)).toBe(`archive.${title}`);
   });
 
 });
@@ -1120,7 +1120,7 @@ describe("confirmed DROP on its original object owner", () => {
   });
 });
 
-describe("PostgreSQL object rename receipts", () => {
+describe("object rename receipts for PostgreSQL", () => {
   async function renameFixture(trigger = false) {
     const { state, item, api } = fixture();
     await Vue.nextTick();

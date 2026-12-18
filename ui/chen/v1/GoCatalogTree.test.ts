@@ -55,7 +55,11 @@ function setupCatalogTree(api: Record<string, any>) {
   (globalThis as any).useToast = () => ({ add: vi.fn() });
   (globalThis as any).useTemplateRef = vueWrapper.useTemplateRef;
 
-  const component = new Function("require", `const exports = {};\n${outputText}\nreturn exports.default;`)(
+  const component = new Function(
+    "require",
+    "useRuntimeConfig",
+    `const exports = {};\n${outputText}\nreturn exports.default;`
+  )(
     (name: string) => {
       if (name === "vue") return vueWrapper;
       if (name === "vue-i18n") return { useI18n: () => ({ t: (k: string) => k }) };
@@ -66,7 +70,8 @@ function setupCatalogTree(api: Record<string, any>) {
       if (name === "~/utils/clipboard") return { writeClipboardText: vi.fn() };
       if (name === "./workspace") return workspace;
       return {};
-    }
+    },
+    () => ({ app: { baseURL: "/luna/" } })
   );
 
   const props = Vue.reactive({
@@ -111,7 +116,7 @@ function setupCatalogTree(api: Record<string, any>) {
   };
 }
 
-describe("GoCatalogTree database search", () => {
+describe("database search in GoCatalogTree", () => {
   it("resumes loading remaining database pages when search starts during initial root load", async () => {
     const page1 = deferred<any>();
     const page2 = deferred<any>();

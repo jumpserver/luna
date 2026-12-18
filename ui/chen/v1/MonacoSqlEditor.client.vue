@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { definitionSelection, type DraftLocation } from "./definitionPosition";
 import type { ChenGoApi, GoAnalysis } from "./api";
+import type { DraftLocation } from "./definitionPosition";
 import type { SqlSourceRange } from "./executionRange";
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
@@ -9,6 +9,7 @@ import { formatChenSql } from "~/chen/utils/sqlFormat";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { formatAnalysisEditorError, isRetryableAnalysisError } from "./analysisError";
 import { completionFilterText, completionIsCurrent, completionKeywordText, waitForCompletion } from "./completion";
+import { definitionSelection } from "./definitionPosition";
 import { analysisMatches, statementAt, statementFoldingRanges } from "./executionRange";
 import { applyChenMonacoTheme, monaco } from "./monaco";
 
