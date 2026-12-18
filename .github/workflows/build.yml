@@ -78,10 +78,13 @@ jobs:
         timeout-minutes: 10
         run: pnpm install --frozen-lockfile
 
-      - name: Validate source
-        run: >-
-          pnpm exec oxlint ui packages electron scripts &&
-          pnpm exec eslint "{ui,packages}/**/*.vue"
+      - name: Run Oxlint
+        id: oxlint
+        run: pnpm exec oxlint ui packages electron scripts
+
+      - name: Run ESLint
+        if: success() || steps.oxlint.outcome == 'failure'
+        run: pnpm exec eslint "{ui,packages}/**/*.vue"
 
       - name: Validate web application
         run: pnpm typecheck:web && pnpm test:web

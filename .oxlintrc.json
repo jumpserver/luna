@@ -309,7 +309,7 @@
   },
   "overrides": [
     {
-      "files": ["**/*.?([cm])[jt]s?(x)"],
+      "files": ["**/*.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}"],
       "rules": {
         "node/handle-callback-err": ["error", "^(err|error)$"],
         "node/no-exports-assign": "error",
@@ -343,53 +343,8 @@
       "plugins": ["node", "jsdoc"]
     },
     {
-      "files": ["**/*.?([cm])ts", "**/*.?([cm])tsx", "**/*.vue"],
+      "files": ["**/*.{ts,tsx,mts,cts,mtsx,ctsx,vue}"],
       "rules": {
-        "constructor-super": "off",
-        "getter-return": "off",
-        "no-class-assign": "off",
-        "no-const-assign": "off",
-        "no-dupe-keys": "off",
-        "no-func-assign": "off",
-        "no-import-assign": "off",
-        "no-new-native-nonconstructor": "off",
-        "no-obj-calls": "off",
-        "no-redeclare": [
-          "error",
-          {
-            "builtinGlobals": false
-          }
-        ],
-        "no-setter-return": "off",
-        "no-this-before-super": "off",
-        "no-unreachable": "off",
-        "no-unsafe-negation": "off",
-        "no-with": "off",
-        "prefer-const": [
-          "error",
-          {
-            "destructuring": "all",
-            "ignoreReadBeforeAssign": true
-          }
-        ],
-        "no-unused-expressions": [
-          "error",
-          {
-            "allowShortCircuit": true,
-            "allowTaggedTemplates": true,
-            "allowTernary": true
-          }
-        ],
-        "no-unused-vars": "off",
-        "no-useless-constructor": "off",
-        "no-use-before-define": [
-          "error",
-          {
-            "classes": false,
-            "functions": false,
-            "variables": true
-          }
-        ],
         "typescript/ban-ts-comment": [
           "error",
           {
@@ -440,11 +395,8 @@
     },
     {
       "files": [
-        "**/__tests__/**/*.?([cm])[jt]s?(x)",
-        "**/*.spec.?([cm])[jt]s?(x)",
-        "**/*.test.?([cm])[jt]s?(x)",
-        "**/*.bench.?([cm])[jt]s?(x)",
-        "**/*.benchmark.?([cm])[jt]s?(x)"
+        "**/__tests__/**/*.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}",
+        "**/*.{spec,test,bench,benchmark}.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}"
       ],
       "rules": {
         "vitest/consistent-test-it": [
@@ -458,7 +410,6 @@
         "vitest/no-import-node-test": "error",
         "vitest/prefer-hooks-in-order": "error",
         "vitest/prefer-lowercase-title": "error",
-        "no-unused-expressions": "off",
         "typescript/explicit-function-return-type": "off"
       },
       "plugins": ["vitest", "typescript"]
@@ -466,6 +417,21 @@
     {
       "files": ["**/*.vue"],
       "rules": {
+        "constructor-super": "off",
+        "getter-return": "off",
+        "no-class-assign": "off",
+        "no-const-assign": "off",
+        "no-dupe-keys": "off",
+        "no-func-assign": "off",
+        "no-import-assign": "off",
+        "no-new-native-nonconstructor": "off",
+        "no-obj-calls": "off",
+        "no-setter-return": "off",
+        "no-this-before-super": "off",
+        "no-unreachable": "off",
+        "no-unsafe-negation": "off",
+        "no-with": "off",
+        "no-useless-constructor": "off",
         "vue/no-arrow-functions-in-watch": "error",
         "vue/no-async-in-computed-properties": "error",
         "vue/no-computed-properties-in-data": "error",
@@ -508,7 +474,7 @@
       "plugins": ["vue", "typescript"]
     },
     {
-      "files": ["**/*.md/**/*.?([cm])[jt]s?(x)", "**/*.md/**/*.vue"],
+      "files": ["**/*.md/**/*.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx,vue}"],
       "rules": {
         "no-alert": "off",
         "no-labels": "off",
@@ -527,7 +493,7 @@
       "plugins": ["typescript"]
     },
     {
-      "files": ["**/scripts/**/*.?([cm])[jt]s?(x)"],
+      "files": ["**/scripts/**/*.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}"],
       "rules": {
         "typescript/explicit-function-return-type": "off"
       },
@@ -541,7 +507,10 @@
       "plugins": ["typescript"]
     },
     {
-      "files": ["**/*.config.?([cm])[jt]s?(x)", "**/*.config.*.?([cm])[jt]s?(x)"],
+      "files": [
+        "**/*.config.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}",
+        "**/*.config.*.{js,jsx,mjs,cjs,mjsx,cjsx,ts,tsx,mts,cts,mtsx,ctsx}"
+      ],
       "rules": {
         "typescript/explicit-function-return-type": "off"
       },
