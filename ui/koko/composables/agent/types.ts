@@ -121,6 +121,7 @@ export type AgentEventType =
   | "run.cancelled"
   | "run.interrupted"
   | "model.requested"
+  | "model.retrying"
   | "model.completed"
   | "approval.requested"
   | "approval.resolved"

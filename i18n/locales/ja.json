@@ -841,7 +841,20 @@
     "AIToolArguments": "引数",
     "AIToolResult": "結果",
     "MoveVirtualKeyboard": "仮想キーボードを移動",
-    "AIApprovalModeUpdateFailed": "承認モードの更新に失敗しました"
+    "AIApprovalModeUpdateFailed": "承認モードの更新に失敗しました",
+    "AIModelInvalidRequest": "モデルサービスがリクエストを拒否しました。管理者にモデル設定の確認を依頼してください。",
+    "AIModelUnavailable": "モデルサービスは一時的に利用できません。",
+    "AIModelAuthentication": "モデルサービスの認証に失敗しました。管理者に認証情報の確認を依頼してください。",
+    "AIModelRateLimit": "モデルサービスのリクエスト頻度が上限に達しました。",
+    "AIModelTimeout": "モデルサービスの応答がタイムアウトしました。",
+    "AIModelContextExceeded": "会話と添付ファイルがモデルの入力上限を超えています。会話を短くするか、添付ファイルを減らしてください。",
+    "AIModelInvalidOutput": "モデルの応答が不完全か、処理できません。",
+    "LunaAiRunFailed": "アシスタントがリクエストを完了できませんでした。続行する前に実行済みの操作を確認してください。",
+    "LunaAiTerminalResultRetained": "端末の結果は上に残っています。アシスタントはその後の回答を完了できませんでした。",
+    "AIModelRequestRejected": "モデルサービスがリクエストを拒否しました。",
+    "AIModelRetrying": "再試行中 {attempt}/{total}",
+    "AIModelRetryingHttp": "再試行中 {attempt}/{total}（HTTP {status}）",
+    "AIModelOutputLimitExceeded": "回答が長さの上限に達し、途中で切れました。質問を分けるか、アシスタントに続きを依頼してください。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "リモート SFTP に接続",

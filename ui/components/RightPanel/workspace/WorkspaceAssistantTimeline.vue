@@ -1,19 +1,25 @@
 <script setup lang="ts">
+import type { AgentModelRetry } from "#koko/composables/agent/useAgentSession";
 import type { AgentToolItem, AiTimelineAction } from "../ai/types";
 import type { WorkspaceAssistantChatMessage } from "~/composables/useWorkspaceAssistantSession";
 import type { WorkspaceTerminalTarget, WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
-import { workspaceAssistantTerminalTraceTaskId } from "~/composables/useWorkspaceAssistantSession";
+import {
+  workspaceAssistantRunErrorText,
+  workspaceAssistantTerminalTraceTaskId
+} from "~/composables/useWorkspaceAssistantSession";
+import { workspaceTerminalTaskSummary } from "~/composables/useWorkspaceTerminalTasks";
 import AiMessageItem from "../ai/domains/shared/AiMessageItem.vue";
 import AiToolCallItem from "../ai/domains/shared/AiToolCallItem.vue";
 import { useAiTimelineScroll } from "../ai/useAiTimelineScroll";
+import WorkspaceModelRetry from "./WorkspaceModelRetry.vue";
 import WorkspaceTerminalTaskCard from "./WorkspaceTerminalTask.vue";
 
 type TimelineEntry =
-  | { key: string; kind: "terminal-task"; taskId: string }
+  | { key: string; kind: "terminal-task"; task: WorkspaceTerminalTask }
   | { key: string; kind: "text"; role: "user" | "assistant"; text: string }
   | { key: string; kind: "tool"; data: Record<string, any> }
   | { key: string; kind: "approval"; data: Record<string, any> }
-  | { key: string; kind: "error"; data: Record<string, any> };
+  | { key: string; kind: "error"; reason: string; hasTerminalResult: boolean };
 
 const props = defineProps<{
   messages: WorkspaceAssistantChatMessage[];
@@ -21,6 +27,7 @@ const props = defineProps<{
   scopeId: string;
   hasTerminal: boolean;
   running: boolean;
+  modelRetry?: AgentModelRetry;
   terminalTargets: WorkspaceTerminalTarget[];
   assistantName: string;
   approvalProcessing: boolean;
@@ -52,8 +59,10 @@ const entries = computed<TimelineEntry[]>(() => {
   const result: TimelineEntry[] = [];
   const toolIndexes = new Map<string, number>();
   const approvalIndexes = new Map<string, number>();
+  let hasTerminalResult = false;
 
   for (const message of props.messages) {
+    if (message.role === "user") hasTerminalResult = false;
     for (const [partIndex, part] of message.parts.entries()) {
       const key = `${message.id}-${partIndex}`;
       if (part.type === "text" && part.text.trim()) {
@@ -69,7 +78,10 @@ const entries = computed<TimelineEntry[]>(() => {
       const data = recordData(part.data);
 
       if (part.type === "data-terminal-task") {
-        result.push({ key, kind: "terminal-task", taskId: String(data.taskId) });
+        const task = props.terminalTasks.find((item) => item.id === data.taskId);
+        if (!task) continue;
+        if (!task.active && task.status === "completed" && workspaceTerminalTaskSummary(task)) hasTerminalResult = true;
+        result.push({ key, kind: "terminal-task", task });
         continue;
       }
       if (part.type === "data-agent-tool") {
@@ -100,7 +112,15 @@ const entries = computed<TimelineEntry[]>(() => {
         continue;
       }
 
-      if (part.type === "data-error") result.push({ key: `error-${key}`, kind: "error", data });
+      if (part.type === "data-error") {
+        result.push({
+          key: `error-${key}`,
+          kind: "error",
+          reason: workspaceAssistantRunErrorText(data, t),
+          hasTerminalResult: hasTerminalResult && String(data.code).startsWith("model_")
+        });
+        hasTerminalResult = false;
+      }
     }
   }
 
@@ -251,15 +271,12 @@ function approvalStateLabel(data: Record<string, any>) {
           :item="{ domain: 'shared', kind: 'text', key: entry.key, role: entry.role, text: entry.text }"
           :assistant-name="assistantName"
         />
-        <template v-else-if="entry.kind === 'terminal-task'">
-          <WorkspaceTerminalTaskCard
-            v-for="task in terminalTasks.filter((item) => item.id === entry.taskId)"
-            :key="task.id"
-            :task="task"
-            :operations="taskTraces.get(task.id)"
-            @action="emit('terminalAction', task.id, $event)"
-          />
-        </template>
+        <WorkspaceTerminalTaskCard
+          v-else-if="entry.kind === 'terminal-task'"
+          :task="entry.task"
+          :operations="taskTraces.get(entry.task.id)"
+          @action="emit('terminalAction', entry.task.id, $event)"
+        />
 
         <AiToolCallItem
           v-else-if="entry.kind === 'tool'"
@@ -313,12 +330,14 @@ function approvalStateLabel(data: Record<string, any>) {
         <UAlert
           v-else-if="entry.kind === 'error'"
           icon="i-lucide-circle-alert"
-          color="error"
+          :color="entry.hasTerminalResult ? 'warning' : 'error'"
           variant="subtle"
-          :title="String(entry.data.message || entry.data.code || t('RightPanel.AIFailed'))"
+          :title="entry.hasTerminalResult ? t('RightPanel.LunaAiTerminalResultRetained') : entry.reason"
+          :description="entry.hasTerminalResult ? entry.reason : undefined"
         />
       </template>
-      <div v-if="running" role="status" class="flex items-center gap-2 text-xs text-muted">
+      <WorkspaceModelRetry v-if="modelRetry" :retry="modelRetry" />
+      <div v-else-if="running" role="status" class="flex items-center gap-2 text-xs text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-3.5 animate-spin" />
         {{ t("RightPanel.AIResponding") }}
       </div>

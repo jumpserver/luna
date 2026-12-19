@@ -90,6 +90,17 @@ export interface WorkspaceTerminalTask {
   error: string;
   active: boolean;
 }
+
+export function workspaceTerminalTaskSummary(task: WorkspaceTerminalTask) {
+  for (let index = task.messages.length - 1; index >= 0; index--) {
+    const message = task.messages[index];
+    if (message?.role !== "assistant") continue;
+    const text = message.parts.findLast((part) => part.type === "text" && part.text.trim());
+    if (text?.type === "text") return text.text;
+  }
+  return "";
+}
+
 interface TargetBinding {
   target: WorkspaceTerminalTarget;
   pane: WorkspacePane;
@@ -181,13 +192,7 @@ export function createWorkspaceTerminalTasks(options: {
       throw new Error("terminal_changed: the original terminal was closed or reconnected");
   }
   function result(task: WorkspaceTerminalTask) {
-    const text =
-      task.messages
-        .filter((message) => message.role === "assistant")
-        .flatMap((message) =>
-          message.parts.flatMap((part) => (part.type === "text" && part.text.trim() ? [part.text] : []))
-        )
-        .at(-1) || "";
+    const text = workspaceTerminalTaskSummary(task);
     return {
       task_id: task.id,
       target: task.target,
@@ -249,7 +254,9 @@ export function createWorkspaceTerminalTasks(options: {
             : ["cancelled", "interrupted"].includes(session.runtimeState)
               ? "interrupted"
               : "completed";
-        task.error = session.errorText || session.errorCode;
+        task.error = session.errorCode.startsWith("model_")
+          ? session.errorCode
+          : session.errorText || session.errorCode;
         task.active = false;
       } else task.status = "running";
       if (!task.active) {

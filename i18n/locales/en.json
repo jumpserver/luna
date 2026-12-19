@@ -841,7 +841,20 @@
     "BatchCommandSentDesc": "Command dispatched to {count} terminal(s)",
     "BatchCommandSendResult": "Batch send result",
     "BatchCommandSendResultDesc": "Sent to {sent}/{total} terminal(s); {failed} not sent",
-    "BatchPanelClose": "Close batch command panel"
+    "BatchPanelClose": "Close batch command panel",
+    "AIModelInvalidRequest": "The model service rejected this request. Ask an administrator to check the model configuration.",
+    "AIModelUnavailable": "The model service is temporarily unavailable.",
+    "AIModelAuthentication": "The model service rejected its credentials. Ask an administrator to check the configuration.",
+    "AIModelRateLimit": "The model service has reached its request limit.",
+    "AIModelTimeout": "The model service timed out.",
+    "AIModelContextExceeded": "The conversation and attachments exceed the model’s input limit. Shorten the conversation or remove attachments.",
+    "AIModelInvalidOutput": "The model returned an incomplete or unusable response.",
+    "LunaAiRunFailed": "The assistant stopped before finishing. Review any completed steps before continuing.",
+    "LunaAiTerminalResultRetained": "Terminal results are available above. The assistant couldn’t finish its follow-up.",
+    "AIModelRequestRejected": "The model service rejected this request.",
+    "AIModelRetrying": "Retrying {attempt}/{total}",
+    "AIModelRetryingHttp": "Retrying {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "The answer reached the length limit and is incomplete. Ask in smaller parts or ask the assistant to continue."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connect remote SFTP",

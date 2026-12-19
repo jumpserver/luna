@@ -1,16 +1,24 @@
 <script setup lang="ts">
 import type { AgentToolItem, AiTimelineAction } from "../ai/types";
 import type { WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
+import { workspaceAssistantRunErrorText } from "~/composables/useWorkspaceAssistantSession";
 import { buildAiPanelViewItems } from "../ai/buildViewItems";
 import { resolveAiTimelineRenderer } from "../ai/domains/registry";
 import AiActivityItem from "../ai/domains/shared/AiActivityItem.vue";
 import AiToolCallItem from "../ai/domains/shared/AiToolCallItem.vue";
 import { aiTimelineHasPendingOperation } from "../ai/presentation";
+import WorkspaceModelRetry from "./WorkspaceModelRetry.vue";
 
 const props = defineProps<{ task: WorkspaceTerminalTask; operations?: AgentToolItem[] }>();
 defineEmits<{ action: [action: AiTimelineAction] }>();
 const { t } = useI18n();
 const open = ref(props.task.status !== "completed");
+const retry = computed(() => props.task.active && props.task.session.agent.state.modelRetry);
+const errorText = computed(() => {
+  const error = props.task.error;
+  if (error === "terminal_changed") return t("RightPanel.LunaAiTargetChanged");
+  return error.startsWith("model_") ? workspaceAssistantRunErrorText({ code: error }, t) : error;
+});
 const statusLabel = computed(() =>
   t(
     {
@@ -91,8 +99,9 @@ watch(
         v-bind="item.domain === 'terminal' ? { readOnly: !task.active } : {}"
         @action="$emit('action', $event)"
       />
+      <WorkspaceModelRetry v-if="retry" :retry="retry" />
       <div
-        v-if="task.active && task.status !== 'running' && !aiTimelineHasPendingOperation(items)"
+        v-else-if="task.active && task.status !== 'running' && !aiTimelineHasPendingOperation(items)"
         role="status"
         class="flex items-center gap-2 py-1 text-xs text-warning"
       >
@@ -113,7 +122,7 @@ watch(
         variant="subtle"
         icon="i-lucide-circle-alert"
         :title="statusLabel"
-        :description="task.error === 'terminal_changed' ? t('RightPanel.LunaAiTargetChanged') : task.error"
+        :description="errorText"
       />
     </div>
   </div>

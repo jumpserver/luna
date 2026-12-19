@@ -841,7 +841,20 @@
     "BatchCommandSentDesc": "Commande envoyée à {count} terminal(aux)",
     "BatchCommandSendResult": "Résultat de l’envoi par lot",
     "BatchCommandSendResultDesc": "Envoyé à {sent}/{total} terminal(aux) ; {failed} non envoyés",
-    "BatchPanelClose": "Fermer le panneau de commandes par lot"
+    "BatchPanelClose": "Fermer le panneau de commandes par lot",
+    "AIModelInvalidRequest": "Le service du modèle a refusé cette demande. Demandez à un administrateur de vérifier la configuration du modèle.",
+    "AIModelUnavailable": "Le service du modèle est temporairement indisponible.",
+    "AIModelAuthentication": "Échec de l’authentification auprès du service du modèle. Demandez à un administrateur de vérifier les identifiants.",
+    "AIModelRateLimit": "La limite de fréquence des demandes au service du modèle est atteinte.",
+    "AIModelTimeout": "Le délai de réponse du service du modèle a expiré.",
+    "AIModelContextExceeded": "La conversation et les pièces jointes dépassent la limite de saisie du modèle. Raccourcissez la conversation ou retirez des pièces jointes.",
+    "AIModelInvalidOutput": "La réponse du modèle est incomplète ou inutilisable.",
+    "LunaAiRunFailed": "L’assistant n’a pas terminé la demande. Vérifiez les opérations déjà effectuées avant de continuer.",
+    "LunaAiTerminalResultRetained": "Les résultats du terminal restent disponibles ci-dessus. L’assistant n’a pas pu terminer la suite de sa réponse.",
+    "AIModelRequestRejected": "Le service du modèle a refusé cette demande.",
+    "AIModelRetrying": "Nouvel essai {attempt}/{total}",
+    "AIModelRetryingHttp": "Nouvel essai {attempt}/{total} (HTTP {status})",
+    "AIModelOutputLimitExceeded": "La réponse a atteint la limite de longueur et reste incomplète. Posez votre question en plusieurs parties ou demandez à l’assistant de continuer."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connecter un serveur SFTP distant",

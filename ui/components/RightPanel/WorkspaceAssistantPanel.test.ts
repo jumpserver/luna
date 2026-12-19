@@ -1,18 +1,28 @@
+import type { WorkspaceAssistantChatMessage } from "~/composables/useWorkspaceAssistantSession";
 import type { WorkspaceTerminalTarget, WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
 import ts from "typescript";
 import { afterEach, expect, it } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
+import type { AgentModelRetry } from "#koko/composables/agent/useAgentSession";
 import * as terminal from "#koko/composables/terminal/useTerminalAiSessions";
-import { resolveWorkspaceTerminalTarget } from "~/composables/useWorkspaceTerminalTasks";
+import { workspaceAssistantRunErrorText } from "~/composables/useWorkspaceAssistantSession";
+import { resolveWorkspaceTerminalTarget, workspaceTerminalTaskSummary } from "~/composables/useWorkspaceTerminalTasks";
 import { terminalAiPanelDomain } from "./ai/domains/terminal/adapter";
 import source from "./WorkspaceAssistantPanel.vue?raw";
+import timelineSource from "./workspace/WorkspaceAssistantTimeline.vue?raw";
+import retrySource from "./workspace/WorkspaceModelRetry.vue?raw";
 
-const { descriptor } = parse(source);
-const script = compileScript(descriptor, { id: "workspace-terminal-policy", inlineTemplate: true });
-const { outputText } = ts.transpileModule(script.content, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext }
-});
+function compile(content: string) {
+  const { descriptor } = parse(content);
+  const script = compileScript(descriptor, { id: "workspace-terminal-policy", inlineTemplate: true });
+  return ts.transpileModule(script.content, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ESNext }
+  }).outputText;
+}
+const panelScript = compile(source);
+const timelineScript = compile(timelineSource);
+const retryScript = compile(retrySource);
 const cleanups: Array<() => void> = [];
 afterEach(() =>
   cleanups
@@ -49,14 +59,17 @@ function mountPanel() {
     }))
   );
   const activePaneId = Vue.shallowRef(first.paneId);
+  const messages = Vue.shallowRef<WorkspaceAssistantChatMessage[]>([]);
   const assistant = Vue.shallowRef(
     Vue.shallowReactive({
       draft: "",
       target: "auto",
       enabled: true,
-      agent: { state: {} },
+      agent: { state: Vue.shallowReactive<{ modelRetry?: AgentModelRetry }>({}) },
       terminalTasks: Vue.shallowReactive<WorkspaceTerminalTask[]>([]),
       taskActive: false,
+      errorText: "",
+      runError: undefined as { code: string; message: string } | undefined,
       runContext: null as { default_terminal_target: WorkspaceTerminalTarget | null } | null
     })
   );
@@ -73,7 +86,11 @@ function mountPanel() {
     computed: Vue.computed,
     reactive: Vue.reactive,
     watch: Vue.watch,
-    useI18n: () => ({ t: (key: string) => key }),
+    useTemplateRef: Vue.useTemplateRef,
+    useI18n: () => ({
+      t: (key: string, values?: Record<string, number>) =>
+        values?.attempt ? `${key} ${values.attempt}/${values.total} ${values.status || ""}`.trim() : key
+    }),
     useWorkspaceTabs: () => ({ activePaneId, activeTab: Vue.shallowRef(null) }),
     useAiPanel: () => ({
       pendingTerminalPrompt,
@@ -92,7 +109,10 @@ function mountPanel() {
     }),
     useWorkspaceAssistantPanelSession: () => ({ session: assistant, scopeId: Vue.shallowRef("scope") }),
     isWorkspaceAssistantBusy: () => false,
-    workspaceAssistantMessages: () => [],
+    workspaceAssistantMessages: () => messages.value,
+    workspaceAssistantRunErrorText,
+    workspaceTerminalTaskSummary,
+    useAiTimelineScroll: () => {},
     workspaceAssistantTerminalTargets: () => targets.value,
     useAiConnectionNotice: () => ({
       noticeKey: Vue.shallowRef(""),
@@ -117,19 +137,22 @@ function mountPanel() {
     }
   });
   const emptyComponent = { render: () => null };
-  const component = new Function(
-    "require",
-    ...Object.keys(globals),
-    `const exports = {};\n${outputText}\nreturn exports.default;`
-  )(
-    (name: string) => {
-      if (name === "vue") return Vue;
-      if (name.endsWith(".vue"))
-        return { __esModule: true, default: name.endsWith("AiComposer.vue") ? composerComponent : emptyComponent };
-      return services;
-    },
-    ...Object.values(globals)
-  );
+  const components: Record<string, Vue.Component> = { "AiComposer.vue": composerComponent };
+  const load = (outputText: string) =>
+    new Function("require", ...Object.keys(globals), `const exports = {};\n${outputText}\nreturn exports.default;`)(
+      (name: string) => {
+        if (name === "vue") return Vue;
+        if (name.endsWith(".vue"))
+          return { __esModule: true, default: components[name.split("/").at(-1)!] || emptyComponent };
+        return services;
+      },
+      ...Object.values(globals)
+    );
+  components["WorkspaceModelRetry.vue"] = load(retryScript);
+  components["WorkspaceAssistantTimeline.vue"] = load(timelineScript);
+  const component = load(panelScript);
+  const labels: string[] = [];
+  const alerts: Array<{ title: string; description?: string; color: string }> = [];
   const renderer = Vue.createRenderer({
     insert() {},
     remove() {},
@@ -138,17 +161,110 @@ function mountPanel() {
     createText: () => ({}),
     createComment: () => ({}),
     setText() {},
-    setElementText() {},
+    setElementText(_element, text) {
+      labels.push(text);
+    },
     parentNode: () => null,
     nextSibling: () => null
   });
   const app = renderer.createApp(component);
-  for (const name of ["UButton", "UIcon", "UTooltip", "USelect", "UEmpty", "UAlert"])
-    app.component(name, emptyComponent);
+  for (const name of ["UButton", "UIcon", "UTooltip", "USelect", "UEmpty"]) app.component(name, emptyComponent);
+  app.component("UAlert", {
+    props: ["title", "description", "color"],
+    setup(props) {
+      alerts.push(props as (typeof alerts)[number]);
+      return () => null;
+    }
+  });
   cleanups.push(() => app.unmount());
   app.mount({});
-  return { first, second, targets, activePaneId, assistant, composer, updateMode, pendingTerminalPrompt };
+  return {
+    first,
+    second,
+    targets,
+    activePaneId,
+    assistant,
+    composer,
+    updateMode,
+    pendingTerminalPrompt,
+    messages,
+    labels,
+    alerts
+  };
 }
+
+it("replaces the loading row with the current retry count without adding error alerts", async () => {
+  const { assistant, alerts, labels } = mountPanel();
+  assistant.value.taskActive = true;
+  const state = assistant.value.agent.state;
+  state.modelRetry = { code: "model_unavailable", attempt: 1, maxRetries: 5, httpStatus: 502 };
+  await Vue.nextTick();
+  expect(labels).toContain("RightPanel.AIModelRetryingHttp 1/5 502");
+  state.modelRetry = { code: "model_timeout", attempt: 5, maxRetries: 5 };
+  await Vue.nextTick();
+  expect(labels).toContain("RightPanel.AIModelRetrying 5/5");
+  expect(alerts).toHaveLength(0);
+});
+
+it("localizes model errors while preserving other public failure details", () => {
+  const t = (key: string) => key;
+  expect(workspaceAssistantRunErrorText({ code: "model_output_limit_exceeded", message: "partial" }, t)).toBe(
+    "RightPanel.AIModelOutputLimitExceeded"
+  );
+  expect(workspaceAssistantRunErrorText({ code: "model_future", message: "provider diagnostic" }, t)).toBe(
+    "RightPanel.LunaAiRunFailed"
+  );
+  expect(workspaceAssistantRunErrorText({ code: "storage_capacity_exceeded", message: "Disk full" }, t)).toBe(
+    "Disk full"
+  );
+});
+
+it("keeps model errors in their own turn and still shows a later footer error", async () => {
+  const { assistant, first, targets, messages, alerts, labels } = mountPanel();
+  const failure = { code: "model_invalid_request", message: "provider diagnostic" };
+  assistant.value.runError = failure;
+  assistant.value.terminalTasks.push({
+    id: "task",
+    target: targets.value[0]!,
+    session: first,
+    status: "completed",
+    active: false,
+    error: "",
+    prompt: "Inspect",
+    messages: [{ id: "result", role: "assistant", parts: [{ type: "text", text: "Done" }] }]
+  });
+  messages.value = [
+    { id: "prompt", role: "user", parts: [{ type: "text", text: "Inspect" }] },
+    {
+      id: "reply",
+      role: "assistant",
+      parts: [
+        { type: "data-terminal-task", data: { taskId: "task" } },
+        { type: "data-error", data: failure }
+      ]
+    }
+  ];
+  await Vue.nextTick();
+  expect(alerts).toMatchObject([
+    {
+      color: "warning",
+      title: "RightPanel.LunaAiTerminalResultRetained",
+      description: "RightPanel.AIModelInvalidRequest"
+    }
+  ]);
+  expect(labels).not.toContain(failure.message);
+  const next = { code: "model_unavailable", message: "provider diagnostic" };
+  assistant.value.runError = next;
+  messages.value = [
+    ...messages.value,
+    { id: "next", role: "user", parts: [{ type: "text", text: "Next" }] },
+    { id: "failed", role: "assistant", parts: [{ type: "data-error", data: next }] }
+  ];
+  assistant.value.errorText = "Target changed";
+  await Vue.nextTick();
+  expect(alerts.at(-1)).toMatchObject({ color: "error", title: "RightPanel.AIModelUnavailable" });
+  expect(labels).toContain("Target changed");
+});
 
 it("binds execution options and updates to the selected terminal session", async () => {
   const panel = mountPanel();
