@@ -133,6 +133,7 @@ function buildManifest(recordingId, label, extracted) {
       Object.entries({
         ...entry,
         part_total: entry.part_index != null && partCount > 1 ? partCount : undefined,
+        track: fileMetadata?.track,
         start_ms: fileMetadata?.start,
         end_ms: fileMetadata?.end,
         duration_ms: fileMetadata?.duration

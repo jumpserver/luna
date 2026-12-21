@@ -46,7 +46,8 @@ const canStart = computed(
     !props.query.pending &&
     (mode.value === "cached"
       ? !!snapshot.value.resultId
-      : (!props.query.browseObject || props.query.rows?.browse?.supported) &&
+      : !props.query.resultExecution?.object_plan &&
+        (!props.query.browseObject || props.query.rows?.browse?.supported) &&
         !!snapshot.value.sql &&
         !["queued", "running", "waiting_review", "cancel_requested"].includes(props.query.execution?.status || ""))
 );
@@ -140,6 +141,7 @@ function size(bytes: number) {
               @click="mode = 'cached'"
             />
             <UButton
+              v-if="!query.resultExecution?.object_plan"
               :label="
                 t(
                   query.rows?.query_page?.mode === 'database'

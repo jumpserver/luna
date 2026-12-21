@@ -3,6 +3,7 @@ import type { ChenLogConsoleEntry } from "~/chen/types";
 
 const props = defineProps<{
   entries: ChenLogConsoleEntry[];
+  embedded?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -107,10 +108,12 @@ watch(
 <template>
   <section
     ref="panel"
-    class="flex min-h-32 shrink-0 flex-col bg-[var(--workspace-surface-sub-panel)]"
-    :style="{ height: `${panelHeight}px` }"
+    class="flex flex-col bg-[var(--workspace-surface-sub-panel)]"
+    :class="embedded ? 'min-h-0 flex-1' : 'min-h-32 shrink-0'"
+    :style="embedded ? undefined : { height: `${panelHeight}px` }"
   >
     <div
+      v-if="!embedded"
       role="separator"
       tabindex="0"
       :aria-label="t('Chen.ResizeLogConsole')"
@@ -130,7 +133,7 @@ watch(
     </div>
     <header class="flex h-9 shrink-0 items-center gap-2 border-b border-default px-3">
       <UIcon name="i-lucide-scroll-text" class="size-3.5 text-muted" />
-      <h2 class="text-xs font-medium text-highlighted">{{ t("Chen.LogConsole") }}</h2>
+      <h2 v-if="!embedded" class="text-xs font-medium text-highlighted">{{ t("Chen.LogConsole") }}</h2>
       <span class="text-[11px] text-muted">{{ t("Chen.LogEntries", { count: entries.length }) }}</span>
       <UButton
         class="ml-auto"

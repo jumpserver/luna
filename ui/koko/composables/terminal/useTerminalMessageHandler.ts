@@ -19,6 +19,7 @@ import {
   ENVELOPE_TERMINAL_COMMAND,
   ENVELOPE_TERMINAL_CREATE,
   ENVELOPE_TERMINAL_OUTPUT,
+  ENVELOPE_TERMINAL_X11,
   parseEnvelope,
   parseJSONPayload,
   parseTerminalPayload
@@ -31,6 +32,7 @@ export type TerminalMessageHandlers = Partial<Record<string, (message: TerminalI
 export function useKokoTerminalMessageHandler(
   handlers: TerminalMessageHandlers,
   options?: {
+    onX11?: (terminalId: number, data: Uint8Array) => void;
     onTerminalOutput: (terminalId: number, data: Uint8Array) => void;
   }
 ) {
@@ -56,9 +58,11 @@ export function useKokoTerminalMessageHandler(
   function handleEnvelopeMessage(raw: ArrayBuffer | Uint8Array) {
     const frame = parseEnvelope(raw);
     switch (frame.type) {
+      case ENVELOPE_TERMINAL_X11:
       case ENVELOPE_TERMINAL_OUTPUT: {
         const payload = parseTerminalPayload(frame.payload);
-        options?.onTerminalOutput(payload.terminalId, payload.data);
+        if (frame.type === ENVELOPE_TERMINAL_X11) options?.onX11?.(payload.terminalId, payload.data);
+        else options?.onTerminalOutput(payload.terminalId, payload.data);
         break;
       }
       case ENVELOPE_TERMINAL_COMMAND: {
@@ -239,6 +243,7 @@ export function createKokoTerminalMessageHandlers(options: {
       const info = parseJson<{
         setting: Partial<SettingConfig>;
         asset?: { name?: string };
+        capabilities?: { x11?: boolean };
         permission?: ClipboardPermission | null;
         clipboard_policy?: ClipboardPolicy | null;
       }>(message.data, { setting: {} });
@@ -255,6 +260,7 @@ export function createKokoTerminalMessageHandlers(options: {
           requestId: createRequestId("primary"),
           params: {
             type: "primary",
+            ...(info.capabilities?.x11 ? { x11: true } : {}),
             cols: terminal.cols,
             rows: terminal.rows
           }
@@ -328,12 +334,6 @@ export function createKokoTerminalMessageHandlers(options: {
         });
       }
 
-      if (sessionInfo.backspaceAsCtrlH) {
-        options.terminalSettingsStore.setDefaultTerminalConfig(
-          "backspaceAsCtrlH",
-          sessionInfo.backspaceAsCtrlH ? "1" : "0"
-        );
-      }
       if (sessionInfo.ctrlCAsCtrlZ) {
         options.terminalSettingsStore.setDefaultTerminalConfig("ctrlCAsCtrlZ", sessionInfo.ctrlCAsCtrlZ ? "1" : "0");
       }

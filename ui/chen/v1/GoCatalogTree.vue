@@ -1,12 +1,31 @@
 <script setup lang="ts">
-import type { ChenGoApi, GoCatalogObject, GoCatalogPage } from "./api";
+import type {
+  ChenGoApi,
+  GoCatalogCapabilities,
+  GoCatalogEntry,
+  GoCatalogPage,
+  GoCatalogRelation,
+  GoProgramIntent,
+  GoProgramKind,
+  GoProgramSummary
+} from "./api";
 import type { ObjectWorkspaceSection, QueryContext } from "./workspace";
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useChenWorkspacePreferences } from "~/chen/composables/useChenWorkspacePreferences";
 import { chenErrorText } from "~/chen/utils/errorMessages";
-import { chenSqlDialect } from "~/chen/utils/sqlDialect";
+import { canonicalChenDialect, chenSqlDialect } from "~/chen/utils/sqlDialect";
+import { resolveDatabaseIconSrc } from "~/utils/assetIcon";
 import { writeClipboardText } from "~/utils/clipboard";
+import { ChenGoError } from "./api";
+import { catalogRef, isProgram } from "./catalogIdentity";
+import {
+  isPostgresRoutine,
+  isProgramKind,
+  newProgramActionLabel,
+  programActions,
+  supportsMySQLRoutineEditor
+} from "./programActions";
 import { mergeCatalogNodes, objectKey, qualifiedObjectName, quoteIdentifier } from "./workspace";
 
 const props = defineProps<{
@@ -20,25 +39,29 @@ const props = defineProps<{
   canPaste: boolean;
   canCopy: boolean;
   canInsert: boolean;
-  recentObjects?: GoCatalogObject[];
-  activeObject?: GoCatalogObject;
+  revision?: number;
+  recentObjects?: GoCatalogEntry[];
+  activeObject?: GoCatalogEntry;
   activeScope?: QueryContext;
 }>();
 const emit = defineEmits<{
-  object: [object: GoCatalogObject, section?: ObjectWorkspaceSection];
+  object: [object: GoCatalogRelation, section?: ObjectWorkspaceSection];
   overview: [context: QueryContext, section?: "diagram"];
-  query: [context: QueryContext, object?: GoCatalogObject];
-  preview: [object: GoCatalogObject];
+  query: [context: QueryContext, object?: GoCatalogRelation];
   insert: [text: string];
-  browse: [object: GoCatalogObject];
   createTable: [context: QueryContext];
+  program: [object: GoProgramSummary];
+  objectAction: [intent: GoProgramIntent];
+  capabilities: [database: string, capabilities: GoCatalogCapabilities];
   clearRecent: [];
-  removeRecent: [object: GoCatalogObject];
+  removeRecent: [object: GoCatalogEntry];
   defaultContext: [context: QueryContext];
 }>();
 const { t } = useI18n();
 const toast = useToast();
 const preferences = useChenWorkspacePreferences();
+const appBaseURL = useRuntimeConfig().app.baseURL;
+const connectionLogo = computed(() => resolveDatabaseIconSrc(canonicalChenDialect(props.dialect), appBaseURL));
 const databaseNamespace = computed(() => chenSqlDialect(props.dialect).databaseNamespace);
 const connectionContext = ref<QueryContext>({ database: props.database, schema: props.schema || "" });
 interface Node {
@@ -47,8 +70,9 @@ interface Node {
   type: "connection" | "database" | "schema" | "group" | "object" | "recent";
   schema: string;
   database: string;
-  kind?: "table" | "view";
-  object?: GoCatalogObject;
+  kind?: GoCatalogRelation["kind"] | GoProgramKind;
+  collection?: string;
+  object?: GoCatalogEntry;
   detail?: string;
   children: Node[];
   expanded: boolean;
@@ -84,21 +108,32 @@ function node(type: Node["type"], label: string, schema = "", extra: Partial<Nod
 }
 const root = ref<Node>(node("connection", props.asset));
 const recent = ref<Node>(node("recent", "recent", "", { loaded: true, expanded: true }));
+// Inserting a recent item above a clicked row can put the second click of a
+// double click on its neighbour. Keep the visible rows steady while pointing.
+let holdingRecent = false;
+function syncRecent() {
+  recent.value.children = (props.recentObjects || []).map((object) => ({
+    ...entry(object),
+    id: `recent:${objectKey(object, props.sessionId)}`
+  }));
+}
 watch(
   () => props.recentObjects,
-  (objects) => {
-    recent.value.children = (objects || []).map((object) => ({
-      ...relation(object),
-      id: `recent:${objectKey(object)}`,
-      loaded: true
-    }));
+  (items, previous) => {
+    if (!holdingRecent || (items?.length || 0) < (previous?.length || 0)) syncRecent();
   },
   { immediate: true }
 );
+function releaseRecent() {
+  if (!holdingRecent) return;
+  holdingRecent = false;
+  syncRecent();
+}
 const selected = ref("");
 const tree = ref<HTMLElement>();
 const searchOpen = ref(false);
 const search = ref("");
+const searchKind = ref("all");
 const searchButton = useTemplateRef("searchButton");
 const searchInput = useTemplateRef("searchInput");
 const searchNode = ref<Node>(node("group", "search"));
@@ -139,6 +174,7 @@ async function toggleSearch() {
       : props.activeScope?.database
         ? { ...props.activeScope }
         : { ...connectionContext.value };
+    searchKind.value = "all";
     browsingSelection = selected.value;
     browsingScroll = tree.value?.scrollTop || 0;
     searchOpen.value = true;
@@ -158,7 +194,11 @@ function syncSelection() {
   const { database, schema } = scope;
   let match: Node | undefined;
   function visit(current: Node) {
-    if (props.activeObject && current.object && objectKey(current.object) === objectKey(props.activeObject))
+    if (
+      props.activeObject &&
+      current.object &&
+      objectKey(current.object, props.sessionId) === objectKey(props.activeObject, props.sessionId)
+    )
       match = current;
     else if (
       !props.activeObject &&
@@ -197,8 +237,40 @@ const rows = computed(() => {
   return result;
 });
 const focusable = computed(() => rows.value.filter((row) => row.type === "node"));
+const capabilities = ref(new Map<string, GoCatalogCapabilities>());
+const searchKinds = computed(() =>
+  groups("", searchScope.value.database).map((group) => ({
+    label: label(group),
+    value: group.kind!
+  }))
+);
+async function negotiate(database: string, signal: AbortSignal) {
+  if (!["postgresql", "mysql", "mariadb", "oceanbase-mysql"].includes(props.dialect)) return;
+  let result: GoCatalogCapabilities;
+  try {
+    result = await props.api.catalogCapabilities(props.sessionId, database, signal);
+  } catch (error) {
+    // Older servers expose only the relation catalog.
+    if (!(error instanceof ChenGoError && [404, 405].includes(error.status))) throw error;
+    result = { version: 1, collections: {} };
+  }
+  if (signal.aborted) return;
+  capabilities.value.set(database, result);
+  emit("capabilities", database, result);
+}
 function groups(schema: string, database: string) {
-  return (["table", "view"] as const).map((kind) => node("group", kind, schema, { kind, database }));
+  const groups = (["table", "view"] as const).map((kind) => node("group", kind, schema, { kind, database }));
+  const caps = capabilities.value.get(database);
+  if (caps?.version === 2) {
+    for (const [collection, descriptor] of Object.entries(caps.collections)) {
+      if (collection === "all" || !descriptor.actions.includes("list") || !descriptor.actions.includes("inspect"))
+        continue;
+      for (const kind of descriptor.kinds.filter(isProgramKind)) {
+        groups.push(node("group", kind, schema, { kind, database, collection }));
+      }
+    }
+  }
+  return groups;
 }
 function context(current: Node): QueryContext {
   if (current.type === "connection") return { ...connectionContext.value };
@@ -207,24 +279,23 @@ function context(current: Node): QueryContext {
 function databaseNode(database: string) {
   return node("database", database, databaseNamespace.value ? database : "", {
     database,
-    expanded: database === connectionContext.value.database,
-    ...(databaseNamespace.value ? { children: groups(database, database), loaded: true } : {})
+    expanded: database === connectionContext.value.database
   });
 }
-function relation(object: GoCatalogObject): Node {
-  return node("object", object.name, object.schema, {
-    id: objectKey(object),
-    database: object.database,
+function entry(object: GoCatalogEntry): Node {
+  const ref = catalogRef(object);
+  return node("object", ref.name, ref.schema, {
+    id: objectKey(object, props.sessionId),
+    database: ref.database,
     object,
-    kind: object.kind,
+    kind: ref.kind,
     loaded: true,
-    detail: object.comment
+    detail: isProgram(object) ? object.signature || object.ref.table : object.comment
   });
 }
 async function load(current: Node, append = false): Promise<boolean> {
   if (!props.ready || current.loading || !expandable(current)) return false;
   if (current.type === "schema") return false;
-  if (current.type === "database" && databaseNamespace.value) return false;
   const generation = ++current.generation;
   const controller = new AbortController();
   controllers.add(controller);
@@ -246,35 +317,56 @@ async function load(current: Node, append = false): Promise<boolean> {
       emit("defaultContext", { ...connectionContext.value });
       items = databases.items.map((database) => databaseNode(database.name));
     } else if (current.type === "database") {
-      const schemas = await props.api.catalogSchemas(
-        props.sessionId,
-        append ? current.cursor : undefined,
-        controller.signal,
-        current.database
-      );
-      page = schemas;
-      items = schemas.items.map((schema) =>
-        node("schema", schema.name, schema.name, {
-          database: current.database,
-          expanded:
-            current.database === connectionContext.value.database && schema.name === connectionContext.value.schema,
-          loaded: true,
-          children: groups(schema.name, current.database)
-        })
-      );
-    } else {
-      const objects = await props.api.catalogObjects(
+      if (!append) await negotiate(current.database, controller.signal);
+      if (controller.signal.aborted) return false;
+      if (databaseNamespace.value) {
+        items = groups(current.database, current.database);
+        page = { items: [], has_more: false };
+      } else {
+        const schemas = await props.api.catalogSchemas(
+          props.sessionId,
+          append ? current.cursor : undefined,
+          controller.signal,
+          current.database
+        );
+        page = schemas;
+        items = schemas.items.map((schema) =>
+          node("schema", schema.name, schema.name, {
+            database: current.database,
+            expanded:
+              current.database === connectionContext.value.database && schema.name === connectionContext.value.schema,
+            loaded: true,
+            children: groups(schema.name, current.database)
+          })
+        );
+      }
+    } else if (current.collection) {
+      const objects = await props.api.catalogPrograms(
         props.sessionId,
         {
           database: current.database,
-          schema: current.schema,
-          kind: current.kind,
+          schema: current.schema || undefined,
+          collection: current.collection,
+          kind: isProgramKind(current.kind) ? current.kind : undefined,
           cursor: append ? current.cursor : undefined
         },
         controller.signal
       );
       page = objects;
-      items = objects.items.map(relation);
+      items = objects.items.map(entry);
+    } else {
+      const objects = await props.api.catalogRelations(
+        props.sessionId,
+        {
+          database: current.database,
+          schema: current.schema || undefined,
+          kind: current.kind === "table" || current.kind === "view" ? current.kind : undefined,
+          cursor: append ? current.cursor : undefined
+        },
+        controller.signal
+      );
+      page = objects;
+      items = objects.items.map(entry);
     }
     if (generation !== current.generation || controller.signal.aborted) return false;
     const defaultDatabase = connectionContext.value.database;
@@ -283,6 +375,10 @@ async function load(current: Node, append = false): Promise<boolean> {
         current.children.find((item) => item.database === defaultDatabase) || databaseNode(defaultDatabase)
       );
     current.children = mergeCatalogNodes(current.children, items, append);
+    if (current.type === "database" && !databaseNamespace.value) {
+      for (const schema of current.children)
+        schema.children = mergeCatalogNodes(schema.children, groups(schema.schema, current.database), false);
+    }
     current.cursor = page.next_cursor;
     current.more = page.has_more;
     current.loaded = true;
@@ -339,31 +435,56 @@ function select(current: Node, event: MouseEvent) {
   selected.value = current.id;
   if (searchOpen.value && !searchScope.value.database && current.database) searchScope.value = context(current);
   // A native double click produces two clicks. Expand once, never run a query here.
+  if (
+    event.detail <= 1 &&
+    current.object &&
+    isProgram(current.object) &&
+    !isPostgresRoutine(props.dialect, current.object.ref.kind) &&
+    !supportsMySQLRoutineEditor(props.dialect, current.object.ref.kind, capabilities.value.get(current.database)) &&
+    !(
+      current.object.ref.kind === "trigger" &&
+      capabilities.value.get(current.database)?.collections.trigger?.actions.includes("sourceEditor")
+    )
+  ) {
+    holdingRecent = true;
+    emit("program", current.object);
+  }
   if (event.detail <= 1 && expandable(current)) void toggle(current);
 }
 function activate(current: Node) {
-  if (current.object) emit("object", current.object, "data");
+  if (current.object && isProgram(current.object)) {
+    holdingRecent = true;
+    emit("program", current.object);
+  } else if (current.object) emit("object", current.object, "data");
   else if (current.type === "schema") emit("overview", context(current));
 }
-function icon(current: Node) {
-  return {
-    connection: "i-lucide-database-zap",
-    recent: "i-lucide-history",
-    database: "i-lucide-database",
-    schema: "i-lucide-library-big",
-    group: current.expanded ? "i-lucide-folder-open" : "i-lucide-folder",
-    object: current.kind === "view" ? "i-lucide-eye" : "i-lucide-table-properties"
-  }[current.type];
-}
+const catalogIcons = new Map<string, { name: string; class?: string }>([
+  ["recent", { name: "i-lucide-history", class: "[--catalog-ink-scale:1.08]" }],
+  ["database", { name: "i-lucide-database" }],
+  ["schema", { name: "i-lucide-boxes", class: "[--catalog-ink-scale:0.96]" }],
+  ["table", { name: "i-lucide-table", class: "[--catalog-accent:#6286a9] [--catalog-ink-scale:1.08]" }],
+  ["view", { name: "i-lucide-panel-top", class: "[--catalog-accent:#54898d] [--catalog-ink-scale:1.08]" }],
+  ["function", { name: "i-tabler-math-function", class: "[--catalog-accent:#917aaa] [--catalog-ink-scale:1.08]" }],
+  ["procedure", { name: "i-lucide-file-code", class: "[--catalog-accent:#a67e56]" }],
+  ["trigger", { name: "i-lucide-zap", class: "[--catalog-accent:#a68a50]" }],
+  ["event", { name: "i-lucide-clock", class: "[--catalog-accent:#638c81]" }],
+  ["index", { name: "i-lucide-key-round" }],
+  ["collection", { name: "i-lucide-layers", class: "[--catalog-accent:#768e78]" }],
+  ["package", { name: "i-lucide-package", class: "[--catalog-accent:#91829e]" }]
+]);
+const fallbackIcon = { name: "i-lucide-file" };
+
 function label(current: Node) {
-  if (current.type === "recent") return t("Chen.RecentlyTables");
+  if (current.type === "recent") return t("Chen.ProgramRecent");
+  if (current.type === "group" && isProgramKind(current.kind)) return t(`Chen.ProgramKind.${current.kind}`);
+  if (current.object && isProgram(current.object)) return current.object.signature || current.object.label;
   return current.type === "group" ? t(current.kind === "view" ? "Chen.GoV1Views" : "Chen.GoV1Tables") : current.label;
 }
 function sqlName(current: Node, qualified = false) {
   if (current.object && qualified) {
-    return qualifiedObjectName(current.object, props.dialect);
+    return qualifiedObjectName(catalogRef(current.object), props.dialect);
   }
-  return quoteIdentifier(current.label, props.dialect);
+  return quoteIdentifier(current.object ? catalogRef(current.object).name : current.label, props.dialect);
 }
 async function copyName(current: Node, qualified = false) {
   if (!props.canCopy) return;
@@ -375,7 +496,7 @@ async function copyName(current: Node, qualified = false) {
   }
 }
 function invalidate(current: Node) {
-  if (current.type !== "schema" && !(current.type === "database" && databaseNamespace.value)) current.loaded = false;
+  if (current.type !== "schema") current.loaded = false;
   for (const child of current.children) if (expandable(child)) invalidate(child);
 }
 async function resumeExpanded(current: Node) {
@@ -393,14 +514,14 @@ async function refresh(current = root.value) {
     else if (parent) await refresh(parent.node);
     return;
   }
-  if (current.type !== "schema" && !(current.type === "database" && databaseNamespace.value)) {
+  if (current.type !== "schema") {
     current.expanded = true;
     await load(current);
     if (current.error) return;
   }
   for (const child of current.children) {
     if (!expandable(child)) continue;
-    if (child.expanded || (child.type === "database" && databaseNamespace.value)) await refresh(child);
+    if (child.expanded) await refresh(child);
     else invalidate(child);
   }
 }
@@ -408,18 +529,72 @@ function clearRecent() {
   emit("clearRecent");
   void focusNode(0);
 }
+const menuActions = ref<string[]>([]);
+let contextController: AbortController | undefined;
+async function contextMenu(current: Node) {
+  selected.value = current.id;
+  contextController?.abort();
+  menuActions.value = [];
+  if (!current.object || !isProgram(current.object) || !props.ready) return;
+  const controller = new AbortController();
+  contextController = controller;
+  try {
+    const detail = await props.api.catalogObjectDetail(props.sessionId, current.object, controller.signal);
+    if (!controller.signal.aborted) menuActions.value = detail.actions;
+  } catch (cause) {
+    if (!controller.signal.aborted) toast.add({ title: chenErrorText(cause, t), color: "error" });
+  }
+}
+function createActions(current: Node) {
+  if (current.type !== "group" || !current.collection || !isProgramKind(current.kind)) return [];
+  const actions = capabilities.value.get(current.database)?.collections[current.collection]?.actions || [];
+  if (!actions.includes("create"))
+    return [
+      {
+        label: newProgramActionLabel(current.kind, t),
+        icon: "i-lucide-plus",
+        disabled: !props.ready,
+        onSelect: () => toast.add({ title: t("Chen.ProgramUnsupported"), color: "neutral" })
+      }
+    ];
+  return programActions(
+    { ref: { ...context(current), kind: current.kind, name: "" } },
+    actions.filter((action) => action === "create"),
+    props.ready,
+    t,
+    (intent) => emit("objectAction", intent)
+  );
+}
+const selectedGroupActions = computed(() => {
+  const current = focusable.value.find(({ node }) => node.id === selected.value)?.node;
+  return current ? createActions(current) : [];
+});
 function menu(current: Node) {
   if (current.type === "recent")
     return [
       {
-        label: t("Chen.ClearRecentTables"),
+        label: t("Chen.ProgramClearRecentObjects"),
         icon: "i-lucide-trash-2",
         disabled: !current.children.length,
         onSelect: clearRecent
       }
     ];
   const scope = context(current);
+  const relation = current.object && !isProgram(current.object) ? current.object : undefined;
   return [
+    ...createActions(current),
+    ...(current.object && isProgram(current.object)
+      ? [
+          { label: t("Chen.BasicInfo"), icon: "i-lucide-braces", onSelect: () => activate(current) },
+          ...programActions(
+            current.object,
+            selected.value === current.id ? menuActions.value : [],
+            props.ready,
+            t,
+            (intent) => emit("objectAction", intent)
+          )
+        ]
+      : []),
     ...(current.id.startsWith("recent:") && current.object
       ? [
           {
@@ -495,35 +670,35 @@ function menu(current: Node) {
           }
         ]
       : []),
-    ...(current.object
+    ...(relation
       ? [
           {
             label: t("Chen.GoV1Structure"),
             icon: "i-lucide-panel-top",
-            onSelect: () => emit("object", current.object!, "structure")
+            onSelect: () => emit("object", relation, "structure")
           },
           {
             label: t("Chen.GoTableWorkspaceData"),
             icon: "i-lucide-table",
             disabled: !props.ready,
-            onSelect: () => emit("preview", current.object!)
+            onSelect: () => emit("object", relation, "data")
           },
           {
             label: t("Chen.GoV1GenerateSelect"),
             icon: "i-lucide-file-code-2",
             disabled: !props.ready || !props.canPaste,
-            onSelect: () => emit("query", scope, current.object!)
+            onSelect: () => emit("query", scope, relation)
           }
         ]
       : []),
-    ...(current.object
+    ...(relation
       ? [
-          { label: "DDL", icon: "i-lucide-file-code-2", onSelect: () => emit("object", current.object!, "ddl") },
+          { label: "DDL", icon: "i-lucide-file-code-2", onSelect: () => emit("object", relation, "ddl") },
           {
             label: t("Chen.GoDiagramTitle"),
             icon: "i-lucide-git-fork",
-            disabled: current.object.kind !== "table",
-            onSelect: () => emit("object", current.object!, "diagram")
+            disabled: relation.kind !== "table",
+            onSelect: () => emit("object", relation, "diagram")
           }
         ]
       : []),
@@ -560,6 +735,7 @@ function focusSearchResults(event: KeyboardEvent) {
   void focusNode(0);
 }
 async function keydown(event: KeyboardEvent, current: Node) {
+  releaseRecent();
   if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
     event.preventDefault();
     const target = event.currentTarget as HTMLElement;
@@ -612,18 +788,34 @@ async function runSearch(append = false) {
     current.more = false;
   }
   try {
-    const page = await props.api.catalogObjects(
-      props.sessionId,
-      {
-        database: searchScope.value.database,
-        schema: searchScope.value.schema || undefined,
-        q: search.value.trim(),
-        cursor: append ? current.cursor : undefined
-      },
-      controller.signal
-    );
+    const database = searchScope.value.database;
+    if (!capabilities.value.has(database)) await negotiate(database, controller.signal);
     if (controller.signal.aborted) return;
-    current.children = append ? [...current.children, ...page.items.map(relation)] : page.items.map(relation);
+    const options = { database, q: search.value.trim(), cursor: append ? current.cursor : undefined };
+    const kind = searchKind.value;
+    const group = groups("", database).find((group) => group.kind === kind);
+    let page: GoCatalogPage<GoCatalogEntry>;
+    if (kind === "all" && capabilities.value.get(database)?.collections.all?.actions.includes("list")) {
+      page = await props.api.catalogSearch(props.sessionId, options, controller.signal);
+    } else if (isProgramKind(kind) && group?.collection) {
+      page = await props.api.catalogPrograms(
+        props.sessionId,
+        { ...options, kind, collection: group.collection },
+        controller.signal
+      );
+    } else {
+      page = await props.api.catalogRelations(
+        props.sessionId,
+        {
+          ...options,
+          schema: searchKinds.value.length > 2 ? undefined : searchScope.value.schema || undefined,
+          kind: kind === "table" || kind === "view" ? kind : undefined
+        },
+        controller.signal
+      );
+    }
+    if (controller.signal.aborted) return;
+    current.children = mergeCatalogNodes(current.children, page.items.map(entry), append);
     current.cursor = page.next_cursor;
     current.more = page.has_more;
     current.loaded = true;
@@ -633,7 +825,7 @@ async function runSearch(append = false) {
     if (!controller.signal.aborted) current.loading = false;
   }
 }
-watch(search, () => {
+watch([search, searchKind], () => {
   clearTimeout(searchTimer);
   searchController?.abort();
   searchNode.value.children = [];
@@ -695,8 +887,18 @@ watch(
     } else void resumeExpanded(root.value);
   }
 );
+watch(
+  () => props.revision,
+  () => {
+    if (props.ready) {
+      void refresh();
+      if (searching.value) void runSearch();
+    }
+  }
+);
 onBeforeUnmount(() => {
   unmounted = true;
+  contextController?.abort();
   clearTimeout(searchTimer);
   searchController?.abort();
   for (const controller of controllers) controller.abort();
@@ -718,6 +920,19 @@ onBeforeUnmount(() => {
     <div class="flex h-[var(--workspace-toolbar-height)] shrink-0 items-center gap-1 border-b border-default px-2.5">
       <span class="flex-1 text-xs font-medium text-muted">{{ t("Chen.GoV1Objects") }}</span>
       <UButton
+        v-for="item in selectedGroupActions"
+        :key="item.label"
+        :icon="item.icon"
+        :aria-label="item.label"
+        :title="item.label"
+        :disabled="item.disabled"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        class="sidebar-icon-button"
+        @click="item.onSelect"
+      />
+      <UButton
         icon="i-lucide-refresh-cw"
         :ui="{ leadingIcon: 'size-3.5' }"
         :aria-label="t('Chen.GoV1Refresh')"
@@ -729,12 +944,12 @@ onBeforeUnmount(() => {
         :disabled="!ready"
         @click="searching ? runSearch() : refresh()"
       />
-      <UTooltip :text="t('Chen.GoV1FindTable')" :delay-duration="150">
+      <UTooltip :text="t('Chen.ProgramFind')" :delay-duration="150">
         <UButton
           ref="searchButton"
           icon="i-lucide-search"
           :ui="{ leadingIcon: 'size-3.5' }"
-          :aria-label="t('Chen.GoV1FindTable')"
+          :aria-label="t('Chen.ProgramFind')"
           :aria-pressed="searchOpen"
           size="xs"
           color="neutral"
@@ -790,10 +1005,18 @@ onBeforeUnmount(() => {
       {{ t("Chen.GoV1CatalogStale") }}
     </p>
     <div v-if="searchOpen" class="shrink-0 border-b border-default px-2.5 py-1.5">
+      <USelect
+        v-if="searchKinds.length > 2"
+        v-model="searchKind"
+        class="mb-1 w-full"
+        size="xs"
+        :aria-label="t('Chen.Type')"
+        :items="[{ label: t('Chen.ProgramAllKinds'), value: 'all' }, ...searchKinds]"
+      />
       <SideBarSearchInput
         ref="searchInput"
         v-model="search"
-        :placeholder="t('Chen.GoV1FindTableOrDatabase')"
+        :placeholder="t(searchKinds.length > 2 ? 'Chen.ProgramFind' : 'Chen.GoV1FindTableOrDatabase')"
         :clear-label="t('Chen.GoV1ClearSearch')"
         @keydown.down="focusSearchResults"
       />
@@ -808,7 +1031,7 @@ onBeforeUnmount(() => {
       v-if="searchOpen && !searching && searchScope.database"
       class="grid min-h-0 flex-1 place-items-center px-4 text-center text-xs text-muted"
     >
-      {{ t("Chen.GoV1FindTableHint") }}
+      {{ t("Chen.ProgramFind") }}
     </p>
     <div
       v-else
@@ -816,6 +1039,7 @@ onBeforeUnmount(() => {
       role="tree"
       :aria-label="t('Chen.GoV1Objects')"
       class="app-tree min-h-0 flex-1 overflow-auto px-2 py-1 text-xs"
+      @pointerleave="releaseRecent"
     >
       <template v-for="row in rows" :key="`${row.node.id}-${row.type}`">
         <UContextMenu v-if="row.type === 'node'" :items="menu(row.node)">
@@ -838,15 +1062,16 @@ onBeforeUnmount(() => {
             :style="{ paddingLeft: `${row.depth * 12 + 6}px` }"
             :title="
               [
-                row.node.object ? qualifiedObjectName(row.node.object, dialect) : '',
+                row.node.object ? qualifiedObjectName(catalogRef(row.node.object), dialect) : '',
                 row.node.object ? '' : label(row.node),
                 row.node.detail
               ]
                 .filter(Boolean)
                 .join(' · ')
             "
+            @pointerenter="row.node.type === 'recent' && releaseRecent()"
             @click="select(row.node, $event)"
-            @contextmenu="selected = row.node.id"
+            @contextmenu="contextMenu(row.node)"
             @dblclick="activate(row.node)"
             @keydown.self="keydown($event, row.node)"
           >
@@ -872,22 +1097,38 @@ onBeforeUnmount(() => {
               />
             </button>
             <span v-else class="w-5 shrink-0" />
-            <UIcon
-              :name="icon(row.node)"
-              class="app-tree-icon sidebar-icon shrink-0"
-              :class="{ 'tree-folder-icon': row.node.type === 'group' }"
-            />
+            <span class="app-tree-icon-slot flex shrink-0 items-center justify-center">
+              <AppAssetIcon
+                v-if="row.node.type === 'connection'"
+                :src="connectionLogo"
+                fallback="i-lucide-database"
+                original-color
+                class="catalog-logo"
+              />
+              <UIcon
+                v-else
+                v-bind="catalogIcons.get(row.node.kind ?? row.node.type) ?? fallbackIcon"
+                class="app-tree-icon catalog-icon shrink-0"
+                aria-hidden="true"
+              />
+            </span>
             <span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
               <span class="max-w-full shrink-0 truncate">{{ label(row.node) }}</span>
+              <span
+                v-if="row.node.object && isProgram(row.node.object) && row.node.object.ref.table"
+                class="min-w-0 truncate text-muted"
+              >
+                {{ row.node.object.ref.table }}
+              </span>
               <span v-if="searching && row.node.object" class="min-w-0 truncate text-muted">
-                {{ row.node.object.schema }}
+                {{ catalogRef(row.node.object).schema }}
               </span>
             </span>
             <UButton
               v-if="row.node.type === 'recent' && row.node.children.length"
               icon="i-lucide-trash-2"
-              :aria-label="t('Chen.ClearRecentTables')"
-              :title="t('Chen.ClearRecentTables')"
+              :aria-label="t('Chen.ProgramClearRecentObjects')"
+              :title="t('Chen.ProgramClearRecentObjects')"
               size="xs"
               color="neutral"
               variant="ghost"
@@ -901,7 +1142,7 @@ onBeforeUnmount(() => {
         <div v-else :style="{ paddingLeft: `${row.depth * 12 + 14}px` }" class="pr-2 py-1.5 text-[11px] text-muted">
           <span v-if="row.type === 'loading'" role="status">{{ t("Chen.GoV1Loading") }}</span>
           <span v-else-if="row.type === 'empty'">
-            {{ t(searching ? "Chen.GoV1NoRelations" : "Chen.GoV1EmptyCatalog") }}
+            {{ t("Chen.GoV1EmptyCatalog") }}
           </span>
           <div v-else-if="row.type === 'error'" role="alert" class="space-y-1">
             <p class="break-words text-error">{{ row.node.error }}</p>
@@ -911,7 +1152,7 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="xs"
               :disabled="!ready"
-              @click="searching ? runSearch() : load(row.node)"
+              @click="row.node === searchNode ? runSearch() : load(row.node)"
             />
           </div>
           <UButton
@@ -921,10 +1162,36 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="xs"
             :disabled="!ready"
-            @click="searching ? runSearch(true) : load(row.node, true)"
+            @click="row.node === searchNode ? runSearch(true) : load(row.node, true)"
           />
         </div>
       </template>
     </div>
   </div>
 </template>
+
+<style scoped>
+.app-tree-icon-slot {
+  --app-tree-icon-size: 14px;
+}
+
+.catalog-logo {
+  --app-tree-icon-size: 16px;
+  max-width: none;
+}
+
+.catalog-icon {
+  color: color-mix(in srgb, var(--catalog-accent, #74889a) 50%, var(--color-icon));
+}
+
+.catalog-icon :deep(*) {
+  stroke-width: 1.5px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Match the painted outlines inside their shared 14px slot. */
+.catalog-icon :deep(> *) {
+  scale: var(--catalog-ink-scale, 1);
+  transform-origin: center;
+}
+</style>

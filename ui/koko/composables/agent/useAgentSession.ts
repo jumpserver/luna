@@ -26,11 +26,19 @@ import {
 } from "./agentSse";
 import { isRecord } from "./types";
 
+export interface AgentModelRetry {
+  attempt: number;
+  maxRetries: number;
+  code: string;
+  httpStatus?: number;
+}
+
 export interface AgentSessionState {
   status: "idle" | "creating" | "connecting" | "connected" | "reconnecting" | "unavailable" | "closed";
   agentSessionId: string;
   resourceSessionId: string;
   activeRunId: string;
+  modelRetry?: AgentModelRetry;
   revision: number;
   lastSeq: number;
   available: boolean;
@@ -762,6 +770,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   function resetHistoryPresentation() {
+    state.modelRetry = undefined;
     unconfirmedByRun.clear();
     localUserMessageIds.clear();
     presentedUserMessageIds.clear();
@@ -770,6 +779,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   function setAvailable(available: boolean) {
+    if (!available) state.modelRetry = undefined;
     state.available = available;
     options.onAvailability(available);
     if (!available) options.onInputLock?.(false);
@@ -827,6 +837,31 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     const payload = event.payload || {};
     const runId = String(event.run_id || payload.run_id || "");
     const lifecycle = agentEventLifecycle(event.type);
+    // A retry updates the current activity in place, never the conversation history.
+    if (event.type === "model.retrying") {
+      if (!runId || runId !== state.activeRunId) return;
+      const attempt = Number(payload.attempt);
+      const maxRetries = Number(payload.max_retries);
+      if (!Number.isSafeInteger(attempt) || !Number.isSafeInteger(maxRetries) || attempt < 1 || attempt > maxRetries)
+        return;
+      const httpStatus = Number(payload.http_status);
+      state.modelRetry = {
+        attempt,
+        maxRetries,
+        code: String(payload.error_code || "model_unavailable"),
+        httpStatus: Number.isInteger(httpStatus) && httpStatus >= 400 && httpStatus <= 599 ? httpStatus : undefined
+      };
+      return;
+    }
+    if (event.type === "run.started") state.activeRunId = runId;
+    if (
+      state.modelRetry &&
+      (!runId || runId === state.activeRunId) &&
+      event.type !== "heartbeat" &&
+      !event.type.startsWith("session.")
+    ) {
+      state.modelRetry = undefined;
+    }
     const assistantStreamKey = agentEventStreamKey(event);
     if (agentEventDeltaText(event) !== null) {
       rememberRecentMessage(streamedAssistantMessageRuns, assistantStreamKey, runId);
@@ -837,7 +872,6 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       applyApprovalMode(payload.approval_mode);
       if (Array.isArray(payload.tools)) state.toolNames = agentToolNames(payload.tools);
     }
-    if (event.type === "run.started") state.activeRunId = event.run_id || "";
     if (lifecycle.runFinished) {
       options.relay.cancelPending(event.type, runId);
       for (const [approvalId, binding] of pendingApprovals) {
@@ -1567,6 +1601,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   }
 
   async function cancel() {
+    state.modelRetry = undefined;
     if (!state.agentSessionId || !state.resourceSessionId) return;
     await client.cancel(state.agentSessionId, state.resourceSessionId, state.activeRunId);
   }

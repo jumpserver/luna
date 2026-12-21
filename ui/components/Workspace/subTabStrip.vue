@@ -78,7 +78,6 @@ function beginDrag(id: string, event: DragEvent) {
   localDraggedId.value = id;
   event.dataTransfer.effectAllowed = "move";
   event.dataTransfer.setData(editorTabMime, id);
-  event.dataTransfer.setData("text/plain", id);
   emit("dragstart", id);
 }
 

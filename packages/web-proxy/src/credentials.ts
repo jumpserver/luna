@@ -310,7 +310,9 @@ const submitElement = (submit) => {
 };`;
 
 export function buildAutofillProbeScript(selectors) {
-  return `(() => new Promise((resolve) => {
+  // Wrap in an async IIFE so Electron always receives a native Promise to await,
+  // even when the page replaces global Promise (for example zone.js in Angular).
+  return `(async () => await new Promise((resolve) => {
 ${selectorLookupScript}
 const selectors = ${JSON.stringify(selectors)};
 const visible = (element) => {

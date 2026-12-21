@@ -6,6 +6,7 @@ import type {
   ReplayPartItem,
   ReplayPlayerHandle
 } from "#online-player/types";
+import type { X11View } from "#online-player/utils/x11Timeline";
 import ReplayPlayerHost from "#online-player/components/players/ReplayPlayerHost.vue";
 import ReplayControls from "#online-player/components/ReplayControls.vue";
 import ReplayHeader from "#online-player/components/ReplayHeader.vue";
@@ -44,6 +45,7 @@ const {
 } = useReplayIndex(() => (status.value === "ready" && !props.blocked ? sessionId.value : ""));
 const {
   parts,
+  x11,
   current: currentPart,
   loading: partsLoading,
   preparing: partsPreparing,
@@ -66,6 +68,7 @@ const {
 );
 
 const playerRef = useTemplateRef("player");
+const x11View = shallowRef<X11View>("split");
 const playing = ref(false);
 const seeking = ref(false);
 const seekWaiting = ref(false);
@@ -101,6 +104,7 @@ const playerSrc = computed(() => {
   return replay.value?.src || "";
 });
 
+const separateParts = computed(() => replay.value?.type === "parts" && !x11.value);
 const headerReplay = computed(() => currentPart.value || replay.value);
 const downloadUrl = computed(() => headerReplay.value?.download_url || replay.value?.download_url || "");
 const supportedType = computed(() => ["asciicast", "guacamole", "mp4"].includes(playerType.value));
@@ -163,6 +167,7 @@ watch(queryStartMs, (value) => {
 });
 
 watch(playerSrc, () => {
+  x11View.value = "split";
   markers.value = [];
   activeMarkerOffset.value = undefined;
   playerError.value = "";
@@ -232,7 +237,7 @@ function onPlayerPosition(ms: number) {
   positionMs.value = ms;
   const pending = pendingIndexSelection.value;
   if (!pending || seeking.value || Math.abs(ms - pending.targetMs) > 250) return;
-  if (replay.value?.type === "parts" && currentPart.value?.partIndex !== pending.partIndex) return;
+  if (separateParts.value && currentPart.value?.partIndex !== pending.partIndex) return;
   activeIndexOrdinal.value = pending.ordinal;
   pendingIndexSelection.value = null;
 }
@@ -266,10 +271,10 @@ function onSelectIndexEvent(event: ReplayIndexEvent) {
   activeIndexOrdinal.value = null;
   pendingIndexSelection.value = {
     ordinal: event.ordinal,
-    targetMs: replay.value?.type === "parts" ? event.local_ms : event.replay_ms,
+    targetMs: separateParts.value ? event.local_ms : event.replay_ms,
     partIndex: event.part_index
   };
-  if (replay.value?.type !== "parts") {
+  if (!separateParts.value) {
     void seekTo(event.replay_ms);
     return;
   }
@@ -354,6 +359,8 @@ watch(
                   ref="player"
                   class="h-full w-full"
                   :type="playerType"
+                  :x11="x11"
+                  :view="x11View"
                   :src="playerSrc"
                   :speed="speed"
                   :start-at-ms="playerStartAtMs"
@@ -372,6 +379,7 @@ watch(
 
           <ReplayControls
             v-if="playerSrc"
+            v-model:view="x11View"
             :playing="playing"
             :seeking="seeking"
             :position-ms="positionMs"
@@ -384,11 +392,12 @@ watch(
             :command-date-start="replay?.type === 'parts' ? undefined : replay?.date_start"
             :database-workbench="databaseWorkbench"
             :index-events="recordingIndex?.events || []"
-            :is-parts="replay?.type === 'parts'"
+            :is-parts="separateParts"
             :active-part-index="currentPart?.partIndex"
             :active-index-ordinal="activeIndexOrdinal ?? undefined"
             :parts="parts"
-            :show-parts="replay?.type === 'parts'"
+            :show-parts="separateParts"
+            :timeline="x11?.timeline"
             :active-part-src="currentPart?.src"
             :active-command-offset="activeCommandOffset ?? undefined"
             :show-command-rail="showRail"

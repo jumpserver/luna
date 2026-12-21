@@ -6,12 +6,7 @@ const networkDeviceIcons: Record<string, string> = {
   huawei: "/icons/huawei.png"
 };
 
-const iconMap: Record<string, string> = {
-  windows: "/icons/windows.svg",
-  linux: "/icons/linux.svg",
-  macos: "/icons/macos.svg",
-  unix: "/icons/linux.svg",
-  other: "/icons/linux.svg",
+const databaseIcons: Record<string, string> = {
   mysql: "/icons/mysql.svg",
   mariadb: "/icons/mariadb.svg",
   oracle: "/icons/oracle.svg",
@@ -21,7 +16,16 @@ const iconMap: Record<string, string> = {
   mongodb: "/icons/mongodb.svg",
   dameng: "/icons/dameng.png",
   db2: "/icons/db2.png",
-  clickhouse: "/icons/clickhouse.svg",
+  clickhouse: "/icons/clickhouse.svg"
+};
+
+const iconMap: Record<string, string> = {
+  windows: "/icons/windows.svg",
+  linux: "/icons/linux.svg",
+  macos: "/icons/macos.svg",
+  unix: "/icons/linux.svg",
+  other: "/icons/linux.svg",
+  ...databaseIcons,
   windows_ad: "/icons/windows.svg",
   gateway: "/icons/gateway.svg",
   website: "/icons/website.svg",
@@ -33,6 +37,14 @@ const iconMap: Record<string, string> = {
 };
 
 const withAppBase = (src: string, baseURL: string) => (src ? withBase(src, baseURL) : "");
+
+export function resolveDatabaseIconSrc(dialect?: string, baseURL = "/") {
+  const key = dialect?.trim().toLowerCase() ?? "";
+  if (key === "oceanbase" || key === "oceanbase-mysql" || key === "oceanbase-oracle") {
+    return withAppBase("/icons/oceanbase.svg", baseURL);
+  }
+  return Object.hasOwn(databaseIcons, key) ? withAppBase(databaseIcons[key]!, baseURL) : "";
+}
 
 function networkDeviceIcon(type?: string) {
   const key = String(type || "")

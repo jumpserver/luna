@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { VideoPlayerItem } from "~/composables/useVideoPlayerParser";
+import OfflineX11Player from "#online-player/components/players/OfflineX11Player.vue";
 import { useArchivedPlayerMedia } from "~/composables/useArchivedPlayerMedia";
 import { releaseBrowserVideoPlayerItems } from "~/composables/useVideoPlayerParser";
 import { useVideoPlayerTour, videoPlayerTourDemo, videoPlayerTourFilled } from "~/composables/useVideoPlayerTour";
@@ -62,6 +63,15 @@ const {
   loading: archiveLoading,
   error: archiveError
 } = useArchivedPlayerMedia(currentItem);
+const {
+  source: videoSource,
+  loading: videoLoading,
+  error: videoError
+} = useArchivedPlayerMedia(computed(() => currentItem.value?.x11?.video ?? null));
+
+watch(videoError, (message) => {
+  if (message) addErrorToast({ title: t("VideoPlayer.ImportFailed"), description: message });
+});
 
 function metaName(value: unknown) {
   if (typeof value === "string") {
@@ -434,14 +444,23 @@ onBeforeUnmount(() => {
         </div>
         <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-black">
           <div
-            v-if="archiveLoading || archiveError"
+            v-if="archiveLoading || videoLoading || archiveError"
             class="flex flex-1 items-center justify-center text-sm text-white/80"
           >
             {{ archiveError || $t("VideoPlayer.Parsing") }}
           </div>
+          <OfflineX11Player
+            v-else-if="currentItem?.x11 && videoSource"
+            :key="currentItem.id"
+            class="h-full w-full min-h-0"
+            :src="playerSource"
+            :cast-data="playerCastData"
+            :video-src="videoSource"
+            :timeline="currentItem.x11.timeline"
+          />
           <component
             :is="playerComponent"
-            v-if="playerComponent && currentItem && !archiveLoading && !archiveError"
+            v-else-if="playerComponent && currentItem"
             :key="currentItem.id"
             class="h-full w-full min-h-0"
             :source="playerSource"

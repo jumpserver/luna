@@ -7,6 +7,7 @@ import {
   buildJSONEnvelope,
   buildTerminalInput,
   ENVELOPE_TERMINAL_COMMAND,
+  ENVELOPE_TERMINAL_X11,
   parseEnvelope,
   parseJSONPayload,
   parseTerminalPayload
@@ -30,6 +31,7 @@ import {
 } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useKokoTerminalInput } from "#koko/composables/terminal/useTerminalInput";
 import { useKokoTerminalMessageHandler } from "#koko/composables/terminal/useTerminalMessageHandler";
+import { createX11Channel } from "#koko/composables/terminal/x11Channel";
 import { useKokoZmodemTransfer } from "#koko/composables/terminal/useZmodemTransfer";
 import { saveZmodemPacketsToDisk, sendZmodemFiles } from "#koko/composables/terminal/zmodemBrowser";
 import { installAgentSessionHarness } from "#koko/tests/agent/sessionHarness";
@@ -656,6 +658,43 @@ it("encodes and decodes terminal envelopes", () => {
   const inputEnvelope = parseEnvelope(buildTerminalInput(7, "whoami"));
   expect(parseTerminalPayload(inputEnvelope.payload)).toMatchObject({ terminalId: 7 });
   expect(new TextDecoder().decode(parseTerminalPayload(inputEnvelope.payload).data)).toBe("whoami");
+});
+
+it("routes the X11 handshake to its terminal without writing binary data to xterm", async () => {
+  const send = vi.fn();
+  const closed = vi.fn();
+  const channel = createX11Channel({ readyState: WebSocket.OPEN, send } as unknown as WebSocket, 7, closed);
+  const onTerminalOutput = vi.fn();
+  const handler = useKokoTerminalMessageHandler(
+    {},
+    {
+      onTerminalOutput,
+      onX11: (id, data) => {
+        expect(id).toBe(7);
+        channel.receive(data);
+      }
+    }
+  );
+  const greeting = buildTerminalInput(7, "RFB 003.008\n", ENVELOPE_TERMINAL_X11);
+  handler.handleEnvelopeMessage(greeting);
+  const target = document.body.appendChild(document.createElement("div"));
+  const otherPane = document.body.appendChild(document.createElement("input"));
+  try {
+    otherPane.focus();
+    await channel.attach(target);
+    expect(document.activeElement).toBe(otherPane);
+    expect(onTerminalOutput).not.toHaveBeenCalled();
+    expect(send).toHaveBeenCalledExactlyOnceWith(greeting);
+    channel.focus();
+    expect(document.activeElement).toBe(target.querySelector("canvas"));
+    channel.receive(new Uint8Array([1, 127])); // Unsupported RFB security type.
+    expect(closed).toHaveBeenCalledOnce();
+    expect(send).toHaveBeenLastCalledWith(buildTerminalInput(7, "", ENVELOPE_TERMINAL_X11));
+  } finally {
+    channel.close();
+    target.remove();
+    otherPane.remove();
+  }
 });
 
 it("subscribes to Linux metrics and keeps bounded per-pane history", () => {

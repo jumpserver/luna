@@ -23,6 +23,8 @@ const host = useKokoHostAdapter();
 const sessionContext = inject(connectorSessionKey, null);
 const { onMittEvent } = useKokoTerminalEvents();
 const {
+  x11,
+  focusTerminal,
   commandSuggestions,
   connectionError,
   containerRef,
@@ -70,6 +72,21 @@ const suggestionMenu = computed<DropdownMenuItem[]>(() => [
 ]);
 const tabId = computed(() => unref(sessionContext)?.tabId || "");
 const suggestionListRef = shallowRef<HTMLElement | null>(null);
+const x11Screen = useTemplateRef<HTMLElement>("x11Screen");
+const minimized = shallowRef(false);
+
+watchPostEffect((cleanup) => {
+  if (!x11Screen.value || !x11.value) return;
+  minimized.value = false;
+  cleanup(x11.value.close);
+  void x11.value.attach(x11Screen.value, containerRef.value);
+});
+
+function toggleX11() {
+  minimized.value = !minimized.value;
+  if (minimized.value) focusTerminal();
+  else nextTick(() => x11.value?.focus());
+}
 
 watch(commandSuggestions.selectedIndex, (index) => {
   nextTick(() => {
@@ -335,6 +352,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
       class="h-full w-full min-h-0"
       :class="{ 'overflow-x-auto': unref(sessionContext)?.wsQuery?.type === 'monitor' }"
       :data-command-suggestions="commandSuggestions.open.value || commandSuggestions.ghost.value ? 'open' : undefined"
+      @focusin="!minimized && x11?.focus()"
     />
     <div
       v-if="ghostRows.length && commandSuggestions.ghost.value"
@@ -457,6 +475,21 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         :style="{ left: `${contextMenuPosition.x}px`, top: `${contextMenuPosition.y}px` }"
       />
     </UDropdownMenu>
+    <div v-if="x11" class="absolute z-50 flex flex-col" :class="minimized ? 'right-2 top-2' : 'inset-0 bg-default'">
+      <UButton
+        class="self-end"
+        color="neutral"
+        variant="soft"
+        size="sm"
+        icon="i-lucide-monitor"
+        :label="t('koko.terminal.X11Display')"
+        :trailing-icon="minimized ? 'i-lucide-maximize-2' : 'i-lucide-minimize-2'"
+        :aria-expanded="!minimized"
+        :title="minimized ? t('ToolTips.Maximize') : t('ToolTips.Minimize')"
+        @click="toggleX11"
+      />
+      <div v-show="!minimized" ref="x11Screen" class="min-h-0 flex-1 overflow-hidden" />
+    </div>
     <div
       v-if="connectionError"
       class="absolute inset-0 grid place-items-center bg-default px-6 text-center text-sm text-muted"

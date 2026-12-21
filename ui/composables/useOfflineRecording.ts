@@ -8,6 +8,7 @@ export interface OfflineRecordingEntry {
   byte_length: number;
   part_index?: number;
   part_total?: number;
+  track?: string;
   start_ms?: number;
   end_ms?: number;
   duration_ms?: number;

@@ -1,6 +1,6 @@
 import type { AssetItem } from "~/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs } from "./useWorkspaceTabs";
+import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs, workspaceCloseSummary } from "./useWorkspaceTabs";
 
 vi.mock("~/composables/useRecentConnections", () => ({
   useRecentConnections: () => ({ recordRecentConnection: vi.fn() })
@@ -143,6 +143,48 @@ describe("workspace tab groups", () => {
     expect(workspace.tabGroups.value).toEqual([group]);
     await workspace.closeAllSessions({ force: true });
     expect(workspace.tabGroups.value).toEqual([]);
+  });
+
+  it.each([
+    { scenario: "keeps both tabs when the first draft changes during the second rollback", change: "draft" },
+    { scenario: "keeps both tabs when the first tab runs another query during the second rollback", change: "execution" },
+    { scenario: "closes both tabs after the expected rollback", change: "none" }
+  ])("$scenario", async ({ change }) => {
+    const first = open("a");
+    const second = open("b");
+    let draft = "reviewed SQL";
+    let execution = "first";
+    let revision = 3;
+    let expectedRevision = revision;
+    let finishRollback!: () => void;
+    const rollback = new Promise<void>((resolve) => { finishRollback = resolve; });
+    const finalize = vi.fn(async () => {
+      await rollback;
+      revision = 4;
+      expectedRevision = revision;
+      return true;
+    });
+
+    registerWorkspaceSessionCloseGuard(first.panes[0]!.id, () => false, async () => ({
+      messages: ["Discard draft"],
+      current: () => draft === "reviewed SQL" && execution === "first"
+    }));
+    registerWorkspaceSessionCloseGuard(second.panes[0]!.id, () => false, async () => ({
+      messages: ["Rollback"],
+      current: () => revision === expectedRevision,
+      finalize
+    }));
+
+    const closing = workspace.closeAllSessions();
+    await vi.waitFor(() => expect(workspaceCloseSummary.value?.items).toHaveLength(2));
+    workspaceCloseSummary.value!.finish(true);
+    await vi.waitFor(() => expect(finalize).toHaveBeenCalledOnce());
+    if (change === "draft") draft = "new SQL";
+    if (change === "execution") execution = "next";
+    finishRollback();
+    expect(await closing).toBe(change === "none");
+    expect(revision).toBe(4);
+    expect(order()).toEqual(change === "none" ? [] : ["a", "b"]);
   });
 
   it("removes empty groups after a split-pane merge and preserves the destination group", () => {

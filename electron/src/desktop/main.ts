@@ -77,7 +77,7 @@ import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
 import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import { resolveExecutablePath } from "./executable-path";
 import { chenExportTarget, saveChenDownload } from "./chen-export";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { LocalCodexService } from "../codex/service";
 import { CodexInstallation } from "../codex/installation";
 import { isLocalAiSettingsCommand, LocalAiError, withLocalAiErrors } from "../../../ui/shared/codex/errorProtocol";
@@ -1951,9 +1951,21 @@ async function handleInvoke(event, request) {
   if (command === "list_system_fonts") return listSystemFonts();
   if (command === "cancel_transcode") return replayTranscoder.cancelCurrent(labelForWindow(win));
   if (command === "transcode_replays") {
+    const tarPaths = (args.tarPaths || []).map((candidate) => normalizePath(candidate));
+    let outputDir: string;
+    try {
+      outputDir = normalizePath(args.outputDir);
+      // Windows ACLs can deny file creation even when access(W_OK) succeeds.
+      const probe = path.join(outputDir, `.jumpserver-${randomUUID()}.tmp`);
+      await writeFile(probe, "", { flag: "wx" });
+      await rm(probe);
+    } catch (error) {
+      electronLog.warn("Transcode output directory unavailable", error);
+      return { error: "outputDirUnavailable" };
+    }
     const request = {
-      tarPaths: (args.tarPaths || []).map((candidate) => normalizePath(candidate)),
-      outputDir: normalizePath(args.outputDir),
+      tarPaths,
+      outputDir,
       filenameStyle: args.filenameStyle,
       outputResolution: args.outputResolution,
       transcodePower: args.transcodePower

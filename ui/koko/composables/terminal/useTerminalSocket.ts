@@ -55,11 +55,13 @@ import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
 import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { watchTerminalRenderer } from "#koko/utils/terminalRenderer";
 import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme } from "#koko/utils/terminalTheme";
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
+import { createX11Channel } from "./x11Channel";
 import {
   createKokoStartupOutputCapture,
   describeTerminalClose,
@@ -78,6 +80,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
   let stopRendererWatch: (() => void) | undefined;
+  let stopHighlights: (() => void) | undefined;
   const toast = useToast();
   const zmodem = useKokoZmodem();
   const transport = useKokoTerminalTransport();
@@ -113,6 +116,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const connectionError = ref("");
   const sentryRef = ref<KokoZmodemSentry | null>(null);
   const socketRef = transport.socket;
+  const x11 = shallowRef<ReturnType<typeof createX11Channel> | null>(null);
   const featureSetting = ref<Partial<SettingConfig>>({});
   const warningInterval = ref<ReturnType<typeof setInterval> | null>(null);
   const searchAddon = shallowRef<SearchAddon | null>(null);
@@ -133,14 +137,13 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const hostAdapter = useKokoHostAdapter();
   const defaultTerminalCfg = getDefaultTerminalConfig();
   const terminalSettingsStore = useKokoTerminalSettingsStore();
-  const { rightClickQuickPaste } = useSettingManager();
-  watch(
-    rightClickQuickPaste,
-    (enabled) => {
-      terminalSettingsStore.setDefaultTerminalConfig("quickPaste", enabled ? "1" : "0");
-    },
-    { immediate: true }
-  );
+  const { rightClickQuickPaste, backspaceAsCtrlH } = useSettingManager();
+  const sessionBackspace = ref<boolean>();
+  const inputConfig = computed(() => ({
+    quickPaste: rightClickQuickPaste.value ? "1" : "0",
+    backspaceAsCtrlH: (sessionBackspace.value ?? backspaceAsCtrlH.value) ? "1" : "0",
+    ctrlCAsCtrlZ: terminalSettingsStore.getConfig.ctrlCAsCtrlZ
+  }));
   const sessionCtxRef = inject(connectorSessionKey, null);
   const clearPermissionWarning = () => {
     if (warningInterval.value !== null) clearInterval(warningInterval.value);
@@ -148,7 +151,6 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     toast.remove(`koko-permission-${sessionId.value || unref(sessionCtxRef)?.tabId || terminalId.value}`);
   };
   const queryTerminalThemeName = computed(() => unref(sessionCtxRef)?.terminalThemeName || "");
-  // 未显式指定主题名（workspace 内嵌场景）时跟随应用主题；独立 /koko/connect 路由带主题名则维持原逻辑
   const followAppTheme = computed(() => !!unref(sessionCtxRef) && !queryTerminalThemeName.value);
   let themeObserver: MutationObserver | null = null;
   let fitAddon: FitAddon | null = null;
@@ -206,6 +208,8 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   }, 200);
 
   const terminalInputLocked = (data = "") => {
+    // The socket can be open before Koko assigns this pane a terminal ID.
+    if (!terminalId.value) return true;
     if (unref(sessionCtxRef)?.wsQuery?.type === "monitor") return true;
     const paneId = unref(sessionCtxRef)?.tabId || "";
     return data !== "\x03" && Boolean(paneId && isKokoTerminalAiInputLocked(paneId));
@@ -222,11 +226,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       return false;
     lastSendTime.value = new Date();
     socket.send(
-      formatMessage(
-        terminalId.value,
-        FORMATTER_MESSAGE_TYPE.TERMINAL_DATA,
-        preprocessInput(data, terminalSettingsStore.getConfig)
-      )
+      formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, preprocessInput(data, inputConfig.value))
     );
     sendToHost(HOST_MESSAGE_TYPE.INPUT_ACTIVE, "");
     return true;
@@ -267,7 +267,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     isZmodemActive: zmodem.isActiveSession,
     abortZmodem: zmodem.abortActiveSession,
     onContextMenu: openContextMenu,
-    getTerminalConfig: () => terminalSettingsStore.getConfig,
+    getTerminalConfig: () => inputConfig.value,
     onResize: debouncedResize,
     inputLocked: terminalInputLocked,
     sendHostEvent,
@@ -319,7 +319,11 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     hostBridge,
     sendHostEvent,
     emitTerminalConnect,
-    emitTerminalSession,
+    emitTerminalSession(info) {
+      // The connection dialog can override Backspace for this pane only.
+      sessionBackspace.value = info.backspaceAsCtrlH;
+      emitTerminalSession(info);
+    },
     setClipboardAccess,
     showInfoOnce,
     onServerClose: (reason) => {
@@ -392,6 +396,16 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     }
   };
   const messageHandler = useKokoTerminalMessageHandler(terminalMessageHandlers, {
+    onX11: (id, data) => {
+      const socket = socketRef.value;
+      if (id !== Number(terminalId.value) || !socket || !isSocketOpen(socket)) return;
+      if (!data.length) {
+        x11.value = null;
+        return;
+      }
+      x11.value ??= createX11Channel(socket, id, () => (x11.value = null));
+      x11.value.receive(data);
+    },
     onTerminalOutput: (messageTerminalId, data) => {
       if (messageTerminalId === Number(terminalId.value)) {
         startupOutput.append(data);
@@ -427,6 +441,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     };
 
     const handleSocketClose = (event: CloseEvent) => {
+      x11.value = null;
       clearPermissionWarning();
       heartbeat.stop();
       if (paneId) unregisterKokoBroadcastEndpoint(paneId);
@@ -494,7 +509,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       rightClickSelectsWord: true,
       scrollback: 5000,
       scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(defaultTerminalCfg.themeName),
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
       minimumContrastRatio: 4.5,
       allowProposedApi: true,
       customGlyphs: true
@@ -554,6 +569,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       if (terminalRef.value) {
         syncXtermBackground(terminalRef.value);
         stopRendererWatch = watchTerminalRenderer(terminalRef.value, isMobile, fitToContainer);
+        stopHighlights = watchTerminalHighlights(terminalRef.value, () => hostAdapter.terminalHighlightRules?.() ?? []);
       }
     });
   });
@@ -580,6 +596,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     transport.close();
     sentryRef.value = null;
     stopRendererWatch?.();
+    stopHighlights?.();
     try {
       terminalRef.value?.dispose();
     } catch (error) {
@@ -592,6 +609,8 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   });
 
   return {
+    x11,
+    focusTerminal: () => terminalRef.value?.focus(),
     searchAddon,
     commandSuggestions,
     connectionError,
@@ -599,7 +618,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     contextMenuPosition,
     contextMenuVisible,
     canUseClipboard,
-    quickPasteEnabled: computed(() => terminalSettingsStore.getConfig.quickPaste === "1"),
+    quickPasteEnabled: rightClickQuickPaste,
     validateClipboardText,
     copySelection: input.copySelection,
     pasteClipboard: input.pasteClipboard,

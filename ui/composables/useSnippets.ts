@@ -5,7 +5,7 @@ import { useKokoTerminalBroadcast } from "#koko/composables/terminal/useTerminal
 import TerminalSnippetVariablesModal from "~/components/Modal/terminalSnippetVariables.vue";
 import {
   createCommandSnippet,
-  deleteSqlSnippet as deleteCommandSnippet,
+  deleteCommandSnippet,
   getCommandSnippetVariableForm,
   updateCommandSnippet
 } from "~/composables/useApiRequest";

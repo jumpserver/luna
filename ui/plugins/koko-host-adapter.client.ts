@@ -58,6 +58,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     terminalCompletionSources,
     terminalCompletionMode,
     terminalCommandSuggestionsEnabled,
+    terminalHighlightRules,
     terminalThemePreset
   } = useSettingManager();
   const { snippets: commandSnippets, load: loadCommandSnippets } = useSnippets();
@@ -215,6 +216,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       snippets: terminalCommandSnippets,
       subscribeHistory: subscribeTerminalCommandHistory
     },
+    terminalHighlightRules: () => terminalHighlightRules.value,
     sftp: {
       organizationSelector: HeaderOrganizationSelector,
       assetTree: SideBarAssetTree,

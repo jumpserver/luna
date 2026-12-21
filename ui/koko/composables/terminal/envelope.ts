@@ -5,6 +5,7 @@ export const ENVELOPE_TERMINAL_COMMAND = 0x03;
 export const ENVELOPE_ERROR = 0x04;
 export const ENVELOPE_TERMINAL_CREATE = 0x06;
 export const ENVELOPE_TERMINAL_CLOSE = 0x07;
+export const ENVELOPE_TERMINAL_X11 = 0x08;
 
 const HEADER_SIZE = 6;
 const MAX_PAYLOAD_SIZE = 10 * 1024 * 1024;
@@ -60,7 +61,11 @@ export function parseJSONPayload<T>(payload: Uint8Array): T {
   return JSON.parse(decoder.decode(payload)) as T;
 }
 
-export function buildTerminalInput(terminalId: string | number, value: string | Uint8Array) {
+export function buildTerminalInput(
+  terminalId: string | number,
+  value: string | Uint8Array,
+  type = ENVELOPE_TERMINAL_INPUT
+) {
   const normalizedTerminalId = Number(terminalId);
   if (!Number.isInteger(normalizedTerminalId) || normalizedTerminalId <= 0) {
     throw new Error("A valid terminalId is required");
@@ -70,7 +75,7 @@ export function buildTerminalInput(terminalId: string | number, value: string | 
   const payload = new Uint8Array(4 + data.byteLength);
   new DataView(payload.buffer).setUint32(0, normalizedTerminalId, false);
   payload.set(data, 4);
-  return buildEnvelope(ENVELOPE_TERMINAL_INPUT, payload);
+  return buildEnvelope(type, payload);
 }
 
 export function parseTerminalPayload(payload: Uint8Array) {

@@ -227,7 +227,7 @@ function createHarness(analyzeImpl: (...args: any[]) => Promise<any>) {
   };
 }
 
-describe("MonacoSqlEditor currentStatement analysis retry", () => {
+describe("currentStatement analysis retry in MonacoSqlEditor", () => {
   afterEach(() => {
     vi.useRealTimers();
   });

@@ -550,7 +550,8 @@ export function createWebProxyManager({
     let ready = false;
     try {
       traceAutofill(managed, "probe form");
-      ready = await managed.view.webContents.executeJavaScript(buildAutofillProbeScript(session.selectors), true);
+      ready =
+        (await managed.view.webContents.executeJavaScript(buildAutofillProbeScript(session.selectors), true)) === true;
     } catch {
       return;
     }
@@ -608,7 +609,7 @@ export function createWebProxyManager({
       });
       if (!isCurrent()) return;
       traceAutofill(managed, "autofill returned");
-      if (!filled) throw new WebProxyError("WebProxy.LoginElementsChanged");
+      if (filled !== true) throw new WebProxyError("WebProxy.LoginElementsChanged");
       if (!session.selectors.submit) {
         finishWebProxyAutofill(managed, "filled", "WebProxy.CredentialsFilledManualSubmit");
         return;

@@ -43,6 +43,7 @@ watch(
 );
 
 function requestDelete(snippet: ChenSqlSnippet) {
+  if (!snippet.isOwner) return;
   deleteCandidate.value = snippet;
   deleteDialogOpen.value = true;
 }
@@ -52,7 +53,7 @@ function cancelDelete() {
 }
 
 function confirmDelete() {
-  if (!deleteCandidate.value || props.deletingId || props.loading) return;
+  if (!deleteCandidate.value?.isOwner || props.deletingId || props.loading) return;
   emit("delete", deleteCandidate.value);
   deleteDialogOpen.value = false;
   deleteCandidate.value = null;
@@ -78,6 +79,9 @@ function confirmDelete() {
       </div>
 
       <div v-else>
+        <p v-if="snippets.some((item) => item.isLegacy)" class="mb-3 text-sm text-muted">
+          {{ t("Chen.SqlSnippetLegacyHint") }}
+        </p>
         <div class="max-h-[60vh] overflow-auto rounded-md border border-default">
           <table class="w-full table-fixed text-left text-sm">
             <thead class="sticky top-0 bg-elevated text-muted">
@@ -89,11 +93,14 @@ function confirmDelete() {
             </thead>
             <tbody class="divide-y divide-default">
               <tr v-for="snippet in snippets" :key="snippet.id" class="hover:bg-elevated/60">
-                <td class="truncate px-3 py-2" :title="snippet.name">
-                  {{ snippet.name }}
+                <td class="px-3 py-2">
+                  <div class="truncate" :title="snippet.name">{{ snippet.name }}</div>
+                  <UBadge v-if="snippet.isLegacy" size="xs" color="neutral" variant="subtle">
+                    {{ t("Chen.SqlSnippetLegacy") }}
+                  </UBadge>
                 </td>
-                <td class="truncate px-3 py-2 font-mono text-xs text-muted" :title="snippet.args">
-                  {{ snippet.args }}
+                <td class="truncate px-3 py-2 font-mono text-xs text-muted" :title="snippet.content">
+                  {{ snippet.content }}
                 </td>
                 <td class="px-3 py-2">
                   <div class="flex justify-end gap-1">
@@ -107,7 +114,7 @@ function confirmDelete() {
                         @click="emit('insert', snippet)"
                       />
                     </UTooltip>
-                    <UTooltip :text="t('Chen.Delete')">
+                    <UTooltip v-if="snippet.isOwner" :text="t('Chen.Delete')">
                       <UButton
                         size="xs"
                         color="error"
@@ -143,6 +150,7 @@ function confirmDelete() {
 
   <ChenWorkspaceModal v-model:open="deleteDialogOpen" :title="t('Chen.DeleteSql')">
     <template #body>
+      <p v-if="deleteCandidate?.isLegacy" class="mb-2 text-sm text-warning">{{ t("Chen.SqlSnippetLegacy") }}</p>
       <p class="text-sm text-muted">{{ t("Chen.DeleteNamedSql", { name: deleteCandidate?.name }) }}</p>
     </template>
 

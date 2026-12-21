@@ -4,10 +4,12 @@ import type { ReplayMarker, ReplayPlayerHandle } from "#online-player/types";
 
 import { create as createAsciinemaPlayer } from "asciinema-player";
 import { useI18n } from "vue-i18n";
-import { fetchRecordingBuffer } from "#online-player/utils/recordingSource";
+import { fetchRecordingBuffer, fetchRecordingText } from "#online-player/utils/recordingSource";
 
 const props = defineProps<{
   src: string;
+  castData?: string;
+  extendToMs?: number;
   speed: number;
   startAtMs: number;
 }>();
@@ -107,8 +109,16 @@ const destroy = () => {
   player = null;
 };
 
+async function recordingData(signal: AbortSignal) {
+  if (!props.extendToMs && !props.castData) return fetchRecordingBuffer(props.src, signal);
+  const cast = props.castData || (await fetchRecordingText(props.src, signal));
+  // KoKo v2 casts end at the last terminal output. Hold that frame for a
+  // longer X11 capture using an empty, playback-only output event.
+  return props.extendToMs ? `${cast.trimEnd()}\n[${props.extendToMs / 1000},"o",""]\n` : cast;
+}
+
 const mount = async () => {
-  if (!hostRef.value || !props.src || mounting || player) return;
+  if (!hostRef.value || (!props.src && !props.castData) || mounting || player) return;
   if (hostRef.value.clientWidth === 0 || hostRef.value.clientHeight === 0) return;
   mounting = true;
   destroy();
@@ -120,7 +130,7 @@ const mount = async () => {
     hostRef.value.innerHTML = "";
     player = createAsciinemaPlayer(
       {
-        data: () => fetchRecordingBuffer(props.src, controller.signal),
+        data: () => recordingData(controller.signal),
         parser: "asciicast"
       },
       hostRef.value,
@@ -148,10 +158,13 @@ const mount = async () => {
       emit("ready");
       startTimer();
     });
-    player.addEventListener("pause", () => {
-      emit("playing", false);
+    const stopped = () => {
       clearTimer();
-    });
+      emit("playing", false);
+      void tick();
+    };
+    player.addEventListener("ended", stopped);
+    player.addEventListener("pause", stopped);
     void player.play?.();
     startTimer();
     await tick();
