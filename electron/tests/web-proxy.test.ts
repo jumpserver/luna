@@ -721,7 +721,7 @@ test("page and recorder diagnostics cannot supply public messages or file paths"
 
 test("closing a recorded tab leaves finalization in the background and preserves other sessions", async (t) => {
   const main = await readFile(new URL("../../packages/web-proxy/src/manager.ts", import.meta.url), "utf8");
-  const source = main.slice(main.indexOf("async function closeWebProxyView("), main.indexOf("async function invoke("));
+  const source = main.slice(main.indexOf("function detachWebProxyView("), main.indexOf("async function invoke("));
   for (const failed of [false, true]) {
     await t.test(failed ? "failed finalization" : "successful finalization", async () => {
       const finished = deferred<void>();
@@ -732,7 +732,7 @@ test("closing a recorded tab leaves finalization in the background and preserves
         label: "web-proxy-closing",
         webContents: contents,
         view: { setVisible() {} },
-        host: { contentView: { removeChildView: mock.fn() } },
+        host: { isDestroyed: () => false, contentView: { removeChildView: mock.fn() } },
         recording,
         proxyUrl: "http://localhost:5001",
         proxySessionId: "closing-session",
