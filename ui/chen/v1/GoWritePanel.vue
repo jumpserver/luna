@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
+import type { EditCell } from "./dataEditing";
 import type { ChenGoApi, GoCopySelection, GoEditColumn, GoEditPlan, GoSession } from "./api";
 import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenDataViewField } from "~/chen/types";
@@ -20,7 +21,8 @@ import {
   GO_EDIT_LIMIT,
   GO_EDIT_MAX_BYTES,
   stageDeleteRows,
-  stageEditCell
+  stageEditCell,
+  stageEditCells
 } from "./dataEditing";
 import GoResultGrid from "./GoResultGrid.client.vue";
 import { newChenRequestId } from "./requestId";
@@ -34,9 +36,11 @@ const emit = defineEmits<{
   loadMore: [automatic: boolean];
 }>();
 const { t } = useI18n();
+const toast = useToast();
 const error = ref("");
 const selected = ref<number[]>([]);
 const grid = ref<{
+  focusInsert: (row: number) => void;
   stopEditing: (cancel?: boolean) => void;
   snapshotView: () => NonNullable<QueryWorkspaceTab["gridView"]>;
 } | null>(null);
@@ -131,6 +135,20 @@ const rowActions = computed<DropdownMenuItem[]>(() =>
 function stageCell(row: number, column: number, value: string | null) {
   if (!canChange.value) return;
   if (!stageEditCell(draft.value, props.query.rows!, row, column, value)) error.value = t("Chen.GoWriteLimit");
+}
+function stageFill(cells: EditCell[], skipped: number, fromClipboard: boolean) {
+  if (!canChange.value || !props.query.rows || (fromClipboard && !props.session.permissions.can_paste)) return;
+  if (cells.length) {
+    const result = stageEditCells(draft.value, props.query.rows, cells);
+    if (result !== true) {
+      error.value = t(result === "size" ? "Chen.GoWritePayloadLimit" : "Chen.GoWriteLimit");
+      return;
+    }
+    error.value = "";
+  }
+  if (skipped) toast.add({ title: t("Chen.GoFillSkipped", { changed: cells.length, skipped }), color: "warning" });
+  if (fromClipboard && cells.some((cell) => cell.row >= props.query.rows!.rows.length))
+    toast.add({ title: t("Chen.GoPasteReview"), color: "warning" });
 }
 let controller: AbortController | undefined;
 async function loadMetadata() {
@@ -250,6 +268,7 @@ async function copySQL(operation: "insert" | "update", selection: GoCopySelectio
 
 function addRow() {
   if (!canInsert.value || count.value >= GO_EDIT_LIMIT) return;
+  grid.value?.focusInsert(rows.value.rows.length);
   draft.value.inserts.push({ id: newChenRequestId(), values: {} });
   draft.value.plan = null;
 }
@@ -450,6 +469,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       @loading-settings="emit('loadingSettings', $event)"
       @load-more="emit('loadMore', true)"
       @selection="selected = $event"
+      @fill="stageFill"
       @edit="editCell"
       @change="stageCell"
     >
