@@ -162,7 +162,11 @@ function parseHeader(header: Uint8Array) {
   return { name, size: tarNumber(header.subarray(124, 136)), type: String.fromCharCode(header[156]!) };
 }
 
-interface Pax { path?: string; size?: string; sparse?: string }
+interface Pax {
+  path?: string;
+  size?: string;
+  sparse?: string;
+}
 function parsePax(bytes: Uint8Array): Pax {
   const fields: Pax = {};
   for (let offset = 0; offset < bytes.length;) {

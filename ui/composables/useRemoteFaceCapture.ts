@@ -90,7 +90,8 @@ export function useRemoteFaceCapture(options: UseRemoteFaceCaptureOptions) {
       try {
         if (window.parent.location.origin !== window.location.origin) throw new Error("cross-origin parent");
         const site = new URL(embeddedSite);
-        if (!["http:", "https:"].includes(site.protocol) || site.username || site.password) throw new Error("invalid site URL");
+        if (!["http:", "https:"].includes(site.protocol) || site.username || site.password)
+          throw new Error("invalid site URL");
         return { siteUrl: site.href, rendererPath: site.pathname };
       } catch {
         throw new Error("Face capture site is unavailable");

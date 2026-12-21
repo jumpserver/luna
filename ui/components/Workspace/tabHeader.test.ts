@@ -137,7 +137,9 @@ it.skipIf(typeof document === "undefined").each([false, true])(
         await Vue.nextTick();
         const buttons = [...host.querySelectorAll<HTMLElement>("[data-tab-id]")];
         expect(buttons.filter((button) => button.style.display !== "none")).toHaveLength(standalone ? 3 : 1);
-        expect(Number.parseFloat(expandedWidth) - Number.parseFloat(getComputedStyle(capsule).width)).toBe(standalone ? 0 : 360);
+        expect(Number.parseFloat(expandedWidth) - Number.parseFloat(getComputedStyle(capsule).width)).toBe(
+          standalone ? 0 : 360
+        );
         expect(host.querySelector("[data-group-active='true']") !== null).toBe(!standalone);
         if (label) label.click();
         else group.collapsed = false;

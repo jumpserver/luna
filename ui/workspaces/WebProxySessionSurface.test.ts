@@ -63,7 +63,11 @@ function setupSurface(safeMode = false, observe = false, dom?: Document) {
       webProxyIpcErrorCode,
       webProxyMessages,
       useI18n: () =>
-        createI18n<Record<string, never>, "en" | "fr" | "zh", false>({ legacy: false, locale: "zh", messages: webProxyMessages }).global,
+        createI18n<Record<string, never>, "en" | "fr" | "zh", false>({
+          legacy: false,
+          locale: "zh",
+          messages: webProxyMessages
+        }).global,
       ref,
       computed,
       toRaw,

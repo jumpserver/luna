@@ -34,9 +34,9 @@ it("retains cookie authentication and explicit providers in the browser", async 
 it("mints web workspace tickets from the connector endpoint", async () => {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ticket: "web-ticket" })));
   vi.stubGlobal("fetch", fetchMock);
-  await expect(
-    workspaceKokoTicketProvider({ baseUrl: "https://endpoint.example", tokenId: "token" })
-  ).resolves.toEqual({ ticket: "web-ticket" });
+  await expect(workspaceKokoTicketProvider({ baseUrl: "https://endpoint.example", tokenId: "token" })).resolves.toEqual(
+    { ticket: "web-ticket" }
+  );
   const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
   expect(url).toBe("https://endpoint.example/koko/api/connect-ticket/");
   expect(init).toMatchObject({ method: "POST", credentials: "include", body: JSON.stringify({ token_id: "token" }) });

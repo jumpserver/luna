@@ -204,7 +204,6 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 };
 
-
 async function openAssetWorkspace(ready: () => void) {
   await closeSettings();
   if (activeWorkspaceMode.value !== "assets") await navigateTo("/");

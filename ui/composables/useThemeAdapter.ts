@@ -2,7 +2,10 @@ import type { DesktopEvent, DesktopTheme } from "~/shared/desktop/bridge";
 import { nextTick } from "vue";
 import { desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 
-export interface ThemeRevealOrigin { x: number; y: number }
+export interface ThemeRevealOrigin {
+  x: number;
+  y: number;
+}
 
 const THEME_REVEAL_MS = 480;
 const THEME_REVEAL_STYLE_ID = "theme-reveal-clip";

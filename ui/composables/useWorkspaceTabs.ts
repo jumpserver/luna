@@ -837,15 +837,11 @@ export const useWorkspaceTabs = () => {
       });
       if (!accepted) return false;
     }
-    const current = () => (
+    const current = () =>
       targets.every((tab) => tabs.value.includes(tab)) &&
       targets.reduce((count, tab) => count + tab.panes.length, 0) === panes.length &&
-      panes.every(
-        ({ tab, pane, guard }) =>
-          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard
-      ) &&
-      reviews.every(review => !review || review.current())
-    );
+      panes.every(({ tab, pane, guard }) => tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard) &&
+      reviews.every((review) => !review || review.current());
     if (!current()) return false;
     for (const review of reviews) {
       if (review && review.finalize && (!(await review.finalize()) || !current())) return false;

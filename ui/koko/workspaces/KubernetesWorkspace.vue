@@ -579,7 +579,6 @@ function syncTerminalTheme() {
   }
 }
 
-
 const stopMessageListener = terminalSocket.onMessage((message) => {
   if (message.type === KubernetesTerminalMessageType.Connect) {
     const info = parseJson<{
