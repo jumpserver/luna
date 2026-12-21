@@ -176,31 +176,30 @@ test("native keyboard routing leaves scope resolution to the renderer and suspen
   assert.equal(ignoreMenu, true);
 });
 
-test("shortcut settings and subscriptions update every loaded window store", async () => {
+test("windows share one store per file and shortcut settings rebuild the menu", async () => {
   const source = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
   const handler = source.match(/^async function handleStore\([^]*?^}/m)![0];
   const { outputText } = ts.transpileModule(handler, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
-  const stores = new Map([
-    [1, { path: "/settings/user-setting.json", data: { state: {} } }],
-    [2, { path: "/settings/user-setting.json", data: { state: {} } }],
-    [3, { path: "/settings/other.json", data: { state: {} } }]
-  ]);
+  const stores = new Map([[1, { path: "/settings/user-setting.json", data: { state: {} } }]]);
   const events: unknown[][] = [];
   let menuBuilds = 0;
   const handle = runInNewContext(`${outputText}; handleStore;`, {
     stores,
+    rendererStoreNames: new Set(["user-setting.json"]),
+    app: { getPath: () => "/settings" },
     normalizeShortcutOverrides,
     shortcutOverrides: {},
-    path: { basename: (value: string) => value.split("/").at(-1) },
+    path: { basename: (value: string) => value.split("/").at(-1), join: (...parts: string[]) => parts.join("/") },
     buildMenu: () => {
       menuBuilds++;
     },
     emitDesktopEvent: (...event: unknown[]) => events.push(event)
   });
+  assert.equal(await handle("plugin:store|load", { path: "user-setting.json" }), 1);
+  await assert.rejects(handle("plugin:store|load", { path: "../site-certificates.json" }), /Unsupported desktop store/);
   const state = { shortcutOverrides: { focus: null, closeTab: "Mod+Shift+KeyE" }, language: "zh" };
   await handle("plugin:store|set", { rid: 1, key: "state", value: state });
-  assert.equal(stores.get(2)!.data.state, state);
-  assert.notEqual(stores.get(3)!.data.state, state);
-  assert.equal(events.length, 2);
+  assert.equal(stores.get(1)!.data.state, state);
+  assert.equal(events.length, 1);
   assert.equal(menuBuilds, 1);
 });

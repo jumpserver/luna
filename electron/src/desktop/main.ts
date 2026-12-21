@@ -104,11 +104,6 @@ const lockedWindowCommands = new Set([
   "plugin:event|unlisten",
   "plugin:store|load",
   "plugin:store|get",
-  "plugin:store|has",
-  "plugin:store|keys",
-  "plugin:store|values",
-  "plugin:store|entries",
-  "plugin:store|length",
   "close_window",
   "minimize_window",
   "toggle_maximize_window",
@@ -316,16 +311,19 @@ function installConnectorSessionHooks(targetSession) {
   });
 }
 
+function rendererDevOrigin() {
+  if (!isDevelopment) return "";
+  try {
+    return new URL(rendererUrl).origin;
+  } catch {
+    // leave empty when the renderer URL is not absolute
+    return "";
+  }
+}
+
 async function proxyChenRequest(request, url) {
   const origin = request.headers.get("origin");
-  let devOrigin = "";
-  if (isDevelopment) {
-    try {
-      devOrigin = new URL(rendererUrl).origin;
-    } catch {
-      // leave empty when the renderer URL is not absolute
-    }
-  }
+  const devOrigin = rendererDevOrigin();
   if (origin && origin !== "jms-app://app" && origin !== devOrigin) {
     return new Response("Forbidden renderer origin", { status: 403 });
   }
@@ -371,13 +369,28 @@ async function proxyChenRequest(request, url) {
   });
 }
 
-function normalizePath(candidate) {
+function pathWithin(candidate, roots: Iterable<string>) {
   const resolved = path.resolve(String(candidate));
-  const allowed = [...allowedPaths].some(
+  const allowed = [...roots].some(
     (root) => resolved === root || resolved.startsWith(`${path.resolve(root)}${path.sep}`)
   );
   if (!allowed) throw new Error(`Path is outside the desktop file scope: ${resolved}`);
   return resolved;
+}
+
+function normalizePath(candidate) {
+  return pathWithin(candidate, allowedPaths);
+}
+
+// jms-asset serves only app-owned media: offline recordings and plugin icons. Remote frames share the
+// default session, so it must never expose the wider renderer file scope (home directory, userData secrets).
+function assetRoots() {
+  return [
+    path.join(app.getPath("userData"), "offline-recordings"),
+    process.resourcesPath,
+    path.join(projectRoot, "plugins"),
+    applicationConfig?.userPluginsDir
+  ].filter(Boolean);
 }
 
 function windowForEvent(event) {
@@ -711,37 +724,13 @@ function safeExternalUrl(rawUrl) {
   return url.toString();
 }
 
+// Tauri BaseDirectory ids used by ui/shared/desktop/bridge.ts. Each resolved directory joins the renderer
+// file scope, so only the ones the UI asks for are resolvable.
 function resolveBaseDirectory(directory) {
-  const home = os.homedir();
   const paths = {
-    1: app.getPath("music"),
-    2: path.join(app.getPath("userData"), "Cache"),
-    3: app.getPath("appData"),
-    4: app.getPath("appData"),
-    5: app.getPath("userData"),
-    6: app.getPath("documents"),
     7: app.getPath("downloads"),
-    8: app.getPath("pictures"),
-    9: path.join(home, "Public"),
-    10: app.getPath("videos"),
-    11: process.resourcesPath,
-    12: app.getPath("temp"),
-    13: app.getPath("userData"),
-    14: app.getPath("userData"),
-    15: app.getPath("userData"),
-    16: path.join(app.getPath("userData"), "Cache"),
-    17: app.getPath("logs"),
     18: app.getPath("desktop"),
-    19: path.dirname(process.execPath),
-    20:
-      process.platform === "win32"
-        ? path.join(process.env.WINDIR || "C:\\Windows", "Fonts")
-        : process.platform === "darwin"
-          ? "/Library/Fonts"
-          : "/usr/share/fonts",
-    21: home,
-    22: app.getPath("temp"),
-    23: path.join(home, "Templates")
+    21: os.homedir()
   };
   const resolved = paths[directory];
   if (!resolved) throw new Error(`Unsupported desktop base directory: ${directory}`);
@@ -1281,9 +1270,17 @@ async function statPayload(filePath) {
   };
 }
 
+// Renderer stores live in userData beside main-process state (certificates, OAuth tokens); only these are writable.
+const rendererBroadcastEvents = new Set(["theme-changed", "primary-color-changed", "font-changed"]);
+const rendererStoreNames = new Set(["user-setting.json", "terminal-command-history.json"]);
+
 async function handleStore(command, args) {
   if (command === "plugin:store|load") {
-    const storePath = path.join(app.getPath("userData"), path.basename(args.path));
+    const name = path.basename(String(args.path || ""));
+    if (!rendererStoreNames.has(name)) throw new Error(`Unsupported desktop store: ${name}`);
+    const storePath = path.join(app.getPath("userData"), name);
+    // One in-memory copy per file: windows share it, so a later load cannot drop another window's unsaved sets.
+    for (const [rid, loaded] of stores) if (loaded.path === storePath) return rid;
     let data = { ...(args.options?.defaults || {}) };
     try {
       data = { ...data, ...JSON.parse(await readFile(storePath, "utf8")) };
@@ -1291,17 +1288,14 @@ async function handleStore(command, args) {
       // Missing or invalid stores start from their configured defaults.
     }
     const rid = nextStoreId++;
-    stores.set(rid, { path: storePath, data, defaults: structuredClone(data) });
+    stores.set(rid, { path: storePath, data });
     return rid;
   }
   const store = stores.get(args.rid);
   if (!store) throw new Error("Desktop store is not loaded");
   if (command === "plugin:store|set") {
-    for (const [rid, loaded] of stores) {
-      if (loaded.path !== store.path) continue;
-      loaded.data[args.key] = args.value;
-      emitDesktopEvent("store://change", { resourceId: rid, key: args.key, value: args.value, exists: true });
-    }
+    store.data[args.key] = args.value;
+    emitDesktopEvent("store://change", { resourceId: args.rid, key: args.key, value: args.value, exists: true });
     if (path.basename(store.path) === "user-setting.json" && args.key === "state") {
       shortcutOverrides = normalizeShortcutOverrides(args.value?.shortcutOverrides);
       buildMenu();
@@ -1309,15 +1303,6 @@ async function handleStore(command, args) {
     return null;
   }
   if (command === "plugin:store|get") return [store.data[args.key], Object.hasOwn(store.data, args.key)];
-  if (command === "plugin:store|has") return Object.hasOwn(store.data, args.key);
-  if (command === "plugin:store|delete") return delete store.data[args.key];
-  if (command === "plugin:store|clear") return void (store.data = {});
-  if (command === "plugin:store|reset") return void (store.data = structuredClone(store.defaults));
-  if (command === "plugin:store|keys") return Object.keys(store.data);
-  if (command === "plugin:store|values") return Object.values(store.data);
-  if (command === "plugin:store|entries") return Object.entries(store.data);
-  if (command === "plugin:store|length") return Object.keys(store.data).length;
-  if (command === "plugin:store|reload") return null;
   if (command === "plugin:store|save") {
     await mkdir(path.dirname(store.path), { recursive: true });
     await writeFile(store.path, `${JSON.stringify(store.data, null, 2)}\n`);
@@ -1568,25 +1553,9 @@ async function handleInvoke(event, request) {
     return id;
   }
   if (command === "plugin:event|unlisten") return subscriptions.delete(args.eventId);
-  if (command === "plugin:event|emit" || command === "plugin:event|emit_to") {
-    if (
-      [
-        "local-codex-event",
-        "local-codex-settings",
-        "local-codex-runtime",
-        "client-lock-state",
-        "client-lock-changed",
-        "client-policy-notices",
-        "client-policy-notice-dismiss",
-        "client-policy-notice-layer",
-        "site-certificate-policy-changed",
-        "web-proxy-state",
-        "web-proxy-autofill-state",
-        "web-proxy-recording-state",
-        "web-proxy-interaction"
-      ].includes(args.event)
-    )
-      throw new Error("This event is owned by the main process");
+  if (command === "plugin:event|emit") {
+    // Renderers may only broadcast appearance sync; every other event is owned by the main process.
+    if (!rendererBroadcastEvents.has(args.event)) throw new Error("This event is owned by the main process");
     emitDesktopEvent(args.event, args.payload);
     return null;
   }
@@ -1610,21 +1579,15 @@ async function handleInvoke(event, request) {
     return null;
   }
 
-  if (["close_window", "plugin:window|close", "plugin:window|destroy"].includes(command)) return void win.close();
-  if (["minimize_window", "plugin:window|minimize"].includes(command)) return void win.minimize();
-  if (["toggle_maximize_window", "plugin:window|toggle_maximize"].includes(command))
-    return void (win.isMaximized() ? win.unmaximize() : win.maximize());
-  if (command === "plugin:window|maximize") return void win.maximize();
-  if (command === "plugin:window|unmaximize") return void win.unmaximize();
+  if (command === "close_window") return void win.close();
+  if (command === "minimize_window") return void win.minimize();
+  if (command === "toggle_maximize_window") return void (win.isMaximized() ? win.unmaximize() : win.maximize());
   if (command === "plugin:window|is_maximized") return win.isMaximized();
-  if (command === "plugin:window|is_minimized") return win.isMinimized();
   if (command === "plugin:window|is_fullscreen") return win.isFullScreen();
   if (command === "plugin:window|set_fullscreen") return void win.setFullScreen(Boolean(args.fullscreen));
   if (command === "plugin:window|set_title") return void win.setTitle(String(args.title || ""));
-  if (command === "plugin:window|set_background_color") return void win.setBackgroundColor(args.color || "#00000000");
   if (command === "plugin:window|start_dragging") return null;
   if (command === "plugin:window|theme") return nativeTheme.shouldUseDarkColors ? "dark" : "light";
-  if (command === "plugin:window|get_all_windows") return [...windows.keys()];
   if (command === "plugin:webview|create_webview_window") {
     createWindow(
       args.options.label,
@@ -1637,22 +1600,15 @@ async function handleInvoke(event, request) {
   if (command === "plugin:app|version") return app.getVersion();
   if (command === "plugin:app|name") return productName;
   if (command === "plugin:os|locale") return app.getLocale();
-  if (command === "plugin:os|hostname") return os.hostname();
   if (command === "plugin:path|resolve_directory") return resolveBaseDirectory(args.directory);
-  if (command === "plugin:path|resolve") return path.resolve(...args.paths);
-  if (command === "plugin:path|normalize") return path.normalize(args.path);
   if (command === "plugin:path|join") return path.join(...args.paths);
   if (command === "plugin:path|dirname") return path.dirname(args.path);
-  if (command === "plugin:path|extname") return path.extname(args.path);
-  if (command === "plugin:path|basename") return path.basename(args.path, args.ext);
-  if (command === "plugin:path|is_absolute") return path.isAbsolute(args.path);
   if (command === "plugin:clipboard-manager|write_text") {
     await clipboard.writeText(args.text || "");
     await clipboardHistory.capture();
     return;
   }
   if (command === "plugin:clipboard-manager|read_text") return clipboard.readText();
-  if (command === "plugin:clipboard-manager|clear") return void clipboard.clear();
   if (command === "desktop_clipboard_history") return clipboardHistory.read();
   if (command === "desktop_clipboard_history_status") return clipboardHistory.status();
   if (command === "desktop_clipboard_history_remove") {
@@ -1703,21 +1659,6 @@ async function handleInvoke(event, request) {
     allowedPaths.add(result.filePath);
     return result.filePath;
   }
-  if (command === "plugin:dialog|message") {
-    const result = await dialog.showMessageBox(win, {
-      title: args.title,
-      message: String(args.message),
-      type: args.kind || "info",
-      buttons: ["OK"]
-    });
-    return result.response === 0 ? "Ok" : "Cancel";
-  }
-
-  if (command === "plugin:notification|is_permission_granted") return Notification.isSupported();
-  if (command === "plugin:notification|notify") {
-    if (Notification.isSupported()) new Notification(args.options || args).show();
-    return null;
-  }
 
   if (command === "plugin:fs|exists") {
     try {
@@ -1738,8 +1679,10 @@ async function handleInvoke(event, request) {
     if (Number.isInteger(args.offset) && Number.isInteger(args.length) && args.offset >= 0 && args.length >= 0) {
       const handle = await open(filePath, "r");
       try {
-        const buf = Buffer.alloc(args.length);
-        const { bytesRead } = await handle.read(buf, 0, args.length, args.offset);
+        // The renderer picks the length; never allocate past the end of the file.
+        const length = Math.min(args.length, Math.max(0, (await handle.stat()).size - args.offset));
+        const buf = Buffer.alloc(length);
+        const { bytesRead } = await handle.read(buf, 0, length, args.offset);
         return new Uint8Array(buf.buffer, buf.byteOffset, bytesRead);
       } finally {
         await handle.close();
@@ -1747,7 +1690,6 @@ async function handleInvoke(event, request) {
     }
     return new Uint8Array(await readFile(filePath));
   }
-  if (command === "plugin:fs|read_text_file") return readFile(normalizePath(args.path), "utf8");
   if (command === "plugin:fs|write_file") {
     const filePath = normalizePath(decodeURIComponent(options.headers?.path || ""));
     const bytes = new Uint8Array(args);
@@ -1769,7 +1711,7 @@ async function handleInvoke(event, request) {
   if (command === "plugin:fs|remove")
     return rm(normalizePath(args.path), { recursive: Boolean(args.options?.recursive), force: false });
   if (command === "plugin:fs|rename") return rename(normalizePath(args.oldPath), normalizePath(args.newPath));
-  if (command === "plugin:fs|stat" || command === "plugin:fs|lstat") return statPayload(normalizePath(args.path));
+  if (command === "plugin:fs|stat") return statPayload(normalizePath(args.path));
   if (command === "plugin:fs|read_dir") {
     const directory = normalizePath(args.path);
     const entries = await readdir(directory, { withFileTypes: true });
@@ -1849,7 +1791,6 @@ async function handleInvoke(event, request) {
   if (command === "resolve_koko_endpoint") return resolveConnectorEndpoint(args.endpointUrl, "koko", binding);
   if (command === "create_koko_connect_ticket") return authService.createKokoConnectTicket(args, binding);
   if (command === "import_offline_recording") return offlineRecordings.importRecording(normalizePath(args.filePath));
-  if (command === "list_offline_recordings") return offlineRecordings.listRecordings();
   if (command === "remove_offline_recording") return offlineRecordings.removeRecording(args.recordingId);
   if (command === "get_offline_entry_url") {
     const entry = await offlineRecordings.resolveEntryDescriptor(args.recordingId, args.entryId);
@@ -1899,10 +1840,6 @@ async function handleInvoke(event, request) {
       if (main) syncWindowLock(main);
       return result;
     });
-  if (command === "open_settings_window") {
-    emitDesktopEvent("settings-navigate", args.path || "/setting/appearance", labelForWindow(win));
-    return null;
-  }
   if (command === "get_config") return applicationConfig.getConfig();
   if (command === "list_plugins") return applicationConfig.listPlugins();
   if (command === "update_config_selection") {
@@ -2000,11 +1937,17 @@ async function serveAppRequest(request) {
 async function registerProtocols() {
   protocol.handle("jms-app", serveAppRequest);
   protocol.handle("jms-asset", async (request) => {
+    // No-cors loads (<img>, <video>) send no Origin and cannot read the bytes; CORS reads are app-only.
+    const origin = request.headers.get("origin");
+    if (origin && origin !== "jms-app://app" && origin !== rendererDevOrigin()) {
+      return new Response("Forbidden origin", { status: 403 });
+    }
+    const cors = origin ? { "access-control-allow-origin": origin, vary: "Origin" } : {};
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
         headers: {
-          "access-control-allow-origin": "*",
+          ...cors,
           "access-control-allow-methods": "GET, HEAD, OPTIONS",
           "access-control-allow-headers": "Range"
         }
@@ -2014,7 +1957,10 @@ async function registerProtocols() {
     try {
       const url = parseUrl(request.url);
       const decodedPath = decodeURIComponent(url.pathname);
-      const filePath = normalizePath(process.platform === "win32" ? decodedPath.replace(/^\/+/, "") : decodedPath);
+      const filePath = pathWithin(
+        process.platform === "win32" ? decodedPath.replace(/^\/+/, "") : decodedPath,
+        assetRoots()
+      );
       const fileInfo = await stat(filePath);
       if (!fileInfo.isFile()) return new Response("Not found", { status: 404 });
       const fileLength = fileInfo.size;
@@ -2027,7 +1973,7 @@ async function registerProtocols() {
         if (!match || fileLength === 0) {
           return new Response("Invalid byte range", {
             status: 416,
-            headers: { "content-range": `bytes */${fileLength}`, "access-control-allow-origin": "*" }
+            headers: { ...cors, "content-range": `bytes */${fileLength}` }
           });
         }
         if (match[1]) {
@@ -2036,13 +1982,13 @@ async function registerProtocols() {
           if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start > end || start >= fileLength) {
             return new Response("Invalid byte range", {
               status: 416,
-              headers: { "content-range": `bytes */${fileLength}`, "access-control-allow-origin": "*" }
+              headers: { ...cors, "content-range": `bytes */${fileLength}` }
             });
           }
         } else {
           const suffixLength = Number(match[2]);
           if (!Number.isSafeInteger(suffixLength) || suffixLength <= 0) {
-            return new Response("Invalid byte range", { status: 416 });
+            return new Response("Invalid byte range", { status: 416, headers: cors });
           }
           start = Math.max(0, fileLength - suffixLength);
         }
@@ -2057,7 +2003,7 @@ async function registerProtocols() {
             : "application/octet-stream";
       const responseLength = fileLength === 0 ? 0 : end - start + 1;
       const headers = {
-        "access-control-allow-origin": "*",
+        ...cors,
         "access-control-expose-headers": "Content-Range, Accept-Ranges",
         "accept-ranges": "bytes",
         "content-length": String(responseLength),
@@ -2070,7 +2016,7 @@ async function registerProtocols() {
           : readableToWebBody(createReadStream(filePath, { start, end }));
       return new Response(body, { status: statusCode, headers });
     } catch {
-      return new Response("Not found", { status: 404, headers: { "access-control-allow-origin": "*" } });
+      return new Response("Not found", { status: 404, headers: cors });
     }
   });
 }
@@ -2169,8 +2115,7 @@ app.on("before-quit", (event) => {
     confirmCloseDuringTranscode(BrowserWindow.getFocusedWindow() || windows.get("main"), true);
     return;
   }
-  authService?.stopSessionMonitor();
-  clearInterval(idleLockTimer);
+  // Idle lock and session monitoring stop in will-quit: a beforeunload guard can still cancel this quit.
   if (authExitFinished) return;
   if (authExitPending) {
     event.preventDefault();
@@ -2180,7 +2125,10 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   authExitPending = true;
   void WebVideoRecording.finishAll()
-    .then(() => authService?.revokeOnExit())
+    .then(() => {
+      authService?.stopSessionMonitor();
+      return authService?.revokeOnExit();
+    })
     .finally(() => {
       authExitFinished = true;
       app.quit();
@@ -2191,6 +2139,8 @@ app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();
 });
 app.on("will-quit", () => {
+  authService?.stopSessionMonitor();
+  clearInterval(idleLockTimer);
   codexInstallation.cancel();
   for (const host of codexHosts.values()) host.close();
   codexHosts.clear();
