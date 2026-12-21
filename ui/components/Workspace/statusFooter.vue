@@ -40,7 +40,7 @@ const activeText = computed(() => {
   return activeTab.value.assetName;
 });
 const compactBadgeUi = {
-  base: "h-5 rounded px-1.5 font-ui-mono text-3xs leading-none"
+  base: "h-5 rounded px-1.5 text-3xs leading-none tabular-nums"
 };
 const { open: transferOpen, hasActiveTasks, transferTone, taskCount, attentionSequence, toggle } = useSftpTransferUi();
 const transferAttracting = ref(false);
@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
 
     <div class="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
       <span class="hidden min-w-0 items-center gap-1.5 truncate md:flex">
-        <span class="truncate font-ui-mono">{{ activeText }}</span>
+        <span class="truncate">{{ activeText }}</span>
         <UBadge v-if="activeProtocol" color="neutral" variant="soft" size="xs" :ui="compactBadgeUi">
           {{ activeProtocol }}
         </UBadge>
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
         data-sftp-transfer-trigger
         data-sftp-tour="transfer-center"
         size="xs"
-        class="sftp-transfer-trigger-anchor cursor-pointer font-ui-mono"
+        class="sftp-transfer-trigger-anchor cursor-pointer"
         :class="{
           'is-idle': transferTone === 'idle',
           'is-busy': transferTone === 'moving',

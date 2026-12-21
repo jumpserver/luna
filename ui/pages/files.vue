@@ -9,6 +9,7 @@ definePageMeta({
 });
 
 const { loggedIn } = storeToRefs(useUserInfoStore());
+// Existing transfers belong to the file workspace, not the login token.
 const workspaceMounted = ref(loggedIn.value);
 watch(loggedIn, (value) => {
   if (value) workspaceMounted.value = true;
@@ -16,6 +17,5 @@ watch(loggedIn, (value) => {
 </script>
 
 <template>
-  <!-- Existing transfers belong to the file workspace, not the login token. -->
   <KokoFileManagement v-if="loggedIn || (isDesktopRuntime() && workspaceMounted)" global class="h-full min-h-0" />
 </template>

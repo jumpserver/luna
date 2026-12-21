@@ -11,6 +11,7 @@ const loading = ref(false);
 const results = ref<AssetItem[]>([]);
 const { fetchTree, treeNodeToAsset } = useAssetTree();
 const { recentConnections } = useRecentConnections();
+const resolveAssetIcon = useAssetIcon();
 const { savedGroups, saveError, isGroupOpening, openSavedGroup, removeSavedGroup } = useSavedSessionGroups();
 const userInfoStore = useUserInfoStore();
 const { openLocalShell } = useWorkspaceTabs();
@@ -190,7 +191,7 @@ watch(open, (value) => {
             @click="selectAsset(asset)"
           >
             <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-elevated">
-              <UIcon name="i-lucide-monitor" class="size-4 text-muted" />
+              <AppAssetIcon v-bind="resolveAssetIcon(asset)" />
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm text-highlighted">{{ asset.name }}</span>
