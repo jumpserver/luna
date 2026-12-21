@@ -1,4 +1,5 @@
 import type { CompletionSources } from "~/shared/terminalCompletion";
+import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
 import type { ThemePresetId } from "~/composables/useThemePresets";
@@ -17,6 +18,7 @@ import type {
 import { DEFAULT_SIDEBAR_SECTIONS, normalizeSidebarSections } from "~/composables/useSidebarSections";
 import { DEFAULT_DARK_THEME_PRESET, DEFAULT_LIGHT_THEME_PRESET } from "~/composables/useThemePresets";
 import { desktopStore } from "~/shared/desktop/bridge";
+import { normalizeTerminalHighlightRules } from "~/shared/terminalHighlights";
 
 export type ThemeType = "light" | "dark" | "withSystem" | "";
 export type LayoutsType = "grid" | "table";
@@ -86,6 +88,7 @@ export interface UserSettingPersistedState {
   terminalCompletionSources: CompletionSources;
   terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
+  terminalHighlightRules: TerminalHighlightRule[];
   keyboardLayout: string;
   rdpClientOption: string[];
   rdpColorQuality: string;
@@ -136,6 +139,7 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   terminalCompletionSources: {},
   terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
+  terminalHighlightRules: [],
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],
   rdpColorQuality: "32",
@@ -174,7 +178,8 @@ const loadWebState = () => {
       sidebarAssetsOpen: parsed.sidebarAssetsOpen !== false,
       sidebarOpenPanel: normalizeSidebarOpenPanel(parsed.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(parsed.shortcutOverrides),
-      sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false
+      sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false,
+      terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules)
     };
   } catch {
     return DEFAULT_STATE;
@@ -217,7 +222,8 @@ export const useSettingStorage = () => {
       sidebarAssetsOpen: saved.sidebarAssetsOpen !== false,
       sidebarOpenPanel: normalizeSidebarOpenPanel(saved.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(saved.shortcutOverrides),
-      sessionDigitShortcuts: saved.sessionDigitShortcuts !== false
+      sessionDigitShortcuts: saved.sessionDigitShortcuts !== false,
+      terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules)
     };
   };
 
@@ -262,7 +268,8 @@ export const useSettingStorage = () => {
           sidebarAssetsOpen: next.sidebarAssetsOpen !== false,
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
-          sessionDigitShortcuts: next.sessionDigitShortcuts !== false
+          sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
+          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules)
         });
       };
 
@@ -292,7 +299,8 @@ export const useSettingStorage = () => {
           sidebarAssetsOpen: next.sidebarAssetsOpen !== false,
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
-          sessionDigitShortcuts: next.sessionDigitShortcuts !== false
+          sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
+          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules)
         });
       }
     });
