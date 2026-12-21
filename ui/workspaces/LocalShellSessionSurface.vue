@@ -5,10 +5,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { writeText } from "clipboard-polyfill";
 import {
+  applyXtermTheme,
   appTerminalTheme,
   createTerminalCopyInterruptHandler,
   getDefaultTerminalConfig,
   KeyboardKey,
+  observeAppTerminalTheme,
   registerLocalShellTerminalSession,
   syncXtermBackground,
   unregisterLocalShellTerminalSession,
@@ -31,6 +33,13 @@ const fitAddon = new FitAddon();
 const unlisteners: Array<() => void> = [];
 let resizeObserver: ResizeObserver | null = null;
 let started = false;
+// The tab can close while start() awaits the desktop bridge; anything acquired after that must be released at once.
+let disposed = false;
+
+function track(unlisten: () => void) {
+  if (disposed) unlisten();
+  else unlisteners.push(unlisten);
+}
 
 function fitTerminal() {
   if (!terminal.value || !containerRef.value) return false;
@@ -51,46 +60,41 @@ async function start() {
   if (!containerRef.value || !isDesktopRuntime()) return;
 
   const instance = new Terminal({
-    fontFamily: terminalConfig.fontFamily,
+    ...terminalConfig,
     fontSize: codeFontSize.value,
-    lineHeight: terminalConfig.lineHeight,
-    cursorBlink: true,
-    cursorStyle: "block",
-    rightClickSelectsWord: true,
-    scrollback: 5000,
-    scrollOnUserInput: true,
-    theme: appTerminalTheme(),
-    minimumContrastRatio: 4.5,
-    allowProposedApi: true,
-    customGlyphs: true
+    theme: appTerminalTheme()
   });
   instance.loadAddon(fitAddon);
   instance.open(containerRef.value);
   syncXtermBackground(instance);
   terminal.value = instance;
-  unlisteners.push(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
+  track(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
+  track(observeAppTerminalTheme(() => applyXtermTheme(instance, appTerminalTheme())));
   const alarmHost = hostAdapter.terminalAlarms;
   const alarms =
     alarmHost &&
     watchTerminalAlarms(instance, alarmHost.rules, (rule, line) => alarmHost.report(props.tab.id, rule, line));
-  if (alarms) unlisteners.push(alarms.stop);
+  if (alarms) track(alarms.stop);
   fitTerminal();
 
-  unlisteners.push(
+  track(
     await desktopLocalShell.onOutput(({ payload }) => {
       if (payload.sessionId === props.tab.id) {
         instance.write(new Uint8Array(payload.data));
       }
-    }),
+    })
+  );
+  track(
     await desktopLocalShell.onExit(({ payload }) => {
       if (payload.sessionId === props.tab.id) {
         started = false;
         unregisterLocalShellTerminalSession(props.tab.id);
         markSessionDisconnected(props.tab.id, t("ConnectError.SessionClosed"), { dismissible: true });
-        instance.write("\r\n\x1B[90m[Process exited]\x1B[0m\r\n");
+        instance.write(`\r\n\x1B[90m${t("koko.terminal.processExited")}\x1B[0m\r\n`);
       }
     })
   );
+  if (disposed) return;
 
   let lastInputWrite: Promise<void> | undefined;
   const handleCopyInterrupt = createTerminalCopyInterruptHandler({
@@ -127,9 +131,14 @@ async function start() {
 
   try {
     await desktopLocalShell.start(props.tab.id, instance.cols, instance.rows);
+    if (disposed) {
+      void desktopLocalShell.close(props.tab.id);
+      return;
+    }
     started = true;
     fitTerminal();
     await resize(instance.cols, instance.rows);
+    if (disposed) return;
     registerLocalShellTerminalSession(
       props.tab.id,
       (data) => {
@@ -139,7 +148,7 @@ async function start() {
       instance
     );
     markSessionConnected(props.tab.id);
-    unlisteners.push(
+    track(
       registerWorkspaceClipboardSurface(containerRef.value!, () => {
         const available = () => started && terminal.value === instance;
         return {
@@ -163,6 +172,7 @@ async function start() {
     );
     instance.focus();
   } catch (error) {
+    if (disposed) return;
     markSessionFailed(
       {
         tabId: props.tab.id,
@@ -183,9 +193,7 @@ function focus() {
 watch(
   terminalThemePreset,
   () => {
-    if (!terminal.value) return;
-    terminal.value.options.theme = appTerminalTheme();
-    syncXtermBackground(terminal.value);
+    if (terminal.value) applyXtermTheme(terminal.value, appTerminalTheme());
   },
   { flush: "post" }
 );
@@ -199,6 +207,7 @@ watch(codeFontSize, (size) => {
 onMounted(() => void start());
 
 onBeforeUnmount(() => {
+  disposed = true;
   resizeObserver?.disconnect();
   unregisterLocalShellTerminalSession(props.tab.id);
   for (const unlisten of unlisteners) unlisten();

@@ -7,8 +7,8 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { createJiti } from "jiti";
-import { MakerNsis } from "../maker-nsis";
-import { MakerWix } from "@electron-forge/maker-wix";
+import type { MakerNsis } from "../maker-nsis";
+import type { MakerWix } from "@electron-forge/maker-wix";
 
 // Load the configuration with the same TypeScript loader used by Electron Forge.
 const configPromise = createJiti(import.meta.url).import<ForgeConfig>("../forge.config.ts", { default: true });

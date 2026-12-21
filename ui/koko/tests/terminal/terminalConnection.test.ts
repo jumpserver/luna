@@ -35,8 +35,8 @@ it("distinguishes Koko session end, Koko timeout, offline and unexplained closes
 it("uses sanitized startup bytes for an early close and clears them once ready", () => {
   const capture = createKokoStartupOutputCapture();
   const fallback = "Koko 已结束会话：资产连接已结束";
-  const encoded = new TextEncoder().encode("\u001b[31m认证失败\u001b[0m");
-  const prefixBytes = new TextEncoder().encode("\u001b[31m").length;
+  const encoded = new TextEncoder().encode("\u001B[31m认证失败\u001B[0m");
+  const prefixBytes = new TextEncoder().encode("\u001B[31m").length;
   const splitAt = prefixBytes + 1;
 
   expect(new TextEncoder().encode("认").length).toBeGreaterThan(1);
@@ -48,7 +48,7 @@ it("uses sanitized startup bytes for an early close and clears them once ready",
   expect(normalizeConnectionFailure("开始连接\r\nssh: handshake failed: EOF")).toBe(
     "开始连接\nssh: handshake failed: EOF"
   );
-  expect(startup).not.toContain("\u001b");
+  expect(startup).not.toContain("\u001B");
   expect(resolveKokoTerminalCloseMessage(startup, fallback)).toBe("认证失败");
 
   capture.markReady();

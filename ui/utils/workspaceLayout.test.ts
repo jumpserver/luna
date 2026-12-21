@@ -72,6 +72,6 @@ it("rejects missing, duplicate and unknown leaves and invalid directions or rati
   expect(normalizeWorkspaceLayout(valid, [0])).toBeUndefined();
   expect(normalizeWorkspaceLayout({ ...valid, second: { type: "pane", paneId: 0 } }, [0, 1])).toBeUndefined();
   expect(normalizeWorkspaceLayout({ ...valid, direction: "diagonal" }, [0, 1])).toBeUndefined();
-  expect(normalizeWorkspaceLayout({ ...valid, ratio: NaN }, [0, 1])).toBeUndefined();
+  expect(normalizeWorkspaceLayout({ ...valid, ratio: Number.NaN }, [0, 1])).toBeUndefined();
   expect(normalizeWorkspaceLayout({ ...valid, ratio: 200 }, [0, 1])).toMatchObject({ ratio: 95 });
 });

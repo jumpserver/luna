@@ -353,7 +353,7 @@ export function terminalCommandSuggestionKeyAction(event: TerminalSuggestionKeyE
   return null;
 }
 
-type TerminalCommandEchoBuffer = {
+interface TerminalCommandEchoBuffer {
   baseY: number;
   cursorY: number;
   cursorX: number;
@@ -361,7 +361,7 @@ type TerminalCommandEchoBuffer = {
   getLine: (
     index: number
   ) => { translateToString: (trimRight?: boolean, start?: number, end?: number) => string } | undefined;
-};
+}
 
 export function getTerminalCommandLineBeforeCursor(buffer: TerminalCommandEchoBuffer, endColumn = buffer.cursorX) {
   return buffer.getLine(buffer.baseY + buffer.cursorY)?.translateToString(false, 0, endColumn) || "";
@@ -419,7 +419,7 @@ export class TerminalCommandInputTracker {
       this.reset();
       return { submitted, changed: true };
     }
-    if (data === "\x7f" || data === "\b") {
+    if (data === "\x7F" || data === "\b") {
       if (this.valid) this.line = this.line.slice(0, -1);
       return { changed: true };
     }

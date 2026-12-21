@@ -132,10 +132,13 @@ let restoringTemporaryLayout = false;
 const tabGroups = computed(() => [
   ...new Map(tabs.value.flatMap((tab) => (tab.group ? [[tab.group.id, tab.group] as const] : []))).values()
 ]);
-// Refresh connection choices, but closing tabs/panes must not erase the reusable group.
+// Refresh connection choices, but closing tabs/panes must not erase the reusable group. Only grouped tabs
+// are snapshotted: this sync watcher otherwise serialized every pane on each keystroke in a setup form.
 watch(
   () =>
-    tabs.value.flatMap((tab) => tab.panes.map((pane) => [pane.id, JSON.stringify(snapshotSessionPane(pane))] as const)),
+    tabs.value.flatMap((tab) =>
+      tab.group ? tab.panes.map((pane) => [pane.id, JSON.stringify(snapshotSessionPane(pane))] as const) : []
+    ),
   (next, previous) => {
     if (restoringTemporaryLayout) return;
     const before = new Map(previous);
@@ -834,15 +837,11 @@ export const useWorkspaceTabs = () => {
       });
       if (!accepted) return false;
     }
-    const current = () => (
+    const current = () =>
       targets.every((tab) => tabs.value.includes(tab)) &&
       targets.reduce((count, tab) => count + tab.panes.length, 0) === panes.length &&
-      panes.every(
-        ({ tab, pane, guard }) =>
-          tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard
-      ) &&
-      reviews.every(review => !review || review.current())
-    );
+      panes.every(({ tab, pane, guard }) => tab.panes.includes(pane) && sessionCloseGuards.get(pane.id) === guard) &&
+      reviews.every((review) => !review || review.current());
     if (!current()) return false;
     for (const review of reviews) {
       if (review && review.finalize && (!(await review.finalize()) || !current())) return false;

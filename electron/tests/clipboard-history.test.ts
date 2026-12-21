@@ -34,7 +34,7 @@ test("captures changed text, deduplicates exactly, and preserves deletion until 
   await service.clear();
   context.mock.timers.tick(500);
   assert.deepEqual(await service.read(), []);
-  text = " \t\r\n\u00a0\u3000";
+  text = " \t\r\n\u00A0\u3000";
   assert.deepEqual(await service.read(), []);
   text = " \tfirst line  \r\n second line \n";
   assert.equal((await service.read())[0].text, text);

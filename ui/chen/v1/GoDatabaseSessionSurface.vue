@@ -45,7 +45,7 @@ import type {
 } from "~/chen/composables/useChenSqlAiSessions";
 import type { ChenLogConsoleEntry } from "~/chen/types";
 import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
-import { createReusableTemplate, useElementSize, useIntervalFn, useLocalStorage } from "@vueuse/core";
+import { createReusableTemplate, useElementSize, useIntervalFn } from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -101,7 +101,7 @@ import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } f
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 
-import { usePaneResize } from "./usePaneResize";
+import { useChenSidebarWidth } from "./usePaneResize";
 import {
   acceptQueryExecution,
   appendResultRows,
@@ -267,31 +267,12 @@ const drawer = ref(false);
 const workspaceBody = useTemplateRef<HTMLElement>("workspaceBody");
 const { width: workspaceWidth } = useElementSize(workspaceBody);
 const sidebarId = useId();
-// Only presentation preferences are persisted; connection details and SQL stay in memory.
-const sidebarPreference = useLocalStorage("jumpserver-client:chen-v1-sidebar-width", 280, {
-  writeDefaults: false,
-  initOnMounted: true
-});
-const desktopTree = computed(() => workspaceWidth.value >= 720);
-const sidebarMax = computed(() => Math.max(220, Math.min(800, workspaceWidth.value - 426)));
-// Keep the user's preferred width while a smaller window temporarily clamps it.
-const sidebarWidth = computed({
-  get: () =>
-    Math.max(220, Math.min(sidebarMax.value, Number.isFinite(sidebarPreference.value) ? sidebarPreference.value : 280)),
-  set: (value: number) => {
-    sidebarPreference.value = value;
-  }
-});
-const sidebarResize = usePaneResize({
-  axis: "x",
-  value: sidebarWidth,
-  min: 220,
+const {
+  desktop: desktopTree,
+  width: sidebarWidth,
   max: sidebarMax,
-  defaultValue: 280,
-  step: 16,
-  pixelsPerUnit: () => 1,
-  enabled: desktopTree
-});
+  resize: sidebarResize
+} = useChenSidebarWidth(workspaceWidth);
 let eventController = new AbortController();
 interface QueryPaneHandle {
   focus: () => void;
@@ -4003,13 +3984,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         :title="`${t('Chen.ResizeDatabaseSidebar')} · ${t('Chen.GoV1ResizeHint')}`"
         class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] outline-none hover:bg-primary focus-visible:bg-primary data-[resizing=true]:bg-primary"
         :data-resizing="sidebarResize.dragging.value"
-        @pointerdown="sidebarResize.begin"
-        @pointermove="sidebarResize.move"
-        @pointerup="sidebarResize.end"
-        @pointercancel="sidebarResize.end"
-        @lostpointercapture="sidebarResize.end"
-        @keydown="sidebarResize.keydown"
-        @dblclick="sidebarResize.reset"
+        v-on="sidebarResize.listeners"
       >
         <span class="absolute inset-y-0 -left-1.5 -right-1.5" />
       </div>

@@ -1469,13 +1469,7 @@ defineExpose({
         :title="`${t('Chen.ResizeSqlEditorResults')} · ${t('Chen.GoV1ResizeHint')}`"
         class="group relative z-10 cursor-row-resize touch-none bg-[var(--workspace-surface-border)] outline-none hover:bg-primary/40 focus-visible:bg-primary/60"
         :class="{ 'bg-primary/20': editorResize.dragging.value }"
-        @pointerdown="editorResize.begin"
-        @pointermove="editorResize.move"
-        @pointerup="editorResize.end"
-        @pointercancel="editorResize.end"
-        @lostpointercapture="editorResize.end"
-        @keydown="editorResize.keydown"
-        @dblclick="editorResize.reset"
+        v-on="editorResize.listeners"
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>

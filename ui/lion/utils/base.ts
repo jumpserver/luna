@@ -9,9 +9,6 @@ const trimLeadingSlash = (value: string) => value.replace(/^\/+/, "");
 const ensureLeadingSlash = (value: string) => (value.startsWith("/") ? value : `/${value}`);
 const ensureTrailingSlash = (value: string) => (value.endsWith("/") ? value : `${value}/`);
 const isAbsoluteUrl = (value: string) => ABSOLUTE_URL_PATTERN.test(value);
-const normalizeOrigin = (value: string) => new URL(value, window.location.origin).origin;
-const toWsOrigin = (value: string) => normalizeOrigin(value).replace(/^http/i, "ws");
-
 const resolveOrigin = () => {
   if (window.location.origin) {
     return window.location.origin;
@@ -112,14 +109,6 @@ export function withLionUrl(path: string, baseUrl = BASE_URL): string {
   return configuredLionBase && configuredLionBase !== "/"
     ? target.origin + lionPath
     : connectorUrl(target.href, lionPath);
-}
-
-export function withBaseWsUrl(path: string, baseUrl = BASE_URL): string {
-  if (isAbsoluteUrl(path)) {
-    return path;
-  }
-
-  return `${toWsOrigin(baseUrl)}${withBasePath(path)}`;
 }
 
 export function withLionWsUrl(path: string, baseUrl = BASE_URL): string {

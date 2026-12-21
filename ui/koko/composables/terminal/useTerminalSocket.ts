@@ -58,7 +58,13 @@ import { getDefaultTerminalConfig } from "#koko/utils/guard";
 import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { watchTerminalRenderer } from "#koko/utils/terminalRenderer";
-import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme } from "#koko/utils/terminalTheme";
+import {
+  applyXtermTheme,
+  appTerminalTheme,
+  observeAppTerminalTheme,
+  syncXtermBackground,
+  terminalTheme
+} from "#koko/utils/terminalTheme";
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
@@ -154,7 +160,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   };
   const queryTerminalThemeName = computed(() => unref(sessionCtxRef)?.terminalThemeName || "");
   const followAppTheme = computed(() => !!unref(sessionCtxRef) && !queryTerminalThemeName.value);
-  let themeObserver: MutationObserver | null = null;
+  let stopThemeObserver: (() => void) | null = null;
   let fitAddon: FitAddon | null = null;
   let sessionReady = false;
   let socketOpened = false;
@@ -508,18 +514,9 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
 
   const createTerminal = () => {
     const terminal = new Terminal({
+      ...defaultTerminalCfg,
       fontSize: hostAdapter.theme.codeFontSize(),
-      fontFamily: defaultTerminalCfg.fontFamily,
-      lineHeight: defaultTerminalCfg.lineHeight,
-      cursorBlink: true,
-      cursorStyle: "block",
-      rightClickSelectsWord: true,
-      scrollback: 5000,
-      scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
-      minimumContrastRatio: 4.5,
-      allowProposedApi: true,
-      customGlyphs: true
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value)
     });
     const fit = new FitAddon();
     const search = new SearchAddon();
@@ -542,16 +539,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     listenSocketEvent();
   };
 
-  // dark/light 切 class、preset 切 data-theme-preset、Luna 预设写内联 style，三种路径都在 <html> 属性上
   const observeAppTheme = () => {
-    if (!followAppTheme.value || !import.meta.client) return;
-    themeObserver = new MutationObserver(() => {
-      if (!terminalRef.value) return;
-      applyXtermTheme(terminalRef.value, appTerminalTheme());
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "data-theme-preset", "data-terminal-theme-preset", "style"]
+    if (!followAppTheme.value) return;
+    stopThemeObserver = observeAppTerminalTheme(() => {
+      if (terminalRef.value) applyXtermTheme(terminalRef.value, appTerminalTheme());
     });
   };
 
@@ -591,7 +582,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   onUnmounted(() => {
     window.removeEventListener("right-panel-resize-end", handleRightPanelResizeEnd);
     stopContainerResizeObserver();
-    themeObserver?.disconnect();
+    stopThemeObserver?.();
     input.stop();
     heartbeat.stop();
     clearPermissionWarning();

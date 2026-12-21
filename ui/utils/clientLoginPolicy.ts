@@ -22,7 +22,7 @@ export const clientLoginPolicyEnabled = (policy?: ClientLoginPolicy) =>
   Boolean(policy && (policy.reauth_on_exit || policy.idle_lock_time || policy.max_session_time));
 
 export function formatClientLoginTimestamp(value: string | null | undefined, locale = "en"): string {
-  const timestamp = typeof value === "string" && value ? Date.parse(value) : NaN;
+  const timestamp = typeof value === "string" && value ? Date.parse(value) : Number.NaN;
   if (!Number.isFinite(timestamp)) return "";
   return new Intl.DateTimeFormat(toIntlLocale(locale), {
     dateStyle: "medium",
@@ -65,7 +65,7 @@ export function clientLoginExpiryMessage(
   const now = Date.parse(session.server_time);
   if (!Number.isFinite(now)) return fallback;
   if (reason === "absolute_timeout") {
-    const expiresAt = session.expires_at ? Date.parse(session.expires_at) : NaN;
+    const expiresAt = session.expires_at ? Date.parse(session.expires_at) : Number.NaN;
     if (Number.isFinite(expiresAt) && now >= expiresAt) {
       return {
         key: "Login.ExpiredLifetimeDetail",

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { useElementSize, useLocalStorage } from "@vueuse/core";
+import { useElementSize } from "@vueuse/core";
 import ChenWorkspaceModal from "~/chen/components/WorkspaceModal.vue";
 import SideBarSearchInput from "~/components/SideBar/searchInput.vue";
 import WorkspaceSubTabStrip from "~/components/Workspace/subTabStrip.vue";
 import { resolveAssetIconFromFields } from "~/utils/assetIcon";
-import { usePaneResize } from "../usePaneResize";
+import { useChenSidebarWidth } from "../usePaneResize";
 
 const props = defineProps<{
   connected: boolean;
@@ -29,28 +29,7 @@ const body = useTemplateRef("body");
 const tree = useTemplateRef("tree");
 const searchBox = useTemplateRef("searchBox");
 const { width } = useElementSize(body);
-const desktop = computed(() => width.value >= 720);
-const preferredWidth = useLocalStorage("jumpserver-client:chen-v1-sidebar-width", 280, {
-  writeDefaults: false,
-  initOnMounted: true
-});
-const maxWidth = computed(() => Math.max(220, Math.min(800, width.value - 426)));
-const sidebarWidth = computed({
-  get: () => Math.min(preferredWidth.value, maxWidth.value),
-  set: (value) => {
-    preferredWidth.value = value;
-  }
-});
-const resize = usePaneResize({
-  axis: "x",
-  value: sidebarWidth,
-  min: 220,
-  max: maxWidth,
-  defaultValue: 280,
-  step: 16,
-  pixelsPerUnit: () => 1,
-  enabled: desktop
-});
+const { desktop, width: sidebarWidth, max: maxWidth, resize } = useChenSidebarWidth(width);
 interface CatalogItem {
   database: string;
   collection?: string;
@@ -488,13 +467,7 @@ onBeforeUnmount(() => {
       :aria-valuemax="maxWidth"
       :aria-label="t('Chen.ResizeDatabaseSidebar')"
       class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] hover:bg-primary focus-visible:bg-primary"
-      @pointerdown="resize.begin"
-      @pointermove="resize.move"
-      @pointerup="resize.end"
-      @pointercancel="resize.end"
-      @lostpointercapture="resize.end"
-      @keydown="resize.keydown"
-      @dblclick="resize.reset"
+      v-on="resize.listeners"
     >
       <span class="absolute inset-y-0 -left-1.5 -right-1.5" />
     </div>

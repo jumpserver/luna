@@ -3,7 +3,10 @@ import type { AssetItem, PermedAccount, PermedProtocol, SortType } from "~/types
 
 import mitt from "mitt";
 
-export type LoginSitePrefill = { site: string; siteName?: string };
+export interface LoginSitePrefill {
+  site: string;
+  siteName?: string;
+}
 
 type BusEvents = {
   setSort: SortType;

@@ -169,7 +169,7 @@ const terminalShortcuts: ShortcutKey[] = [
 ];
 const windowsShortcuts: ShortcutKey[] = [
   { label: "Ctrl+Alt+Del", windowsKeys: ["65507", "65513", "65535"] },
-  { label: "Task Manager", windowsKeys: ["65507", "65505", "65307"] },
+  { label: t("koko.terminal.taskManager"), windowsKeys: ["65507", "65505", "65307"] },
   { label: "Alt+Tab", windowsKeys: ["65513", "65289"] },
   { label: "Alt+F4", windowsKeys: ["65513", "65473"] },
   { label: "Win+R", windowsKeys: ["65515", "114"] },

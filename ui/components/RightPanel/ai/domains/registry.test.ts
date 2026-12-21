@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aiPanelDomainRegistry, createAiViewItemBuilders, resolveAiTimelineRenderer } from "./registry";
 
-describe("AI panel domain registry", () => {
+describe("aI panel domain registry", () => {
   it("registers one adapter, builder, and renderer for every workspace domain", () => {
     const ids = aiPanelDomainRegistry.map(({ adapter }) => adapter.id);
     const builderDomains = createAiViewItemBuilders().map(({ domain }) => domain);

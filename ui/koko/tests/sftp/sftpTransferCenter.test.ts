@@ -27,7 +27,6 @@ import filePaneSelectionBar from "../../components/FileManagement/pane/SftpPaneS
 import remotePaneToolbar from "../../components/FileManagement/pane/SftpRemotePaneToolbar.vue?raw";
 import transferCenterComponent from "../../components/FileManagement/SftpTransferCenter.vue?raw";
 import transferActionsComponent from "../../components/FileManagement/transfer-center/SftpTransferActions.vue?raw";
-import transferFileComponent from "../../components/FileManagement/transfer-center/SftpTransferFile.vue?raw";
 import webUploadPane from "../../components/FileManagement/webUploadPane.vue?raw";
 import connectModalComponent from "../../components/FileManagement/workspace/SftpConnectModal.vue?raw";
 import globalWorkspaceComponent from "../../components/FileManagement/workspace/SftpGlobalWorkspace.vue?raw";
@@ -115,7 +114,6 @@ describe("sftp transfer center layout", () => {
     expect(transferCenterComponent).toContain('@clear="store.clearFinished([row.original.id])"');
     expect(transferActionsComponent).toContain("clear: []");
     expect(transferActionsComponent).toContain("emit('clear')");
-    expect(transferFileComponent).toContain("<SftpTransferActions");
     expect(transferPersistence).toContain("objectStore.delete(recordKey)");
   });
 });

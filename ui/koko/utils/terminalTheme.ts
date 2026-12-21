@@ -25,3 +25,17 @@ export function applyXtermTheme(terminal: Terminal, theme: ITheme) {
   terminal.options.theme = theme;
   syncXtermBackground(terminal, theme);
 }
+
+/**
+ * Re-theme xterm when the app theme changes: dark/light toggles `class`, presets toggle
+ * `data-theme-preset`, and Luna presets write inline `style`, all on `<html>`.
+ */
+export function observeAppTerminalTheme(onChange: () => void): () => void {
+  if (typeof MutationObserver === "undefined" || typeof document === "undefined") return () => {};
+  const observer = new MutationObserver(onChange);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "data-theme-preset", "data-terminal-theme-preset", "style"]
+  });
+  return () => observer.disconnect();
+}

@@ -9,15 +9,15 @@ import { isDesktopRuntime } from "~/utils/runtime";
 
 export type LeaveCurrentSiteKind = "switch" | "logout" | "login";
 
-export type FileWorkspaceLeaveHandler = {
+export interface FileWorkspaceLeaveHandler {
   hasActive: () => boolean;
   close: () => void | Promise<void>;
-};
+}
 
-type LeaveConfirmRequest = {
+interface LeaveConfirmRequest {
   kind: LeaveCurrentSiteKind;
   resolve: (confirmed: boolean) => void;
-};
+}
 
 const leaveConfirm = ref<LeaveConfirmRequest | null>(null);
 const switchingAccountId = ref("");

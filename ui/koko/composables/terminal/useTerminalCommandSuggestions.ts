@@ -436,7 +436,7 @@ export function useKokoTerminalCommandSuggestions(options: {
     }
     if (suggestion?.source === "ai") {
       if (visibleEchoMatches() && isSafeTerminalCommandHistory(suggestion.command)) {
-        const erase = profile.value === "linux" ? "\x15" : "\x7f".repeat(Array.from(tracker.line).length);
+        const erase = profile.value === "linux" ? "\x15" : "\x7F".repeat(Array.from(tracker.line).length);
         close();
         if (options.send(erase + suggestion.command)) tracker.line = suggestion.command;
         else invalidate();

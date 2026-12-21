@@ -52,7 +52,11 @@ async function requiresCredentialSetup(tab: WorkspaceSessionTab) {
   };
 }
 
-async function buildPayload(tab: Pick<WorkspaceSessionTab, "payload">, token: TokenResponse) {
+async function buildPayload(
+  tab: Pick<WorkspaceSessionTab, "payload">,
+  token: TokenResponse,
+  t: (key: string) => string
+) {
   let webProxy = tab.payload?.webProxy;
   if (webProxy) {
     // A connect ticket is bound to its token and cannot be reused after exchange.
@@ -62,7 +66,7 @@ async function buildPayload(tab: Pick<WorkspaceSessionTab, "payload">, token: To
       tokenId: token.id,
       orgId: token.org_id
     });
-    if (!ticket) throw new Error("Koko 未返回 Web Proxy connect ticket");
+    if (!ticket) throw new Error(t("ConnectError.MissingConnectTicket"));
     webProxy = { ...webProxy, ticket };
   }
   return {
@@ -138,7 +142,7 @@ export function useWorkspaceTabMenu() {
     const tokenId = getTokenId(tab);
     if (!tokenId) throw new Error("missing token");
 
-    return buildPayload(tab, await exchangeConnectToken(tokenId));
+    return buildPayload(tab, await exchangeConnectToken(tokenId), t);
   };
 
   const cloneSession = async (tab: WorkspaceSessionTab, assertCurrent?: () => void) => {

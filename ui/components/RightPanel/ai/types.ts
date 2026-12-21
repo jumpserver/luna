@@ -243,13 +243,13 @@ export type SqlTimelineAction =
   | { domain: "sql"; type: "reject-proposal"; item: SqlProposalItem }
   | { domain: "sql"; type: "set-thought-expanded"; key: string; expanded: boolean };
 
-export type FileTimelineAction = {
+export interface FileTimelineAction {
   domain: "file";
   type: "resolve-file-approval";
   approvalId: string;
   digest: string;
   decision: "approve" | "reject";
-};
+}
 
 export type ScriptTimelineAction =
   | { domain: "script"; type: "apply-proposal"; item: ScriptProposalItem; proposal: ScriptAiProposal }

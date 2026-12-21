@@ -4,12 +4,12 @@ import { computed, nextTick, ref, watch } from "vue";
 import layout from "../../layouts/default.vue?raw";
 import source from "./addSessionPopover.vue?raw";
 
-type SearchNode = {
+interface SearchNode {
   id: string;
   name: string;
   isParent: false;
   meta: { data: { id: string; name: string; address: string } };
-};
+}
 
 function searchNodes(id: string): SearchNode[] {
   return [

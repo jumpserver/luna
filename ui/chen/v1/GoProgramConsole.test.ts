@@ -113,7 +113,15 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
       useResultLoadingPreferences: () => Vue.ref({}),
       useChenWorkspacePreferences: () => Vue.ref({})
     },
-    "./usePaneResize": { usePaneResize: () => ({}) }
+    "./usePaneResize": {
+      usePaneResize: () => ({}),
+      useChenSidebarWidth: (width: { value: number }) => ({
+        desktop: Vue.computed(() => width.value >= 720),
+        width: Vue.ref(280),
+        max: Vue.ref(800),
+        resize: { dragging: Vue.ref(false), listeners: {} }
+      })
+    }
   };
   const dependencies = {
     require: (name: string) => imports[name] ?? {},

@@ -46,6 +46,7 @@ import { isDesktopRuntime } from "~/utils/runtime";
 import { snippetHasVariables, snippetMatchesTerminalProfile } from "~/utils/snippetVariables";
 
 export default defineNuxtPlugin((nuxtApp) => {
+  const t = (key: string) => String(nuxtApp.$i18n.t(key));
   const { createKokoTicket } = useWorkspaceConnectors();
   const {
     canSplitWorkspace,
@@ -148,7 +149,7 @@ export default defineNuxtPlugin((nuxtApp) => {
           onSessionReady: (payload) => {
             const tokenId = String(payload.id || payload.token?.id || "");
             if (!tokenId) {
-              reject(new Error("服务端未返回 SFTP 连接令牌"));
+              reject(new Error(t("ConnectError.MissingSftpToken")));
               return;
             }
             resolve({ tokenId });

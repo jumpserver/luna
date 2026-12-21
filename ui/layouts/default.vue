@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import type { AssetItem } from "~/types";
-import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import KokoSftpTransferCenter from "#koko/components/FileManagement/SftpTransferCenter.vue";
 import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
@@ -15,7 +14,8 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
-import { desktopInvoke, desktopListen, desktopWindow } from "~/shared/desktop/bridge";
+import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
+import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPanel/AiOverlayPanel.vue"));
@@ -204,9 +204,6 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 };
 
-let unlistenDesktopMenuCommand: (() => void) | null = null;
-let unlistenDesktopTrayConnect: (() => void) | null = null;
-
 async function openAssetWorkspace(ready: () => void) {
   await closeSettings();
   if (activeWorkspaceMode.value !== "assets") await navigateTo("/");
@@ -266,45 +263,21 @@ onMounted(() => {
   listenOSThemeChange();
   // ponytail: koko WS sessions close on component unmount; no desktop builtin bridge
   registerSessionDisposer(() => {});
-  registerKokoTicketProvider(async (request) => {
-    if (isDesktopRuntime()) {
-      return desktopInvoke("create_koko_connect_ticket", { ...request });
-    }
+  registerKokoTicketProvider(workspaceKokoTicketProvider);
 
-    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
-    const response = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...getWebApiMutationHeaders() },
-      body: JSON.stringify({ token_id: request.tokenId })
-    });
-
-    if (!response.ok) {
-      throw new Error(`create koko connect ticket failed: ${response.status}`);
-    }
-
-    return response.json() as Promise<{ ticket?: string }>;
-  });
-
-  if (isDesktopRuntime()) {
-    void desktopListen<string>("desktop-menu-command", ({ payload }) => {
-      handleDesktopMenuCommand(payload);
-    }).then((unlisten) => {
-      unlistenDesktopMenuCommand = unlisten;
-    });
-    void desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
+  useDesktopSubscription(() =>
+    desktopListen<string>("desktop-menu-command", ({ payload }) => handleDesktopMenuCommand(payload))
+  );
+  useDesktopSubscription(() =>
+    desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
       void openAssetWorkspace(() => useEventBus().emit("workspaceQuickConnectAsset", payload));
-    }).then((unlisten) => {
-      unlistenDesktopTrayConnect = unlisten;
-    });
-  }
+    })
+  );
 });
 
 onBeforeUnmount(() => {
   stopScheduledWorkspaceTour();
   workspaceTour.destroy();
-  unlistenDesktopMenuCommand?.();
-  unlistenDesktopTrayConnect?.();
   clearEscapeHold();
   registerSessionDisposer(null);
   registerKokoTicketProvider(null);

@@ -36,7 +36,7 @@ function seek(recording: Recording, position: number) {
 }
 
 // Rendering and Blob/FileReader playback must be exercised in a real browser.
-describe.skipIf(typeof document === "undefined")("Guacamole.SessionRecording", () => {
+describe.skipIf(typeof document === "undefined")("guacamole.SessionRecording", () => {
   const recordings: Recording[] = [];
 
   function createRecording(

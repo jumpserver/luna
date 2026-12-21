@@ -1,11 +1,11 @@
 import type { SiteUserData } from "~/store/modules/userInfo";
 
-type SwitchPrompt = {
+interface SwitchPrompt {
   kind: "unlock" | "login";
   account: Pick<SiteUserData, "accountId" | "name" | "username" | "site" | "siteName">;
   connectionId?: number;
   resolve: (confirmed: boolean) => void;
-};
+}
 
 const pending = shallowRef<SwitchPrompt | null>(null);
 

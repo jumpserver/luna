@@ -33,9 +33,15 @@ import {
   resolveClipboardAccess,
   validateClipboardText as validateClipboardAccess
 } from "#koko/utils/clipboardAcl";
+import { getDefaultTerminalConfig } from "#koko/utils/guard";
 import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
-import { applyXtermTheme, appTerminalTheme, syncXtermBackground } from "#koko/utils/terminalTheme";
+import {
+  applyXtermTheme,
+  appTerminalTheme,
+  observeAppTerminalTheme,
+  syncXtermBackground
+} from "#koko/utils/terminalTheme";
 import BaseWorkspaceShell from "#koko/workspaces/BaseWorkspaceShell.vue";
 import { useBaseWorkspaceSession } from "#koko/workspaces/useBaseWorkspaceSession";
 import "@xterm/xterm/css/xterm.css";
@@ -117,7 +123,7 @@ const terminals = new Map<
 >();
 const defaultClipboardAccess = shallowRef(createUnrestrictedClipboardAccess());
 const sessionClipboardAccess = new Map<string, ClipboardAccess>();
-let themeObserver: MutationObserver | null = null;
+let stopThemeObserver: (() => void) | null = null;
 let resizeStartX = 0;
 let resizeStartWidth = 0;
 let resizeHandle: HTMLElement | null = null;
@@ -432,8 +438,7 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
   if (!el || !terminalSocket.connected.value || !globalTerminalId.value) return;
 
   const terminal = new Terminal({
-    cursorBlink: true,
-    allowProposedApi: true,
+    ...getDefaultTerminalConfig(),
     fontSize: hostAdapter.theme.codeFontSize(),
     theme: appTerminalTheme()
   });
@@ -574,15 +579,6 @@ function syncTerminalTheme() {
   }
 }
 
-function observeAppTheme() {
-  if (!import.meta.client) return;
-  themeObserver = new MutationObserver(() => syncTerminalTheme());
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class", "data-theme-preset", "data-terminal-theme-preset", "style"]
-  });
-}
-
 const stopMessageListener = terminalSocket.onMessage((message) => {
   if (message.type === KubernetesTerminalMessageType.Connect) {
     const info = parseJson<{
@@ -681,7 +677,7 @@ useEventListener(window, "pointermove", resizeSidebar);
 useEventListener(window, "pointerup", stopSidebarResize);
 useEventListener(window, "pointercancel", stopSidebarResize);
 onMounted(() => {
-  observeAppTheme();
+  stopThemeObserver = observeAppTerminalTheme(syncTerminalTheme);
   registerKokoTerminalDataSender(props.tab.id, sendVirtualKeyboardData);
 });
 onUnmounted(() => {
@@ -689,7 +685,7 @@ onUnmounted(() => {
   unregisterKokoTerminalDataSender(props.tab.id);
   unregisterKokoTerminalSession(props.tab.id);
   stopSidebarResize();
-  themeObserver?.disconnect();
+  stopThemeObserver?.();
   stopFailureListener();
   stopMcpMessageListener();
   stopMessageListener();

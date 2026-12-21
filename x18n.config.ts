@@ -6,6 +6,15 @@ export default defineConfig({
   ignoreLocales: ["zh_Hant"],
   projects: [".", "packages/web-proxy"],
   usage: {
+    // ui/lion/utils/keyboard.ts labels, looked up by key in pages/setting/session.vue.
+    keysInUse: [
+      "KeyboardGermanQwertz",
+      "KeyboardUsEnglishQwerty",
+      "KeyboardSpanishQwerty",
+      "KeyboardFrenchAzerty",
+      "KeyboardBelgianFrenchAzerty",
+      "KeyboardItalianQwerty"
+    ],
     exclude: [
       "packages/web-proxy/**",
       "ui/components/Settings/localCodex/**",

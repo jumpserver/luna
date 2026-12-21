@@ -3,7 +3,7 @@ import type { WorkspaceAiSession } from "~/composables/useWorkspaceAiSessions";
 import { describe, expect, it } from "vitest";
 import { terminalAiPanelDomain } from "./adapter";
 
-describe("Terminal AI panel domain", () => {
+describe("terminal AI panel domain", () => {
   it("binds an approved execution override to the tool call", () => {
     const session = {
       kind: "terminal",

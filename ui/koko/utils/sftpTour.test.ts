@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getVisibleSftpTourTarget, hasVisibleSftpTourTargets, visibleSftpTourTargets } from "./sftpTour";
 
-type FakeEl = {
+interface FakeEl {
   dataset: { sftpTour: string };
   style: { display: string; visibility: string };
   getBoundingClientRect: () => { width: number; height: number };
-};
+}
 
 const nodes: FakeEl[] = [];
 

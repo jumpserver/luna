@@ -3,7 +3,7 @@ import { getUploadErrorMessage } from "./status";
 
 const t = (key: string) => key;
 
-describe("Lion upload errors", () => {
+describe("lion upload errors", () => {
   it.each([
     [771, "FileUploadPermissionDenied"],
     [516, "FileUploadDirectoryNotFound"],

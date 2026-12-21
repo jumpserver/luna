@@ -29,7 +29,7 @@ vi.mock("~/composables/useApiRequest", async (importOriginal) => ({
   getAssetDetailRequest: vi.fn()
 }));
 
-describe("Workspace Assistant capability", () => {
+describe("workspace Assistant capability", () => {
   const manualAccount = {
     id: "manual",
     name: "Manual",

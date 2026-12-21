@@ -40,11 +40,11 @@ interface WebLockState {
   session: WebLoginSession | null;
 }
 interface WebLockController {
-  start(): Promise<void>;
-  sync(): Promise<void>;
-  lock(): Promise<void>;
-  unlock(password: string): Promise<void>;
-  stop(): void;
+  start: () => Promise<void>;
+  sync: () => Promise<void>;
+  lock: () => Promise<void>;
+  unlock: (password: string) => Promise<void>;
+  stop: () => void;
 }
 let creating: Promise<WebLockController> | null = null;
 

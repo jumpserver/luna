@@ -18,8 +18,17 @@ const endpointUrl = useLionEndpoint(() => props.endpointUrl);
 const sessionId = computed(() => props.sessionId || String(route.query.session || ""));
 const connectError = ref("");
 let disposed = false;
-const { connectToGuacamole, connectStatusLabel, disconnectGuaclient, guaDisplay, loading, resizeGuaScale } =
-  useGuacamoleClient(t, endpointUrl);
+const {
+  connectToGuacamole,
+  connectStatusLabel,
+  connectionError,
+  disconnectGuaclient,
+  guaDisplay,
+  loading,
+  resizeGuaScale
+} = useGuacamoleClient(t, endpointUrl);
+// Ticket/URL failures are ours; permission, ended-session and guacd failures come from the client.
+const displayError = computed(() => connectError.value || connectionError.value);
 
 watch(
   [width, height],
@@ -74,6 +83,6 @@ onUnmounted(() => {
       </div>
     </div>
     <div v-show="!loading" ref="displayRef" class="relative flex h-full w-full justify-center" />
-    <p v-if="connectError" class="text-center text-error">{{ connectError }}</p>
+    <p v-if="displayError" class="text-center text-error">{{ displayError }}</p>
   </div>
 </template>

@@ -22,17 +22,17 @@ import type {
 } from "../../../ui/koko/composables/agent/types";
 
 interface Transport {
-  write(value: unknown): Promise<void>;
-  close(): void;
+  write: (value: unknown) => Promise<void>;
+  close: () => void;
 }
 interface Options {
   directory: string;
-  runtime?: { executable(): Promise<string> };
-  secrets?: { encrypt(value: string): string; decrypt(value: string): string };
+  runtime?: { executable: () => Promise<string> };
+  secrets?: { encrypt: (value: string) => string; decrypt: (value: string) => string };
   fetch?: (url: string, init: RequestInit) => Promise<Response>;
   assertEnabled?: () => Promise<void>;
-  assertOwner(ownerId: number, organizationId: string): void;
-  emit(ownerId: number, event: AgentEvent): void;
+  assertOwner: (ownerId: number, organizationId: string) => void;
+  emit: (ownerId: number, event: AgentEvent) => void;
   // Settings probes capture structured failures without changing ordinary session events.
   onProbeError?: (error: unknown) => void;
   launch?: (
@@ -272,7 +272,7 @@ export class LocalCodexService {
   private processGeneration = 0;
   private pending = new Map<
     string,
-    { resolve(value: any): void; reject(error: Error): void; timer: ReturnType<typeof setTimeout> }
+    { resolve: (value: any) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }
   >();
   private sessions = new Map<string, Session>();
   private threads = new Map<string, Session>();

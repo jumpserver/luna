@@ -33,7 +33,7 @@ vi.mock("@vueuse/core", async (importOriginal) => {
   };
 });
 
-describe("AI overlay panel", () => {
+describe("aI overlay panel", () => {
   beforeEach(async () => {
     narrow.value = false;
     setWorkspaceAiEnabled(true);

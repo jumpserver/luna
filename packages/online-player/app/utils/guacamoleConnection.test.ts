@@ -25,7 +25,7 @@ class SocketEndpoint {
   }
 }
 
-describe.skipIf(typeof document === "undefined")("Guacamole live connection", () => {
+describe.skipIf(typeof document === "undefined")("guacamole live connection", () => {
   const clients: Guacamole.Client[] = [];
 
   function connection() {

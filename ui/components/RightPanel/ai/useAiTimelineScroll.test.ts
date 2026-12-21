@@ -58,7 +58,7 @@ async function expectLatestVisible(element: HTMLElement) {
     .toBeLessThanOrEqual(1);
 }
 
-describe.skipIf(typeof document === "undefined")("AI timeline scrolling", () => {
+describe.skipIf(typeof document === "undefined")("aI timeline scrolling", () => {
   it("opens an existing conversation at the latest message", async () => {
     const { messages } = mountTimeline(() => lines(20));
     await expectLatestVisible(messages.value!);
