@@ -297,6 +297,16 @@ const pinnedId = computed({
 });
 const pinnedResult = computed(() => pinned.value.find((item) => item.id === pinnedId.value));
 const showingPin = computed(() => !!pinnedResult.value && props.query.resultPane === "results");
+const awaitingRefresh = computed(() => {
+  const { edit, rows, browseObject } = props.query;
+  return (
+    edit.refreshRequired &&
+    !edit.refreshError &&
+    !edit.transactionStale &&
+    (edit.status === "committed" || edit.status === "staged") &&
+    (browseObject ? rows?.browse : rows?.query_page)?.requires_reexecution_confirmation
+  );
+});
 // The editor may already contain another statement. Only use the execution that owns these rows.
 const loadedResultSql = computed(
   () =>
@@ -1851,6 +1861,9 @@ defineExpose({
             />
           </template>
           <div v-if="query.rows" v-show="!pinnedResult" class="flex min-h-0 flex-1 flex-col">
+            <p v-if="awaitingRefresh" role="status" class="px-3 py-2 text-xs text-warning">
+              {{ t(query.edit.status === "committed" ? "Chen.GoWriteOutcome_committed" : "Chen.RefreshBeforeSavingAgain") }}
+            </p>
             <GoWritePanel
               ref="writePanel"
               :key="`${query.resultViewId || query.rows.id}:${query.loadingSettings.mode}:${query.loadingSettings.batchSize}`"
@@ -1941,6 +1954,7 @@ defineExpose({
               >
                 {{ t("Chen.GoBrowseLoadingMore") }}
               </span>
+              <span v-else-if="awaitingRefresh" class="text-warning">{{ t("Chen.RefreshRequired") }}</span>
               <span v-else-if="editDirty(query.edit) || query.edit.refreshRequired" class="text-warning">
                 {{ t("Chen.GoBrowseScrollDirty") }}
               </span>

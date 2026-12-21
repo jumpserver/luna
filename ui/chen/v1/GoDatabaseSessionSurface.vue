@@ -1221,7 +1221,8 @@ async function newQuery(
   else if (preview && query.console) await submit(query, sql, 1);
   return query;
 }
-async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, refresh = false): Promise<void> {
+type RefreshSource = "manual" | "automatic" | "confirmed";
+async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, refresh?: RefreshSource): Promise<void> {
   if (
     !query.browseObject ||
     !sessionReady.value ||
@@ -1243,9 +1244,7 @@ async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, 
           table: query.browseObject.name,
           page_size: query.loadingSettings.batchSize
         });
-  // The user already requested this read, just as in the Java console.
-  // Source/context validation, ACL review and transaction guards remain server-side.
-  appliedRequest.confirm_reexecution = true;
+  appliedRequest.confirm_reexecution = refresh !== "automatic";
   query.loadGeneration++;
   query.resultLoadError = null;
   query.pending = {
@@ -1253,19 +1252,19 @@ async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, 
     version: 1,
     id: newChenRequestId(),
     browse: appliedRequest,
-    refresh
+    refresh: !!refresh
   };
   await recoverSubmission(query);
 }
-async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, refresh = false): Promise<void> {
+async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, refresh?: RefreshSource): Promise<void> {
   if (
     !isCurrent(query) ||
     !sessionReady.value ||
-    resultLoadingLocked(query, refresh) ||
+    resultLoadingLocked(query, !!refresh) ||
     request.source_result_id !== query.rows?.id
   )
     return;
-  request = { ...request, confirm_reexecution: true };
+  request = { ...request, confirm_reexecution: refresh !== "automatic" };
   if (request.action === "page" && query.rows?.query_page?.mode !== "database" && query.resultExecution) {
     query.cachedResult = {
       id: query.rows!.id,
@@ -1282,7 +1281,7 @@ async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, 
     version: query.executionVersion,
     id: newChenRequestId(),
     queryPage: request,
-    refresh
+    refresh: !!refresh
   };
   await recoverSubmission(query);
 }
@@ -1363,15 +1362,43 @@ async function applyEdits(query: QueryWorkspaceTab, plan: GoEditPlan) {
   query.pending = { sql: plan.sql, version: 1, id: newChenRequestId(), editPlanId: plan.plan_id };
   await recoverSubmission(query);
 }
-async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afterSave = false) {
+const refreshPrompt = shallowRef<{ query: QueryWorkspaceTab; resultId: string; consoleId: string; sql: string }>();
+function confirmRefresh() {
+  const prompt = refreshPrompt.value;
+  refreshPrompt.value = undefined;
+  if (!prompt || prompt.query.rows?.id !== prompt.resultId || prompt.query.console?.id !== prompt.consoleId) return;
+  void refreshData(prompt.query, "confirmed");
+}
+async function refreshData(query: QueryWorkspaceTab, source: RefreshSource = "manual", targetOffset?: number) {
+  const automatic = source === "automatic";
+  const afterSave = automatic || !!query.edit.refreshError;
   if (query.edit.refreshError) {
     if (query.pending?.refresh) return recoverSubmission(query);
     if (query.resultLoadError) return retryRows(query);
-    afterSave = true;
   }
   if (!isCurrent(query) || !sessionReady.value || resultLoadingLocked(query, true) || !query.rows) return;
   if (query.resultExecution?.object_plan) {
     await loadRows(query, query.rows.id, targetOffset ?? query.rows.offset, query.resultExecution, query.resultSql);
+    return;
+  }
+  // Saving a draft does not authorize replaying the source SQL, even for an empty last page.
+  const page = query.browseObject ? query.rows.browse : query.rows.query_page;
+  if (page?.requires_reexecution_confirmation && source !== "confirmed") {
+    if (automatic && query.edit.refreshRequired) {
+      // Pinned views share the same stale result until a confirmed refresh replaces it.
+      for (const peer of queries.value) {
+        if (peer === query || peer.console?.id !== query.console?.id || peer.rows?.id !== query.rows.id) continue;
+        peer.edit.refreshRequired = true;
+        if (!peer.edit.busy && !editDirty(peer.edit) && !peer.edit.transactionStale) peer.edit.status = query.edit.status;
+      }
+    } else if (!automatic && query.console) {
+      refreshPrompt.value = {
+        query,
+        resultId: query.rows.id,
+        consoleId: query.console.id,
+        sql: query.rows.browse?.full_sql || query.rows.source_sql || query.resultSql
+      };
+    }
     return;
   }
   if (query.browseObject)
@@ -1384,7 +1411,7 @@ async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afte
             offset: targetOffset ?? query.rows.browse.offset
           }
         : undefined,
-      true
+      source
     );
   else if (!afterSave && !query.rows.query_page?.supported && !query.edit.metadata?.supported)
     await submit(query, query.resultSql, query.executionVersion, false, true);
@@ -1400,7 +1427,7 @@ async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afte
         page_size:
           query.rows.query_page?.mode === "database" ? query.rows.query_page.page_size : query.loadingSettings.batchSize
       },
-      true
+      source
     );
 }
 // Refresh from the session lifecycle, including background tabs and manual transactions.
@@ -1430,7 +1457,7 @@ watch(
       ) {
         const offset = query.executionRefresh.retryOffset;
         query.executionRefresh.retryOffset = undefined;
-        void refreshData(query, offset, true);
+        void refreshData(query, "automatic", offset);
         continue;
       }
       if (
@@ -1444,7 +1471,7 @@ watch(
       )
         continue;
       refreshedEdits.set(query, execution.id);
-      void refreshData(query, undefined, true);
+      void refreshData(query, "automatic");
     }
   }
 );
@@ -3503,6 +3530,11 @@ function pinResult(source: QueryWorkspaceTab, sql: string, title: string, view?:
   query.resultTransactionRevision = source.resultTransactionRevision;
   query.gridView = view;
   query.edit.metadata = source.edit.metadata;
+  if (source.edit.refreshRequired) {
+    query.edit.refreshRequired = true;
+    query.edit.status = source.edit.status;
+    query.edit.transactionStale = source.edit.transactionStale;
+  }
   query.resultExecution = source.resultExecution;
   query.resultTabs = source.resultExecution ? [{ id: source.rows.id, execution: source.resultExecution, sql }] : [];
   query.pinnedSource = true;
@@ -4418,6 +4450,30 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         </div>
       </template>
     </UModal>
+    <ChenWorkspaceModal
+      :open="!!refreshPrompt"
+      :title="t('Chen.GoQueryReexecuteTitle')"
+      :description="t('Chen.GoQueryReexecuteHint')"
+      @update:open="!$event && (refreshPrompt = undefined)"
+    >
+      <template #body>
+        <div v-if="refreshPrompt" class="space-y-2 text-sm">
+          <p>{{ queryTarget(refreshPrompt.query) }}</p>
+          <pre
+            class="max-h-64 overflow-auto whitespace-pre-wrap wrap-anywhere font-ui-mono text-xs"
+            :class="{ 'select-none': !session?.permissions.can_copy }"
+            @copy="preventCopy"
+            @cut="preventCopy"
+            >{{ refreshPrompt.sql }}</pre>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="refreshPrompt = undefined" />
+          <UButton :label="t('Chen.GoQueryReexecuteConfirm')" :disabled="!sessionReady" @click="confirmRefresh" />
+        </div>
+      </template>
+    </ChenWorkspaceModal>
     <ChenWorkspaceModal
       :open="!!programPrompt"
       :portal="!!programPrompt?.portal || portalCloseDialog"
