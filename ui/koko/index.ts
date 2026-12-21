@@ -32,7 +32,7 @@ export type { ShareUserOptions } from "./types/session";
 export { getDefaultTerminalConfig } from "./utils/guard";
 export { watchTerminalAlarms } from "./utils/terminalAlarms";
 export { watchTerminalHighlights } from "./utils/terminalHighlights";
-export { appTerminalTheme, syncXtermBackground } from "./utils/terminalTheme";
+export { applyXtermTheme, appTerminalTheme, observeAppTerminalTheme, syncXtermBackground } from "./utils/terminalTheme";
 export { default as KokoConnectView } from "./views/ConnectView.vue";
 export { default as KokoBaseWorkspaceShell } from "./workspaces/BaseWorkspaceShell.vue";
 export { default as KokoFileEditorSessionSurface } from "./workspaces/FileEditorSessionSurface.vue";

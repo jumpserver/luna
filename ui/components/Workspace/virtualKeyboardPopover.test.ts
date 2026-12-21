@@ -475,7 +475,7 @@ it.each(["rdp", "vnc"])("sends every Windows shortcut in %s", (protocol) => {
   const keyboard = setup(protocol);
   for (const [label, keys] of [
     ["Ctrl+Alt+Del", ["65507", "65513", "65535"]],
-    ["Task Manager", ["65507", "65505", "65307"]],
+    ["koko.terminal.taskManager", ["65507", "65505", "65307"]],
     ["Alt+Tab", ["65513", "65289"]],
     ["Alt+F4", ["65513", "65473"]],
     ["Win+R", ["65515", "114"]],

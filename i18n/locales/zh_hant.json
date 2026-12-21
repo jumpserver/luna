@@ -1898,7 +1898,9 @@
       "historySearch": "搜尋命令歷史",
       "historySearchPlaceholder": "搜尋歷史命令和指令碼",
       "historySearchEmpty": "沒有符合的命令",
-      "X11Display": "X11 視窗"
+      "X11Display": "X11 視窗",
+      "taskManager": "工作管理員",
+      "processExited": "[處理程序已結束]"
     },
     "drawer": {
       "general": "通用",

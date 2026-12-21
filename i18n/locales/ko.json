@@ -1898,7 +1898,9 @@
       "historySearch": "명령 기록 검색",
       "historySearchPlaceholder": "기록 및 스크립트 검색",
       "historySearchEmpty": "일치하는 명령이 없습니다",
-      "X11Display": "X11 화면"
+      "X11Display": "X11 화면",
+      "taskManager": "작업 관리자",
+      "processExited": "[프로세스가 종료됨]"
     },
     "drawer": {
       "general": "일반",

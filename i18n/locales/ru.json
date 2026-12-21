@@ -1898,7 +1898,9 @@
       "historySearch": "Поиск по истории команд",
       "historySearchPlaceholder": "Поиск по истории и скриптам",
       "historySearchEmpty": "Нет подходящих команд",
-      "X11Display": "Экран X11"
+      "X11Display": "Экран X11",
+      "taskManager": "Диспетчер задач",
+      "processExited": "[Процесс завершён]"
     },
     "drawer": {
       "general": "Общие",

@@ -2075,7 +2075,9 @@
       "historySearch": "Search Command History",
       "historySearchPlaceholder": "Search history and scripts",
       "historySearchEmpty": "No matching commands",
-      "X11Display": "X11 display"
+      "X11Display": "X11 display",
+      "taskManager": "Task Manager",
+      "processExited": "[Process exited]"
     },
     "drawer": {
       "general": "General",

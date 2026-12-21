@@ -58,6 +58,8 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     registerLocalShellTerminalSession: vi.fn(),
     getDefaultTerminalConfig: () => ({}),
     appTerminalTheme: () => ({}),
+    applyXtermTheme: vi.fn(),
+    observeAppTerminalTheme: () => () => {},
     syncXtermBackground: vi.fn(),
     watchTerminalHighlights: vi.fn(() => vi.fn()),
     watchTerminalAlarms: vi.fn(() => ({ noteInput: vi.fn(), stop: vi.fn() })),

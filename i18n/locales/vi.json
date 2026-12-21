@@ -1898,7 +1898,9 @@
       "historySearch": "Tìm trong lịch sử lệnh",
       "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
       "historySearchEmpty": "Không có lệnh phù hợp",
-      "X11Display": "Màn hình X11"
+      "X11Display": "Màn hình X11",
+      "taskManager": "Trình quản lý tác vụ",
+      "processExited": "[Tiến trình đã thoát]"
     },
     "drawer": {
       "general": "Chung",

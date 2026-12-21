@@ -1898,7 +1898,9 @@
       "historySearch": "Pesquisar histórico de comandos",
       "historySearchPlaceholder": "Pesquisar histórico e scripts",
       "historySearchEmpty": "Nenhum comando correspondente",
-      "X11Display": "Tela X11"
+      "X11Display": "Tela X11",
+      "taskManager": "Gerenciador de Tarefas",
+      "processExited": "[Processo encerrado]"
     },
     "drawer": {
       "general": "Geral",

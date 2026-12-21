@@ -2075,7 +2075,9 @@
       "historySearch": "Rechercher dans l'historique des commandes",
       "historySearchPlaceholder": "Rechercher dans l'historique et les scripts",
       "historySearchEmpty": "Aucune commande correspondante",
-      "X11Display": "Affichage X11"
+      "X11Display": "Affichage X11",
+      "taskManager": "Gestionnaire des tâches",
+      "processExited": "[Processus terminé]"
     },
     "drawer": {
       "general": "Général",

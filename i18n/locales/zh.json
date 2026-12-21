@@ -2075,7 +2075,9 @@
       "historySearch": "搜索命令历史",
       "historySearchPlaceholder": "搜索历史命令和脚本",
       "historySearchEmpty": "没有匹配的命令",
-      "X11Display": "X11 窗口"
+      "X11Display": "X11 窗口",
+      "taskManager": "任务管理器",
+      "processExited": "[进程已退出]"
     },
     "drawer": {
       "general": "通用",

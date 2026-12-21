@@ -1898,7 +1898,9 @@
       "historySearch": "コマンド履歴を検索",
       "historySearchPlaceholder": "履歴とスクリプトを検索",
       "historySearchEmpty": "一致するコマンドはありません",
-      "X11Display": "X11 画面"
+      "X11Display": "X11 画面",
+      "taskManager": "タスク マネージャー",
+      "processExited": "[プロセスが終了しました]"
     },
     "drawer": {
       "general": "一般",
