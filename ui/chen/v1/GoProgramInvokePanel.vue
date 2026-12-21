@@ -75,6 +75,8 @@ const error = ref("");
 const preview = ref<GoProgramPlan | null>(null);
 const preparing = ref(false);
 const expired = ref(false);
+// Previewing an expired plan again keeps the confirmation open instead of sending the user back to the panel.
+const repreviewing = ref(false);
 const confirmImplicit = ref(false);
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
 let controller: AbortController | undefined;
@@ -83,6 +85,7 @@ function invalidate() {
   controller = undefined;
   clearTimeout(expiryTimer);
   preparing.value = false;
+  repreviewing.value = false;
   preview.value = null;
   expired.value = false;
   confirmImplicit.value = false;
@@ -130,10 +133,12 @@ async function prepare() {
   invalidArgument.value = missingInvocationValue(props.detail, props.draft);
   if (invalidArgument.value >= 0) { await focusArgument(invalidArgument.value); return; }
   if (!request.value) { error.value = t("Chen.ProgramSignatureChanged"); return; }
+  const again = expired.value && !!preview.value;
   invalidate();
   const current = new AbortController();
   controller = current;
   preparing.value = true;
+  repreviewing.value = again;
   try {
     const plan = await props.api.previewProgram(props.consoleId, request.value, current.signal);
     if (current.signal.aborted) return;
@@ -163,6 +168,7 @@ async function prepare() {
     if (controller === current) {
       controller = undefined;
       preparing.value = false;
+      repreviewing.value = false;
     }
   }
 }
@@ -299,7 +305,7 @@ defineExpose({ prepare, focusArgument });
       <h4>{{ t("Chen.InvocationLocalSQL") }}</h4>
       <pre class="overflow-auto whitespace-pre-wrap rounded border border-default p-2">{{ logicalSQL }}</pre>
     </section>
-    <UModal :open="!!preview" :title="t('Chen.InvocationConfirm')" @update:open="(open) => !open && invalidate()">
+    <UModal :open="!!preview || repreviewing" :title="t('Chen.InvocationConfirm')" @update:open="(open) => !open && invalidate()">
       <template #body>
         <div v-if="preview" class="space-y-3 text-sm">
           <p class="break-all font-medium">
@@ -339,6 +345,14 @@ defineExpose({ prepare, focusArgument });
       <template #footer>
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="invalidate" />
         <UButton
+          v-if="expired || repreviewing"
+          icon="i-lucide-refresh-cw"
+          :label="t('Chen.GoV1Preview')"
+          :loading="repreviewing"
+          @click="prepare"
+        />
+        <UButton
+          v-else
           :label="t('Chen.ProgramExecute')"
           :disabled="disabled || expired || (preview?.requires_implicit_commit && !confirmImplicit)"
           @click="confirm"

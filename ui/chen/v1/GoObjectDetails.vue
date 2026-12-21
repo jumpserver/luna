@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import MonacoValueViewer from "./MonacoValueViewer.client.vue";
-import { overviewNumber } from "./overview";
+import { overviewBytes, overviewNumber } from "./overview";
 const props = defineProps<{
   api: ChenGoApi;
   sessionId: string;
@@ -41,7 +41,9 @@ const visibleStatistics = computed(() =>
 function statisticValue(key: string) {
   const field = statistics.value?.fields[key];
   if (!field || field.value === null) return field ? t(`Chen.GoOverview${field.state}`) : "—";
-  const value = overviewNumber(field.value, locale.value) + (key.endsWith("_bytes") ? " B" : "");
+  const value = key.endsWith("_bytes")
+    ? overviewBytes(field.value, locale.value)
+    : overviewNumber(field.value, locale.value);
   return field.state === "supported" ? value : `${value} · ${t(`Chen.GoOverview${field.state}`)}`;
 }
 

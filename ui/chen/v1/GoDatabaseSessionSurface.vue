@@ -3597,9 +3597,15 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
     if (id && !retained.has(id)) void api.releaseResult(id).catch(() => {});
   }
 }
+// A tab still waiting for its console may close: connectQuery releases a console that arrives for a closed owner.
+function closeBlocked(query: QueryWorkspaceTab) {
+  const connecting = query.busy && !query.console && !executionActive(query.execution);
+  return (connecting ? !!query.exportBusy : query.busy || !!query.exportBusy) ||
+    query.pinnedResults.some((item) => item.busy || item.exportBusy);
+}
 async function closeTabs(list: ChenWorkspaceTab[]) {
   const queries = workspaceQueries(list);
-  if (queries.some((query) => query.busy) || !(await confirmClose(queries, { target: "tabs" }))) return;
+  if (queries.some(closeBlocked) || !(await confirmClose(queries, { target: "tabs" }))) return;
   // Another tab can change while a preceding console is being released.
   const targets = list.map(tab => ({ tab, unchanged: tabDraftGuard(tab) }));
   for (const { tab, unchanged } of targets) {
@@ -3620,7 +3626,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
   if (query) {
     if (
-      [query, ...query.pinnedResults].some((item) => item.busy || item.exportBusy) ||
+      closeBlocked(query) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
           target:
