@@ -4123,7 +4123,9 @@
     "FavoriteOrganizationRequired": "Sélectionnez une organisation pour utiliser les favoris.",
     "ObjectNavigator": "Navigateur d'objets",
     "SearchScope": "Recherche dans {scope}",
-    "SqlEditor": "Éditeur SQL"
+    "SqlEditor": "Éditeur SQL",
+    "GoV1ExportLoadedRowsHint": "Exporte les {rows} lignes chargées jusqu'ici, sans relancer la requête.",
+    "GoV1ExportPageRowsHint": "Exporte les {rows} lignes de cette page de la base de données, sans relancer la requête."
   },
   "ClientCompatibility": {
     "Title": "Avis de compatibilité",

@@ -147,7 +147,7 @@ const rowActions = computed<DropdownMenuItem[]>(() =>
 );
 function stageCell(row: number, column: number, value: string | null) {
   if (!canChange.value) return;
-  if (!stageEditCell(draft.value, props.query.rows!, row, column, value)) error.value = t("Chen.GoWriteLimit");
+  error.value = stageEditCell(draft.value, props.query.rows!, row, column, value) ? "" : t("Chen.GoWriteLimit");
 }
 let controller: AbortController | undefined;
 async function loadMetadata() {
@@ -218,7 +218,10 @@ async function loadMetadata() {
         offset += next.row_refs.length;
       }
     }
-    if (!current.signal.aborted && props.query.rows === rowSet) draft.value.metadata = metadata;
+    if (!current.signal.aborted && props.query.rows === rowSet) {
+      draft.value.metadata = metadata;
+      error.value = "";
+    }
   } catch (cause) {
     if (!current.signal.aborted) {
       draft.value.metadata = null;
@@ -285,7 +288,7 @@ function addRow() {
 }
 function deleteRows() {
   if (!canChange.value || !props.query.rows) return;
-  if (!stageDeleteRows(draft.value, props.query.rows, selected.value)) error.value = t("Chen.GoWriteLimit");
+  error.value = stageDeleteRows(draft.value, props.query.rows, selected.value) ? "" : t("Chen.GoWriteLimit");
   selected.value = [];
 }
 const cell = ref<{ row: number; column: GoEditColumn } | null>(null);
@@ -441,6 +444,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     </p>
     <GoResultGrid
       ref="grid"
+      view-on-open
       :rows="rows"
       :scalar-heading="scalarHeading"
       :view-id="query.resultViewId"
@@ -555,6 +559,16 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             {{ t("Chen.GoWritePending", { count, limit: GO_EDIT_LIMIT }) }}
           </span>
         </template>
+        <!-- The server reason is untranslated detail; the chip itself says why edit actions are absent. -->
+        <span
+          v-else-if="draft.metadata?.supported === false"
+          class="inline-flex items-center gap-1 px-1 text-xs text-muted"
+          :title="draft.metadata.reason"
+          data-edit-read-only
+        >
+          <UIcon name="i-lucide-lock" class="size-3.5" />
+          {{ t("Chen.GoV1GridReadOnly") }}
+        </span>
       </template>
       <template #settings-actions><slot name="settings-actions" /></template>
       <template #toolbar-end>

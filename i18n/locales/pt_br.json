@@ -3940,7 +3940,9 @@
     "FavoriteOrganizationRequired": "Selecione uma organização específica para usar os favoritos.",
     "ObjectNavigator": "Navegador de objetos",
     "SearchScope": "Pesquisando em {scope}",
-    "SqlEditor": "Editor SQL"
+    "SqlEditor": "Editor SQL",
+    "GoV1ExportLoadedRowsHint": "Exporta as {rows} linhas carregadas até agora, sem executar a consulta novamente.",
+    "GoV1ExportPageRowsHint": "Exporta as {rows} linhas desta página do banco de dados, sem executar a consulta novamente."
   },
   "Face": {
     "Title": "Central facial",

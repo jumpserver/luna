@@ -3940,7 +3940,9 @@
     "FavoriteOrganizationRequired": "お気に入りを使うには、特定の組織を選択してください。",
     "ObjectNavigator": "オブジェクトナビゲーター",
     "SearchScope": "検索範囲：{scope}",
-    "SqlEditor": "SQL エディター"
+    "SqlEditor": "SQL エディター",
+    "GoV1ExportLoadedRowsHint": "これまでに読み込んだ {rows} 行をエクスポートします。クエリは再実行しません。",
+    "GoV1ExportPageRowsHint": "このデータベースページの {rows} 行をエクスポートします。クエリは再実行しません。"
   },
   "Face": {
     "Title": "顔認証センター",

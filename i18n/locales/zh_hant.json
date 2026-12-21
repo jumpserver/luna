@@ -3940,7 +3940,9 @@
     "FavoriteOrganizationRequired": "請選擇特定組織後再使用收藏。",
     "ObjectNavigator": "物件導航",
     "SearchScope": "搜尋範圍：{scope}",
-    "SqlEditor": "SQL 編輯器"
+    "SqlEditor": "SQL 編輯器",
+    "GoV1ExportLoadedRowsHint": "匯出目前已載入的 {rows} 行，不會重新執行查詢。",
+    "GoV1ExportPageRowsHint": "匯出本次資料庫頁的 {rows} 行，不會重新執行查詢。"
   },
   "Face": {
     "Title": "人臉中心",

@@ -74,6 +74,8 @@ const props = defineProps<{
   changedCells?: string[];
   defaultCells?: string[];
   deletedRows?: number[];
+  /** Double-clicking a cell that cannot be edited inline opens its value viewer. */
+  viewOnOpen?: boolean;
 }>();
 const emit = defineEmits<{
   edit: [row: number, column: number];
@@ -714,8 +716,11 @@ function openCell(event: CellDoubleClickedEvent) {
   const col = props.rows.columns.findIndex((_, i) => resultColumnId(i) === event.column.getColId());
   const target = event.event?.target;
   const cell = target instanceof Element ? target.closest<HTMLElement>('[role="gridcell"]') : undefined;
-  if (event.data && col >= 0)
-    emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
+  if (!event.data || col < 0) return;
+  const colId = event.column.getColId();
+  if (props.viewOnOpen && event.rowIndex != null && !(props.active !== false && editableTarget(event.data, colId)))
+    openValue({ rowIndex: event.rowIndex, colId }, event.data);
+  emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
 }
 function mouseOver(event: CellMouseOverEvent) {
   if (!selection.value.dragging || event.node.rowIndex == null) return;

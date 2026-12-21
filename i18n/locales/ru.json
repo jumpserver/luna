@@ -3940,7 +3940,9 @@
     "FavoriteOrganizationRequired": "Выберите конкретную организацию для работы с избранным.",
     "ObjectNavigator": "Навигатор объектов",
     "SearchScope": "Поиск в {scope}",
-    "SqlEditor": "Редактор SQL"
+    "SqlEditor": "Редактор SQL",
+    "GoV1ExportLoadedRowsHint": "Экспортирует уже загруженные строки ({rows}) без повторного выполнения запроса.",
+    "GoV1ExportPageRowsHint": "Экспортирует строки этой страницы базы данных ({rows}) без повторного выполнения запроса."
   },
   "Face": {
     "Title": "Центр распознавания лиц",

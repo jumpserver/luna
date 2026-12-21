@@ -159,7 +159,16 @@ function size(bytes: number) {
             />
           </div>
           <p v-if="mode === 'cached'" class="text-muted">
-            {{ t("Chen.GoV1ExportCachedRows", { rows: snapshot.rows.toLocaleString() }) }}
+            {{
+              t(
+                query.loadingSettings.mode === "continuous"
+                  ? "Chen.GoV1ExportLoadedRowsHint"
+                  : query.rows?.browse?.supported || query.rows?.query_page?.mode === "database"
+                    ? "Chen.GoV1ExportPageRowsHint"
+                    : "Chen.GoV1ExportCachedRows",
+                { rows: snapshot.rows.toLocaleString() }
+              )
+            }}
           </p>
           <p v-if="mode === 'cached' && snapshot.truncated" class="text-warning">
             {{ t("Chen.GoV1ExportIncomplete") }}

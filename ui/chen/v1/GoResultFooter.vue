@@ -234,6 +234,15 @@ function changeSize(value: unknown) {
         @click="emit('loadMore')"
       />
     </template>
+    <!-- Paged controls are disabled for the same reasons; say why instead of only greying them out. -->
+    <span v-else-if="awaitingRefresh" class="min-w-0 truncate text-warning">{{ t("Chen.RefreshRequired") }}</span>
+    <span
+      v-else-if="editDirty(query.edit) || query.edit.refreshRequired"
+      class="min-w-0 truncate text-warning"
+      :title="t('Chen.GoBrowseScrollDirty')"
+    >
+      {{ t("Chen.GoBrowseScrollDirty") }}
+    </span>
     <div class="ml-auto flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
       <USelect
         size="xs"
