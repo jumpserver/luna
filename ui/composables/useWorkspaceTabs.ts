@@ -132,10 +132,13 @@ let restoringTemporaryLayout = false;
 const tabGroups = computed(() => [
   ...new Map(tabs.value.flatMap((tab) => (tab.group ? [[tab.group.id, tab.group] as const] : []))).values()
 ]);
-// Refresh connection choices, but closing tabs/panes must not erase the reusable group.
+// Refresh connection choices, but closing tabs/panes must not erase the reusable group. Only grouped tabs
+// are snapshotted: this sync watcher otherwise serialized every pane on each keystroke in a setup form.
 watch(
   () =>
-    tabs.value.flatMap((tab) => tab.panes.map((pane) => [pane.id, JSON.stringify(snapshotSessionPane(pane))] as const)),
+    tabs.value.flatMap((tab) =>
+      tab.group ? tab.panes.map((pane) => [pane.id, JSON.stringify(snapshotSessionPane(pane))] as const) : []
+    ),
   (next, previous) => {
     if (restoringTemporaryLayout) return;
     const before = new Map(previous);
