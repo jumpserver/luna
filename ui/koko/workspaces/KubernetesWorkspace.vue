@@ -426,6 +426,7 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
 
   const terminal = new Terminal({
     cursorBlink: true,
+    allowProposedApi: true,
     fontSize: hostAdapter.theme.codeFontSize(),
     theme: appTerminalTheme()
   });
