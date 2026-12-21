@@ -296,6 +296,9 @@ const cellModes = computed(() => [
   ...(cell.value?.column.nullable ? [{ value: "null", label: "NULL" }] : []),
   ...(cell.value && cell.value.row >= props.query.rows!.rows.length ? [{ value: "default", label: "DEFAULT" }] : [])
 ]);
+// Esc / outside click must not silently drop typed text; the explicit buttons still close it.
+const cellInitial = ref("");
+const cellPristine = computed(() => `${cellMode.value}:${cellValue.value}` === cellInitial.value);
 function editCell(row: number, columnIndex: number) {
   if (!canChange.value) return;
   const column = draft.value.metadata?.columns.find((item) => item.index === columnIndex);
@@ -304,6 +307,7 @@ function editCell(row: number, columnIndex: number) {
   const value = rows.value.rows[row]?.[columnIndex];
   cellValue.value = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   cellMode.value = value === undefined ? "default" : value === null ? "null" : "value";
+  cellInitial.value = `${cellMode.value}:${cellValue.value}`;
 }
 function saveCell() {
   if (!cell.value || !canChange.value) return;
@@ -393,7 +397,9 @@ function apply() {
   previewOpen.value = false;
   emit("apply", draft.value.plan);
 }
+const discardOpen = ref(false);
 function discard() {
+  discardOpen.value = false;
   if (cannotDiscard.value) return;
   clearEditDraft(draft.value);
   error.value = "";
@@ -520,17 +526,31 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             :disabled="!canChange"
             @click="preview"
           />
-          <UButton
-            v-if="dirty"
-            icon="i-lucide-undo-2"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            :class="workspaceButtonClass"
-            :label="t('Common.Cancel')"
-            :disabled="cannotDiscard"
-            @click="discard"
-          />
+          <UPopover v-if="dirty" v-model:open="discardOpen">
+            <UButton
+              icon="i-lucide-undo-2"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :class="workspaceButtonClass"
+              :label="t('Chen.Discard')"
+              :disabled="cannotDiscard"
+            />
+            <template #content>
+              <div class="flex items-center gap-2 p-2 text-sm">
+                {{ t("Chen.DiscardUnsavedChanges") }}
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  :label="t('Common.Cancel')"
+                  autofocus
+                  @click="discardOpen = false"
+                />
+                <UButton size="xs" color="error" :label="t('Chen.Discard')" @click="discard" />
+              </div>
+            </template>
+          </UPopover>
           <span v-if="dirty" class="text-xs text-muted">
             {{ t("Chen.GoWritePending", { count, limit: GO_EDIT_LIMIT }) }}
           </span>
@@ -588,6 +608,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     <UModal
       :open="!!cell"
       :title="t('Chen.GoWriteEditCell')"
+      :dismissible="cellPristine"
       :ui="{ content: 'sm:max-w-3xl' }"
       @update:open="
         (value) => {

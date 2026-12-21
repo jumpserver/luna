@@ -33,7 +33,7 @@ const tableName = ref("");
 const columns = ref<ChenCreateTableColumn[]>([]);
 const metadata = ref<GoCatalogInspect>();
 const nativeDdl = ref("");
-const stagedChanges = ref<{ key: string; sql: string }[]>([]);
+const stagedChanges = ref<{ key: string; sql: string; drop?: boolean }[]>([]);
 const busy = ref(false);
 const error = ref("");
 const preview = ref(false);
@@ -166,11 +166,18 @@ const definition = computed(() => {
   if (currentDirty.value && currentDefinition.value.sql) changes.set(changeKey(), currentDefinition.value.sql);
   return { sql: [...changes.values()].join("\n"), error: "" };
 });
+// Column/index drops lose data; colour the final apply like other drop confirmations.
+const destructive = computed(() =>
+  props.mode === "index"
+    ? indexAction.value === "drop"
+    : props.mode === "alter" &&
+      ((currentDirty.value && action.value === "drop") || stagedChanges.value.some((change) => change.drop))
+);
 function stageChange() {
   if (!currentDefinition.value.sql || busy.value || !currentDirty.value) return;
   const key = changeKey();
   const changes = stagedChanges.value.filter((change) => change.key !== key);
-  changes.push({ key, sql: currentDefinition.value.sql });
+  changes.push({ key, sql: currentDefinition.value.sql, drop: action.value === "drop" });
   stagedChanges.value = changes;
   action.value = "add";
   resetColumnInput();
@@ -614,6 +621,7 @@ defineExpose({
           @click="stageChange"
         />
         <UButton
+          :color="preview && destructive ? 'error' : 'primary'"
           :label="t(preview ? 'Chen.ApplyChanges' : 'Chen.PreviewAndSave')"
           :disabled="!definition.sql || busy || session.state !== 'ready'"
           @click="preview ? execute() : (preview = true)"
