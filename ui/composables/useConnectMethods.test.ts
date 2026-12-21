@@ -8,6 +8,7 @@ import {
   pickConnectMethod,
   useConnectMethods,
   WEB_CLI_NATIVE_VALUE,
+  WEB_DB_NATIVE_VALUE,
   WEB_PROXY_NATIVE_VALUE,
   withKokoWebFallback
 } from "~/composables/useConnectMethods";
@@ -187,6 +188,28 @@ describe("remoteApp connection modes", () => {
       { ...applet, type: "virtual_app", component: "panda" }
     ])
       expect(canDownloadRdpFile(method, { appletConnectMethod: "client" })).toBe(false);
+  });
+});
+
+describe("database connect methods", () => {
+  const cli = { ...appletMethod("web_cli", "Terminal"), type: "web", component: "koko" };
+  const db = { ...appletMethod("web_db", "Database"), type: "web", component: "chen" };
+
+  it.each([true, false])("prefers Chen when offered and respects terminal choices (desktop=%s)", (desktop) => {
+    for (const options of [[cli, db], [db, cli], [cli, { ...db, disabled: true }], [cli]]) {
+      const methods = normalizeWebConnectMethods({ mysql: options, originals: [] }, desktop).mysql!.filter(
+        (method) => !method.disabled
+      );
+      const expected = options.includes(db) ? WEB_DB_NATIVE_VALUE : WEB_CLI_NATIVE_VALUE;
+      expect(methods[0]?.value).toBe(expected);
+      expect(pickConnectMethod("mysql", methods, "", "", undefined, desktop)).toBe(expected);
+      expect(pickConnectMethod("mysql", methods, "", WEB_CLI_NATIVE_VALUE, undefined, desktop)).toBe(
+        WEB_CLI_NATIVE_VALUE
+      );
+      expect(pickConnectMethod("mysql", methods, WEB_CLI_NATIVE_VALUE, WEB_DB_NATIVE_VALUE, undefined, desktop)).toBe(
+        WEB_CLI_NATIVE_VALUE
+      );
+    }
   });
 });
 
