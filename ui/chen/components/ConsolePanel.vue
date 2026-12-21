@@ -9,6 +9,7 @@ import type {
 
 import ConsoleResultGrid from "~/chen/components/ConsoleResultGrid.client.vue";
 import ExecutionPlanTree from "~/chen/components/ExecutionPlanTree.vue";
+import { catalogNameInsertion } from "~/chen/utils/sqlDialect";
 
 const props = defineProps<{
   tab: ChenPromptConsoleTab;
@@ -238,7 +239,17 @@ onMounted(() => {
   inputRef.value?.focus();
 });
 
-defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
+function insertName(name: string) {
+  const input = inputRef.value;
+  if (!input || input.disabled) return;
+  const { selectionStart, selectionEnd, value } = input;
+  const text = catalogNameInsertion(name, value.charAt(selectionStart - 1), value.charAt(selectionEnd));
+  input.setRangeText(text, selectionStart, selectionEnd, "end");
+  pendingSqlValue.value = input.value;
+  input.focus();
+}
+
+defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot, insertName });
 </script>
 
 <template>
