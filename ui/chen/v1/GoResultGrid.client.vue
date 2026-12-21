@@ -523,6 +523,8 @@ function refreshSelection(refreshAll = false) {
   }
   paintedBounds = area;
   paintedColumns = columns;
+  // Row actions must keep the source rows captured before the editor stopped.
+  if (contextMenuOpen.value) return;
   const rows = (selectedData()?.rows || []).map((row) => Number(row.__row) - props.rows.offset - 1);
   if (rows.length !== selectedRows.length || rows.some((row, index) => row !== selectedRows[index])) {
     selectedRows = rows;
@@ -540,6 +542,18 @@ function resetSelection() {
   contextRowNumber.value = null;
   selection.value = emptyChenGridSelection();
   refreshSelection(true);
+}
+function captureEditorRightClick(event: PointerEvent) {
+  // Keep the editor alive until the context menu has captured the source rows.
+  if (
+    event.button === 2 &&
+    gridApi.value?.getEditingCells().length &&
+    event.target instanceof Element &&
+    event.target.closest('.ag-cell:not([col-id="__row"])')
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 }
 function captureCellMouseDown(event: MouseEvent) {
   if (!(event.target instanceof Element) || (event.button !== 0 && event.button !== 2)) return;
@@ -575,8 +589,8 @@ function preventGridContextMenu(event: MouseEvent) {
   const element = event.target.closest('.ag-cell:not([col-id="__row"])');
   if (!element) return;
   event.preventDefault();
-  // AG Grid does not emit cellContextMenu for an active text editor.
-  if (element.classList.contains("ag-cell-inline-editing")) {
+  // Handle right-clicks on both the editor and other cells before AG Grid moves focus.
+  if (gridApi.value?.getEditingCells().length) {
     const colId = element.getAttribute("col-id");
     const row = element.closest("[row-index]")?.getAttribute("row-index");
     if (colId && row != null && Number.isInteger(Number(row))) {
@@ -587,7 +601,6 @@ function preventGridContextMenu(event: MouseEvent) {
 }
 function openContextMenu(cell: ChenGridCell, mouse: Pick<MouseEvent, "clientX" | "clientY">) {
   const row = gridApi.value?.getDisplayedRowAtIndex(cell.rowIndex)?.data;
-  gridApi.value?.stopEditing();
   contextRowNumber.value = row?.__row ?? null;
   contextCell.value = cell;
   selection.value = resultContextSelection(selection.value, columnIds(), cell);
@@ -595,6 +608,7 @@ function openContextMenu(cell: ChenGridCell, mouse: Pick<MouseEvent, "clientX" |
   contextMenuPosition.x = mouse.clientX;
   contextMenuPosition.y = mouse.clientY;
   contextMenuOpen.value = true;
+  gridApi.value?.stopEditing();
 }
 function contextMenu(event: CellContextMenuEvent) {
   const mouse = event.event as MouseEvent | undefined;
@@ -702,7 +716,7 @@ function focused(event: CellFocusedEvent) {
   if (event.rowIndex == null || !event.column || typeof event.column === "string" || !isColumn(event.column)) return;
   const colId = event.column.getColId();
   if (!columnIds().includes(colId)) return;
-  if (selection.value.dragging) {
+  if (selection.value.dragging || contextMenuOpen.value) {
     expectedFocus.delete(`${event.rowIndex}:${colId}`);
     return;
   }
@@ -855,6 +869,17 @@ function ready(event: GridReadyEvent) {
 }
 function modelUpdated() {
   shownRows.value = gridApi.value?.getDisplayedRowCount() || 0;
+  // Sorting or filtering after a cell edit can replace the rows at the selected positions.
+  const start = bounds.value?.minRow;
+  if (
+    start != null &&
+    selectedRows.some(
+      (row, index) => gridApi.value?.getDisplayedRowAtIndex(start + index)?.data?.__row !== props.rows.offset + row + 1
+    )
+  ) {
+    gridApi.value?.clearFocusedCell();
+    resetSelection();
+  }
 }
 function pinChanged() {
   pinVersion.value++;
@@ -1119,6 +1144,7 @@ onBeforeUnmount(() => {
       class="ag-theme-balham go-result-grid relative isolate min-h-0 min-w-0 flex-1"
       :class="{ 'result-striped': gridPreferences.stripedRows, 'result-borders': gridPreferences.showCellBorders }"
       @keydown.capture="keydown"
+      @pointerdown.capture="captureEditorRightClick"
       @mousedown.capture="captureCellMouseDown"
       @contextmenu.capture="preventGridContextMenu"
     >
