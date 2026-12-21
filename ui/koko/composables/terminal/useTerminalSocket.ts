@@ -514,18 +514,9 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
 
   const createTerminal = () => {
     const terminal = new Terminal({
+      ...defaultTerminalCfg,
       fontSize: hostAdapter.theme.codeFontSize(),
-      fontFamily: defaultTerminalCfg.fontFamily,
-      lineHeight: defaultTerminalCfg.lineHeight,
-      cursorBlink: true,
-      cursorStyle: "block",
-      rightClickSelectsWord: true,
-      scrollback: 5000,
-      scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
-      minimumContrastRatio: 4.5,
-      allowProposedApi: true,
-      customGlyphs: true
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value)
     });
     const fit = new FitAddon();
     const search = new SearchAddon();

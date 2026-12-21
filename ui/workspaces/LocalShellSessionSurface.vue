@@ -60,18 +60,9 @@ async function start() {
   if (!containerRef.value || !isDesktopRuntime()) return;
 
   const instance = new Terminal({
-    fontFamily: terminalConfig.fontFamily,
+    ...terminalConfig,
     fontSize: codeFontSize.value,
-    lineHeight: terminalConfig.lineHeight,
-    cursorBlink: true,
-    cursorStyle: "block",
-    rightClickSelectsWord: true,
-    scrollback: 5000,
-    scrollOnUserInput: true,
-    theme: appTerminalTheme(),
-    minimumContrastRatio: 4.5,
-    allowProposedApi: true,
-    customGlyphs: true
+    theme: appTerminalTheme()
   });
   instance.loadAddon(fitAddon);
   instance.open(containerRef.value);

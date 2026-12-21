@@ -33,6 +33,7 @@ import {
   resolveClipboardAccess,
   validateClipboardText as validateClipboardAccess
 } from "#koko/utils/clipboardAcl";
+import { getDefaultTerminalConfig } from "#koko/utils/guard";
 import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import {
@@ -437,8 +438,7 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
   if (!el || !terminalSocket.connected.value || !globalTerminalId.value) return;
 
   const terminal = new Terminal({
-    cursorBlink: true,
-    allowProposedApi: true,
+    ...getDefaultTerminalConfig(),
     fontSize: hostAdapter.theme.codeFontSize(),
     theme: appTerminalTheme()
   });
