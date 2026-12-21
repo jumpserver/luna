@@ -437,7 +437,7 @@ test("asset navigation is unrestricted by default and matches exact sites only w
     ["*"],
     ["https://sso.test/path"],
     ["file:///tmp"],
-    Array(101).fill("https://sso.test")
+    Array.from({ length: 101 }, () => "https://sso.test")
   ])
     assert.throws(() => webProxyNavigationPolicy("https://asset.test", value));
 });

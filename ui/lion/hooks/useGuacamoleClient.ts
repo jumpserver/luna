@@ -1287,7 +1287,7 @@ export function useGuacamoleClient(
     const generation = connectGeneration;
     const canSync = () => generation === connectGeneration && isActivePane() && isPageActive() && !disconnected.value;
     // If the received data is text, read it as a simple string
-    if (/^text\//.test(mimetype)) {
+    if (mimetype.startsWith('text/')) {
       const reader = new Guacamole.StringReader(stream);
 
       // Assemble received data into a single string

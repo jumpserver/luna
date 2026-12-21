@@ -159,7 +159,7 @@ export function useKokoTerminalInput(options: {
         keyboardData === data ||
         (textInputPending &&
           data.length > 0 &&
-          (data === "\x7f" ||
+          (data === "\x7F" ||
             data === "\x08" ||
             Array.from(data).every((char) => char.charCodeAt(0) >= 32 && char.charCodeAt(0) !== 127)));
       keyboardData = undefined;

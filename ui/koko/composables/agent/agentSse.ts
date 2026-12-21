@@ -78,8 +78,8 @@ export function normalizeAgentEvent(value: Record<string, unknown>, eventName = 
 }
 
 export interface AgentSseParser {
-  push(chunk: string): void;
-  finish(): void;
+  push: (chunk: string) => void;
+  finish: () => void;
 }
 
 export function createAgentSseParser(

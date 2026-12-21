@@ -87,7 +87,7 @@ describe("connection guide CLI", () => {
   });
 });
 
-describe("Oracle connection guide role", () => {
+describe("oracle connection guide role", () => {
   it.each([undefined, false, true])("uses the effective SYSDBA option (%s)", (useSysDBA) => {
     expect(getGuideConnectCommand({ ...database, protocol: "oracle", useSysDBA })).toBe(
       `sqlplus token-id/s3cret@gateway.example.com:33060/token-id${useSysDBA ? " as sysdba" : ""}`

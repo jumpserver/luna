@@ -187,7 +187,7 @@ export async function fetchRelease(release, { fetchImpl = globalThis.fetch } = {
   const positions = new Map();
   for (const source of sources) {
     const position = allJs.indexOf(source.bytes);
-    if (position < 0 || allJs.indexOf(source.bytes, position + 1) >= 0) {
+    if (position < 0 || allJs.includes(source.bytes, position + 1)) {
       throw new Error(`Missing or ambiguous module in official all.js: ${source.path}`);
     }
     positions.set(source.path, position);

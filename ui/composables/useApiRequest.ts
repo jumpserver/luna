@@ -622,10 +622,10 @@ export function getPublicSettings(): Promise<PublicSettings> {
   });
 }
 
-type LunaPreferences = {
+interface LunaPreferences {
   graphics?: RdpGraphics;
   command_line?: Partial<SettingResponse["command_line"]>;
-};
+}
 
 export function getLunaPreferences(): Promise<LunaPreferences> {
   return apiRequest({

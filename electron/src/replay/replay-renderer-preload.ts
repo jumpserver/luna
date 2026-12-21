@@ -6,7 +6,7 @@ const channel = process.argv.find((arg) => arg.startsWith("--replay-renderer-cha
 const FRAME_INTERVAL_MS = 100;
 const BLOCK_SIZE = 256 * 1024;
 
-type Instruction = { opcode: string; args: string[] };
+interface Instruction { opcode: string; args: string[] }
 
 async function* instructions(size: number): AsyncGenerator<Instruction> {
   const parser = new Guacamole.Parser();

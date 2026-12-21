@@ -1,9 +1,9 @@
-export type VisibleRect = {
+export interface VisibleRect {
   left: number;
   top: number;
   width: number;
   height: number;
-};
+}
 
 export function fitDisplayScale(
   containerWidth: number,

@@ -161,7 +161,7 @@ describe("connection method request reuse", () => {
   });
 });
 
-describe("RemoteApp connection modes", () => {
+describe("remoteApp connection modes", () => {
   const applet = appletMethod("weblite", "WebLite");
 
   it.each([undefined, "web", "client"])("only downloads and launches a client in client mode (%s)", (mode) => {

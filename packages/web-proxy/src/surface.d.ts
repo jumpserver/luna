@@ -11,5 +11,5 @@ export interface WebProxySurfaceProps {
   recordingRequired?: boolean;
   reconnectable?: boolean;
 }
-declare const component: DefineComponent<WebProxySurfaceProps, { focus(): void; close(): Promise<boolean> }>;
+declare const component: DefineComponent<WebProxySurfaceProps, { focus: () => void; close: () => Promise<boolean> }>;
 export default component;

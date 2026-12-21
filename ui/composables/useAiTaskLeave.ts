@@ -2,10 +2,10 @@ import { hasActiveAiTask } from "~/composables/useWorkspaceAssistantPanelSession
 
 export type AiTaskLeaveKind = "tab" | "org" | "account" | "logout";
 
-type AiTaskLeaveRequest = {
+interface AiTaskLeaveRequest {
   kind: AiTaskLeaveKind;
   resolve: (confirmed: boolean) => void;
-};
+}
 
 const leaveConfirm = ref<AiTaskLeaveRequest | null>(null);
 let leaveInFlight = false;

@@ -28,7 +28,7 @@ function archiveFile(entries: Array<{ name: string; data: Uint8Array }>) {
   return new File(parts, "session.tar");
 }
 
-describe("Offline recording import", () => {
+describe("offline recording import", () => {
   it.each([
     ["legacy", { source_name: "s.0.part.cast.gz" }, { source_name: "s.1.part.mp4" }],
     ["tagged", { source_name: "s.cast.gz", track: "terminal" }, { source_name: "s.mp4", track: "x11" }]

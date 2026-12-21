@@ -143,13 +143,13 @@ it.skipIf(typeof document === "undefined")(
     try {
       await write("$ ");
       expect(canOpen()).toBe(true);
-      await write("\x1b[?1049h");
+      await write("\x1B[?1049h");
       expect(canOpen()).toBe(false);
-      await write("\x1b[?1049l");
+      await write("\x1B[?1049l");
       expect(canOpen()).toBe(true);
-      await write("\x1b[?25l");
+      await write("\x1B[?25l");
       expect(canOpen()).toBe(false);
-      await write("\x1b[?25h");
+      await write("\x1B[?25h");
       expect(canOpen()).toBe(true);
     } finally {
       unregisterKokoTerminalSession("ai-cursor-state");

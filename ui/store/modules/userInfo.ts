@@ -74,13 +74,13 @@ const areConnectionInfoValuesEqual = (left: unknown, right: unknown): boolean =>
 
 type ConnectionScope = Pick<UserData, "accountId" | "userId" | "site">;
 
-type ConnectionState = {
+interface ConnectionState {
   currentAccountId?: string;
   userMap?: Record<string, SiteUserData>;
   currentUser?: SiteUserData | null;
   currentConnectionInfoMap?: Record<string, ConnectionInfo>;
   currentConnectionPreferenceMap?: Record<string, ConnectionPreferenceInfo>;
-};
+}
 
 const hasSavedConnections = (state: ConnectionState) => {
   const hasEntries = (map?: object) => !!map && Object.keys(map).length > 0;

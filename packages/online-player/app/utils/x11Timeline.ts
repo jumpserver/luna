@@ -30,8 +30,8 @@ export function resolveX11Timeline(files?: TrackFile[]) {
 
   const start = terminal.start ?? 0;
   const videoStartMs = (video.start ?? 0) - start;
-  const terminalEndMs = terminal.duration ?? (terminal.end ?? NaN) - start;
-  const videoEndMs = video.duration == null ? (video.end ?? NaN) - start : videoStartMs + video.duration;
+  const terminalEndMs = terminal.duration ?? (terminal.end ?? Number.NaN) - start;
+  const videoEndMs = video.duration == null ? (video.end ?? Number.NaN) - start : videoStartMs + video.duration;
   if (![videoStartMs, terminalEndMs, videoEndMs].every(Number.isSafeInteger)) return null;
   if (videoStartMs < 0 || terminalEndMs < 0 || videoEndMs <= videoStartMs) return null;
 

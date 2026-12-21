@@ -215,9 +215,9 @@ it("keeps multiple terminal modifiers selected until explicitly released", () =>
   keyboard.toggleModifier("ctrl");
   keyboard.toggleModifier("alt");
   keyboard.send("c");
-  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1b\x03");
-  keyboard.send("\x1b[A");
-  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1b[1;8A");
+  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1B\x03");
+  keyboard.send("\x1B[A");
+  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1B[1;8A");
   keyboard.toggleModifier("shift");
   keyboard.toggleModifier("ctrl");
   keyboard.toggleModifier("alt");
@@ -308,7 +308,7 @@ it("renders the Belgian French RDP layout and sends the displayed characters", (
 it.each(["rdp", "vnc"])("holds remote modifiers across repeated keys in %s", (protocol) => {
   const keyboard = setup(protocol);
   for (const modifier of ["ctrl", "alt", "shift", "win"]) keyboard.toggleModifier(modifier);
-  keyboard.send("\x1b");
+  keyboard.send("\x1B");
   keyboard.send("\t");
   expect(keyboard.sendKeyEvent.mock.calls).toEqual([
     [1, 65507],
@@ -417,20 +417,20 @@ it("encodes terminal control symbols and navigation combinations", () => {
   keyboard.toggleModifier("ctrl");
   for (const [value, expected] of [
     [" ", "\x00"],
-    ["[", "\x1b"],
-    ["\\", "\x1c"],
-    ["]", "\x1d"],
-    ["\x7f", "\x08"]
+    ["[", "\x1B"],
+    ["\\", "\x1C"],
+    ["]", "\x1D"],
+    ["\x7F", "\x08"]
   ]) {
     keyboard.send(value);
     expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", expected);
   }
   keyboard.toggleModifier("shift");
   keyboard.send("-");
-  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1f");
+  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1F");
   keyboard.toggleModifier("ctrl");
   keyboard.send("\t");
-  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1b[Z");
+  expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", "\x1B[Z");
 });
 
 it("adds the requested shortcuts with protocol-specific data and preserves RemoteApp filtering", () => {
@@ -457,13 +457,13 @@ it.each(["ssh", "telnet", "kubernetes", "k8s", "local-shell"])("sends every Linu
   for (const [label, data] of [
     ["Ctrl+C", "\x03"],
     ["Ctrl+D", "\x04"],
-    ["Ctrl+Z", "\x1a"],
+    ["Ctrl+Z", "\x1A"],
     ["Ctrl+R", "\x12"],
-    ["Ctrl+L", "\x0c"],
-    ["Home", "\x1b[H"],
-    ["End", "\x1b[F"],
-    ["PgUp", "\x1b[5~"],
-    ["PgDn", "\x1b[6~"]
+    ["Ctrl+L", "\x0C"],
+    ["Home", "\x1B[H"],
+    ["End", "\x1B[F"],
+    ["PgUp", "\x1B[5~"],
+    ["PgDn", "\x1B[6~"]
   ]) {
     keyboard.sendShortcut(keyboard.commonShortcuts.value.find((item: { label: string }) => item.label === label));
     expect(keyboard.sendKokoTerminalData).toHaveBeenLastCalledWith("session", data);
@@ -493,19 +493,19 @@ it.each(["ssh", "rdp", "vnc"])("sends F1–F12 and Delete from the keyboard in %
   const keyboard = setup(protocol);
   const keys = keyboard.keyboardRows.value.flat();
   const sequences = [
-    "\x1bOP",
-    "\x1bOQ",
-    "\x1bOR",
-    "\x1bOS",
-    "\x1b[15~",
-    "\x1b[17~",
-    "\x1b[18~",
-    "\x1b[19~",
-    "\x1b[20~",
-    "\x1b[21~",
-    "\x1b[23~",
-    "\x1b[24~",
-    "\x1b[3~"
+    "\x1BOP",
+    "\x1BOQ",
+    "\x1BOR",
+    "\x1BOS",
+    "\x1B[15~",
+    "\x1B[17~",
+    "\x1B[18~",
+    "\x1B[19~",
+    "\x1B[20~",
+    "\x1B[21~",
+    "\x1B[23~",
+    "\x1B[24~",
+    "\x1B[3~"
   ];
   for (const [index, sequence] of sequences.entries()) {
     const label = index === 12 ? "Del" : `F${index + 1}`;
@@ -528,11 +528,11 @@ it("encodes terminal function keys with modifiers without an extra escape prefix
   keyboard.toggleModifier("alt");
   keyboard.toggleModifier("ctrl");
   for (const [label, expected] of [
-    ["F1", "\x1b[1;7P"],
-    ["F4", "\x1b[1;7S"],
-    ["F5", "\x1b[15;7~"],
-    ["F12", "\x1b[24;7~"],
-    ["Del", "\x1b[3;7~"]
+    ["F1", "\x1B[1;7P"],
+    ["F4", "\x1B[1;7S"],
+    ["F5", "\x1B[15;7~"],
+    ["F12", "\x1B[24;7~"],
+    ["Del", "\x1B[3;7~"]
   ]) {
     const virtualKey = keyboard.keyboardRows.value.flat().find((item: { label: string }) => item.label === label);
     keyboard.send(virtualKey.value);

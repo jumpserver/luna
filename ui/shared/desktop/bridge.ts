@@ -82,18 +82,18 @@ interface ElectronDesktopApi {
   runtime: "electron";
   windowLabel: string;
   platform: string;
-  invoke<T>(command: string, args?: unknown, options?: unknown): Promise<T>;
-  listen<T>(event: string, handler: (event: DesktopEvent<T>) => void): Promise<ElectronSubscription>;
-  unlisten(subscription: ElectronSubscription): Promise<void>;
-  emit<T>(event: string, payload?: T): Promise<void>;
-  convertFileSrc(filePath: string, protocol?: string): string;
+  invoke: <T>(command: string, args?: unknown, options?: unknown) => Promise<T>;
+  listen: <T>(event: string, handler: (event: DesktopEvent<T>) => void) => Promise<ElectronSubscription>;
+  unlisten: (subscription: ElectronSubscription) => Promise<void>;
+  emit: <T>(event: string, payload?: T) => Promise<void>;
+  convertFileSrc: (filePath: string, protocol?: string) => string;
 }
 
 const electronApi = () => (globalThis as typeof globalThis & { __JMS_DESKTOP__?: ElectronDesktopApi }).__JMS_DESKTOP__;
 
 interface ClientNoticeOverlayBridge {
-  listen(handler: (snapshot: ClientNoticeSnapshot) => void): () => void;
-  dismiss(id: string): void;
+  listen: (handler: (snapshot: ClientNoticeSnapshot) => void) => () => void;
+  dismiss: (id: string) => void;
 }
 
 export const clientNoticeOverlay = () =>
@@ -351,10 +351,10 @@ export const desktopFace = {
 };
 
 export interface DesktopStore {
-  get<T>(key: string): Promise<T | null | undefined>;
-  set(key: string, value: unknown): Promise<void>;
-  save(): Promise<void>;
-  onChange(handler: (key: string, value: unknown) => void): Promise<DesktopUnlistenFn>;
+  get: <T>(key: string) => Promise<T | null | undefined>;
+  set: (key: string, value: unknown) => Promise<void>;
+  save: () => Promise<void>;
+  onChange: (handler: (key: string, value: unknown) => void) => Promise<DesktopUnlistenFn>;
 }
 
 export const desktopStore = {

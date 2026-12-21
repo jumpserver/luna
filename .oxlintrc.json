@@ -415,6 +415,21 @@
       "plugins": ["vitest", "typescript"]
     },
     {
+      "files": [
+        "electron/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "applets/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "scripts/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "plugins/**/*.{js,mjs,cjs,ts,mts,cts}",
+        "packages/guacamole/scripts/**/*.{js,mjs,cjs,ts,mts,cts}"
+      ],
+      "rules": {
+        "vitest/consistent-test-it": "off",
+        "vitest/no-import-node-test": "off",
+        "vitest/prefer-lowercase-title": "off"
+      },
+      "plugins": ["vitest"]
+    },
+    {
       "files": ["**/*.vue"],
       "rules": {
         "constructor-super": "off",

@@ -1,7 +1,8 @@
 import type { AgentSseConnection, AgentSseOptions } from "#koko/composables/agent/agentSse";
 import type { AgentEvent } from "#koko/composables/agent/types";
 import { beforeEach, expect, it, vi } from "vitest";
-import { AgentClient, AgentHttpError } from "#koko/composables/agent/agentClient";
+import type { AgentClient} from "#koko/composables/agent/agentClient";
+import { AgentHttpError } from "#koko/composables/agent/agentClient";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
 import { agentEventToUiMessage, useAgentSession } from "#koko/composables/agent/useAgentSession";
 

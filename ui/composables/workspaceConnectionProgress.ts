@@ -11,8 +11,8 @@ export interface WorkspaceConnectionFailureOptions {
   dismissible?: boolean;
 }
 
-type SessionMatch = { tabId?: string; assetId: string; protocol: string; account: string };
-type ProgressMatch = { tab: WorkspaceSessionTab; pane: WorkspacePane; paneIndex: number };
+interface SessionMatch { tabId?: string; assetId: string; protocol: string; account: string }
+interface ProgressMatch { tab: WorkspaceSessionTab; pane: WorkspacePane; paneIndex: number }
 
 const CONNECTION_PROGRESS_MIN_MS = 1000;
 

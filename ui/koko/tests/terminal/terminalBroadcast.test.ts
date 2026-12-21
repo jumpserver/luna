@@ -37,7 +37,7 @@ it("starts only with an explicit, unique selection and available endpoints", () 
 it("sends keyboard data, control bytes and paste to nine targets exactly once", () => {
   const sends = ids.map((id) => endpoint(id));
   expect(startKokoTerminalBroadcast("tab", ids[0]!, ids.slice(1, 10), () => true)).toBe(true);
-  for (const data of ["pwd", "\r", "\x03", "\x04", "\x1a", "\x1b[A", "中文"]) {
+  for (const data of ["pwd", "\r", "\x03", "\x04", "\x1A", "\x1B[A", "中文"]) {
     expect(dispatchKokoBroadcastInput(ids[0]!, data)).toBe("sent");
     sends.slice(0, 10).forEach((send) => expect(send).toHaveBeenLastCalledWith(data, false));
   }

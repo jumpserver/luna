@@ -32,7 +32,7 @@ async function waitForClose(tunnel: InstanceType<typeof Guacamole.StaticHTTPTunn
   await expect.poll(() => tunnel.state, { timeout: 2000 }).toBe(Guacamole.Tunnel.State.CLOSED);
 }
 
-describe("Guacamole.StaticHTTPTunnel", () => {
+describe("guacamole.StaticHTTPTunnel", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });

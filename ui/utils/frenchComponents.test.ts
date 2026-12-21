@@ -21,7 +21,7 @@ function checkMessages(messages: Record<string, unknown>) {
   }
 }
 
-describe("French component messages", () => {
+describe("french component messages", () => {
   it("compiles all application messages including literal interpolation and plurals", () => {
     checkMessages(fr);
     const { t } = createI18n<{ message: typeof fr }, "fr", false>({
@@ -63,7 +63,7 @@ describe("French component messages", () => {
   });
 
   it("formats bridge message codes in the active locale, with English fallback", () => {
-    const { t, locale } = createI18n<{}, "en" | "fr" | "zh" | "ja", false>({
+    const { t, locale } = createI18n<Record<string, never>, "en" | "fr" | "zh" | "ja", false>({
       legacy: false,
       locale: normalizeLanguageCode("fr-CA"),
       fallbackLocale: "en",

@@ -187,7 +187,7 @@ describe("sidebar asset actions", () => {
     expect(actions.assetDetails.value).toBeUndefined();
   });
 
-  describe.each([false, true])("Web asset connections (desktop=%s)", (desktop) => {
+  describe.each([false, true])("web asset connections (desktop=%s)", (desktop) => {
     beforeEach(() => {
       vi.stubGlobal("isDesktopRuntime", () => desktop);
       getAssetDetailRequest.mockResolvedValue({

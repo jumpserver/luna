@@ -24,7 +24,7 @@ function assetPage(id: string, next: string | null = null) {
   };
 }
 
-describe("SFTP right-panel asset search", () => {
+describe("sFTP right-panel asset search", () => {
   let scope: EffectScope;
   const getAuthorizedAssets = vi.fn();
   const addErrorToast = vi.fn();

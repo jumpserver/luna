@@ -386,7 +386,7 @@ describe("personal credential selection", () => {
   });
 });
 
-describe("SSH credentials in the connection form", () => {
+describe("sSH credentials in the connection form", () => {
   it.each([
     ["ssh", "@INPUT"],
     ["ssh", "@USER"],

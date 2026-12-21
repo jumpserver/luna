@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const browserLocks = typeof window === "undefined" ? undefined : navigator.locks;
 vi.stubGlobal("defineNuxtPlugin", (plugin: unknown) => plugin);
-const plugin = (await import("../plugins/session-freeze-protection.client")).default as unknown as { setup(): void };
+const plugin = (await import("../plugins/session-freeze-protection.client")).default as unknown as { setup: () => void };
 
 class FakeWebSocket extends EventTarget {
   static OPEN = 1;
