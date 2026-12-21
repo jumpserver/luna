@@ -9,6 +9,8 @@ export interface WorkspaceSubTab {
   icon: string;
   title?: string;
   dirty?: boolean;
+  /** Replaces the icon with a spinner while the tab has work in flight. */
+  busy?: boolean;
   preview?: boolean;
 }
 
@@ -261,7 +263,11 @@ watch(
             class="absolute -left-0.5 inset-y-1 w-0.5 rounded-full bg-primary"
           />
           <span class="relative flex h-full min-w-0 flex-1 items-center gap-1.5">
-            <UIcon :name="tab.icon" class="size-3.5 shrink-0" />
+            <UIcon
+              :name="tab.busy ? 'i-lucide-loader-circle' : tab.icon"
+              class="size-3.5 shrink-0"
+              :class="{ 'animate-spin': tab.busy }"
+            />
             <span class="min-w-0 truncate">{{ tab.label }}</span>
             <span v-if="tab.dirty" class="size-1.5 shrink-0 rounded-full bg-primary" :title="t('Common.Unsaved')" />
           </span>

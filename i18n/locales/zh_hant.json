@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "選擇集合以瀏覽文件",
     "SqlSnippetLegacy": "舊收藏 · 跨組織",
     "SqlSnippetLegacyHint": "舊收藏的 SQL 內容唯讀。可插入編輯器後另存到目前的組織。",
-    "FavoriteOrganizationRequired": "請選擇特定組織後再使用收藏。"
+    "FavoriteOrganizationRequired": "請選擇特定組織後再使用收藏。",
+    "ObjectNavigator": "物件導航",
+    "SearchScope": "搜尋範圍：{scope}",
+    "SqlEditor": "SQL 編輯器"
   },
   "Face": {
     "Title": "人臉中心",

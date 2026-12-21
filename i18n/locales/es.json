@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "Selecciona una colección para explorar sus documentos",
     "SqlSnippetLegacy": "Anterior · Entre organizaciones",
     "SqlSnippetLegacyHint": "El SQL anterior es de solo lectura. Insértalo en el editor para guardar una copia en esta organización.",
-    "FavoriteOrganizationRequired": "Seleccione una organización concreta para usar los favoritos."
+    "FavoriteOrganizationRequired": "Seleccione una organización concreta para usar los favoritos.",
+    "ObjectNavigator": "Navegador de objetos",
+    "SearchScope": "Buscando en {scope}",
+    "SqlEditor": "Editor SQL"
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",

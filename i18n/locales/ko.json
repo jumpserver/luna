@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "문서를 보려면 컬렉션을 선택하세요",
     "SqlSnippetLegacy": "기존 즐겨찾기 · 조직 간 공유",
     "SqlSnippetLegacyHint": "기존 즐겨찾기의 SQL은 읽기 전용입니다. 편집기에 삽입하면 현재 조직에 사본을 저장할 수 있습니다.",
-    "FavoriteOrganizationRequired": "즐겨찾기를 사용하려면 특정 조직을 선택하세요."
+    "FavoriteOrganizationRequired": "즐겨찾기를 사용하려면 특정 조직을 선택하세요.",
+    "ObjectNavigator": "개체 탐색기",
+    "SearchScope": "검색 범위: {scope}",
+    "SqlEditor": "SQL 편집기"
   },
   "Face": {
     "Title": "얼굴 인식 센터",

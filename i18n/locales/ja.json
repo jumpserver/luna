@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "コレクションを選択してドキュメントを参照",
     "SqlSnippetLegacy": "旧お気に入り · 組織共通",
     "SqlSnippetLegacyHint": "旧お気に入りの SQL は読み取り専用です。エディターに挿入して、現在の組織にコピーを保存できます。",
-    "FavoriteOrganizationRequired": "お気に入りを使うには、特定の組織を選択してください。"
+    "FavoriteOrganizationRequired": "お気に入りを使うには、特定の組織を選択してください。",
+    "ObjectNavigator": "オブジェクトナビゲーター",
+    "SearchScope": "検索範囲：{scope}",
+    "SqlEditor": "SQL エディター"
   },
   "Face": {
     "Title": "顔認証センター",

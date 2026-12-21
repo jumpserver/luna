@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "Chọn một bộ sưu tập để duyệt tài liệu",
     "SqlSnippetLegacy": "Mục cũ · Liên tổ chức",
     "SqlSnippetLegacyHint": "SQL trong mục cũ chỉ có thể đọc. Hãy chèn vào trình soạn thảo để lưu bản sao trong tổ chức hiện tại.",
-    "FavoriteOrganizationRequired": "Chọn một tổ chức cụ thể để dùng mục yêu thích."
+    "FavoriteOrganizationRequired": "Chọn một tổ chức cụ thể để dùng mục yêu thích.",
+    "ObjectNavigator": "Trình điều hướng đối tượng",
+    "SearchScope": "Đang tìm trong {scope}",
+    "SqlEditor": "Trình soạn thảo SQL"
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",

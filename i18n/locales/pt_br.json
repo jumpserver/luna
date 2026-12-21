@@ -3937,7 +3937,10 @@
     "MongoSelectCollection": "Selecione uma coleção para navegar pelos documentos",
     "SqlSnippetLegacy": "Legado · Entre organizações",
     "SqlSnippetLegacyHint": "O SQL legado é somente leitura. Insira-o no editor para salvar uma cópia nesta organização.",
-    "FavoriteOrganizationRequired": "Selecione uma organização específica para usar os favoritos."
+    "FavoriteOrganizationRequired": "Selecione uma organização específica para usar os favoritos.",
+    "ObjectNavigator": "Navegador de objetos",
+    "SearchScope": "Pesquisando em {scope}",
+    "SqlEditor": "Editor SQL"
   },
   "Face": {
     "Title": "Central facial",

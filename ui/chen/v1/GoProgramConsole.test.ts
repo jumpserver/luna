@@ -1072,10 +1072,9 @@ describe("one close intent on the pinned object console", () => {
     state.tabs.value[1] = { id: "table", kind: "object", sessionId: "session", object: q.browseObject, section: "data", data: q };
     api.transactionState.mockResolvedValue({ state: "idle" });
     api.browse.mockRejectedValueOnce(new Error("simulated read error"));
-    const reconnecting = state.reconnect(q);
-    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
-    state.finishClose(true);
-    await reconnecting;
+    // Nothing to lose on a clean per-tab reconnect: no workspace-replacement warning, no dialog.
+    await state.reconnect(q);
+    expect(state.closeDialog.value).toBeNull();
     expect(api.browse).toHaveBeenCalledTimes(1);
     expect(api.browse.mock.calls[0]?.slice(0, 3)).toEqual([state.tabs.value[1].data.console.id, "public", "totals"]);
     expect(api.execute).not.toHaveBeenCalled();

@@ -129,6 +129,7 @@ import {
   postgresTriggerTemplate,
   programDirty,
   programEditorLocked,
+  queryDirty,
   reconcileExport,
   recoverableObjectDraft,
   resultLoadingLocked,
@@ -204,9 +205,14 @@ function objectTitle(tab: ChenWorkspaceTab) {
     return `${scope} · ${tab.sessionId}`;
   }
   if (tab.kind !== "object" || tab.title !== tab.object.name) return tab.title;
-  return workspacePreferences.value.tabTitleFormat === "table-schema" && tab.object.schema
-    ? `${tab.object.name}.${tab.object.schema}`
-    : tab.title;
+  const { name, schema, database } = tab.object;
+  if (workspacePreferences.value.tabTitleFormat === "table-schema" && schema) return `${name}.${schema}`;
+  // public.users and auth.users must not render as two identical "users" tabs.
+  const peers = tabs.value.filter(
+    (item): item is ObjectWorkspaceTab => item !== tab && item.kind === "object" && item.object.name === name
+  );
+  if (peers.some((item) => item.object.schema !== schema)) return `${schema || database}.${name}`;
+  return peers.some((item) => item.object.database !== database) ? `${database}.${name}` : tab.title;
 }
 function queryTarget(query: QueryWorkspaceTab, owner?: ProgramWorkspaceTab) {
   const { database, schema } = query.context;
@@ -274,6 +280,8 @@ const {
   max: sidebarMax,
   resize: sidebarResize
 } = useChenSidebarWidth(workspaceWidth);
+// The drawer is a narrow-layout overlay; widening must not leave it armed to pop open on the next resize.
+watch(desktopTree, (desktop) => desktop && (drawer.value = false));
 let eventController = new AbortController();
 interface QueryPaneHandle {
   focus: () => void;
@@ -306,22 +314,30 @@ function nextQueryTitle(prefix = t("Chen.Query")) {
   return `${prefix} ${number}`;
 }
 const tabDefinitions = computed(() =>
-  tabs.value.map((tab) => ({
-    id: tab.id,
-    label: objectTitle(tab),
-    dirty: tab.kind === "program" && programDirty(tab),
-    icon:
-      tab.kind === "overview"
-        ? "i-lucide-list-tree"
-        : tab.kind === "program"
-          ? "i-lucide-braces"
-          : tab.kind === "object"
-            ? "i-lucide-table-properties"
-            : tab.kind === "console"
-              ? "i-lucide-square-terminal"
-              : "i-lucide-terminal-square",
-    title: objectTitle(tab)
-  }))
+  tabs.value.map((tab) => {
+    const query = workspaceQuery(tab);
+    const busy = !!query && executionActive(query.execution);
+    const lost = query?.console?.state === "lost";
+    const label = objectTitle(tab);
+    return {
+      id: tab.id,
+      label,
+      dirty: tab.kind === "program" ? programDirty(tab) : !!query && queryDirty(query),
+      busy,
+      icon: lost
+        ? "i-lucide-unplug"
+        : tab.kind === "overview"
+          ? "i-lucide-list-tree"
+          : tab.kind === "program"
+            ? "i-lucide-braces"
+            : tab.kind === "object"
+              ? "i-lucide-table-properties"
+              : tab.kind === "console"
+                ? "i-lucide-square-terminal"
+                : "i-lucide-terminal-square",
+      title: [label, busy ? t("Chen.Running") : lost ? t("Chen.GoV1ConnectionLost") : ""].filter(Boolean).join(" · ")
+    };
+  })
 );
 const createTabItems = computed(() => [
   {
@@ -537,8 +553,9 @@ async function tabKeydown(event: KeyboardEvent) {
 }
 const renameTarget = ref<ChenWorkspaceTab | null>(null);
 const renameTitle = ref("");
+const renamable = (tab: ChenWorkspaceTab) => tab.kind === "query" || tab.kind === "console";
 function renameTab(tab: ChenWorkspaceTab) {
-  if (tab.kind !== "query") return;
+  if (!renamable(tab)) return;
   renameTitle.value = tab.title;
   renameTarget.value = tab;
 }
@@ -554,7 +571,7 @@ function tabMenu(tab: ChenWorkspaceTab) {
   const right = tabs.value.slice(index + 1);
   const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some((item) => workspaceQuery(item)?.busy);
   return [
-    ...(tab.kind === "query"
+    ...(renamable(tab)
       ? [{ label: t("Chen.GoV1RenameTab"), icon: "i-lucide-pencil", onSelect: () => renameTab(tab) }]
       : []),
     ...(isQueryWorkspaceTab(tab)
@@ -3159,6 +3176,8 @@ const closeWarningText = {
   transactionUnknown: "Chen.GoV1CloseDescription"
 } as const;
 const closeDialog = ref<{ title: string; messages: string[]; confirm: string } | null>(null);
+// Discard / rollback loses work; disconnect, reconnect and unpin keep the page content.
+const closeDestructive = computed(() => /Discard|Rollback/.test(closeDialog.value?.confirm ?? ""));
 let closeFocus: HTMLElement | null = null;
 function restoreCloseFocus(event: Event) {
   if (closeFocus?.isConnected) {
@@ -3262,7 +3281,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
     if (identity) messages.push(identity);
   }
-  if (options.target === "reconnect" && !mongo) messages.unshift(t(preserving
+  // Only replacing the whole workspace can clear it; a per-query reconnect keeps everything on the page.
+  if (options.target === "reconnect" && options.includeSchema && !mongo) messages.unshift(t(preserving
     ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
   if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
     warnings.sql = false;
@@ -3651,7 +3671,11 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const index = tabs.value.indexOf(tab);
   if (index < 0) return;
   tabs.value.splice(index, 1);
-  if (activeId.value === tab.id) activeId.value = tabs.value[Math.max(0, index - 1)]?.id || "";
+  if (activeId.value !== tab.id) return;
+  // Activate through selectTab so a neighbouring data or program tab loads exactly as if clicked.
+  const next = tabs.value[Math.max(0, index - 1)];
+  if (next) selectTab(next);
+  else activeId.value = "";
 }
 // Allocate a fresh local owner as well as a fresh pinned console. Old async handlers retain only the retired owner.
 function retireQueryOwner(query: QueryWorkspaceTab, sessionId: string): QueryWorkspaceTab {
@@ -3997,6 +4021,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               : 'hidden'
         "
         :style="{ width: `${desktopTree ? sidebarWidth : 360}px` }"
+        @keydown.esc="!desktopTree && (drawer = false)"
       >
         <GoCatalogTree
           :api="api"
@@ -4088,8 +4113,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               <UButton
                 v-if="!desktopTree"
                 :icon="drawer ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'"
-                :aria-label="t('Chen.GoV1Objects')"
-                :title="t('Chen.GoV1Objects')"
+                :aria-label="t('Chen.ObjectNavigator')"
+                :title="t('Chen.ObjectNavigator')"
                 :aria-expanded="drawer"
                 :aria-controls="sidebarId"
                 size="xs"
@@ -4474,7 +4499,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton :label="t('Chen.GoV1KeepEditing')" color="neutral" variant="soft" @click="renameTarget = null" />
+          <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="renameTarget = null" />
           <UButton :label="t('Chen.GoV1RenameTab')" :disabled="!renameTitle.trim()" @click="finishRename" />
         </div>
       </template>
@@ -4549,8 +4574,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="finishClose(false)" />
           <UButton
             :label="closeDialog ? t(closeDialog.confirm) : ''"
-            color="error"
-            icon="i-lucide-trash-2"
+            :color="closeDestructive ? 'error' : 'primary'"
+            :icon="closeDestructive ? 'i-lucide-trash-2' : undefined"
             @click="finishClose(true)"
           />
         </div>
