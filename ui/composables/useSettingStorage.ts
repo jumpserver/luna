@@ -186,7 +186,8 @@ const loadWebState = () => {
       shortcutOverrides: normalizeShortcutOverrides(parsed.shortcutOverrides),
       sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules),
-      terminalAlarmRules: normalizeTerminalAlarmRules(parsed.terminalAlarmRules)
+      terminalAlarmRules: normalizeTerminalAlarmRules(parsed.terminalAlarmRules),
+      terminalAlarmNotifications: parsed.terminalAlarmNotifications === true
     };
   } catch {
     return DEFAULT_STATE;
@@ -231,7 +232,8 @@ export const useSettingStorage = () => {
       shortcutOverrides: normalizeShortcutOverrides(saved.shortcutOverrides),
       sessionDigitShortcuts: saved.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules),
-      terminalAlarmRules: normalizeTerminalAlarmRules(saved.terminalAlarmRules)
+      terminalAlarmRules: normalizeTerminalAlarmRules(saved.terminalAlarmRules),
+      terminalAlarmNotifications: saved.terminalAlarmNotifications === true
     };
   };
 
@@ -278,7 +280,8 @@ export const useSettingStorage = () => {
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
-          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules)
+          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true
         });
       };
 
@@ -310,7 +313,8 @@ export const useSettingStorage = () => {
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
-          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules)
+          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true
         });
       }
     });

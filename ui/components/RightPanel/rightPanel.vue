@@ -11,11 +11,11 @@ import { getAssetDetailRequest } from "~/composables/useApiRequest";
 import { useTerminalAlarms } from "~/composables/useTerminalAlarms";
 
 const { t } = useI18n();
-const { modernIsland } = useSettingManager();
+const { modernIsland, terminalAlarmRules } = useSettingManager();
 const { activePaneId, activeTab: workspaceTab } = useWorkspaceTabs();
 const { activeWorkspaceMode } = useWorkspaceMode();
 const { activeTab, setActiveTab, setOpen } = useRightPanel();
-const { unreadCount: unreadAlarms } = useTerminalAlarms();
+const { events: alarmEvents, unreadCount: unreadAlarms } = useTerminalAlarms();
 const activeSession = computed(() => {
   if (activeWorkspaceMode.value === "files") return null;
   const tab = workspaceTab.value;
@@ -111,7 +111,9 @@ const tabs = computed(() => {
     });
   }
 
-  items.push({ value: "alarms", label: t("RightPanel.Alarms"), icon: "i-lucide-bell", badge: unreadAlarms.value });
+  if (terminalAlarmRules.value.length > 0 || alarmEvents.value.length > 0) {
+    items.push({ value: "alarms", label: t("RightPanel.Alarms"), icon: "i-lucide-bell", badge: unreadAlarms.value });
+  }
 
   return items;
 });

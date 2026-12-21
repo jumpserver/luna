@@ -36,4 +36,9 @@ describe("kubernetes workspace click typing", () => {
     expect(kubernetesWorkspace).toContain("{ dismissible: connectorConnected.value }");
     expect(kubernetesWorkspace).toContain("const stopFailureListener = terminalSocket.onFailure((failure) =>");
   });
+
+  it("reports virtual keyboard input to the terminal alarm detector", () => {
+    expect(kubernetesWorkspace).toContain("noteAlarmInput: alarms?.noteInput");
+    expect(kubernetesWorkspace).toContain("terminals.get(item.id)?.noteAlarmInput?.(data);");
+  });
 });

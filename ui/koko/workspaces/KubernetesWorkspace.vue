@@ -107,7 +107,13 @@ const globalTerminalId = ref("");
 
 const terminals = new Map<
   string,
-  { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void; stopRuleWatchers: () => void }
+  {
+    terminal: Terminal;
+    fit: FitAddon;
+    cleanupClipboard: () => void;
+    stopRuleWatchers: () => void;
+    noteAlarmInput?: (data: string) => void;
+  }
 >();
 const defaultClipboardAccess = shallowRef(createUnrestrictedClipboardAccess());
 const sessionClipboardAccess = new Map<string, ClipboardAccess>();
@@ -451,7 +457,13 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
     stopHighlights();
     alarms?.stop();
   };
-  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard, stopRuleWatchers });
+  terminals.set(tabItem.id, {
+    terminal,
+    fit,
+    cleanupClipboard,
+    stopRuleWatchers,
+    noteAlarmInput: alarms?.noteInput
+  });
   syncActiveTerminalSession();
 
   terminal.onData(sendInput);
@@ -504,6 +516,7 @@ function connectCluster() {
 function sendVirtualKeyboardData(data: string) {
   const item = activeTab.value;
   if (!item || !terminalSocket.connected.value || !globalTerminalId.value) return false;
+  terminals.get(item.id)?.noteAlarmInput?.(data);
   terminalSocket.sendTerminalData(globalTerminalId.value, item.id, item, data);
   return true;
 }
