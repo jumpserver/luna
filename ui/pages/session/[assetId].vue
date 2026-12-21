@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import AiOverlayPanel from "~/components/RightPanel/AiOverlayPanel.vue";
 import { isAdminSessionQuery } from "~/composables/useSessionWindowConnect";
+import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -71,25 +71,7 @@ onMounted(() => {
   initialTheme();
   listenOSThemeChange();
   registerSessionDisposer(() => {});
-  registerKokoTicketProvider(async (request) => {
-    if (isDesktopRuntime()) {
-      return desktopInvoke("create_koko_connect_ticket", { ...request });
-    }
-
-    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
-    const response = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...getWebApiMutationHeaders() },
-      body: JSON.stringify({ token_id: request.tokenId })
-    });
-
-    if (!response.ok) {
-      throw new Error(`create koko connect ticket failed: ${response.status}`);
-    }
-
-    return response.json() as Promise<{ ticket?: string }>;
-  });
+  registerKokoTicketProvider(workspaceKokoTicketProvider);
   bootstrapped.value = true;
 });
 

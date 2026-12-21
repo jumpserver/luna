@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import type { AssetItem } from "~/types";
-import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import KokoSftpTransferCenter from "#koko/components/FileManagement/SftpTransferCenter.vue";
 import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
@@ -15,6 +14,7 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
+import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
 import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -264,25 +264,7 @@ onMounted(() => {
   listenOSThemeChange();
   // ponytail: koko WS sessions close on component unmount; no desktop builtin bridge
   registerSessionDisposer(() => {});
-  registerKokoTicketProvider(async (request) => {
-    if (isDesktopRuntime()) {
-      return desktopInvoke("create_koko_connect_ticket", { ...request });
-    }
-
-    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
-    const response = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...getWebApiMutationHeaders() },
-      body: JSON.stringify({ token_id: request.tokenId })
-    });
-
-    if (!response.ok) {
-      throw new Error(`create koko connect ticket failed: ${response.status}`);
-    }
-
-    return response.json() as Promise<{ ticket?: string }>;
-  });
+  registerKokoTicketProvider(workspaceKokoTicketProvider);
 
   useDesktopSubscription(() =>
     desktopListen<string>("desktop-menu-command", ({ payload }) => handleDesktopMenuCommand(payload))
