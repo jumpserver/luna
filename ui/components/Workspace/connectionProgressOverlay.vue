@@ -179,28 +179,28 @@ async function reconnect() {
     class="connection-progress-overlay absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-[color-mix(in_srgb,var(--workspace-surface-background)_80%,transparent)] p-6 backdrop-blur-sm"
     :class="{ 'connection-progress-overlay--face': group?.faceUrl }"
   >
-    <UButton
-      v-if="failed && dismissible"
-      icon="i-lucide-x"
-      color="neutral"
-      variant="ghost"
-      size="sm"
-      :aria-label="t('Common.Close')"
-      class="absolute top-6 right-6 z-10"
-      @click="dismiss"
-    />
     <div
       class="relative m-auto w-full max-w-lg"
       :class="[
         { 'connection-progress-card--face': group?.faceUrl },
         failed && !group?.faceUrl
-          ? 'rounded-xl border border-error/30 bg-[var(--app-surface-overlay)] p-6 shadow-[var(--theme-shadow-soft)]'
+          ? 'rounded-xl border border-default bg-default p-5 shadow-[var(--theme-shadow-soft)]'
           : ''
       ]"
     >
-      <div v-if="failed && !group?.faceUrl" class="flex items-center gap-3 text-error">
-        <UIcon name="i-lucide-circle-alert" class="size-6 shrink-0" />
-        <h2 class="text-base font-semibold">{{ t("ConnectError.ConnectFailed") }}</h2>
+      <div v-if="failed && !group?.faceUrl" class="flex items-center gap-2.5">
+        <UIcon name="i-lucide-circle-alert" class="size-5 shrink-0 text-error" />
+        <h2 class="min-w-0 flex-1 text-base font-semibold text-highlighted">{{ t("ConnectError.ConnectFailed") }}</h2>
+        <UButton
+          v-if="dismissible"
+          icon="i-lucide-x"
+          color="neutral"
+          variant="ghost"
+          size="sm"
+          :aria-label="t('Common.Close')"
+          class="-my-1 -mr-1.5"
+          @click="dismiss"
+        />
       </div>
       <div v-show="!group?.faceUrl && !failed" class="flex w-full items-center gap-5" aria-hidden="true">
         <span class="relative shrink-0">
@@ -261,7 +261,11 @@ async function reconnect() {
       <div
         class="flex flex-col items-center gap-4"
         :class="
-          group?.faceUrl ? 'connection-progress-face-content' : failed ? 'mt-4' : 'absolute inset-x-0 top-full mt-4'
+          group?.faceUrl
+            ? 'connection-progress-face-content'
+            : failed
+              ? 'mt-3 !items-stretch'
+              : 'absolute inset-x-0 top-full mt-4'
         "
       >
         <p
@@ -270,7 +274,7 @@ async function reconnect() {
           class="error-copy max-h-40 w-full max-w-lg overflow-y-auto text-sm whitespace-pre-wrap wrap-break-word"
           :class="
             failed
-              ? 'rounded-lg border border-error/25 bg-error/10 px-4 py-3 text-left text-error'
+              ? 'rounded-lg bg-elevated px-3.5 py-3 text-left font-ui-mono text-xs leading-5 text-default'
               : 'text-center text-default'
           "
         >
@@ -295,17 +299,17 @@ async function reconnect() {
           sandbox="allow-scripts allow-same-origin"
           @error="group && failFace(group, 'AclDialog.FacePageUnavailable')"
         />
-        <div v-if="waiting || failed" class="error-copy flex flex-wrap justify-center gap-2">
+        <div v-if="waiting || failed" class="error-copy flex flex-wrap gap-2" :class="failed ? 'justify-end' : 'justify-center'">
           <UButton v-if="waiting" color="neutral" variant="soft" @click="cancelWait">
             {{ t("Common.Cancel") }}
           </UButton>
-          <UButton v-else-if="stageIndex === 0" color="neutral" variant="soft" @click="editConnection">
+          <UButton v-else-if="stageIndex === 0" color="neutral" variant="outline" @click="editConnection">
             {{ t("ConnectionSetup.BackToForm") }}
           </UButton>
           <UButton v-if="showFaceStart" color="primary" variant="soft" @click="startFace">
             {{ t("ConnectionSetup.StartFaceVerify") }}
           </UButton>
-          <UButton v-else-if="failed" color="warning" variant="soft" @click="reconnect">
+          <UButton v-else-if="failed" color="primary" icon="i-lucide-rotate-cw" @click="reconnect">
             {{ t("WorkspacePane.Reconnect") }}
           </UButton>
         </div>
