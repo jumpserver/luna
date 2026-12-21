@@ -540,6 +540,7 @@ export function useSidebarAssetActions() {
         icon: "i-lucide-square-arrow-out-up-right",
         onSelect: () => handleAssetOpenInNewWindow(asset)
       },
+      { type: "separator" },
       {
         label: t("ContextMenu.CopyAssetName"),
         icon: "i-lucide-copy",
@@ -550,6 +551,7 @@ export function useSidebarAssetActions() {
         icon: "i-lucide-info",
         onSelect: () => openAssetDetails(asset)
       },
+      { type: "separator" },
       {
         label: t("ContextMenu.Rename"),
         icon: "i-lucide-pencil",

@@ -250,7 +250,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
           />
           <span class="inline-flex min-w-max flex-1 items-center font-medium">
             <span class="whitespace-nowrap">{{ folder.name }}</span>
-            <span class="ml-1 shrink-0">({{ folder.assetCount || 0 }})</span>
+            <span class="ml-1 shrink-0 font-normal text-muted tabular-nums">({{ folder.assetCount || 0 }})</span>
           </span>
         </button>
         <div

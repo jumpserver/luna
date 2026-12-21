@@ -71,7 +71,7 @@ watch(
         <AppTreeFolderIcon :open="folder.open" class="app-tree-icon sidebar-icon tree-folder-icon" />
         <span class="inline-flex min-w-min flex-1 items-center font-medium">
           <span class="sidebar-tree-label truncate">{{ folder.name }}</span>
-          <span class="ml-1 shrink-0">({{ folder.assetCount || 0 }})</span>
+          <span class="ml-1 shrink-0 font-normal text-muted tabular-nums">({{ folder.assetCount || 0 }})</span>
         </span>
       </button>
     </UTooltip>
@@ -103,7 +103,7 @@ watch(
         @keydown.esc.prevent="emit('cancelFolderRename')"
         @blur="emit('finishFolderRename', folder)"
       />
-      <span class="shrink-0 font-medium">({{ folder.assetCount || 0 }})</span>
+      <span class="shrink-0 font-normal text-muted tabular-nums">({{ folder.assetCount || 0 }})</span>
     </div>
     <div v-if="folder.open">
       <FavoriteTreeNode
@@ -131,7 +131,7 @@ watch(
           type="button"
           class="app-tree-row sidebar-row flex w-full cursor-pointer items-center gap-1 pr-1 text-left outline-none"
           :style="{ paddingLeft: `${10 + ((level || 0) + 1) * 14}px` }"
-          @click="emit('select', asset)"
+          @click="$event.detail < 2 && emit('select', asset)"
           @contextmenu.prevent="emit('contextmenu', asset, $event)"
         >
           <span class="app-tree-icon-slot grid shrink-0 place-items-center" />
