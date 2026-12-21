@@ -428,10 +428,10 @@ onBeforeUnmount(() => {
         </div>
         <div class="space-y-2.5 p-2">
           <div class="space-y-1.5">
-            <div class="flex items-center gap-2 px-1 text-[11px] font-medium text-muted">
+            <div class="flex items-center gap-2 px-1 text-2xs font-medium text-muted">
               <UIcon name="i-lucide-languages" class="size-3.5" />
               <span>{{ t("Common.Language") }}</span>
-              <span class="ms-auto text-[11px] font-normal text-muted">{{ currentLanguageLabel }}</span>
+              <span class="ms-auto text-2xs font-normal text-muted">{{ currentLanguageLabel }}</span>
             </div>
             <UTabs
               v-model="selectedPrimaryLanguage"
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
             >
               <UButton color="neutral" variant="ghost" size="sm" block class="h-8 justify-start gap-2 px-2">
                 <span class="min-w-0 flex-1 truncate text-left text-xs">{{ t("Common.More") }}</span>
-                <span class="text-[10px] text-muted">{{ extraLanguageLabel }}</span>
+                <span class="text-3xs text-muted">{{ extraLanguageLabel }}</span>
                 <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-muted" />
               </UButton>
 
@@ -479,10 +479,10 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="space-y-1.5">
-            <div class="flex items-center gap-2 px-1 text-[11px] font-medium text-muted">
+            <div class="flex items-center gap-2 px-1 text-2xs font-medium text-muted">
               <UIcon name="i-lucide-palette" class="size-3.5" />
               <span>{{ t("Common.Theme") }}</span>
-              <span class="ms-auto text-[11px] font-normal text-muted">{{ currentAppearanceLabel }}</span>
+              <span class="ms-auto text-2xs font-normal text-muted">{{ currentAppearanceLabel }}</span>
             </div>
             <div @pointerdown="onThemePointerDown">
               <UTabs
@@ -516,7 +516,7 @@ onBeforeUnmount(() => {
                   :style="{ backgroundColor: currentThemeAccent }"
                 />
                 <span class="min-w-0 flex-1 truncate text-left text-xs">{{ currentThemePresetLabel }}</span>
-                <span class="text-[10px] text-muted">{{ t("Common.Appearance") }}</span>
+                <span class="text-3xs text-muted">{{ t("Common.Appearance") }}</span>
                 <UIcon name="i-lucide-chevron-right" class="size-3.5 shrink-0 text-muted" />
               </UButton>
 

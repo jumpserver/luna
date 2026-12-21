@@ -328,7 +328,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
           </header>
 
           <pre
-            class="overflow-x-auto whitespace-pre-wrap break-words px-3 py-2 font-ui-mono text-[13px] leading-5 text-highlighted"
+            class="overflow-x-auto whitespace-pre-wrap break-words px-3 py-2 font-ui-mono text-sm leading-5 text-highlighted"
             >{{ entry.sql }}</pre>
 
           <div v-if="entry.logs.length" class="border-t border-default px-3 py-2 font-ui-mono text-xs text-muted">
@@ -340,7 +340,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
           </div>
 
           <div v-for="(result, resultIndex) in entry.results" :key="result.id" class="border-t border-default">
-            <div class="flex items-center justify-between gap-3 bg-[var(--app-surface-panel)] px-3 py-1.5 text-[11px]">
+            <div class="flex items-center justify-between gap-3 bg-[var(--app-surface-panel)] px-3 py-1.5 text-2xs">
               <span class="font-medium text-highlighted">
                 {{ t("Chen.ResultNumber", { number: resultIndex + 1 }) }}
               </span>

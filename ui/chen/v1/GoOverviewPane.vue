@@ -405,7 +405,7 @@ onBeforeUnmount(stop);
           :key="item.label"
           class="rounded-lg border border-default bg-[var(--workspace-surface-sub-panel)] px-3 py-2"
         >
-          <dt class="mb-1 text-[11px] uppercase tracking-wide text-muted">{{ item.label }}</dt>
+          <dt class="mb-1 text-2xs uppercase tracking-wide text-muted">{{ item.label }}</dt>
           <dd class="break-words text-sm">{{ item.value }}</dd>
         </div>
       </dl>

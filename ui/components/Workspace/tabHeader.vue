@@ -906,7 +906,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               color="neutral"
               variant="ghost"
               size="xs"
-              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-(length:--app-ui-font-xs)"
+              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-2xs"
               :aria-expanded="!entry.group.collapsed"
               :aria-label="`${t(entry.group.collapsed ? 'TabMenu.ExpandGroup' : 'TabMenu.CollapseGroup')}: ${groupDisplayTitle(entry.group)}`"
               :title="groupDisplayTitle(entry.group)"
@@ -978,7 +978,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate font-ui-mono text-(length:--app-ui-font-xs) tracking-[0.01em]"
+              class="min-w-0 flex-1 truncate font-ui-mono text-2xs tracking-[0.01em]"
               :class="activeTabId === entry.tab.id ? 'font-medium' : ''"
             >
               {{ tabDisplayTitle(entry.tab) }}

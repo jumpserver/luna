@@ -248,7 +248,7 @@ const windowControls = computed(() => [
             <template #item-trailing="{ item }">
               <span
                 v-if="item.kbds?.length"
-                class="ml-auto text-[11px] leading-4 tracking-widest text-[var(--app-muted)]"
+                class="ml-auto text-2xs leading-4 tracking-widest text-[var(--app-muted)]"
               >
                 {{ shortcutLabel(item.kbds) }}
               </span>

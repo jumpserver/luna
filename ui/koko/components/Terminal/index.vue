@@ -333,7 +333,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         :groups="historySearchGroups"
         :placeholder="$t('koko.terminal.historySearchPlaceholder')"
         :fuse="{ resultLimit: 100, fuseOptions: { keys: ['label', 'suffix'], ignoreLocation: true, threshold: 0.3 } }"
-        :ui="{ itemLabelBase: 'font-ui-mono text-xs', itemLabelSuffix: 'text-[11px]' }"
+        :ui="{ itemLabelBase: 'font-ui-mono text-xs', itemLabelSuffix: 'text-2xs' }"
         class="h-96"
         close
         @update:open="(open: boolean) => !open && (historySearchOpen = false)"
@@ -428,7 +428,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
               {{ suggestion.label }}
             </small>
           </span>
-          <span class="max-w-[40%] shrink-0 truncate font-sans text-[10px] text-muted">
+          <span class="max-w-[40%] shrink-0 truncate font-sans text-3xs text-muted">
             {{
               suggestion.risk
                 ? riskLabels[suggestion.risk]
@@ -438,7 +438,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         </button>
       </div>
       <div
-        class="terminal-command-suggestions-hint flex shrink-0 items-center justify-between gap-1 px-2.5 py-1 text-[10px] text-muted"
+        class="terminal-command-suggestions-hint flex shrink-0 items-center justify-between gap-1 px-2.5 py-1 text-3xs text-muted"
       >
         <span role="status" class="min-w-0 truncate">
           {{

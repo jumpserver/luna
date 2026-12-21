@@ -83,8 +83,8 @@ async function focusSession(event: TerminalAlarmEvent) {
               <UBadge v-if="event.count > 1" :label="`×${event.count}`" size="sm" color="neutral" variant="soft" />
               <span class="shrink-0 tabular-nums text-muted">{{ timeFormat.format(event.lastAt) }}</span>
             </span>
-            <span class="truncate font-mono text-[11px] text-error">{{ event.pattern }}</span>
-            <span class="line-clamp-2 break-all font-mono text-[11px] text-muted">{{ event.line }}</span>
+            <span class="truncate font-mono text-2xs text-error">{{ event.pattern }}</span>
+            <span class="line-clamp-2 break-all font-mono text-2xs text-muted">{{ event.line }}</span>
           </button>
         </li>
       </ul>

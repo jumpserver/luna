@@ -286,7 +286,7 @@ defineExpose({
     <!-- Host context: caption chip, not a second tab strip. -->
     <div
       v-if="showContextLabel"
-      class="sftp-file-management__context-label flex h-7 max-w-32 shrink-0 items-center gap-1 rounded-md border border-(--app-border)/70 bg-(--app-input-bg)/60 px-1.5 text-[11px] leading-none"
+      class="sftp-file-management__context-label flex h-7 max-w-32 shrink-0 items-center gap-1 rounded-md border border-(--app-border)/70 bg-(--app-input-bg)/60 px-1.5 text-2xs leading-none"
       :title="contextLabel"
     >
       <UIcon name="i-lucide-server" class="size-3.5 shrink-0 text-(--color-text-accent)" />
@@ -301,7 +301,7 @@ defineExpose({
         ref="pathInputRef"
         v-model="pathDraft"
         type="text"
-        class="h-full w-full min-w-0 bg-transparent px-2 font-ui-mono text-[12px] text-(--app-fg) outline-none"
+        class="h-full w-full min-w-0 bg-transparent px-2 font-ui-mono text-xs text-(--app-fg) outline-none"
         :aria-label="t('koko.fileManagement.editPath')"
         spellcheck="false"
         @keydown="onPathKeydown"
@@ -309,7 +309,7 @@ defineExpose({
       />
       <div
         v-else
-        class="flex h-full min-w-0 flex-1 cursor-text items-center overflow-hidden px-1 font-ui-mono text-[12px] text-(--app-fg)"
+        class="flex h-full min-w-0 flex-1 cursor-text items-center overflow-hidden px-1 font-ui-mono text-xs text-(--app-fg)"
         role="navigation"
         :aria-label="currentPath"
         @click.self="beginPathEdit"
@@ -371,7 +371,7 @@ defineExpose({
           autofocus
           :placeholder="t('koko.fileManagement.filterCurrentDirectory')"
           class="h-full min-w-0"
-          :ui="{ base: 'h-full bg-transparent text-[12px]' }"
+          :ui="{ base: 'h-full bg-transparent text-xs' }"
           @keydown="onSearchKeydown"
           @blur="closeSearchIfEmpty"
         />
@@ -438,7 +438,7 @@ defineExpose({
             autofocus
             :placeholder="t('koko.fileManagement.filterCurrentDirectory')"
             class="h-full min-w-0"
-            :ui="{ base: 'h-full bg-transparent text-[12px]' }"
+            :ui="{ base: 'h-full bg-transparent text-xs' }"
             @keydown="onSearchKeydown"
             @blur="closeSearchIfEmpty"
           />

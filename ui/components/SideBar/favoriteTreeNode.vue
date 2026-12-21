@@ -96,7 +96,7 @@ watch(
         size="xs"
         class="w-0 min-w-(--app-tree-label-min-width) flex-1"
         :maxlength="FAVORITE_FOLDER_NAME_MAX_LENGTH"
-        :ui="{ base: 'min-h-5 py-0 px-1 text-(length:--app-ui-font-sm) leading-tight' }"
+        :ui="{ base: 'min-h-5 py-0 px-1 text-xs leading-tight' }"
         @click.stop
         @pointerdown.stop
         @keydown.enter.prevent="emit('finishFolderRename', folder)"

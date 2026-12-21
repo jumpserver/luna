@@ -182,9 +182,9 @@ function terminalRiskLabel(level: unknown) {
         class="size-3.5 shrink-0"
         :class="[statusIconClass(), { 'animate-spin': terminalStepRunning(step) }]"
       />
-      <span class="shrink-0 text-[10px] font-normal text-muted">{{ step.index }}</span>
+      <span class="shrink-0 text-3xs font-normal text-muted">{{ step.index }}</span>
       <span class="min-w-0 flex-1 truncate text-left text-xs font-medium text-highlighted">{{ stepTitle }}</span>
-      <span class="shrink-0 text-[10px] font-normal" :class="needsAttention ? statusTextClass() : 'text-muted'">
+      <span class="shrink-0 text-3xs font-normal" :class="needsAttention ? statusTextClass() : 'text-muted'">
         {{ statusLabel() }}
       </span>
       <UIcon
@@ -203,7 +203,7 @@ function terminalRiskLabel(level: unknown) {
           <template v-if="execution.command">
             <div
               v-if="step.executions.length > 1 || Number(execution.command.riskLevel) > 0"
-              class="flex flex-wrap items-center gap-1.5 text-[11px] text-muted"
+              class="flex flex-wrap items-center gap-1.5 text-2xs text-muted"
             >
               <UIcon name="i-lucide-terminal" class="size-3.5" />
               <span v-if="step.executions.length > 1" class="mr-auto">
@@ -228,7 +228,7 @@ function terminalRiskLabel(level: unknown) {
                 class="markdown-body text-xs text-muted"
                 v-html="renderAiMarkdown(String(execution.command.rationale))"
               />
-              <p v-if="execution.command.riskReason" class="flex items-start gap-1.5 text-[11px] text-warning">
+              <p v-if="execution.command.riskReason" class="flex items-start gap-1.5 text-2xs text-warning">
                 <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
                 {{ execution.command.riskReason }}
               </p>
@@ -322,9 +322,9 @@ function terminalRiskLabel(level: unknown) {
                 :label="t('TerminalAi.ViewDetails')"
               />
             </div>
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted">
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-muted">
               <span class="mr-auto font-medium">{{ t("RightPanel.AIExecutionResult") }}</span>
-              <span v-if="Number(execution.result.durationMs) > 0" class="font-mono text-[10px]">
+              <span v-if="Number(execution.result.durationMs) > 0" class="font-mono text-3xs">
                 {{ formatAiDuration(execution.result.durationMs) }}
               </span>
               <span
@@ -343,7 +343,7 @@ function terminalRiskLabel(level: unknown) {
               class="markdown-body text-xs"
               v-html="renderAiMarkdown(String(execution.result.summary))"
             />
-            <div v-if="execution.result.done === false" class="flex flex-wrap gap-x-2 gap-y-1 text-[11px] text-warning">
+            <div v-if="execution.result.done === false" class="flex flex-wrap gap-x-2 gap-y-1 text-2xs text-warning">
               <span v-if="execution.result.attentionReason === 'no_output'">
                 {{ t("RightPanel.AINoOutputDuration", { duration: formatAiDuration(execution.result.outputIdleMs) }) }}
               </span>
@@ -365,7 +365,7 @@ function terminalRiskLabel(level: unknown) {
                 <pre class="command-output raw-output" tabindex="0"><code>{{ execution.result.output }}</code></pre>
               </template>
             </UCollapsible>
-            <p v-if="!execution.result.summary && !execution.result.output" class="text-[11px] text-muted">
+            <p v-if="!execution.result.summary && !execution.result.output" class="text-2xs text-muted">
               {{ statusLabel() }}
             </p>
           </div>
@@ -388,7 +388,7 @@ function terminalRiskLabel(level: unknown) {
                   class="markdown-body text-xs text-muted"
                   v-html="renderAiMarkdown(String(execution.command.rationale))"
                 />
-                <div class="flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-muted">
+                <div class="flex flex-wrap gap-x-3 gap-y-1 text-3xs text-muted">
                   <span v-if="execution.command?.execution">{{ executionLabel(execution.command.execution) }}</span>
                   <span v-if="execution.command?.timeoutSeconds !== undefined">
                     {{ t("RightPanel.AITimeout", { count: execution.command.timeoutSeconds }) }}
@@ -411,7 +411,7 @@ function terminalRiskLabel(level: unknown) {
           </UCollapsible>
         </section>
 
-        <div v-if="step.acl" class="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-[11px] text-warning">
+        <div v-if="step.acl" class="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-2xs text-warning">
           <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
           {{ t("RightPanel.AICommandAcl") }}: {{ aclLabel(step.acl) }}
           {{ step.acl.decision?.name || step.acl.name || "" }}

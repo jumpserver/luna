@@ -274,7 +274,7 @@ watch(
           </span>
           <span
             v-if="parentNodeNames"
-            class="ml-2 max-w-[45%] truncate text-(length:--app-ui-font-sm) text-(--app-muted)"
+            class="ml-2 max-w-[45%] truncate text-xs text-(--app-muted)"
           >
             {{ parentNodeNames }}
           </span>

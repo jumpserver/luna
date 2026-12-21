@@ -90,7 +90,7 @@ const tone = computed(
         <span class="min-w-0 break-all whitespace-pre-wrap" :class="`mongo-${tone}`">{{ scalar }}</span>
         <span
           v-if="ejson"
-          class="shrink-0 select-none rounded bg-[var(--workspace-surface-sub-panel)] px-1 text-[10px] leading-4 text-muted"
+          class="shrink-0 select-none rounded bg-[var(--workspace-surface-sub-panel)] px-1 text-3xs leading-4 text-muted"
         >
           {{ ejson.type }}
         </span>

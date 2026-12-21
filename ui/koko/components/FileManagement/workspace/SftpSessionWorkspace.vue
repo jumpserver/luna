@@ -185,7 +185,7 @@ const remoteOverflowItems = computed<DropdownMenuItem[][]>(() => [
         class="sftp-file-management__machine-tabs flex shrink-0 items-center gap-1 bg-[var(--workspace-surface-main)] px-2"
       >
         <div
-          class="flex h-7 min-w-20 max-w-40 items-center gap-1 rounded-md bg-accented px-1.5 text-[11px] leading-none text-highlighted"
+          class="flex h-7 min-w-20 max-w-40 items-center gap-1 rounded-md bg-accented px-1.5 text-2xs leading-none text-highlighted"
           :title="primaryAssetName"
         >
           <UIcon name="i-lucide-server" class="size-3.5 shrink-0 text-(--color-text-accent)" />

@@ -40,7 +40,7 @@ const activeText = computed(() => {
   return activeTab.value.assetName;
 });
 const compactBadgeUi = {
-  base: "h-5 rounded px-1.5 font-ui-mono text-[10px] leading-none"
+  base: "h-5 rounded px-1.5 font-ui-mono text-3xs leading-none"
 };
 const { open: transferOpen, hasActiveTasks, transferTone, taskCount, attentionSequence, toggle } = useSftpTransferUi();
 const transferAttracting = ref(false);
@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
 
 <template>
   <footer
-    class="workspace-status-footer flex h-7 min-w-0 items-center justify-between px-3 text-[11px] backdrop-saturate-150"
+    class="workspace-status-footer flex h-7 min-w-0 items-center justify-between px-3 text-2xs backdrop-saturate-150"
     :style="{
       backgroundColor: 'var(--app-footer-bg)',
       color: 'var(--app-muted)',
@@ -88,7 +88,7 @@ onBeforeUnmount(() => {
             ? 'cursor-pointer hover:bg-(--app-hover-soft) focus-visible:outline-2 focus-visible:outline-(--app-focus-ring)'
             : undefined
         "
-        :ui="{ base: 'max-w-full h-5 px-1.5 text-[11px]' }"
+        :ui="{ base: 'max-w-full h-5 px-1.5 text-2xs' }"
         @click="loggedIn && openSettings('/setting/user')"
       >
         <template #leading>

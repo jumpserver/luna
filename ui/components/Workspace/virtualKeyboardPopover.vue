@@ -553,7 +553,7 @@ onScopeDispose(stopPanelDrag);
             <p>{{ t("koko.terminal.keyboardLandscapeHint") }}</p>
           </div>
           <div v-else class="virtual-keyboard-layout">
-            <p class="virtual-keyboard-hint text-[11px] text-[var(--app-muted)]">
+            <p class="virtual-keyboard-hint text-2xs text-[var(--app-muted)]">
               {{ t("koko.terminal.keyboardModifiersHint") }}
             </p>
             <div class="virtual-keyboard-rows">
@@ -573,7 +573,7 @@ onScopeDispose(stopPanelDrag);
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  class="virtual-key min-w-0 justify-center px-0 text-[11px]"
+                  class="virtual-key min-w-0 justify-center px-0 text-2xs"
                   :class="{ 'is-pressed': [...pressedKeys.values()].some((pressed) => pressed.value === key.value) }"
                   :style="{ gridColumn: `span ${key.width || 4}` }"
                   :disabled="key.disabled"

@@ -1201,7 +1201,7 @@ onBeforeUnmount(() => {
     </UDropdownMenu>
     <div
       v-if="positionLabel || selectionLabel"
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-[11px] text-muted"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-2xs text-muted"
     >
       <span class="truncate" :title="[positionLabel, selectionLabel].filter(Boolean).join(' · ')">
         <template v-if="positionLabel">{{ positionLabel }} ·</template>

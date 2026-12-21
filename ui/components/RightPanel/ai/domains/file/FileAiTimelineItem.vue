@@ -134,7 +134,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         {{ t("RightPanel.FileAIToolCount", { count: item.data.tools.length }) }}
       </UBadge>
     </header>
-    <p v-if="item.data.summary || item.data.description" class="whitespace-pre-wrap text-[11px] text-muted">
+    <p v-if="item.data.summary || item.data.description" class="whitespace-pre-wrap text-2xs text-muted">
       {{ item.data.summary || item.data.description }}
     </p>
     <div v-if="item.data.tools?.length" class="flex flex-wrap gap-1">
@@ -142,7 +142,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         {{ tool }}
       </UBadge>
     </div>
-    <div v-if="item.data.maxDirectoryEntries || item.data.maxTextBytes" class="flex gap-3 text-[10px] text-muted">
+    <div v-if="item.data.maxDirectoryEntries || item.data.maxTextBytes" class="flex gap-3 text-3xs text-muted">
       <span v-if="item.data.maxDirectoryEntries">
         {{ t("RightPanel.FileAIDirectoryLimit", { count: item.data.maxDirectoryEntries }) }}
       </span>
@@ -167,17 +167,17 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
     </header>
     <ol v-if="item.data.steps?.length" class="divide-y divide-default">
       <li v-for="(step, index) in item.data.steps" :key="step.id || index" class="flex gap-2 px-2.5 py-2">
-        <span class="grid size-5 shrink-0 place-items-center rounded-full bg-accented text-[10px] font-medium">
+        <span class="grid size-5 shrink-0 place-items-center rounded-full bg-accented text-3xs font-medium">
           {{ index + 1 }}
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <span class="truncate text-[11px] font-medium text-highlighted">{{ step.title }}</span>
+            <span class="truncate text-2xs font-medium text-highlighted">{{ step.title }}</span>
             <UBadge :color="statusColor(step.status)" variant="subtle" size="xs" class="ml-auto">
               {{ statusLabel(step.status) }}
             </UBadge>
           </div>
-          <p v-if="step.objective" class="mt-0.5 text-[10px] text-muted">{{ step.objective }}</p>
+          <p v-if="step.objective" class="mt-0.5 text-3xs text-muted">{{ step.objective }}</p>
         </div>
       </li>
     </ol>
@@ -185,7 +185,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
 
   <div
     v-else-if="item.kind === 'file-progress'"
-    class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 px-2.5 py-2 text-[11px] text-muted"
+    class="flex items-center gap-2 rounded-lg border border-default bg-elevated/40 px-2.5 py-2 text-2xs text-muted"
   >
     <UIcon name="i-lucide-loader-circle" class="size-3.5 shrink-0 animate-spin text-primary" />
     <span class="min-w-0 flex-1">{{ item.data.text || item.data.summary }}</span>
@@ -219,10 +219,10 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         {{ t("RightPanel.AIRisk", { level: item.data.riskLevel }) }}
       </UBadge>
     </header>
-    <p v-if="actionPath(item.data)" class="break-all font-mono text-[10px] text-highlighted">
+    <p v-if="actionPath(item.data)" class="break-all font-mono text-3xs text-highlighted">
       {{ actionPath(item.data) }}
     </p>
-    <p v-if="item.data.rationale || item.data.riskReason" class="text-[11px] text-muted">
+    <p v-if="item.data.rationale || item.data.riskReason" class="text-2xs text-muted">
       {{ item.data.rationale || item.data.riskReason }}
     </p>
   </section>
@@ -242,19 +242,19 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
     </header>
     <div class="grid min-h-0 gap-px bg-[var(--app-border)] sm:grid-cols-2">
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-error/10 px-2 py-1 text-[10px] font-medium text-error">
+        <div class="border-b border-default bg-error/10 px-2 py-1 text-3xs font-medium text-error">
           {{ t("RightPanel.FileAIBefore") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[10px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-3xs"
         ><code>{{ item.data.before || "" }}</code></pre>
       </div>
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-success/10 px-2 py-1 text-[10px] font-medium text-success">
+        <div class="border-b border-default bg-success/10 px-2 py-1 text-3xs font-medium text-success">
           {{ t("RightPanel.FileAIAfter") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[10px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-3xs"
         ><code>{{ item.data.after || "" }}</code></pre>
       </div>
     </div>
@@ -277,14 +277,14 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         {{ t("RightPanel.AIRisk", { level: item.data.riskLevel }) }}
       </UBadge>
     </header>
-    <div class="space-y-1.5 px-2.5 py-2 text-[11px]">
+    <div class="space-y-1.5 px-2.5 py-2 text-2xs">
       <div class="flex items-center gap-2">
         <span class="font-mono font-medium text-highlighted">{{ actionTitle(item.data) }}</span>
-        <span v-if="item.data.expiresInSeconds" class="ml-auto text-[10px] text-muted">
+        <span v-if="item.data.expiresInSeconds" class="ml-auto text-3xs text-muted">
           {{ t("RightPanel.FileAIApprovalExpires", { count: item.data.expiresInSeconds }) }}
         </span>
       </div>
-      <p v-if="actionPath(item.data)" class="break-all font-mono text-[10px] text-highlighted">
+      <p v-if="actionPath(item.data)" class="break-all font-mono text-3xs text-highlighted">
         {{ actionPath(item.data) }}
       </p>
       <p v-if="item.data.summary || item.data.riskReason" class="text-muted">
@@ -292,7 +292,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
       </p>
       <pre
         v-if="item.data.arguments && Object.keys(item.data.arguments).length"
-        class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2 font-mono text-[10px] text-muted"
+        class="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2 font-mono text-3xs text-muted"
       ><code>{{ valueText(item.data.arguments) }}</code></pre>
     </div>
     <div v-if="isApprovalPending(item)" class="flex justify-end gap-1.5 border-t border-warning/30 p-2">
@@ -313,7 +313,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         @click="resolveApproval(item, 'approve')"
       />
     </div>
-    <div v-else class="border-t border-warning/30 px-2.5 py-2 text-right text-[10px] text-muted">
+    <div v-else class="border-t border-warning/30 px-2.5 py-2 text-right text-3xs text-muted">
       {{ t("RightPanel.FileAIApprovalResolved") }}
     </div>
   </section>
@@ -331,19 +331,19 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
       <UBadge :color="statusColor(item.data.outcome)" variant="subtle" size="xs" class="ml-auto">
         {{ statusLabel(item.data.outcome) }}
       </UBadge>
-      <span v-if="Number(item.data.durationMs) > 0" class="font-mono text-[10px] text-muted">
+      <span v-if="Number(item.data.durationMs) > 0" class="font-mono text-3xs text-muted">
         {{ formatAiDuration(Number(item.data.durationMs)) }}
       </span>
     </header>
-    <p v-if="item.data.path" class="break-all font-mono text-[10px] text-highlighted">{{ item.data.path }}</p>
+    <p v-if="item.data.path" class="break-all font-mono text-3xs text-highlighted">{{ item.data.path }}</p>
     <p
       v-if="item.data.summary || item.data.error || item.data.message"
-      class="whitespace-pre-wrap text-[11px] text-muted"
+      class="whitespace-pre-wrap text-2xs text-muted"
     >
       {{ item.data.error || item.data.message || item.data.summary }}
     </p>
     <div v-if="directoryDetails" class="overflow-hidden rounded-lg border border-default">
-      <div class="flex items-center gap-2 border-b border-default bg-muted/30 px-2 py-1.5 text-[10px] text-muted">
+      <div class="flex items-center gap-2 border-b border-default bg-muted/30 px-2 py-1.5 text-3xs text-muted">
         <span class="min-w-0 flex-1 truncate font-mono" :title="directoryDetails.path">
           {{ directoryDetails.path }}
         </span>
@@ -353,7 +353,7 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
         <li
           v-for="entry in directoryDetails.entries"
           :key="entry.path || entry.name"
-          class="flex items-center gap-2 px-2 py-1.5 text-[10px]"
+          class="flex items-center gap-2 px-2 py-1.5 text-3xs"
         >
           <UIcon :name="entry.isDir ? 'i-lucide-folder' : 'i-lucide-file'" class="size-3.5 shrink-0 text-muted" />
           <span class="min-w-0 flex-1 truncate font-mono text-highlighted" :title="entry.path || entry.name">
@@ -363,13 +363,13 @@ function resolveApproval(item: FileApprovalItem, decision: "approve" | "reject")
           <span v-if="entry.size && !entry.isDir" class="shrink-0 font-mono text-muted">{{ entry.size }}</span>
         </li>
       </ul>
-      <div v-if="directoryDetails.truncated" class="border-t border-default px-2 py-1.5 text-[10px] text-warning">
+      <div v-if="directoryDetails.truncated" class="border-t border-default px-2 py-1.5 text-3xs text-warning">
         {{ t("RightPanel.FileAITruncated") }}
       </div>
     </div>
     <pre
       v-else-if="item.data.result || item.data.details"
-      class="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2 font-mono text-[10px] text-muted"
+      class="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted/40 p-2 font-mono text-3xs text-muted"
     ><code>{{ valueText(item.data.result || item.data.details) }}</code></pre>
   </section>
 </template>

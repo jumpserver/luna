@@ -27,7 +27,7 @@ defineExpose({ focus });
     :aria-label="placeholder"
     class="search-input w-full rounded-xl [--spacing:calc(4*var(--app-ui-unit))]"
     :ui="{
-      base: 'h-7 rounded-xl bg-[var(--app-surface-panel-strong)] text-(length:--app-ui-font-sm)/4 text-[var(--app-fg)] ring-1 ring-inset ring-[var(--app-border)] focus-visible:ring-[var(--app-focus-ring)] placeholder:text-[var(--app-muted)]',
+      base: 'h-7 rounded-xl bg-[var(--app-surface-panel-strong)] text-xs/4 text-[var(--app-fg)] ring-1 ring-inset ring-[var(--app-border)] focus-visible:ring-[var(--app-focus-ring)] placeholder:text-[var(--app-muted)]',
       leadingIcon: 'sidebar-icon',
       trailingIcon: 'sidebar-icon'
     }"

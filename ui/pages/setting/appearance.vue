@@ -500,7 +500,7 @@ watch(
                 class="h-4 w-8 bg-[color-mix(in_srgb,var(--app-fg)_14%,transparent)] shadow-[inset_0_0_0_1.5px_color-mix(in_srgb,var(--app-fg)_58%,transparent)]"
                 :style="{ borderRadius: item.preview }"
               />
-              <span class="text-[11px]">{{ item.label }}</span>
+              <span class="text-2xs">{{ item.label }}</span>
             </UButton>
           </div>
         </SettingsRow>

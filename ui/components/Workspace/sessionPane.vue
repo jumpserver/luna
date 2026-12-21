@@ -743,7 +743,7 @@ onBeforeUnmount(() => {
         <div class="space-y-3">
           <div
             v-if="currentOrgLabel"
-            class="flex items-center justify-between gap-2 rounded-lg bg-elevated/70 px-2.5 py-2 text-[11px] text-muted"
+            class="flex items-center justify-between gap-2 rounded-lg bg-elevated/70 px-2.5 py-2 text-2xs text-muted"
           >
             <span>{{ t("WorkspacePane.CurrentOrganization") }}</span>
             <span class="max-w-[220px] truncate font-medium text-default">{{ currentOrgLabel }}</span>

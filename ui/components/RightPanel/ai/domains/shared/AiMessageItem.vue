@@ -37,7 +37,7 @@ const { t } = useI18n();
   />
 
   <article v-else class="message" :class="item.role === 'user' ? 'message-user' : 'message-assistant'">
-    <div v-if="item.role !== 'user'" class="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-muted">
+    <div v-if="item.role !== 'user'" class="mb-2 flex items-center gap-1.5 text-2xs font-medium text-muted">
       <UIcon name="i-lucide-sparkles" class="size-3.5 text-primary" />
       <span>{{ assistantName }}</span>
       <UTooltip

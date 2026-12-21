@@ -182,7 +182,7 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => {
         v-for="(pane, index) in panes"
         :key="pane.id"
         :draggable="!pane.pinned"
-        class="sftp-file-management__machine-tab relative flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-[11px] leading-none transition-colors"
+        class="sftp-file-management__machine-tab relative flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-2xs leading-none transition-colors"
         :class="[
           activeId === pane.id ? 'bg-accented text-highlighted' : 'text-muted hover:bg-accented hover:text-highlighted',
           pane.pinned

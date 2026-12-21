@@ -52,13 +52,13 @@ const {
                 <UIcon name="i-lucide-files" class="size-4" />
               </span>
               <span class="min-w-0">
-                <span class="block text-[13px] font-semibold text-highlighted">
+                <span class="block text-sm font-semibold text-highlighted">
                   {{ t("koko.fileManagement.selectedFiles", sendFileCount) }}
                   <span class="ml-1 font-ui-mono text-[11.5px] font-normal text-muted">
                     {{ prettyBytes(sendTotalBytes) }}
                   </span>
                 </span>
-                <span class="mt-0.5 block truncate font-ui-mono text-[11px] text-muted">
+                <span class="mt-0.5 block truncate font-ui-mono text-2xs text-muted">
                   {{ sendSource?.sourceEndpoint.label }} · {{ sendSource?.sourcePath }}
                 </span>
               </span>
@@ -77,11 +77,11 @@ const {
               <div
                 v-for="entry in sendSource?.entries"
                 :key="entry.name"
-                class="flex min-h-7 items-center gap-2 rounded px-1.5 text-[12px] text-toned hover:bg-elevated"
+                class="flex min-h-7 items-center gap-2 rounded px-1.5 text-xs text-toned hover:bg-elevated"
               >
                 <UIcon name="i-lucide-file" class="size-3.5 shrink-0 text-muted" />
                 <span class="min-w-0 flex-1 truncate">{{ entry.name }}</span>
-                <span class="font-ui-mono text-[11px] text-muted">{{ prettyBytes(Number(entry.size) || 0) }}</span>
+                <span class="font-ui-mono text-2xs text-muted">{{ prettyBytes(Number(entry.size) || 0) }}</span>
               </div>
             </div>
           </template>
@@ -92,7 +92,7 @@ const {
             <p class="text-xs font-semibold uppercase tracking-wide text-muted">
               {{ t("koko.fileManagement.targetMachines") }}
             </p>
-            <span class="font-ui-mono text-[11px] text-muted">{{ selectedSendTargets.length }}</span>
+            <span class="font-ui-mono text-2xs text-muted">{{ selectedSendTargets.length }}</span>
             <div class="flex-1" />
             <UButton
               size="xs"
@@ -139,7 +139,7 @@ const {
                   <span :class="target.connected ? 'bg-success' : 'bg-muted'" class="size-1.5 rounded-full" />
                   <span class="truncate text-xs font-medium">{{ target.assetName }}</span>
                   <UBadge color="neutral" variant="soft" size="xs">{{ target.organizationName }}</UBadge>
-                  <span class="ml-auto text-[10px] text-muted">
+                  <span class="ml-auto text-3xs text-muted">
                     {{ target.connected ? t("koko.fileManagement.connected") : t("koko.fileManagement.disconnected") }}
                   </span>
                   <UButton

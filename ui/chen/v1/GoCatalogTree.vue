@@ -1001,7 +1001,7 @@ onBeforeUnmount(() => {
         </template>
       </UPopover>
     </div>
-    <p v-if="!ready" class="shrink-0 border-b border-default px-3 py-1 text-[11px] text-warning">
+    <p v-if="!ready" class="shrink-0 border-b border-default px-3 py-1 text-2xs text-warning">
       {{ t("Chen.GoV1CatalogStale") }}
     </p>
     <div v-if="searchOpen" class="shrink-0 border-b border-default px-2.5 py-1.5">
@@ -1139,7 +1139,7 @@ onBeforeUnmount(() => {
             />
           </div>
         </UContextMenu>
-        <div v-else :style="{ paddingLeft: `${row.depth * 12 + 14}px` }" class="pr-2 py-1.5 text-[11px] text-muted">
+        <div v-else :style="{ paddingLeft: `${row.depth * 12 + 14}px` }" class="pr-2 py-1.5 text-2xs text-muted">
           <span v-if="row.type === 'loading'" role="status">{{ t("Chen.GoV1Loading") }}</span>
           <span v-else-if="row.type === 'empty'">
             {{ t("Chen.GoV1EmptyCatalog") }}

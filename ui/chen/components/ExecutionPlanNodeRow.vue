@@ -55,11 +55,11 @@ const factLabel = (key: string) => {
       >
         <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
           <UIcon :name="chenPlanNodeIcon(node.nodeType)" class="size-4 shrink-0 text-primary" />
-          <span class="shrink-0 text-[10px] font-medium tracking-wide text-muted">
+          <span class="shrink-0 text-3xs font-medium tracking-wide text-muted">
             {{ node.nodeType.replaceAll("_", " ") }}
           </span>
           <span class="font-semibold text-highlighted">{{ node.nativeOperator || node.nodeType }}</span>
-          <span v-if="objectName" class="min-w-0 truncate font-ui-mono text-[11px] text-muted" :title="objectName">
+          <span v-if="objectName" class="min-w-0 truncate font-ui-mono text-2xs text-muted" :title="objectName">
             {{ objectName }}
           </span>
           <span class="tabular-nums text-muted" :title="node.rowsMeaning || t('ExecutionPlan.estimatedRows')">
@@ -71,7 +71,7 @@ const factLabel = (key: string) => {
         </span>
         <span
           v-if="keyFacts.length"
-          class="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 font-ui-mono text-[11px] text-muted"
+          class="mt-1 flex min-w-0 flex-wrap gap-x-3 gap-y-0.5 font-ui-mono text-2xs text-muted"
         >
           <span
             v-for="fact in keyFacts"

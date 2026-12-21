@@ -247,14 +247,14 @@ onUnmounted(() => {
             clearable
             icon="i-lucide-search"
             :placeholder="t('RightPanel.SFTPSearchPlaceholder')"
-            :ui="{ base: 'text-[12px]' }"
+            :ui="{ base: 'text-xs' }"
           />
 
           <div v-if="selectedAsset" class="rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-2">
-            <div class="truncate text-[12px] font-medium text-gray-800 dark:text-gray-100">
+            <div class="truncate text-xs font-medium text-gray-800 dark:text-gray-100">
               {{ selectedAsset.name }}
             </div>
-            <div class="truncate font-ui-mono text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="truncate font-ui-mono text-3xs text-gray-500 dark:text-gray-400">
               {{ selectedAsset.address }}
             </div>
           </div>
@@ -302,7 +302,7 @@ onUnmounted(() => {
             v-else
             :key="`sftp-search-${node.id}`"
             type="button"
-            class="flex h-8 w-full items-center gap-2 px-3 text-left text-[12px] transition-colors hover:bg-black/5 dark:hover:bg-white/8"
+            class="flex h-8 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-black/5 dark:hover:bg-white/8"
             :class="selectedAsset?.id === treeNodeToAsset(node).id ? 'bg-primary/8' : ''"
             @click="selectAsset(node)"
           >

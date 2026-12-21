@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
       v-if="!open && hintVisible"
       :style="hintStyle"
       aria-hidden="true"
-      class="terminal-ai-caret-hint absolute truncate font-ui-mono text-[13px] leading-4.5"
+      class="terminal-ai-caret-hint absolute truncate font-ui-mono text-sm leading-4.5"
     >
       {{ shortcutHint }}
     </div>
@@ -445,7 +445,7 @@ onBeforeUnmount(() => {
             class="terminal-ai-head grid shrink-0 touch-none select-none grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-2 outline-none focus-visible:ring-2 focus-visible:ring-(--app-focus-ring)"
             :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
           >
-            <div class="flex min-w-0 items-center gap-1.5 text-[11px] tracking-[0.02em] text-muted">
+            <div class="flex min-w-0 items-center gap-1.5 text-2xs tracking-[0.02em] text-muted">
               <span class="size-1.5 shrink-0 rounded-full bg-primary" />
               <span class="truncate">{{ t("TerminalAi.Title") }}</span>
             </div>
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
                 size="xs"
                 color="neutral"
                 variant="soft"
-                class="h-6 min-w-0 gap-1 px-1.5 text-[11px] font-normal"
+                class="h-6 min-w-0 gap-1 px-1.5 text-2xs font-normal"
                 @click="openAi()"
               >
                 {{ t("TerminalAi.History") }}
@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
                       @click="decideApproval(approval.id, 'approve')"
                     >
                       {{ t("RightPanel.AIApprove") }}
-                      <span v-if="quickApproval?.id === approval.id" class="text-[11px] font-normal opacity-80">
+                      <span v-if="quickApproval?.id === approval.id" class="text-2xs font-normal opacity-80">
                         {{ approvalShortcutLabel }}
                       </span>
                     </UButton>
@@ -599,7 +599,7 @@ onBeforeUnmount(() => {
               <span class="mt-0.5">
                 {{ sendLabel }}
               </span>
-              <span class="text-[10px] font-normal mt-0.75 opacity-80">↵</span>
+              <span class="text-3xs font-normal mt-0.75 opacity-80">↵</span>
             </UButton>
           </div>
 

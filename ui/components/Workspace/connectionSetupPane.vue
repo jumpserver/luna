@@ -328,7 +328,7 @@ onMounted(loadAsset);
             >
               <div class="flex min-w-0 flex-1 items-center gap-2">
                 <div ref="headerActionTarget" class="contents" />
-                <span class="truncate font-semibold text-(--app-fg)" :class="modernIsland ? 'text-[13px]' : 'text-sm'">
+                <span class="truncate font-semibold text-(--app-fg)" :class="modernIsland ? 'text-sm' : 'text-sm'">
                   <template v-if="!compactLayout || loading || launchSuccessVisible">
                     {{ t("ContextMenu.Connect") }}
                     {{ modernIsland ? " · " : " - " }}

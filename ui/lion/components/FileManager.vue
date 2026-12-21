@@ -245,13 +245,13 @@ onUnmounted(() => {
         autofocus
         :placeholder="t('koko.fileManagement.filterCurrentDirectory')"
         class="min-w-18 flex-1"
-        :ui="{ base: compact ? 'h-7 text-[12px]' : 'h-8 text-[12px]' }"
+        :ui="{ base: compact ? 'h-7 text-xs' : 'h-8 text-xs' }"
         @keydown="handleSearchKeydown"
         @blur="closeSearchIfEmpty"
       />
       <div
         v-else
-        class="sftp-file-management__path-field flex min-w-18 flex-1 items-center overflow-x-auto rounded-[7px] border border-(--app-border) bg-(--app-input-bg) px-1 font-ui-mono text-[12px]"
+        class="sftp-file-management__path-field flex min-w-18 flex-1 items-center overflow-x-auto rounded-[7px] border border-(--app-border) bg-(--app-input-bg) px-1 font-ui-mono text-xs"
         :class="compact ? 'h-7' : 'h-8'"
         role="navigation"
         :aria-label="folder?.parent ? folder.name : '/'"
@@ -331,7 +331,7 @@ onUnmounted(() => {
       <div class="sftp-file-table flex min-h-0 flex-1 flex-col">
         <div class="sftp-file-table__head-wrap shrink-0">
           <div
-            class="grid h-8.75 grid-cols-[minmax(0,1fr)_5.5rem] border-b border-(--app-border) bg-(--app-panel-bg) text-[10px] font-semibold uppercase tracking-[0.05em] text-muted"
+            class="grid h-8.75 grid-cols-[minmax(0,1fr)_5.5rem] border-b border-(--app-border) bg-(--app-panel-bg) text-3xs font-semibold uppercase tracking-[0.05em] text-muted"
           >
             <div class="min-w-0 px-3.5 py-2 text-left">{{ t("koko.fileManagement.name") }}</div>
             <div class="px-2.5 py-2 text-right">{{ t("koko.fileManagement.size") }}</div>
@@ -367,7 +367,7 @@ onUnmounted(() => {
               v-for="item in virtualRows"
               :key="`${item.row.name}-${item.index}`"
               type="button"
-              class="absolute left-0 grid h-8.5 w-full grid-cols-[minmax(0,1fr)_5.5rem] border-b border-(--app-border)/60 text-left text-[12px] transition-colors hover:bg-(--app-hover-soft) focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--app-focus-ring)"
+              class="absolute left-0 grid h-8.5 w-full grid-cols-[minmax(0,1fr)_5.5rem] border-b border-(--app-border)/60 text-left text-xs transition-colors hover:bg-(--app-hover-soft) focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-(--app-focus-ring)"
               :style="{ transform: `translateY(${item.index * ROW_HEIGHT}px)` }"
               :title="item.row.name"
               @click="handleRowClick(item.row)"
@@ -383,7 +383,7 @@ onUnmounted(() => {
                   {{ item.row.name }}
                 </span>
               </span>
-              <span class="truncate px-2.5 py-1.5 text-right font-ui-mono text-[10px] text-muted">
+              <span class="truncate px-2.5 py-1.5 text-right font-ui-mono text-3xs text-muted">
                 {{ formatFileSize(item.row) }}
               </span>
             </button>

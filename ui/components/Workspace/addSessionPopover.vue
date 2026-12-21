@@ -123,7 +123,7 @@ watch(open, (value) => {
         <div class="max-h-80 min-h-32 overflow-y-auto p-1.5">
           <UAlert v-if="saveError" color="error" variant="soft" :title="t(saveError)" class="mb-2" />
           <template v-if="filteredGroups.length">
-            <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <div class="px-2 py-1 text-3xs font-semibold uppercase tracking-wider text-muted">
               {{ t("SavedGroups.Title") }}
             </div>
             <div
@@ -142,7 +142,7 @@ watch(open, (value) => {
               >
                 <span class="min-w-0 flex-1 text-left">
                   <span class="block truncate">{{ group.title }}</span>
-                  <span class="block text-[11px] text-muted">
+                  <span class="block text-2xs text-muted">
                     {{ t("SavedGroups.TabCount", { count: group.tabs.length }) }}
                   </span>
                 </span>
@@ -158,7 +158,7 @@ watch(open, (value) => {
             </div>
           </template>
           <template v-if="localShellAvailable && !search.trim()">
-            <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+            <div class="px-2 py-1 text-3xs font-semibold uppercase tracking-wider text-muted">
               {{ t("AddSession.Local") }}
             </div>
             <button
@@ -171,11 +171,11 @@ watch(open, (value) => {
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm text-highlighted">{{ t("AddSession.LocalShell") }}</span>
-                <span class="block truncate text-[11px] text-muted">{{ t("AddSession.LocalShellHint") }}</span>
+                <span class="block truncate text-2xs text-muted">{{ t("AddSession.LocalShellHint") }}</span>
               </span>
             </button>
           </template>
-          <div class="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted">
+          <div class="px-2 py-1 text-3xs font-semibold uppercase tracking-wider text-muted">
             {{ listTitle }}
           </div>
           <div v-if="loading" class="grid h-24 place-items-center">
@@ -194,7 +194,7 @@ watch(open, (value) => {
             </span>
             <span class="min-w-0 flex-1">
               <span class="block truncate text-sm text-highlighted">{{ asset.name }}</span>
-              <span class="block truncate font-ui-mono text-[11px] text-muted">
+              <span class="block truncate font-ui-mono text-2xs text-muted">
                 {{ asset.address || asset.platform }}
               </span>
             </span>

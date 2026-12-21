@@ -259,7 +259,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           link: 'sidebar-row px-2.5 my-1 menu-item flex items-center light:text-gray-800 dark:text-gray-200',
           linkLeadingIcon: 'sidebar-icon',
           label:
-            'light:text-gray-500 dark:text-gray-400 pb-0 text-(length:--app-ui-font-xs) font-medium uppercase tracking-[0.12em]'
+            'light:text-gray-500 dark:text-gray-400 pb-0 text-2xs font-medium uppercase tracking-[0.12em]'
         }"
       />
     </div>
@@ -307,7 +307,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
 
         <div
           v-else
-          class="grid min-h-0 flex-1 place-items-center px-4 text-(length:--app-ui-font-sm) text-[var(--app-muted)]"
+          class="grid min-h-0 flex-1 place-items-center px-4 text-xs text-[var(--app-muted)]"
         >
           {{ t("Sidebar.SearchAssetsHint") }}
         </div>

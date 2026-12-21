@@ -275,7 +275,7 @@ function preventCopy(event: ClipboardEvent) {
         {{ t("ExecutionPlan.auxiliaryResidual") }}
       </div>
       <div v-if="view === 'raw'" class="min-h-0 flex-1 overflow-auto px-3 py-2">
-        <pre class="w-max min-w-full whitespace-pre font-ui-mono text-[12px] text-highlighted">{{
+        <pre class="w-max min-w-full whitespace-pre font-ui-mono text-xs text-highlighted">{{
           rawDisplay || t("ExecutionPlan.emptyRaw")
         }}</pre>
       </div>
@@ -334,7 +334,7 @@ function preventCopy(event: ClipboardEvent) {
                       <span class="block font-medium text-highlighted">
                         {{ step.node.nativeOperator || step.node.nodeType }}
                       </span>
-                      <span v-if="!compact" class="text-[10px] text-muted">
+                      <span v-if="!compact" class="text-3xs text-muted">
                         {{ step.node.nodeType.replaceAll("_", " ") }}
                       </span>
                     </span>

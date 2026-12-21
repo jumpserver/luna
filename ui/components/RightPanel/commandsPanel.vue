@@ -170,8 +170,8 @@ async function copy(text: string) {
             :disabled="!connected"
             @click="writeCommand(snippet, false)"
           >
-            <span class="truncate text-[11px] font-medium">{{ snippet.name }}</span>
-            <span class="truncate font-ui-mono text-[10px] text-muted">{{ snippet.args }}</span>
+            <span class="truncate text-2xs font-medium">{{ snippet.name }}</span>
+            <span class="truncate font-ui-mono text-3xs text-muted">{{ snippet.args }}</span>
           </button>
           <div class="commands-row-actions flex shrink-0 items-center gap-0.5">
             <UTooltip :text="t('RightPanel.CommandsRun')" :delay-duration="120">
@@ -217,7 +217,7 @@ async function copy(text: string) {
         >
           <button
             type="button"
-            class="min-w-0 flex-1 cursor-default truncate text-left font-ui-mono text-[11px] disabled:opacity-50"
+            class="min-w-0 flex-1 cursor-default truncate text-left font-ui-mono text-2xs disabled:opacity-50"
             :title="command"
             :disabled="!connected"
             @click="writeCommand(command, false)"
