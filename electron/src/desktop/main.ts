@@ -1659,6 +1659,13 @@ async function handleInvoke(event, request) {
     allowedPaths.add(result.filePath);
     return result.filePath;
   }
+  if (command === "plugin:notification|notify") {
+    const options = args?.options ?? args;
+    if (Notification.isSupported()) {
+      new Notification({ title: String(options?.title ?? ""), body: String(options?.body ?? "") }).show();
+    }
+    return null;
+  }
 
   if (command === "plugin:fs|exists") {
     try {

@@ -203,3 +203,19 @@ test("windows share one store per file and shortcut settings rebuild the menu", 
   assert.equal(events.length, 1);
   assert.equal(menuBuilds, 1);
 });
+
+test("notification IPC passes only title and body to Electron Notification", async () => {
+  const source = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
+  const branch = source.match(/if \(command === "plugin:notification\|notify"\) \{[^]*?\n {2}\}/)![0];
+  const shown: unknown[] = [];
+  class FakeNotification {
+    static isSupported = () => true;
+    constructor(readonly options: unknown) {}
+    show() {
+      shown.push(this.options);
+    }
+  }
+  const run = runInNewContext(`(command, args) => { ${branch} }`, { Notification: FakeNotification });
+  run("plugin:notification|notify", { options: { title: "Alarm", body: "Rule matched", icon: "/etc/passwd" } });
+  assert.deepEqual(JSON.parse(JSON.stringify(shown)), [{ title: "Alarm", body: "Rule matched" }]);
+});
