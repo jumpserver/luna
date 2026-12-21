@@ -340,7 +340,12 @@
     "VariableOptionsHint": "One per line in label:value format",
     "VariableTips": "Help text",
     "VariableInvalid": "Script variables are incomplete",
-    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options."
+    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options.",
+    "TerminalVariablesTitle": "Fill in variables: {name}",
+    "TerminalVariablesDescription": "The values replace the variables before the command is sent to the terminal.",
+    "TerminalUnavailable": "The active terminal cannot take input right now",
+    "InsertToTerminal": "Paste to Active Terminal",
+    "RunInTerminal": "Run in Active Terminal"
   },
   "RecentConnections": {
     "Empty": "No recent connections",
@@ -855,7 +860,16 @@
     "AIModelRequestRejected": "The model service rejected this request.",
     "AIModelRetrying": "Retrying {attempt}/{total}",
     "AIModelRetryingHttp": "Retrying {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "The answer reached the length limit and is incomplete. Ask in smaller parts or ask the assistant to continue."
+    "AIModelOutputLimitExceeded": "The answer reached the length limit and is incomplete. Ask in smaller parts or ask the assistant to continue.",
+    "Commands": "Commands",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "History",
+    "CommandsSearch": "Search commands",
+    "CommandsSnippetsEmpty": "No scripts for this terminal",
+    "CommandsHistoryEmpty": "No commands recorded on this asset yet",
+    "CommandsInsert": "Paste to Command Line",
+    "CommandsRun": "Run",
+    "CommandsBroadcast": "This command will be sent to {count} terminals."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connect remote SFTP",

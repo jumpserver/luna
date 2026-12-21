@@ -340,7 +340,12 @@
     "VariableOptionsHint": "По одному в строке в формате метка:значение",
     "VariableTips": "Подсказка",
     "VariableInvalid": "Переменные скрипта заполнены не полностью",
-    "VariableInvalidHint": "Проверьте отображаемые имена, имена переменных, дубликаты и варианты выбора."
+    "VariableInvalidHint": "Проверьте отображаемые имена, имена переменных, дубликаты и варианты выбора.",
+    "TerminalVariablesTitle": "Заполните переменные: {name}",
+    "TerminalVariablesDescription": "Значения подставляются вместо переменных перед отправкой команды в терминал.",
+    "TerminalUnavailable": "Активный терминал сейчас не принимает ввод",
+    "InsertToTerminal": "Вставить в активный терминал",
+    "RunInTerminal": "Выполнить в активном терминале"
   },
   "RecentConnections": {
     "Empty": "Нет недавних подключений",
@@ -855,7 +860,16 @@
     "AIModelRequestRejected": "Сервис модели отклонил запрос.",
     "AIModelRetrying": "Повторная попытка {attempt}/{total}",
     "AIModelRetryingHttp": "Повторная попытка {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "Ответ достиг предельной длины и не завершён. Разбейте вопрос на части или попросите помощника продолжить."
+    "AIModelOutputLimitExceeded": "Ответ достиг предельной длины и не завершён. Разбейте вопрос на части или попросите помощника продолжить.",
+    "Commands": "Команды",
+    "CommandsSnippets": "Скрипты",
+    "CommandsHistory": "История",
+    "CommandsSearch": "Поиск команд",
+    "CommandsSnippetsEmpty": "Нет скриптов для этого терминала",
+    "CommandsHistoryEmpty": "Для этого актива ещё нет записанных команд",
+    "CommandsInsert": "Вставить в командную строку",
+    "CommandsRun": "Выполнить",
+    "CommandsBroadcast": "Число терминалов, на которые будет отправлена команда: {count}."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Подключить удаленный SFTP",

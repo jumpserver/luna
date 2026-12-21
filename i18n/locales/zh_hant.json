@@ -340,7 +340,12 @@
     "VariableOptionsHint": "每行一項，格式為顯示內容:值",
     "VariableTips": "提示",
     "VariableInvalid": "指令碼變數不完整",
-    "VariableInvalidHint": "請檢查顯示名稱、變數名、重複項和選擇項設定。"
+    "VariableInvalidHint": "請檢查顯示名稱、變數名、重複項和選擇項設定。",
+    "TerminalVariablesTitle": "填寫變數：{name}",
+    "TerminalVariablesDescription": "傳送到終端機前，變數會替換為填寫的值。",
+    "TerminalUnavailable": "目前的終端機暫時無法輸入",
+    "InsertToTerminal": "貼上到目前終端機",
+    "RunInTerminal": "在目前終端機執行"
   },
   "RecentConnections": {
     "Empty": "暫無最近連線",
@@ -855,7 +860,16 @@
     "AIModelRequestRejected": "模型服務拒絕了這次請求。",
     "AIModelRetrying": "正在重試 {attempt}/{total}",
     "AIModelRetryingHttp": "正在重試 {attempt}/{total}（HTTP {status}）",
-    "AIModelOutputLimitExceeded": "回答已達到長度限制，部分內容未完整產生。請分段提問或要求助手繼續回答。"
+    "AIModelOutputLimitExceeded": "回答已達到長度限制，部分內容未完整產生。請分段提問或要求助手繼續回答。",
+    "Commands": "命令",
+    "CommandsSnippets": "指令碼庫",
+    "CommandsHistory": "歷史",
+    "CommandsSearch": "搜尋命令",
+    "CommandsSnippetsEmpty": "沒有適用於此終端機的指令碼",
+    "CommandsHistoryEmpty": "此資產還沒有記錄的命令",
+    "CommandsInsert": "貼上到命令列",
+    "CommandsRun": "執行",
+    "CommandsBroadcast": "此命令將傳送至 {count} 個終端機。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "連線遠端 SFTP",

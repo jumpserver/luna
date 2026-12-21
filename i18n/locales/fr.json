@@ -340,7 +340,12 @@
     "VariableOptionsHint": "Une par ligne, au format libellé:valeur",
     "VariableTips": "Texte d'aide",
     "VariableInvalid": "Les variables du script sont incomplètes",
-    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection."
+    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection.",
+    "TerminalVariablesTitle": "Renseigner les variables : {name}",
+    "TerminalVariablesDescription": "Les valeurs remplacent les variables avant l'envoi de la commande au terminal.",
+    "TerminalUnavailable": "Le terminal actif ne peut pas recevoir de saisie pour le moment",
+    "InsertToTerminal": "Coller dans le terminal actif",
+    "RunInTerminal": "Exécuter dans le terminal actif"
   },
   "RecentConnections": {
     "Empty": "Aucune connexion récente",
@@ -855,7 +860,16 @@
     "AIModelRequestRejected": "Le service du modèle a refusé cette demande.",
     "AIModelRetrying": "Nouvel essai {attempt}/{total}",
     "AIModelRetryingHttp": "Nouvel essai {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "La réponse a atteint la limite de longueur et reste incomplète. Posez votre question en plusieurs parties ou demandez à l’assistant de continuer."
+    "AIModelOutputLimitExceeded": "La réponse a atteint la limite de longueur et reste incomplète. Posez votre question en plusieurs parties ou demandez à l’assistant de continuer.",
+    "Commands": "Commandes",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "Historique",
+    "CommandsSearch": "Rechercher des commandes",
+    "CommandsSnippetsEmpty": "Aucun script pour ce terminal",
+    "CommandsHistoryEmpty": "Aucune commande enregistrée sur cet actif",
+    "CommandsInsert": "Coller dans la ligne de commande",
+    "CommandsRun": "Exécuter",
+    "CommandsBroadcast": "Cette commande sera envoyée à {count} terminaux."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connecter un serveur SFTP distant",

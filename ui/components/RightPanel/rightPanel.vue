@@ -83,6 +83,11 @@ const tabs = computed(() => {
     badge?: number;
   }> = [{ value: "session", label: t("RightPanel.Session"), icon: "i-lucide-terminal" }];
 
+  // ponytail: koko database CLI panes can join once their pane protocol is told apart from Chen's GUI.
+  if (["ssh", "telnet"].includes(activeSession.value?.protocol?.toLowerCase() || "")) {
+    items.push({ value: "commands" as const, label: t("RightPanel.Commands"), icon: "i-lucide-square-terminal" });
+  }
+
   if (lionSession.value) {
     items.push({
       value: "lion-control" as const,
@@ -120,6 +125,7 @@ const tabs = computed(() => {
 
 const panelComponents = {
   session: defineAsyncComponent(() => import("~/components/RightPanel/sessionPanel.vue")),
+  commands: defineAsyncComponent(() => import("~/components/RightPanel/commandsPanel.vue")),
   "lion-control": defineAsyncComponent(() => import("~/components/RightPanel/lionControlPanel.vue")),
   "lion-files": defineAsyncComponent(() => import("~/components/RightPanel/lionFilePanel.vue")),
   sftp: defineAsyncComponent(() => import("~/components/RightPanel/sftpPanel.vue")),

@@ -340,7 +340,12 @@
     "VariableOptionsHint": "한 줄에 하나씩, label:value 형식",
     "VariableTips": "도움말",
     "VariableInvalid": "스크립트 변수가 완전하지 않습니다",
-    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요."
+    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요.",
+    "TerminalVariablesTitle": "변수 입력: {name}",
+    "TerminalVariablesDescription": "명령을 터미널로 보내기 전에 변수가 입력값으로 바뀝니다.",
+    "TerminalUnavailable": "활성 터미널이 지금은 입력을 받을 수 없습니다",
+    "InsertToTerminal": "활성 터미널에 붙여넣기",
+    "RunInTerminal": "활성 터미널에서 실행"
   },
   "RecentConnections": {
     "Empty": "최근 연결 없음",
@@ -855,7 +860,16 @@
     "AIModelRequestRejected": "모델 서비스가 이 요청을 거부했습니다.",
     "AIModelRetrying": "재시도 중 {attempt}/{total}",
     "AIModelRetryingHttp": "재시도 중 {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "답변이 길이 제한에 도달하여 일부 내용이 누락되었습니다. 질문을 나누거나 도우미에게 답변을 계속해 달라고 요청하세요."
+    "AIModelOutputLimitExceeded": "답변이 길이 제한에 도달하여 일부 내용이 누락되었습니다. 질문을 나누거나 도우미에게 답변을 계속해 달라고 요청하세요.",
+    "Commands": "명령",
+    "CommandsSnippets": "스크립트",
+    "CommandsHistory": "기록",
+    "CommandsSearch": "명령 검색",
+    "CommandsSnippetsEmpty": "이 터미널에서 사용할 스크립트가 없습니다",
+    "CommandsHistoryEmpty": "이 자산에서 기록된 명령이 아직 없습니다",
+    "CommandsInsert": "명령줄에 붙여넣기",
+    "CommandsRun": "실행",
+    "CommandsBroadcast": "이 명령은 터미널 {count}개로 전송됩니다."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "원격 SFTP 연결",

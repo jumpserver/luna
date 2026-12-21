@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { Snippet } from "~/composables/useSnippets";
 import type { AssetItem } from "~/types";
+import { resolveTerminalCommandProfile } from "#koko/composables/terminal/terminalCommandSuggestions";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
   getFavoriteRootAssetCount,
@@ -10,6 +11,7 @@ import {
   isFavoriteFolderNameTooLong
 } from "~/composables/useFavoriteFolders";
 import { writeClipboardText } from "~/utils/clipboard";
+import { snippetMatchesTerminalProfile } from "~/utils/snippetVariables";
 
 const props = defineProps<{
   mainPanelOpen: boolean;
@@ -46,7 +48,14 @@ const {
   renameFavoriteAsset
 } = useFavoriteFolders();
 const { snippets, loading: snippetLoading, load: loadSnippets, remove: removeSnippet } = useSnippets();
-const { openScriptEditor } = useWorkspaceTabs();
+const { openScriptEditor, activeTab: activeWorkspaceTab, activePaneId } = useWorkspaceTabs();
+const writeSnippet = useTerminalSnippetWriter();
+const activeTerminalPane = computed(() => {
+  const tab = activeWorkspaceTab.value;
+  const pane = tab?.panes.find((item) => item.id === activePaneId.value) || tab;
+  const protocol = pane?.protocol?.toLowerCase() || "";
+  return pane?.status === "connected" && ["ssh", "telnet"].includes(protocol) ? pane : null;
+});
 const creating = ref(false);
 const folderMenuVisible = ref(false);
 const folderMenuPosition = ref({ x: 0, y: 0 });
@@ -378,13 +387,48 @@ async function copySnippet(snippet: Snippet) {
   }
 }
 
+function canWriteSnippetToTerminal(snippet: Snippet) {
+  const pane = activeTerminalPane.value;
+  return Boolean(
+    pane &&
+    snippetMatchesTerminalProfile(
+      snippet.module.value,
+      resolveTerminalCommandProfile({
+        protocol: pane.protocol,
+        assetPlatform: pane.assetPlatform,
+        assetType: pane.assetType,
+        assetCategory: pane.assetCategory
+      })
+    )
+  );
+}
+
+function writeSnippetToTerminal(snippet: Snippet, run: boolean) {
+  const paneId = activeTerminalPane.value?.id;
+  if (paneId) void writeSnippet(snippet, paneId, run);
+}
+
 function snippetActionItems(snippet: Snippet): DropdownMenuItem[] {
+  const terminalReady = canWriteSnippetToTerminal(snippet);
   return [
     {
       label: t("Snippets.Edit"),
       icon: "i-lucide-pencil",
       onSelect: () => editSnippet(snippet)
     },
+    {
+      label: t("Snippets.InsertToTerminal"),
+      icon: "i-lucide-text-cursor-input",
+      disabled: !terminalReady,
+      onSelect: () => writeSnippetToTerminal(snippet, false)
+    },
+    {
+      label: t("Snippets.RunInTerminal"),
+      icon: "i-lucide-play",
+      disabled: !terminalReady,
+      onSelect: () => writeSnippetToTerminal(snippet, true)
+    },
+    { type: "separator" as const },
     {
       label: t("Common.Delete"),
       icon: "i-lucide-trash-2",

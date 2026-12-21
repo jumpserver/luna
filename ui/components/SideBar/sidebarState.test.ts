@@ -65,6 +65,7 @@ function mountPanels(settings: Settings, visible = true, hideChrome = false) {
     useSettingManager: () => settings,
     useFavoriteFolders: () => ({ folders: Vue.ref([]), rootAssets: Vue.ref([]), load: loadFavorites }),
     useSnippets: () => ({ snippets: Vue.ref([]), load: loadSnippets }),
+    useTerminalSnippetWriter: () => vi.fn(),
     useWorkspaceTabs: () => ({ openScriptEditor: vi.fn() }),
     useEventBus: () => ({ on: vi.fn() })
   };
