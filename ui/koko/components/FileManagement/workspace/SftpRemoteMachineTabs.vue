@@ -51,7 +51,6 @@ function beginDrag(pane: SftpRemotePane, event: DragEvent) {
   draggedPaneId.value = pane.id;
   event.dataTransfer.effectAllowed = "move";
   event.dataTransfer.setData("application/x-jumpserver-sftp-pane", pane.id);
-  event.dataTransfer.setData("text/plain", pane.id);
   emit("paneDragStart", pane.id);
 }
 
