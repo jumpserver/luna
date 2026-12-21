@@ -66,7 +66,7 @@ const scope = computed<MongoFavoriteScope | null>(() => {
 });
 const workspace = useTemplateRef<InstanceType<typeof MongoWorkspace>>("workspace");
 defineExpose({ reviewClose: () => workspace.value?.reviewClose() });
-const approval = shallowRef<{ description: string; review: boolean; decide: (answer: boolean) => void }>();
+const approval = shallowRef<{ command: string; review: boolean; decide: (answer: boolean) => void }>();
 const approve: RequestMongoApproval = (kind, operation, body, signal) => {
   if (approval.value || signal?.aborted || !ready.value) return Promise.resolve(false);
   return new Promise((resolve) => {
@@ -77,7 +77,7 @@ const approve: RequestMongoApproval = (kind, operation, body, signal) => {
       resolve(answer && ready.value && !signal?.aborted);
     }
     approval.value = {
-      description: `${operation} ${JSON.stringify(body, null, 2)}`,
+      command: `${operation} ${JSON.stringify(body, null, 2)}`,
       review: kind === "command_review_required",
       decide: finish
     };
@@ -332,11 +332,21 @@ async function openTerminal() {
     "
   >
     <template #body>
-      <pre class="max-h-64 overflow-auto whitespace-pre-wrap text-xs">{{ approval?.description }}</pre>
+      <p class="mb-2 flex items-start gap-1.5 text-sm text-warning">
+        <UIcon name="i-lucide-shield-alert" class="mt-0.5 size-4 shrink-0" />
+        <span>
+          {{ t(approval?.review ? "Chen.GoV1ReviewRequired" : "Chen.GoV1WarningRequired") }}
+        </span>
+      </p>
+      <pre class="max-h-64 overflow-auto whitespace-pre-wrap break-words font-mono text-xs">{{ approval?.command }}</pre>
     </template>
     <template #footer>
       <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="approval?.decide(false)" />
-      <UButton :label="t('Common.Confirm')" @click="approval?.decide(true)" />
+      <UButton
+        color="warning"
+        :label="t(approval?.review ? 'Chen.GoV1SubmitReview' : 'Chen.GoV1WarningConfirm')"
+        @click="approval?.decide(true)"
+      />
     </template>
   </ChenWorkspaceModal>
 </template>

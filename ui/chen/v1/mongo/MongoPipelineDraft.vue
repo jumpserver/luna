@@ -23,6 +23,7 @@ const props = withDefaults(
   }>(),
   { active: true }
 );
+const emit = defineEmits<{ dirty: [value: boolean] }>();
 const { t } = useI18n();
 const id = useId();
 const host = ref<HTMLElement>();
@@ -48,6 +49,16 @@ const optionCount = computed(
     Number(options.allowDiskUse)
 );
 const parsed = computed(() => (mode.value === "text" ? parsePipelineText(text.value) : rows.value));
+// A built pipeline is work the tab close review must protect, like an unapplied filter.
+watch(
+  () =>
+    (mode.value === "text" ? !["", "[]"].includes(text.value.replace(/\s/g, "")) : rows.value.length > 0) ||
+    !!options.collation.trim() ||
+    !!options.maxTimeMS.trim() ||
+    options.allowDiskUse,
+  (value) => emit("dirty", value),
+  { immediate: true }
+);
 const pipelineProblem = computed(() => {
   if (!parsed.value) return t("Chen.MongoEditor.PipelineFormat");
   const index = parsed.value.findIndex((row) => row.enabled && !stageIsValid(row.text));

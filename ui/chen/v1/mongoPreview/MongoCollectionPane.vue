@@ -45,7 +45,7 @@ const props = withDefaults(
   }>(),
   { active: true }
 );
-const emit = defineEmits<{ reconnect: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ dirty: [value: boolean] }>();
 const { t } = useI18n();
 const toast = useToast();
 const empty = emptyMongoQuery;
@@ -142,6 +142,7 @@ const editingExisting = computed(() => !!editing.value?.original);
 const editHint = computed(() => (editingExisting.value ? t("Chen.Mongo.EditHint") : undefined));
 const writing = ref(false);
 const editorDirty = ref(false);
+const pipelineDirty = ref(false);
 const pending = ref(false);
 const editorHost = shallowRef<HTMLElement | null>(null);
 const editNotice = ref("");
@@ -150,7 +151,7 @@ const deleting = ref(false);
 const deleteError = ref("");
 let nextEditor = 0;
 watch(
-  () => editorDirty.value || writing.value || pending.value || deleteOpen.value || dirty.value,
+  () => editorDirty.value || pipelineDirty.value || writing.value || pending.value || deleteOpen.value || dirty.value,
   (value) => emit("dirty", value),
   { flush: "sync" }
 );
@@ -872,16 +873,9 @@ const initialGridView = computed(() => ({
                     : failed?.message
             }}
           </p>
+          <!-- The session banner owns reconnecting; a disconnected pane only reports it. -->
           <UButton
-            v-if="!connected"
-            size="xs"
-            color="neutral"
-            variant="outline"
-            :label="t('Chen.Mongo.Reconnect')"
-            @click="emit('reconnect')"
-          />
-          <UButton
-            v-else-if="failed?.code === 'unavailable' || failed?.code === 'cancelled' || failed?.code === 'timeout'"
+            v-if="connected && (failed?.code === 'unavailable' || failed?.code === 'cancelled' || failed?.code === 'timeout')"
             size="xs"
             color="neutral"
             variant="outline"
@@ -1053,6 +1047,7 @@ const initialGridView = computed(() => ({
           :active="selected && active"
           :execute="source.pipeline && ((request, signal) => source.pipeline!(database, collection, request, signal))"
           :explain="source.explain && ((request, signal) => source.explain!(database, collection, request, signal))"
+          @dirty="pipelineDirty = $event"
         />
       </template>
       <template v-for="section in detailSections" :key="section" #[section]="{ active: selected }">
