@@ -6,7 +6,7 @@ import { useI18n } from "vue-i18n";
 import { executionActive } from "./api";
 import { editDirty } from "./dataEditing";
 import { hasMoreResultRows, lastPageOffset, resultLoadingLocked } from "./workspace";
-const props = defineProps<{ query: QueryWorkspaceTab; session: GoSession }>();
+const props = defineProps<{ query: QueryWorkspaceTab; session: GoSession; awaitingRefresh?: boolean }>();
 const emit = defineEmits<{
   browse: [request: GoBrowseRequest];
   queryPage: [request: GoQueryPageRequest];
@@ -207,6 +207,7 @@ function changeSize(value: unknown) {
       >
         {{ t("Chen.GoBrowseLoadingMore") }}
       </span>
+      <span v-else-if="awaitingRefresh" class="text-warning">{{ t("Chen.RefreshRequired") }}</span>
       <span v-else-if="editDirty(query.edit) || query.edit.refreshRequired" class="text-warning">
         {{ t("Chen.GoBrowseScrollDirty") }}
       </span>

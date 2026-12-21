@@ -70,6 +70,15 @@ it.each(["table", "database"] as const)("waits for the %s count and unlock befor
   expect(emit).toHaveBeenLastCalledWith(event, expect.objectContaining({ offset: 100, source_result_id: "one" }));
 });
 
+it("prevents navigation and size changes while edited results await a confirmed refresh", () => {
+  const { query, state, emit } = footer("database");
+  query.edit.refreshRequired = true;
+  state.navigate(50);
+  state.goToLastPage();
+  state.changeSize(100);
+  expect(emit).not.toHaveBeenCalled();
+});
+
 it("drops a pending last-page jump when the result changes", async () => {
   const { query, state, emit } = footer("database");
   state.goToLastPage();
