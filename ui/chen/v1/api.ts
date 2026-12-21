@@ -403,7 +403,6 @@ export interface GoProgramDraft {
   currentStatus?: "visible" | "absent_or_hidden";
 }
 export type GoCatalogEntry = GoCatalogRelation | GoProgramSummary;
-export type GoCatalogObject = GoCatalogRelation;
 export interface GoCatalogCapabilities {
   version: number;
   collections: Record<string, { kinds: string[]; actions: string[] }>;

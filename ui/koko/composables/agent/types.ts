@@ -9,14 +9,6 @@ export const MCP_CLIENT_INFO_META_KEY = "io.modelcontextprotocol/clientInfo";
 export const MCP_PROTOCOL_VERSION = "2026-07-28";
 export const MCP_FINAL_RESULT_META_KEY = "com.jumpserver/finalResult";
 
-export function agentVersionHeaders(resourceSessionId?: string) {
-  return {
-    "Agent-Protocol-Version": String(AGENT_PROTOCOL_VERSION),
-    "Agent-Capability-Version": String(AGENT_CAPABILITY_VERSION),
-    ...(resourceSessionId ? { "X-Resource-Session-ID": resourceSessionId } : {})
-  };
-}
-
 export type AgentApprovalMode = "always" | "auto" | "never";
 export type AgentDomain = "terminal" | "file" | "script" | "sql" | "workspace";
 

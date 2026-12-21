@@ -1,5 +1,3 @@
-import { MESSAGE_TYPE } from "@jumpserver/connectors-core";
-
 export enum TerminalEventType {
   Host = "host-event",
   Session = "terminal-session",
@@ -111,12 +109,6 @@ export function describeTerminalClose(
     return { source: "transport", messageKey: "koko.terminal.connectionInterrupted" };
   }
   return { source: "unknown", messageKey: "koko.terminal.connectionClosedWithoutReason" };
-}
-
-const messageTypes = new Set<string>(Object.values(MESSAGE_TYPE));
-
-export function isTerminalMessageType(value: unknown): value is MESSAGE_TYPE {
-  return typeof value === "string" && messageTypes.has(value);
 }
 
 export function parseTerminalIncomingMessage(raw: unknown): TerminalIncomingMessage | null {
