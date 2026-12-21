@@ -262,6 +262,7 @@ const error = ref("");
 const busy = ref(true);
 const authenticationUnknown = ref(false);
 const sessionCapacityReached = ref(false);
+const canRetryAuthentication = computed(() => authenticationUnknown.value || sessionCapacityReached.value);
 const eventConnected = ref(false);
 const drawer = ref(false);
 const workspaceBody = useTemplateRef<HTMLElement>("workspaceBody");
@@ -503,7 +504,7 @@ function requestSqlAi(operation: ChenSqlAiOperation) {
 }
 function markDisconnected(reason: string) {
   appendLog("session", session.value?.asset || "Chen", "warning", reason);
-  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason);
+  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason, { inline: canRetryAuthentication.value });
 }
 function setQueryPane(id: string, value: unknown) {
   if (value) queryPanes.set(id, value as QueryPaneHandle);
@@ -3872,7 +3873,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
     @copy.capture="preventCopy"
     @cut.capture="preventCopy"
   >
-    <div v-if="error" role="alert" class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error">
+    <div
+      v-if="error && session"
+      role="alert"
+      class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
+    >
       {{ error }}
     </div>
     <div
@@ -3894,18 +3899,42 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         )
       }}
     </div>
-    <div v-if="!session" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
-      <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
-      {{ busy ? t("Chen.GoV1Connecting") : t("Chen.GoV1ConnectionFailed") }}
-      <UButton
-        v-if="(authenticationUnknown || sessionCapacityReached) && !busy"
-        :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
-        :title="authenticationUnknown ? t('Chen.GoV1RecoverAuthenticationHint') : undefined"
-        color="warning"
-        variant="soft"
-        size="xs"
-        @click="startSession"
-      />
+    <div
+      v-if="!session"
+      v-show="!tab?.connectionProgress"
+      class="grid min-h-0 flex-1 place-items-center overflow-auto p-6"
+    >
+      <span v-if="busy" role="status" class="inline-flex items-center gap-2 text-sm text-muted">
+        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+        {{ t("Chen.GoV1Connecting") }}
+      </span>
+      <div
+        v-else
+        class="w-full min-w-0 max-w-lg space-y-3 rounded-xl border border-default bg-default p-5 shadow-[var(--theme-shadow-soft)]"
+      >
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-highlighted">
+          <UIcon name="i-lucide-circle-alert" class="size-5 shrink-0 text-error" />
+          {{ t("Chen.GoV1ConnectionFailed") }}
+        </h2>
+        <p
+          v-if="error"
+          role="alert"
+          class="max-h-40 overflow-y-auto rounded-lg bg-elevated px-3.5 py-3 font-ui-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere"
+        >
+          {{ error }}
+        </p>
+        <div v-if="canRetryAuthentication" class="flex flex-wrap items-center justify-end gap-3">
+          <span v-if="authenticationUnknown" class="min-w-40 flex-1 text-xs text-muted">
+            {{ t("Chen.GoV1RecoverAuthenticationHint") }}
+          </span>
+          <UButton
+            :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
+            color="primary"
+            icon="i-lucide-rotate-cw"
+            @click="startSession"
+          />
+        </div>
+      </div>
     </div>
     <MongoSessionWorkspace
       v-else-if="session.data_model === 'document'"

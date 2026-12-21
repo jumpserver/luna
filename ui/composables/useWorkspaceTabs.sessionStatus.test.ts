@@ -116,6 +116,18 @@ describe("workspace session disconnect status", () => {
     expect(pane.connectionProgress).toBe("token");
   });
 
+  it("leaves inline recovery controls accessible after a database connection failure", () => {
+    const pane = tabs.openSetupSession(asset);
+    tabs.startSessionConnection(pane.id, { protocol: "mysql", account: "reader" });
+    tabs.markSessionDisconnected(pane.id, "session limit", { inline: true });
+    expect(pane.status).toBe("disconnected");
+    expect(pane.connectionProgress).toBeUndefined();
+    expect(tabs.tabs.value[0]?.connectionProgress).toBeUndefined();
+    tabs.markSessionConnected(pane.id);
+    expect(pane.status).toBe("connected");
+    expect(pane.connectionFailure).toBeUndefined();
+  });
+
   it("keeps step 3 visible when the session drops during connection progress", () => {
     const pane = tabs.openSetupSession(asset);
     tabs.startSessionConnection(pane.id, { protocol: "ssh", account: "root" });
