@@ -237,6 +237,9 @@ const rows = computed(() => {
   return result;
 });
 const focusable = computed(() => rows.value.filter((row) => row.type === "node"));
+const tabStop = computed(() =>
+  focusable.value.some((item) => item.node.id === selected.value) ? selected.value : focusable.value[0]?.node.id
+);
 const capabilities = ref(new Map<string, GoCatalogCapabilities>());
 const searchKinds = computed(() =>
   groups("", searchScope.value.database).map((group) => ({
@@ -582,67 +585,69 @@ function menu(current: Node) {
   const scope = context(current);
   const relation = current.object && !isProgram(current.object) ? current.object : undefined;
   return [
-    ...createActions(current),
-    ...(current.object && isProgram(current.object)
-      ? [
-          { label: t("Chen.BasicInfo"), icon: "i-lucide-braces", onSelect: () => activate(current) },
-          ...programActions(
-            current.object,
-            selected.value === current.id ? menuActions.value : [],
-            props.ready,
-            t,
-            (intent) => emit("objectAction", intent)
-          )
-        ]
-      : []),
-    ...(current.id.startsWith("recent:") && current.object
-      ? [
-          {
-            label: t("Chen.RemoveFromRecent"),
-            icon: "i-lucide-trash-2",
-            onSelect: () => emit("removeRecent", current.object!)
-          }
-        ]
-      : []),
-    ...(["connection", "database", "schema"].includes(current.type)
-      ? [
-          {
-            label: t("Chen.GoDiagramTitle"),
-            icon: "i-lucide-network",
-            disabled:
-              !props.ready ||
-              !scope.database ||
-              ![
-                "postgresql",
-                "mysql",
-                "mariadb",
-                "oceanbase-mysql",
-                "sqlserver",
-                "oracle",
-                "dameng",
-                "oceanbase-oracle",
-                "db2",
-                "clickhouse"
-              ].includes(props.dialect),
-            onSelect: () => {
-              if (props.ready && scope.database) emit("overview", scope, "diagram");
+    [
+      ...createActions(current),
+      ...(current.object && isProgram(current.object)
+        ? [
+            { label: t("Chen.BasicInfo"), icon: "i-lucide-braces", onSelect: () => activate(current) },
+            ...programActions(
+              current.object,
+              selected.value === current.id ? menuActions.value : [],
+              props.ready,
+              t,
+              (intent) => emit("objectAction", intent)
+            )
+          ]
+        : []),
+      ...(current.id.startsWith("recent:") && current.object
+        ? [
+            {
+              label: t("Chen.RemoveFromRecent"),
+              icon: "i-lucide-trash-2",
+              onSelect: () => emit("removeRecent", current.object!)
             }
-          }
-        ]
-      : []),
-    ...(current.type === "schema" || current.type === "database"
-      ? [
-          {
-            label: t("Chen.GoOverviewOpen"),
-            icon: "i-lucide-list-tree",
-            disabled: !props.ready,
-            onSelect: () => {
-              if (props.ready) emit("overview", scope);
+          ]
+        : []),
+      ...(["connection", "database", "schema"].includes(current.type)
+        ? [
+            {
+              label: t("Chen.GoDiagramTitle"),
+              icon: "i-lucide-network",
+              disabled:
+                !props.ready ||
+                !scope.database ||
+                ![
+                  "postgresql",
+                  "mysql",
+                  "mariadb",
+                  "oceanbase-mysql",
+                  "sqlserver",
+                  "oracle",
+                  "dameng",
+                  "oceanbase-oracle",
+                  "db2",
+                  "clickhouse"
+                ].includes(props.dialect),
+              onSelect: () => {
+                if (props.ready && scope.database) emit("overview", scope, "diagram");
+              }
             }
-          }
-        ]
-      : []),
-    ...(["database", "schema", "object"].includes(current.type)
+          ]
+        : []),
+      ...(current.type === "schema" || current.type === "database"
+        ? [
+            {
+              label: t("Chen.GoOverviewOpen"),
+              icon: "i-lucide-list-tree",
+              disabled: !props.ready,
+              onSelect: () => {
+                if (props.ready) emit("overview", scope);
+              }
+            }
+          ]
+        : [])
+    ],
+    ["database", "schema", "object"].includes(current.type)
       ? [
           {
             label: t("Chen.GoV1CopyName"),
@@ -669,8 +674,8 @@ function menu(current: Node) {
             }
           }
         ]
-      : []),
-    ...(relation
+      : [],
+    relation
       ? [
           {
             label: t("Chen.GoV1Structure"),
@@ -683,16 +688,6 @@ function menu(current: Node) {
             disabled: !props.ready,
             onSelect: () => emit("object", relation, "data")
           },
-          {
-            label: t("Chen.GoV1GenerateSelect"),
-            icon: "i-lucide-file-code-2",
-            disabled: !props.ready || !props.canPaste,
-            onSelect: () => emit("query", scope, relation)
-          }
-        ]
-      : []),
-    ...(relation
-      ? [
           { label: "DDL", icon: "i-lucide-file-code-2", onSelect: () => emit("object", relation, "ddl") },
           {
             label: t("Chen.GoDiagramTitle"),
@@ -701,26 +696,40 @@ function menu(current: Node) {
             onSelect: () => emit("object", relation, "diagram")
           }
         ]
-      : []),
-    {
-      label: t("Chen.CreateTable"),
-      icon: "i-lucide-table-2",
-      disabled: !props.ready || !scope.database,
-      onSelect: () => emit("createTable", scope)
-    },
-    {
-      label: t("Chen.GoV1NewQueryHere"),
-      icon: "i-lucide-plus",
-      disabled: !props.ready,
-      onSelect: () => emit("query", scope)
-    },
-    {
-      label: t("Chen.GoV1Refresh"),
-      icon: "i-lucide-refresh-cw",
-      disabled: !props.ready || current.loading,
-      onSelect: () => refresh(current)
-    }
-  ];
+      : [],
+    [
+      ...(relation
+        ? [
+            {
+              label: t("Chen.GoV1GenerateSelect"),
+              icon: "i-lucide-file-code-2",
+              disabled: !props.ready || !props.canPaste,
+              onSelect: () => emit("query", scope, relation)
+            }
+          ]
+        : []),
+      {
+        label: t("Chen.GoV1NewQueryHere"),
+        icon: "i-lucide-plus",
+        disabled: !props.ready,
+        onSelect: () => emit("query", scope)
+      },
+      {
+        label: t("Chen.CreateTable"),
+        icon: "i-lucide-table-2",
+        disabled: !props.ready || !scope.database,
+        onSelect: () => emit("createTable", scope)
+      }
+    ],
+    [
+      {
+        label: t("Chen.GoV1Refresh"),
+        icon: "i-lucide-refresh-cw",
+        disabled: !props.ready || current.loading,
+        onSelect: () => refresh(current)
+      }
+    ]
+  ].filter((group) => group.length);
 }
 async function focusNode(index: number) {
   const target = focusable.value[index];
@@ -1046,18 +1055,13 @@ onBeforeUnmount(() => {
           <div
             role="treeitem"
             data-tree-node
-            :tabindex="
-              selected === row.node.id ||
-              (!focusable.some((item) => item.node.id === selected) && focusable[0]?.node.id === row.node.id)
-                ? 0
-                : -1
-            "
+            :tabindex="tabStop === row.node.id ? 0 : -1"
             :aria-level="row.depth + 1"
             :aria-selected="selected === row.node.id"
             :aria-expanded="expandable(row.node) ? row.node.expanded : undefined"
             :aria-busy="row.node.loading"
             class="app-tree-row sidebar-row group flex cursor-default items-center gap-1 rounded-md pr-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-            :class="{ 'bg-[var(--app-hover-soft)]': selected === row.node.id }"
+            :class="{ 'bg-(--app-selected-soft) text-primary': selected === row.node.id }"
             :data-active="selected === row.node.id ? '' : undefined"
             :style="{ paddingLeft: `${row.depth * 12 + 6}px` }"
             :title="

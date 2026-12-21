@@ -206,7 +206,7 @@ function preventCopy(event: ClipboardEvent) {
           role="tab"
           size="xs"
           variant="ghost"
-          class="shrink-0 aria-selected:bg-(--app-selected-soft)"
+          class="shrink-0 aria-selected:bg-(--app-selected-soft) aria-selected:shadow-[inset_0_-2px_var(--ui-primary)]"
           :class="section === item.key ? undefined : workspaceButtonClass"
           :tabindex="section === item.key ? 0 : -1"
           :label="item.label"
