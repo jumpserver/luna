@@ -18,6 +18,7 @@ function compileComponent(source: string, services: Record<string, unknown> = {}
     ...Vue,
     ...terminalBroadcast,
     useWorkspacePaneSurfaceRegistry: () => ({ focusPaneSurface: vi.fn() }),
+    hasUnreadTerminalAlarm: () => false,
     useAppShortcuts: () => ({ kbds: () => [], sessionDigitShortcuts: Vue.ref(false) }),
     ...services
   };

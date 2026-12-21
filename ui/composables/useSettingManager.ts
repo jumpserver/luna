@@ -1,6 +1,7 @@
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
 import type { CompletionSource } from "~/shared/terminalCompletion";
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { UiRadius, UserSettingPersistedState } from "~/composables/useSettingStorage";
 import type {
@@ -389,6 +390,17 @@ export const useSettingManager = () => {
     persist({ terminalHighlightRules: next });
   };
 
+  const setTerminalAlarmRules = (rules: TerminalAlarmRule[]) => {
+    const next = rules.map((rule) => ({ ...rule }));
+    state.terminalAlarmRules = next;
+    persist({ terminalAlarmRules: next });
+  };
+
+  const setTerminalAlarmNotifications = (enabled: boolean) => {
+    state.terminalAlarmNotifications = enabled;
+    persist({ terminalAlarmNotifications: enabled });
+  };
+
   const setKeyboardLayoutPreference = (layout: string) => {
     state.keyboardLayout = layout || "en-us-qwerty";
     persist({ keyboardLayout: state.keyboardLayout });
@@ -497,6 +509,8 @@ export const useSettingManager = () => {
     setTerminalCompletionMode,
     setTerminalCommandSuggestionsEnabled,
     setTerminalHighlightRules,
+    setTerminalAlarmRules,
+    setTerminalAlarmNotifications,
     setKeyboardLayoutPreference,
     setRdpClientOptionPreference,
     setRdpColorQualityPreference,

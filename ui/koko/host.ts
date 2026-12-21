@@ -1,3 +1,4 @@
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { Extension } from "@codemirror/state";
@@ -115,6 +116,12 @@ export interface KokoTerminalCommandSuggestionsAdapter {
     profile: KokoTerminalCommandProfile,
     listener: (history: string[]) => void
   ) => () => void;
+}
+
+export interface KokoTerminalAlarmsAdapter {
+  rules: () => readonly TerminalAlarmRule[];
+  /** Called for each output line of a pane that matches a rule. */
+  report: (paneId: string, rule: TerminalAlarmRule, line: string) => void;
 }
 
 export interface KokoEndpoint {
@@ -251,6 +258,7 @@ export interface KokoHostAdapter {
   localFiles: KokoLocalFilesAdapter;
   terminalCommandSuggestions?: KokoTerminalCommandSuggestionsAdapter;
   terminalHighlightRules?: () => readonly TerminalHighlightRule[];
+  terminalAlarms?: KokoTerminalAlarmsAdapter;
   sftp: KokoSftpHostAdapter;
   theme: KokoThemeAdapter;
 }

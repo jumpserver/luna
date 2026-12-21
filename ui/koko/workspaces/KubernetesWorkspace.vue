@@ -33,6 +33,7 @@ import {
   resolveClipboardAccess,
   validateClipboardText as validateClipboardAccess
 } from "#koko/utils/clipboardAcl";
+import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { applyXtermTheme, appTerminalTheme, syncXtermBackground } from "#koko/utils/terminalTheme";
 import BaseWorkspaceShell from "#koko/workspaces/BaseWorkspaceShell.vue";
@@ -106,7 +107,7 @@ const globalTerminalId = ref("");
 
 const terminals = new Map<
   string,
-  { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void; stopHighlights: () => void }
+  { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void; stopRuleWatchers: () => void }
 >();
 const defaultClipboardAccess = shallowRef(createUnrestrictedClipboardAccess());
 const sessionClipboardAccess = new Map<string, ClipboardAccess>();
@@ -435,13 +436,22 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
   terminal.open(el);
   syncXtermBackground(terminal);
   fit.fit();
+  const alarmHost = hostAdapter.terminalAlarms;
+  const alarms =
+    alarmHost &&
+    watchTerminalAlarms(terminal, alarmHost.rules, (rule, line) => alarmHost.report(props.tab.id, rule, line));
   const sendInput = (data: string) => {
     if (!globalTerminalId.value || isKokoTerminalAiInputLocked(tabItem.id)) return;
+    alarms?.noteInput(data);
     terminalSocket.sendTerminalData(globalTerminalId.value, tabItem.id, target, data);
   };
   const cleanupClipboard = installClipboardControls(el, terminal, tabItem.id, sendInput);
   const stopHighlights = watchTerminalHighlights(terminal, () => hostAdapter.terminalHighlightRules?.() ?? []);
-  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard, stopHighlights });
+  const stopRuleWatchers = () => {
+    stopHighlights();
+    alarms?.stop();
+  };
+  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard, stopRuleWatchers });
   syncActiveTerminalSession();
 
   terminal.onData(sendInput);
@@ -516,7 +526,7 @@ function closeTab(tabItem: TerminalTab) {
     terminalSocket.closeTerminal(globalTerminalId.value, tabItem.id);
   }
   terminals.get(tabItem.id)?.cleanupClipboard();
-  terminals.get(tabItem.id)?.stopHighlights();
+  terminals.get(tabItem.id)?.stopRuleWatchers();
   terminals.get(tabItem.id)?.terminal.dispose();
   terminals.delete(tabItem.id);
   sessionClipboardAccess.delete(tabItem.id);
@@ -671,9 +681,9 @@ onUnmounted(() => {
   stopMcpMessageListener();
   stopMessageListener();
   for (const tabItem of terminalTabs.value) unregisterKokoTerminalAiSession(tabItem.id);
-  for (const { terminal, cleanupClipboard, stopHighlights } of terminals.values()) {
+  for (const { terminal, cleanupClipboard, stopRuleWatchers } of terminals.values()) {
     cleanupClipboard();
-    stopHighlights();
+    stopRuleWatchers();
     terminal.dispose();
   }
   terminals.clear();

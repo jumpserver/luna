@@ -24,7 +24,6 @@ const SWATCHES = [
   "#14532d",
   "#1e3a8a"
 ];
-const MAX_PATTERN_LENGTH = 200;
 const PREVIEW_TEXT = "10:42:07 ERROR Connection refused by 10.0.0.12, WARN retrying in 5s: java.io.IOException";
 
 const { t } = useI18n();
@@ -90,7 +89,7 @@ const previewSegments = computed(() => {
   >
     <template #actions>
       <UButton icon="i-lucide-plus" color="neutral" variant="outline" size="sm" @click="addRule">
-        {{ t("Setting.AddHighlightRule") }}
+        {{ t("Setting.AddTerminalRule") }}
       </UButton>
     </template>
 
@@ -103,35 +102,16 @@ const previewSegments = computed(() => {
         <USwitch
           class="mt-1.5"
           :model-value="rule.enabled"
-          :aria-label="t('Setting.EnableHighlightRule')"
+          :aria-label="t('Setting.EnableTerminalRule')"
           @update:model-value="updateRule(rule.id, { enabled: $event })"
         />
 
-        <UInput
-          :model-value="rule.pattern"
+        <SettingsTerminalRulePattern
+          :rule="rule"
           placeholder="ERROR"
-          :maxlength="MAX_PATTERN_LENGTH"
-          :aria-label="t('Setting.HighlightPattern')"
           :autofocus="rule.id === addedRuleId"
-          size="sm"
-          class="min-w-48 flex-1"
-          :ui="{ base: 'font-mono', trailing: 'pe-1' }"
-          @update:model-value="updateRule(rule.id, { pattern: String($event) })"
-        >
-          <template #trailing>
-            <UButton
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              icon="i-lucide-case-sensitive"
-              :class="rule.caseSensitive ? 'bg-[var(--app-hover-strong)]' : ''"
-              :title="t('koko.search.caseSensitive')"
-              :aria-label="t('koko.search.caseSensitive')"
-              :aria-pressed="rule.caseSensitive"
-              @click="updateRule(rule.id, { caseSensitive: !rule.caseSensitive })"
-            />
-          </template>
-        </UInput>
+          @update="updateRule(rule.id, $event)"
+        />
 
         <div v-for="control in colorControls" :key="control.key" class="flex items-center">
           <template v-if="rule[control.key]">
@@ -166,14 +146,14 @@ const previewSegments = computed(() => {
           </UTooltip>
         </div>
 
-        <UTooltip :text="t('Setting.DeleteHighlightRule')">
+        <UTooltip :text="t('Setting.DeleteTerminalRule')">
           <UButton
             icon="i-lucide-trash-2"
             color="neutral"
             variant="ghost"
             size="sm"
             square
-            :aria-label="t('Setting.DeleteHighlightRule')"
+            :aria-label="t('Setting.DeleteTerminalRule')"
             @click="removeRule(rule.id)"
           />
         </UTooltip>

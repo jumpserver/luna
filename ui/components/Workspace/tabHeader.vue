@@ -11,6 +11,7 @@ import {
 import { useAssetIcon } from "~/composables/useAssetIcon";
 
 import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
+import { hasUnreadTerminalAlarm } from "~/composables/useTerminalAlarms";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ standalone?: boolean }>(), { standalone: false });
@@ -955,6 +956,12 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                 :src="tabIcon(entry.tab).src"
                 :fallback="tabIcon(entry.tab).fallback"
                 :class="entry.tab.status === 'failed' ? 'opacity-40' : ''"
+              />
+              <span
+                v-if="entry.tab.panes?.some((pane) => hasUnreadTerminalAlarm(pane.id))"
+                class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-red-500"
+                role="img"
+                :aria-label="t('TerminalAlarm.Unread')"
               />
               <span
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"

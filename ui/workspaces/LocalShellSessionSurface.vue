@@ -12,6 +12,8 @@ import {
   registerLocalShellTerminalSession,
   syncXtermBackground,
   unregisterLocalShellTerminalSession,
+  useKokoHostAdapter,
+  watchTerminalAlarms,
   watchTerminalHighlights
 } from "#koko";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
@@ -21,6 +23,7 @@ const props = defineProps<{ tab: WorkspaceSessionTab }>();
 const { markSessionConnected, markSessionDisconnected, markSessionFailed } = useWorkspaceTabs();
 const { t } = useI18n();
 const { codeFontSize, terminalHighlightRules, terminalThemePreset } = useSettingManager();
+const hostAdapter = useKokoHostAdapter();
 const terminalConfig = getDefaultTerminalConfig();
 const containerRef = shallowRef<HTMLElement | null>(null);
 const terminal = shallowRef<Terminal | null>(null);
@@ -66,6 +69,11 @@ async function start() {
   syncXtermBackground(instance);
   terminal.value = instance;
   unlisteners.push(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
+  const alarmHost = hostAdapter.terminalAlarms;
+  const alarms =
+    alarmHost &&
+    watchTerminalAlarms(instance, alarmHost.rules, (rule, line) => alarmHost.report(props.tab.id, rule, line));
+  if (alarms) unlisteners.push(alarms.stop);
   fitTerminal();
 
   unlisteners.push(
@@ -107,6 +115,7 @@ async function start() {
     return !((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === KeyboardKey.V);
   });
   instance.onData((data) => {
+    alarms?.noteInput(data);
     lastInputWrite = desktopLocalShell.write(props.tab.id, data);
   });
   instance.onResize(({ cols, rows }) => {
@@ -124,6 +133,7 @@ async function start() {
     registerLocalShellTerminalSession(
       props.tab.id,
       (data) => {
+        alarms?.noteInput(data);
         void desktopLocalShell.write(props.tab.id, data);
       },
       instance
