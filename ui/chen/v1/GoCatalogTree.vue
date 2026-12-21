@@ -459,7 +459,9 @@ function activate(current: Node) {
     holdingRecent = true;
     emit("program", current.object);
   } else if (current.object) emit("object", current.object, "data");
-  else if (current.type === "schema") emit("overview", context(current));
+  // Spec §4.3: double click / Enter on a database or schema opens its overview (arrows still expand).
+  else if ((current.type === "schema" || current.type === "database") && props.ready)
+    emit("overview", context(current));
 }
 const catalogIcons = new Map<string, { name: string; class?: string }>([
   ["recent", { name: "i-lucide-history", class: "[--catalog-ink-scale:1.08]" }],
@@ -763,7 +765,7 @@ async function keydown(event: KeyboardEvent, current: Node) {
   if (event.key === "End") void focusNode(focusable.value.length - 1);
   if (event.key === "Enter") {
     if (searching.value && current.type === "database") void openDatabase(current);
-    else if (current.object || current.type === "schema") activate(current);
+    else if (current.object || current.type === "schema" || current.type === "database") activate(current);
     else void toggle(current);
   }
   if (event.key === " ") selected.value = current.id;
@@ -1029,6 +1031,22 @@ onBeforeUnmount(() => {
         :clear-label="t('Chen.GoV1ClearSearch')"
         @keydown.down="focusSearchResults"
       />
+      <!-- Search covers one database; name it so "no results" is not read as "does not exist anywhere". -->
+      <p v-if="searchScope.database" class="mt-1 flex min-w-0 items-center gap-1 text-2xs text-muted">
+        <UIcon name="i-lucide-database" class="size-3 shrink-0" />
+        <span class="truncate">
+          {{
+            t("Chen.SearchScope", {
+              scope: [
+                searchScope.database,
+                searchKinds.length <= 2 && searchScope.schema !== searchScope.database && searchScope.schema
+              ]
+                .filter(Boolean)
+                .join(".")
+            })
+          }}
+        </span>
+      </p>
     </div>
     <p
       v-if="searchOpen && !searchScope.database && !databaseMatches.length"
