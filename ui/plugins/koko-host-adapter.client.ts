@@ -1,3 +1,4 @@
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type {
   AiCommandSuggestion,
   KokoHostAdapter,
@@ -22,6 +23,11 @@ import {
   recordTerminalCommandHistory,
   subscribeTerminalCommandHistory
 } from "~/composables/useTerminalCommandHistory";
+import {
+  markTerminalAlarmsRead,
+  recordTerminalAlarmEvent,
+  showTerminalAlarmNotification
+} from "~/composables/useTerminalAlarms";
 import { useWorkspaceConnectors } from "~/composables/useWorkspaceConnectors";
 import { clearWorkspaceSessionDetails, setWorkspaceSessionDetails } from "~/composables/useWorkspaceSessionDetails";
 import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
@@ -46,10 +52,13 @@ export default defineNuxtPlugin((nuxtApp) => {
     markSessionConnected,
     markSessionDisconnected,
     markSessionFailed,
+    activePaneId,
+    activeTabId,
     setActiveSession,
     splitWorkspace,
     tabs
   } = useWorkspaceTabs();
+  const { activeWorkspaceMode } = useWorkspaceMode();
   const userInfoStore = useUserInfoStore();
   const { currentSite, currentUser, loggedIn } = storeToRefs(userInfoStore);
   const {
@@ -58,6 +67,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     terminalCompletionSources,
     terminalCompletionMode,
     terminalCommandSuggestionsEnabled,
+    terminalAlarmNotifications,
+    terminalAlarmRules,
     terminalHighlightRules,
     terminalThemePreset
   } = useSettingManager();
@@ -84,6 +95,25 @@ export default defineNuxtPlugin((nuxtApp) => {
       )
       .map(({ snippet, command }) => ({ name: snippet.name, command }));
   };
+
+  const reportTerminalAlarm = (paneId: string, rule: TerminalAlarmRule, line: string) => {
+    const tab = tabs.value.find((item) => item.panes.some((pane) => pane.id === paneId));
+    const pane = tab?.panes.find((item) => item.id === paneId);
+    const sessionName = pane?.assetName || tab?.title || tab?.assetName || paneId;
+    const seen =
+      activeWorkspaceMode.value === "assets" &&
+      activeTabId.value === tab?.id &&
+      document.visibilityState === "visible" &&
+      document.hasFocus();
+    const created = recordTerminalAlarmEvent({ sessionId: paneId, sessionName, rule, line }, seen);
+    if (!created || seen || !terminalAlarmNotifications.value) return;
+    const t = (key: string, params: Record<string, string>) => String(nuxtApp.$i18n.t(key, params));
+    showTerminalAlarmNotification(
+      t("TerminalAlarm.NotificationTitle", { session: sessionName }),
+      t("TerminalAlarm.NotificationBody", { rule: rule.pattern })
+    );
+  };
+  watch(activePaneId, (paneId) => paneId && markTerminalAlarmsRead(paneId));
 
   const prepareSftpAsset = async (asset: KokoSftpAsset) => {
     const detail = await getAssetDetailRequest(asset.id, currentUser.value?.org?.id || "");
@@ -217,6 +247,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       subscribeHistory: subscribeTerminalCommandHistory
     },
     terminalHighlightRules: () => terminalHighlightRules.value,
+    terminalAlarms: {
+      rules: () => terminalAlarmRules.value,
+      report: reportTerminalAlarm
+    },
     sftp: {
       organizationSelector: HeaderOrganizationSelector,
       assetTree: SideBarAssetTree,

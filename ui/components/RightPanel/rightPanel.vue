@@ -8,12 +8,14 @@ import {
   showSftpRightPanelTab
 } from "~/composables/rightPanelTabState";
 import { getAssetDetailRequest } from "~/composables/useApiRequest";
+import { useTerminalAlarms } from "~/composables/useTerminalAlarms";
 
 const { t } = useI18n();
 const { modernIsland } = useSettingManager();
 const { activePaneId, activeTab: workspaceTab } = useWorkspaceTabs();
 const { activeWorkspaceMode } = useWorkspaceMode();
 const { activeTab, setActiveTab, setOpen } = useRightPanel();
+const { unreadCount: unreadAlarms } = useTerminalAlarms();
 const activeSession = computed(() => {
   if (activeWorkspaceMode.value === "files") return null;
   const tab = workspaceTab.value;
@@ -72,9 +74,14 @@ const showSftpTab = computed(() => showSftpRightPanelTab(activeSession.value?.pr
 const tabs = computed(() => {
   if (activeWorkspaceMode.value === "files") return [];
 
-  const items: Array<{ value: RightPanelTab; label: string; icon: string; title?: string; disabled?: boolean }> = [
-    { value: "session", label: t("RightPanel.Session"), icon: "i-lucide-terminal" }
-  ];
+  const items: Array<{
+    value: RightPanelTab;
+    label: string;
+    icon: string;
+    title?: string;
+    disabled?: boolean;
+    badge?: number;
+  }> = [{ value: "session", label: t("RightPanel.Session"), icon: "i-lucide-terminal" }];
 
   // ponytail: koko database CLI panes can join once their pane protocol is told apart from Chen's GUI.
   if (["ssh", "telnet"].includes(activeSession.value?.protocol?.toLowerCase() || "")) {
@@ -109,6 +116,8 @@ const tabs = computed(() => {
     });
   }
 
+  items.push({ value: "alarms", label: t("RightPanel.Alarms"), icon: "i-lucide-bell", badge: unreadAlarms.value });
+
   return items;
 });
 
@@ -117,7 +126,8 @@ const panelComponents = {
   commands: defineAsyncComponent(() => import("~/components/RightPanel/commandsPanel.vue")),
   "lion-control": defineAsyncComponent(() => import("~/components/RightPanel/lionControlPanel.vue")),
   "lion-files": defineAsyncComponent(() => import("~/components/RightPanel/lionFilePanel.vue")),
-  sftp: defineAsyncComponent(() => import("~/components/RightPanel/sftpPanel.vue"))
+  sftp: defineAsyncComponent(() => import("~/components/RightPanel/sftpPanel.vue")),
+  alarms: defineAsyncComponent(() => import("~/components/RightPanel/alarmsPanel.vue"))
 } as const;
 
 const activePanelComponent = computed(() => panelComponents[activeTab.value]);
@@ -172,6 +182,7 @@ watch(activeTab, (tab) => {
           >
             <UIcon :name="tab.icon" class="right-panel-tab-icon" />
             <span class="truncate">{{ tab.label }}</span>
+            <UBadge v-if="tab.badge" :label="String(tab.badge)" size="sm" color="error" variant="solid" class="px-1" />
           </button>
         </UTooltip>
       </div>

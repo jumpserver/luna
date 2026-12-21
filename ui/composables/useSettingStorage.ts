@@ -1,4 +1,5 @@
 import type { CompletionSources } from "~/shared/terminalCompletion";
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
@@ -18,6 +19,7 @@ import type {
 import { DEFAULT_SIDEBAR_SECTIONS, normalizeSidebarSections } from "~/composables/useSidebarSections";
 import { DEFAULT_DARK_THEME_PRESET, DEFAULT_LIGHT_THEME_PRESET } from "~/composables/useThemePresets";
 import { desktopStore } from "~/shared/desktop/bridge";
+import { normalizeTerminalAlarmRules } from "~/shared/terminalAlarms";
 import { normalizeTerminalHighlightRules } from "~/shared/terminalHighlights";
 
 export type ThemeType = "light" | "dark" | "withSystem" | "";
@@ -89,6 +91,8 @@ export interface UserSettingPersistedState {
   terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
   terminalHighlightRules: TerminalHighlightRule[];
+  terminalAlarmRules: TerminalAlarmRule[];
+  terminalAlarmNotifications: boolean;
   keyboardLayout: string;
   rdpClientOption: string[];
   rdpColorQuality: string;
@@ -140,6 +144,8 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
   terminalHighlightRules: [],
+  terminalAlarmRules: [],
+  terminalAlarmNotifications: false,
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],
   rdpColorQuality: "32",
@@ -179,7 +185,8 @@ const loadWebState = () => {
       sidebarOpenPanel: normalizeSidebarOpenPanel(parsed.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(parsed.shortcutOverrides),
       sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false,
-      terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules)
+      terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules),
+      terminalAlarmRules: normalizeTerminalAlarmRules(parsed.terminalAlarmRules)
     };
   } catch {
     return DEFAULT_STATE;
@@ -223,7 +230,8 @@ export const useSettingStorage = () => {
       sidebarOpenPanel: normalizeSidebarOpenPanel(saved.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(saved.shortcutOverrides),
       sessionDigitShortcuts: saved.sessionDigitShortcuts !== false,
-      terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules)
+      terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules),
+      terminalAlarmRules: normalizeTerminalAlarmRules(saved.terminalAlarmRules)
     };
   };
 
@@ -269,7 +277,8 @@ export const useSettingStorage = () => {
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
-          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules)
+          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
+          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules)
         });
       };
 
@@ -300,7 +309,8 @@ export const useSettingStorage = () => {
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
-          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules)
+          terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
+          terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules)
         });
       }
     });

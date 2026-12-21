@@ -55,6 +55,7 @@ import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
 import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { watchTerminalRenderer } from "#koko/utils/terminalRenderer";
 import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme } from "#koko/utils/terminalTheme";
@@ -81,6 +82,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const isMobile = useMobile();
   let stopRendererWatch: (() => void) | undefined;
   let stopHighlights: (() => void) | undefined;
+  let alarms: ReturnType<typeof watchTerminalAlarms> | undefined;
   const toast = useToast();
   const zmodem = useKokoZmodem();
   const transport = useKokoTerminalTransport();
@@ -225,6 +227,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     if (!socket || !isSocketOpen(socket) || terminalInputLocked() || terminalAiBusy() || zmodem.isActiveSession())
       return false;
     lastSendTime.value = new Date();
+    alarms?.noteInput(data);
     socket.send(
       formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, preprocessInput(data, inputConfig.value))
     );
@@ -250,6 +253,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     const socket = socketRef.value;
     if (!socket || !isSocketOpen(socket) || terminalInputLocked(data) || zmodem.isActiveSession()) return false;
     lastSendTime.value = new Date();
+    alarms?.noteInput(data);
     socket.send(formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, data));
     return true;
   };
@@ -275,7 +279,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     sendMittEvent,
     validateClipboardText,
     matchesSearchShortcut,
-    onData: commandSuggestions.handleData,
+    onData: (data) => {
+      alarms?.noteInput(data);
+      commandSuggestions.handleData(data);
+    },
     onExternalData: commandSuggestions.invalidate,
     onKeyEvent: (event) => {
       if (!matchesShortcut("terminalHistorySearch", event)) return commandSuggestions.handleKeyEvent(event);
@@ -570,6 +577,13 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
         syncXtermBackground(terminalRef.value);
         stopRendererWatch = watchTerminalRenderer(terminalRef.value, isMobile, fitToContainer);
         stopHighlights = watchTerminalHighlights(terminalRef.value, () => hostAdapter.terminalHighlightRules?.() ?? []);
+        const alarmHost = hostAdapter.terminalAlarms;
+        if (alarmHost) {
+          alarms = watchTerminalAlarms(terminalRef.value, alarmHost.rules, (rule, line) => {
+            const paneId = unref(sessionCtxRef)?.tabId;
+            if (paneId) alarmHost.report(paneId, rule, line);
+          });
+        }
       }
     });
   });
@@ -597,6 +611,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     sentryRef.value = null;
     stopRendererWatch?.();
     stopHighlights?.();
+    alarms?.stop();
     try {
       terminalRef.value?.dispose();
     } catch (error) {

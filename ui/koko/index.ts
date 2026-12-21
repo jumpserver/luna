@@ -30,6 +30,7 @@ export * from "./host";
 export { useKokoConnectionStore } from "./stores/connection";
 export type { ShareUserOptions } from "./types/session";
 export { getDefaultTerminalConfig } from "./utils/guard";
+export { watchTerminalAlarms } from "./utils/terminalAlarms";
 export { watchTerminalHighlights } from "./utils/terminalHighlights";
 export { appTerminalTheme, syncXtermBackground } from "./utils/terminalTheme";
 export { default as KokoConnectView } from "./views/ConnectView.vue";
