@@ -910,13 +910,7 @@ watch(
         :aria-valuenow="Math.round(editorRatio)"
         :title="t('Chen.GoV1ResizeHint')"
         class="relative z-10 cursor-row-resize touch-none bg-default outline-none hover:bg-primary focus-visible:bg-primary"
-        @pointerdown="editorResize.begin"
-        @pointermove="editorResize.move"
-        @pointerup="editorResize.end"
-        @pointercancel="editorResize.end"
-        @lostpointercapture="editorResize.end"
-        @keydown="editorResize.keydown"
-        @dblclick="editorResize.reset"
+        v-on="editorResize.listeners"
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>

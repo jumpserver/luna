@@ -1,4 +1,5 @@
 import type { MaybeRefOrGetter, Ref } from "vue";
+import { useLocalStorage } from "@vueuse/core";
 import { computed, onScopeDispose, shallowRef, toValue, watch } from "vue";
 
 interface PaneResizeOptions {
@@ -132,5 +133,52 @@ export function usePaneResize(options: PaneResizeOptions) {
   watch(enabled, (value) => !value && stop(), { flush: "sync" });
   onScopeDispose(stop);
 
-  return { dragging: computed(() => drag.value !== null), begin, move, end, keydown, reset, stop };
+  // Bind on the separator with v-on so every handle wires the same pointer, keyboard and reset events.
+  const listeners = {
+    pointerdown: begin,
+    pointermove: move,
+    pointerup: end,
+    pointercancel: end,
+    lostpointercapture: end,
+    keydown,
+    dblclick: reset
+  };
+
+  return { dragging: computed(() => drag.value !== null), begin, move, end, keydown, reset, stop, listeners };
+}
+
+const SIDEBAR_MIN = 220;
+const SIDEBAR_DEFAULT = 280;
+
+/** Catalog sidebar shared by the SQL and Mongo workspaces; one persisted preference for both. */
+export function useChenSidebarWidth(containerWidth: Ref<number>) {
+  // Only presentation preferences are persisted; connection details and SQL stay in memory.
+  const preference = useLocalStorage("jumpserver-client:chen-v1-sidebar-width", SIDEBAR_DEFAULT, {
+    writeDefaults: false,
+    initOnMounted: true
+  });
+  const desktop = computed(() => containerWidth.value >= 720);
+  const max = computed(() => Math.max(SIDEBAR_MIN, Math.min(800, containerWidth.value - 426)));
+  // Keep the user's preferred width while a smaller window temporarily clamps it.
+  const width = computed({
+    get: () =>
+      Math.max(
+        SIDEBAR_MIN,
+        Math.min(max.value, Number.isFinite(preference.value) ? preference.value : SIDEBAR_DEFAULT)
+      ),
+    set: (value: number) => {
+      preference.value = value;
+    }
+  });
+  const resize = usePaneResize({
+    axis: "x",
+    value: width,
+    min: SIDEBAR_MIN,
+    max,
+    defaultValue: SIDEBAR_DEFAULT,
+    step: 16,
+    pixelsPerUnit: () => 1,
+    enabled: desktop
+  });
+  return { desktop, width, max, resize };
 }
