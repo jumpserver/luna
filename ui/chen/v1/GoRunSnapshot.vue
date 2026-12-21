@@ -3,12 +3,23 @@ import type { ProgramRunRecord } from "./programRunRecord";
 import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { chenErrorText } from "~/chen/utils/errorMessages";
+import { writeClipboardText } from "~/utils/clipboard";
 import { locateInvocationArgument } from "./programRunRecord";
-import { additionalRunOutcome, runStatusKey } from "./resultPresentation";
+import { additionalRunOutcome, runStatusKey, runTime } from "./resultPresentation";
 
 const props = defineProps<{ record: ProgramRunRecord; canCopy: boolean; reusable?: boolean; runnable?: boolean; historical?: boolean; liveGrid?: boolean }>();
 const emit = defineEmits<{ reuse: []; rerun: []; locate: [index: number]; grid: [] }>();
 const { t } = useI18n();
+const toast = useToast();
+async function copySession() {
+  if (!props.canCopy) return;
+  try {
+    await writeClipboardText(props.record.consoleId);
+    toast.add({ title: t("Common.CopySuccess"), color: "success" });
+  } catch {
+    toast.add({ title: t("Common.CopyFailed"), color: "error" });
+  }
+}
 const selected = ref("");
 watch(() => props.record.key, () => { selected.value = ""; });
 const set = computed(() => props.record.sets.find((s) => s.id === selected.value) || props.record.sets[0]);
@@ -28,18 +39,36 @@ function cell(value: unknown) {
 
 <template>
   <section class="min-h-0 flex-1 space-y-2 overflow-auto p-3 text-xs" :class="{ 'select-none': !canCopy }" @copy.capture="protect" @cut.capture="protect">
-    <header class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <strong>{{ t(historical ? "Chen.RunSnapshotTitle" : record.sourceKey) }}</strong>
-      <span>{{ record.target }}</span><time>{{ new Date(record.startedAt).toLocaleTimeString() }}</time>
-      <span>{{ t(runStatusKey(record.status, record.error?.code)) }}</span>
+    <header class="flex flex-wrap items-center gap-2 text-muted">
+      <UBadge
+        :color="record.status === 'failed' ? 'error' : record.status === 'succeeded' ? 'success' : record.status === 'unknown' ? 'warning' : 'neutral'"
+        variant="soft"
+        size="sm"
+        :label="t(runStatusKey(record.status, record.error?.code))"
+      />
+      <strong class="text-highlighted">{{ t(historical ? "Chen.RunSnapshotTitle" : record.sourceKey) }}</strong>
+      <span v-if="record.target" class="min-w-0 truncate" :title="record.target">{{ record.target }}</span>
+      <time class="border-l border-default pl-2 tabular-nums">{{ runTime(record.startedAt) }}</time>
       <span v-if="outcome">{{ t(`Chen.ProgramOutcome.${outcome}`) }}</span>
-      <span>{{ t(record.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}</span>
-      <span>{{ t("Chen.RunSession") }} {{ record.consoleId.slice(0, 8) }}</span>
+      <span class="border-l border-default pl-2">{{ t(record.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}</span>
+      <span class="inline-flex items-center gap-1 border-l border-default pl-2" :title="record.consoleId">
+        {{ t("Chen.RunSession") }} <code>{{ record.consoleId.slice(0, 8) }}</code>
+        <UButton
+          v-if="canCopy"
+          icon="i-lucide-copy"
+          variant="ghost"
+          color="neutral"
+          size="xs"
+          :aria-label="`${t('Common.Copy')} ${t('Chen.RunSession')}`"
+          :title="record.consoleId"
+          @click="copySession"
+        />
+      </span>
     </header>
     <p v-if="record.transactionNotice">{{ t(record.transactionNotice) }} <span v-if="record.priorCommitted">{{ t("Chen.Transaction.PriorCommitted") }}</span></p>
     <p v-if="record.auditStatus === 'failed'" role="alert" class="text-error">{{ t('Chen.GoV1Audit') }} · {{ t('Chen.GoV1Audit_failed') }}</p>
     <p v-if="record.effectsNotice" class="text-warning">{{ t(record.effectsNotice) }}</p>
-    <pre v-if="record.error" role="alert" class="whitespace-pre-wrap break-words text-error">{{ chenErrorText(record.error, t) }}</pre>
+    <pre v-if="record.error" role="alert" class="rounded-md bg-error/5 px-3 py-2 font-ui-mono whitespace-pre-wrap wrap-anywhere text-error">{{ chenErrorText(record.error, t) }}</pre>
     <UButton v-if="argumentIndex >= 0 && reusable" size="xs" variant="soft" :label="t('Chen.RunLocateArgument')" @click="emit('locate', argumentIndex)" />
     <template v-if="record.status === 'succeeded'">
       <p v-if="record.sets.length === 1 && set" class="font-medium">{{ t(set.titleKey) }}</p>
@@ -69,9 +98,12 @@ function cell(value: unknown) {
       <p v-for="(count, i) in record.affected" :key="i">{{ t("Chen.GoV1RowsAffected") }} · {{ count }}</p>
       <p v-if="record.truncated">{{ t("Chen.ProgramTruncated") }}</p>
     </template>
-    <details :key="record.key" :open="!!record.error">
-      <summary class="cursor-pointer font-medium">{{ t("Chen.RunDetails") }}</summary>
-      <p class="mt-1 break-all">{{ t(record.sourceKey) }} · {{ t("Chen.RunSession") }} {{ record.consoleId }}</p>
+    <details :key="record.key" class="group space-y-1">
+      <summary class="flex cursor-pointer list-none items-center gap-1 font-medium text-muted hover:text-highlighted">
+        <UIcon name="i-lucide-chevron-right" class="size-3.5 group-open:rotate-90" aria-hidden="true" />
+        {{ t("Chen.RunDetails") }}
+      </summary>
+      <p v-if="historical">{{ t(record.sourceKey) }}</p>
       <p v-for="(arg, i) in record.draft?.arguments" :key="i">
         {{ record.argumentLabels?.[i] }} =
         {{ arg.mode === "default" ? "DEFAULT" : arg.mode === "null" ? "NULL" : cell(arg.value ?? "") }}

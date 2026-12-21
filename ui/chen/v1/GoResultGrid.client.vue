@@ -1177,7 +1177,8 @@ onBeforeUnmount(() => {
         class="pointer-events-none absolute inset-x-0 top-[30px] bottom-0 flex flex-col items-center justify-center gap-2 px-4 text-xs text-muted"
         role="status"
       >
-        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Chen.GoV1EmptyRows") }}</span>
+        <UIcon :name="filter ? 'i-lucide-search-x' : 'i-lucide-table-2'" class="size-5" aria-hidden="true" />
+        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Common.NoData") }}</span>
         <UButton
           v-if="filter"
           class="pointer-events-auto"
