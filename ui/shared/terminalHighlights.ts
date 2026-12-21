@@ -27,13 +27,13 @@ const normalizeColor = (value: unknown) =>
   typeof value === "string" && HEX_COLOR.test(value) ? value.toLowerCase() : null;
 
 // getRandomValues also works on plain HTTP, where randomUUID is unavailable.
-const createRuleId = () => {
+export const createTerminalRuleId = () => {
   const bytes = globalThis.crypto.getRandomValues(new Uint8Array(8));
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 export const createTerminalHighlightRule = (foreground = "#ef4444"): TerminalHighlightRule => ({
-  id: createRuleId(),
+  id: createTerminalRuleId(),
   pattern: "",
   caseSensitive: false,
   enabled: true,

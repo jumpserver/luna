@@ -256,6 +256,8 @@ async function clearCommandHistory() {
 
     <SettingsTerminalHighlightRules />
 
+    <SettingsTerminalAlarmRules />
+
     <SettingsSection :title="t('Setting.RemoteDesktop')">
       <SettingsGroup>
         <SettingsRow :title="t('RightPanel.KeyboardLayout')">

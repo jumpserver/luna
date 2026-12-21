@@ -60,6 +60,8 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     appTerminalTheme: () => ({}),
     syncXtermBackground: vi.fn(),
     watchTerminalHighlights: vi.fn(() => vi.fn()),
+    watchTerminalAlarms: vi.fn(() => ({ noteInput: vi.fn(), stop: vi.fn() })),
+    useKokoHostAdapter: () => ({ terminalAlarms: { rules: () => [], report: vi.fn() } }),
     createTerminalCopyInterruptHandler: (opts: Parameters<typeof createTerminalCopyInterruptHandler>[0]) =>
       createTerminalCopyInterruptHandler({
         ...opts,
