@@ -868,7 +868,7 @@ defineExpose({
   >
     <div
       v-if="!loggedIn"
-      class="grid min-h-0 flex-1 place-items-center px-2.5 text-xs text-gray-500 dark:text-gray-400"
+      class="grid min-h-0 flex-1 place-items-center px-2.5 text-xs text-muted"
     >
       {{ t("Common.LoginFirst") }}
     </div>
@@ -924,7 +924,7 @@ defineExpose({
           <div v-else class="min-w-0 flex-1" />
           <div
             v-if="batchMode"
-            class="flex items-center gap-1 text-2xs text-gray-500 dark:text-gray-400"
+            class="flex items-center gap-1 text-2xs text-muted"
           >
             <UIcon v-if="batchCheckPending" name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
             <span class="hidden sm:inline" aria-live="polite">

@@ -398,16 +398,16 @@ async function reconnect() {
 }
 
 .progress-label-wipe.is-error {
-  color: var(--color-error, #f43f5e);
-  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--color-error, #f43f5e) 50%, transparent));
+  color: var(--ui-error);
+  filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ui-error) 50%, transparent));
 }
 
 .progress-line.is-error {
-  background: color-mix(in srgb, var(--color-error, #f43f5e) 28%, transparent);
+  background: color-mix(in srgb, var(--ui-error) 28%, transparent);
 }
 
 .progress-line.is-error .progress-line-fill {
-  background: var(--color-error, #f43f5e);
+  background: var(--ui-error);
 }
 
 .step-ring {
@@ -438,7 +438,7 @@ async function reconnect() {
 
 .step-ring.is-wait circle {
   animation: server-spin 0.8s linear infinite;
-  stroke: var(--color-warning, #f59e0b);
+  stroke: var(--ui-warning);
 }
 
 .step-ring.is-done circle {
@@ -448,7 +448,7 @@ async function reconnect() {
 
 .step-ring.is-failed circle {
   animation: none;
-  stroke: var(--color-error, #f43f5e);
+  stroke: var(--ui-error);
   stroke-dasharray: 100 0;
 }
 

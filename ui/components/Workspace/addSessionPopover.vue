@@ -108,7 +108,7 @@ watch(open, (value) => {
     </UTooltip>
 
     <template #content>
-      <div class="w-90 overflow-hidden rounded-xl bg-default shadow-xl ring-1 ring-black/10 dark:ring-white/12">
+      <div class="w-90 overflow-hidden rounded-xl bg-default shadow-xl ring-1 ring-default">
         <div class="border-b border-default p-2">
           <UInput
             v-model="search"

@@ -18,7 +18,6 @@ const props = defineProps<{ tab: WorkspaceSessionTab }>();
 const { t } = useI18n();
 const shortcuts = useAppShortcuts();
 const { open: settingsOpen } = useSettingsWindow();
-const colorMode = useColorMode();
 const toast = useToast();
 const userInfoStore = useUserInfoStore();
 const { currentUser } = storeToRefs(userInfoStore);
@@ -104,7 +103,6 @@ const activeAclPaneId = computed(() => {
   if (!pane || pane.connectionProgress) return "";
   return activePaneId.value;
 });
-const inactivePaneOverlayClass = computed(() => (colorMode.value === "dark" ? "bg-white/4" : "bg-black/3"));
 const currentOrgLabel = computed(() => currentUser.value?.org?.name || "");
 const isDraggingExternalTab = computed(() =>
   Boolean(
@@ -522,7 +520,7 @@ onBeforeUnmount(() => {
           :style="paneGridItemStyle(pane.id)"
           :class="[
             showPaneDropHint(pane.id)
-              ? 'ring-2 ring-inset ring-primary/50 shadow-[inset_0_0_0_1px_rgba(59,130,246,0.18)]'
+              ? 'ring-2 ring-inset ring-primary/50 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ui-primary)_18%,transparent)]'
               : ''
           ]"
         >
@@ -646,7 +644,7 @@ onBeforeUnmount(() => {
           </div>
           <div
             class="pointer-events-none absolute inset-0 z-[3] transition-colors"
-            :class="isActivePane(pane.id) ? 'bg-transparent' : inactivePaneOverlayClass"
+            :class="isActivePane(pane.id) ? 'bg-transparent' : 'bg-(--app-border-soft)/50'"
           />
           <div
             v-if="(draggedPaneId && draggedPaneId !== pane.id) || isDraggingExternalTab"

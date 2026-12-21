@@ -30,7 +30,7 @@ function writeDataToTerminal(type: string) {
         v-for="item in keyboardList"
         :key="item.label"
         type="button"
-        class="rounded-lg border border-white/10 px-3 py-3 text-sm transition hover:border-white/20 hover:bg-white/5"
+        class="rounded-lg border border-default px-3 py-3 text-sm transition hover:border-accented hover:bg-accented"
         @click="writeDataToTerminal(item.value)"
       >
         <div class="flex items-center justify-center gap-2">

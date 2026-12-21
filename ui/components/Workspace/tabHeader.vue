@@ -959,7 +959,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               />
               <template v-if="entry.tab.panes?.some((pane) => hasUnreadTerminalAlarm(pane.id))">
                 <span
-                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-red-500"
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-error"
                   aria-hidden="true"
                 />
                 <span class="sr-only">{{ t("TerminalAlarm.Unread") }}</span>
@@ -968,12 +968,12 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"
                 :class="
                   entry.tab.status === 'connected'
-                    ? 'bg-blue-500'
+                    ? 'bg-success'
                     : entry.tab.status === 'ready'
-                      ? 'bg-blue-400'
+                      ? 'bg-info'
                       : entry.tab.status === 'failed'
-                        ? 'bg-red-500'
-                        : 'bg-gray-400 dark:bg-gray-500'
+                        ? 'bg-error'
+                        : 'bg-(--app-text-muted)'
                 "
               />
             </span>

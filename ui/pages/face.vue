@@ -391,7 +391,7 @@ onBeforeUnmount(() => {
         :description="engineStatus.error"
       >
         <template #actions>
-          <code class="select-all rounded bg-black/10 px-2 py-1 text-xs dark:bg-white/10">
+          <code class="select-all rounded bg-accented px-2 py-1 text-xs">
             {{ engineStatus.setupCommand }}
           </code>
         </template>

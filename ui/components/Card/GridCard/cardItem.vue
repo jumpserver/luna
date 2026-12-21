@@ -122,7 +122,7 @@ const cancelRename = () => {
 
             <UTooltip arrow :text="displayAddressLine">
               <span
-                class="font-ui-mono block max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap text-2xs tracking-[0.01em] text-neutral-500 dark:text-neutral-400"
+                class="font-ui-mono block max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap text-2xs tracking-[0.01em] text-muted"
               >
                 {{ displayAddressLine }}
               </span>

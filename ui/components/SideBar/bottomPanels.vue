@@ -725,7 +725,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
               <UIcon :name="getSnippetIcon(snippet)" class="sidebar-icon shrink-0" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-2xs font-medium">{{ snippet.name }}</span>
-                <span class="block truncate font-ui-mono text-3xs text-gray-400">
+                <span class="block truncate font-ui-mono text-3xs text-muted">
                   {{ snippet.args }}
                 </span>
               </span>
