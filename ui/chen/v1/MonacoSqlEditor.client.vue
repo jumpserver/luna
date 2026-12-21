@@ -563,7 +563,7 @@ onMounted(() => {
     tabSize: 2,
     readOnly: props.readOnly,
     accessibilitySupport: "auto",
-    ariaLabel: "SQL editor",
+    ariaLabel: t("Chen.SqlEditor"),
     quickSuggestions: { other: true, comments: false, strings: false },
     acceptSuggestionOnEnter: "smart",
     suggestSelection: "first",

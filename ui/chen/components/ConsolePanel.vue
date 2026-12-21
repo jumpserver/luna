@@ -280,6 +280,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot, insertName 
           color="neutral"
           variant="ghost"
           :title="t('Chen.ClearConsole')"
+          :aria-label="t('Chen.ClearConsole')"
           :disabled="busy"
           @click="clear"
         />
@@ -399,7 +400,6 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot, insertName 
         ref="inputRef"
         v-model="pendingSqlValue"
         class="h-full min-h-12 flex-1 resize-none rounded-sm border border-default bg-transparent px-2 py-2 text-[var(--app-fg)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--app-muted)] focus:border-primary focus:ring-1 focus:ring-[var(--app-focus-ring)]"
-        :disabled="busy || disabled"
         rows="1"
         :placeholder="t('Chen.ConsoleInputPlaceholder')"
         spellcheck="false"

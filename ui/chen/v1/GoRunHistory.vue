@@ -14,6 +14,7 @@ const { t } = useI18n();
       <span>{{ t(record.sourceKey) }}</span><span :title="record.consoleId">{{ t('Chen.RunSession') }} {{ record.consoleId.slice(0, 8) }}</span><strong>{{ record.target }}</strong><span>{{ t(runStatusKey(record.status, record.error?.code)) }}</span>
       <UButton size="xs" variant="ghost" :label="t('Chen.RunSnapshot')" @click="emit('select', record)" />
       <slot name="actions" :record="record" />
+      <code v-if="record.sql" class="block w-full truncate font-ui-mono text-muted" :title="record.sql">{{ record.sql }}</code>
     </div>
   </div>
 </template>
