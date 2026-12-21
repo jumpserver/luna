@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "RDP アプリケーションを起動できませんでした。",
     "VncAppFailed": "VNC アプリケーションを起動できませんでした。",
     "DbAppFailed": "データベースアプリケーションを起動できませんでした。",
-    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました"
+    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました",
+    "MissingConnectTicket": "コネクタが接続チケットを返しませんでした。",
+    "WebsiteAssetIncomplete": "Web サイト資産の情報が不完全です。",
+    "MissingSftpToken": "サーバーが SFTP 接続トークンを返しませんでした。"
   },
   "AclDialog": {
     "SendMfaCode": "コードを送信",

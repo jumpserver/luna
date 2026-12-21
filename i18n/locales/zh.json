@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "启动 RDP 客户端失败",
     "VncAppFailed": "启动 VNC 客户端失败",
     "DbAppFailed": "启动数据库客户端失败",
-    "DownloadSvncFailed": "下载 SVNC 文件失败"
+    "DownloadSvncFailed": "下载 SVNC 文件失败",
+    "MissingConnectTicket": "连接器未返回连接票据。",
+    "WebsiteAssetIncomplete": "网站资产信息不完整。",
+    "MissingSftpToken": "服务端未返回 SFTP 连接令牌。"
   },
   "AclDialog": {
     "ReviewPartialResult": "通过 {approved} 张工单，未通过 {declined} 张。未通过工单中的资产将跳过。",

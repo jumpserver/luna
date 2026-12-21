@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "Impossible de démarrer l’application RDP.",
     "VncAppFailed": "Impossible de démarrer l’application VNC.",
     "DbAppFailed": "Impossible de démarrer l’application de base de données.",
-    "DownloadSvncFailed": "Impossible de télécharger le fichier SVNC"
+    "DownloadSvncFailed": "Impossible de télécharger le fichier SVNC",
+    "MissingConnectTicket": "Le connecteur n’a pas renvoyé de ticket de connexion.",
+    "WebsiteAssetIncomplete": "Les informations de l’actif site web sont incomplètes.",
+    "MissingSftpToken": "Le serveur n’a pas renvoyé de jeton de connexion SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Envoyer le code",

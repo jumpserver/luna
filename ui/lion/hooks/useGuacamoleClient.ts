@@ -210,8 +210,16 @@ export function useGuacamoleClient(
   const currentWidth = ref(window.innerWidth);
   const currentHeight = ref(window.innerHeight);
   const pixelDensity = 1;
-  const sink = new Guacamole.InputSink();
-  sink.getElement().disabled = true;
+  // ponytail: upstream InputSink adds a document keydown listener it never removes. Create it only for views
+  // that take input (connect, writable share) so monitor and read-only share views do not leak one each.
+  let inputSink: Guacamole.InputSink | null = null;
+  const sinkElement = () => {
+    if (!inputSink) {
+      inputSink = new Guacamole.InputSink();
+      inputSink.getElement().disabled = true;
+    }
+    return inputSink.getElement();
+  };
   const keyboard = new Guacamole.Keyboard();
   const pressedKeys = ref<Set<number>>(new Set());
   const isRemoteApp = ref<boolean>(false);
@@ -511,7 +519,7 @@ export function useGuacamoleClient(
     inputCleanup = null;
     const display = client.getDisplay();
     const displayEl = display.getElement();
-    const sinkEl = sink.getElement();
+    const sinkEl = sinkElement();
     isActivePane = isActive;
     const inputEnabled = () =>
       guaClient.value === client &&
@@ -810,7 +818,7 @@ export function useGuacamoleClient(
       return;
     }
     if (!keyboardListening) {
-      keyboard.listenTo(sink.getElement());
+      keyboard.listenTo(sinkElement());
       keyboardListening = true;
     }
 
@@ -829,7 +837,7 @@ export function useGuacamoleClient(
       if (!pressedKeys.value.delete(keysym)) return;
       client.sendKeyEvent(0, keysym);
     };
-    display.getElement().appendChild(sink.getElement());
+    display.getElement().appendChild(sinkElement());
   }
 
   function registerTouchScreen(client: Guacamole.Client, canInput: () => boolean = () => true) {

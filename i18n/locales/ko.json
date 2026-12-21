@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "RDP 애플리케이션을 시작하지 못했습니다.",
     "VncAppFailed": "VNC 애플리케이션을 시작하지 못했습니다.",
     "DbAppFailed": "데이터베이스 애플리케이션을 시작하지 못했습니다.",
-    "DownloadSvncFailed": "SVNC 파일을 다운로드하지 못했습니다"
+    "DownloadSvncFailed": "SVNC 파일을 다운로드하지 못했습니다",
+    "MissingConnectTicket": "커넥터가 연결 티켓을 반환하지 않았습니다.",
+    "WebsiteAssetIncomplete": "웹사이트 자산 정보가 불완전합니다.",
+    "MissingSftpToken": "서버가 SFTP 연결 토큰을 반환하지 않았습니다."
   },
   "AclDialog": {
     "SendMfaCode": "코드 전송",

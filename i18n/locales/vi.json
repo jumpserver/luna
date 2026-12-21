@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "Không thể khởi động ứng dụng RDP.",
     "VncAppFailed": "Không thể khởi động ứng dụng VNC.",
     "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu.",
-    "DownloadSvncFailed": "Không thể tải tệp SVNC"
+    "DownloadSvncFailed": "Không thể tải tệp SVNC",
+    "MissingConnectTicket": "Trình kết nối không trả về vé kết nối.",
+    "WebsiteAssetIncomplete": "Thông tin tài sản trang web không đầy đủ.",
+    "MissingSftpToken": "Máy chủ không trả về mã thông báo kết nối SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Gửi mã",

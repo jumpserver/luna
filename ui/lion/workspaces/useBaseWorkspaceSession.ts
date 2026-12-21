@@ -9,6 +9,7 @@ import { createLionConnectTicket } from "@/lion/hooks/useLionConnectTicket";
 export function useBaseWorkspaceSession(tab: Ref<WorkspaceSessionTab>) {
   const colorMode = useColorMode();
   const { markSessionFailed } = useWorkspaceTabs();
+  const { t } = useI18n();
 
   const loading = ref(false);
   const error = ref("");
@@ -55,7 +56,7 @@ export function useBaseWorkspaceSession(tab: Ref<WorkspaceSessionTab>) {
     context.value = null;
 
     if (!preparedTokenId) {
-      error.value = "Missing connection token";
+      error.value = t("koko.fileManagement.missingConnectionToken");
       markSessionFailed(
         {
           tabId: preparedTab.id,

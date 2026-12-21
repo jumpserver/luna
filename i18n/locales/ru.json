@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "Не удалось запустить приложение RDP.",
     "VncAppFailed": "Не удалось запустить приложение VNC.",
     "DbAppFailed": "Не удалось запустить приложение базы данных.",
-    "DownloadSvncFailed": "Не удалось скачать файл SVNC"
+    "DownloadSvncFailed": "Не удалось скачать файл SVNC",
+    "MissingConnectTicket": "Коннектор не вернул билет подключения.",
+    "WebsiteAssetIncomplete": "Сведения о веб-активе неполные.",
+    "MissingSftpToken": "Сервер не вернул токен подключения SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Отправить код",

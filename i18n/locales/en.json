@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "Failed to start the RDP application.",
     "VncAppFailed": "Failed to start the VNC application.",
     "DbAppFailed": "Failed to start the database application.",
-    "DownloadSvncFailed": "Failed to download SVNC file"
+    "DownloadSvncFailed": "Failed to download SVNC file",
+    "MissingConnectTicket": "The connector did not return a connect ticket.",
+    "WebsiteAssetIncomplete": "The website asset information is incomplete.",
+    "MissingSftpToken": "The server did not return an SFTP connection token."
   },
   "AclDialog": {
     "ReviewPartialResult": "{approved} tickets approved, {declined} not approved. Assets in unapproved tickets will be skipped.",

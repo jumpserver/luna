@@ -9,6 +9,7 @@ const createLionConnectTicket = vi.fn();
 vi.mock("@/lion/hooks/useLionConnectTicket", () => ({ createLionConnectTicket }));
 vi.stubGlobal("useColorMode", () => ({ value: "light" }));
 vi.stubGlobal("useWorkspaceTabs", () => ({ markSessionConnected, markSessionFailed }));
+vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
 
 const { useBaseWorkspaceSession } = await import("@/lion/workspaces/useBaseWorkspaceSession");
 
@@ -35,7 +36,7 @@ describe("lion workspace session preparation", () => {
 
     expect(markSessionFailed).toHaveBeenCalledWith(
       { tabId: "tab-1", assetId: "asset-1", protocol: "rdp", account: "root" },
-      "Missing connection token"
+      "koko.fileManagement.missingConnectionToken"
     );
     scope.stop();
   });

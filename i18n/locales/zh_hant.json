@@ -1707,7 +1707,10 @@
     "RdpAppFailed": "啟動 RDP 客戶端失敗",
     "VncAppFailed": "啟動 VNC 客戶端失敗",
     "DbAppFailed": "啟動資料庫客戶端失敗",
-    "DownloadSvncFailed": "下載 SVNC 檔案失敗"
+    "DownloadSvncFailed": "下載 SVNC 檔案失敗",
+    "MissingConnectTicket": "連接器未傳回連線票據。",
+    "WebsiteAssetIncomplete": "網站資產資訊不完整。",
+    "MissingSftpToken": "伺服器未傳回 SFTP 連線權杖。"
   },
   "AclDialog": {
     "SendMfaCode": "傳送驗證碼",

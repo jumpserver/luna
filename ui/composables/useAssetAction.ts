@@ -803,7 +803,7 @@ export const useAssetAction = () => {
       }
       let webProxy;
       if (body.connect_method === WEB_PROXY_NATIVE_VALUE) {
-        if (!meta.asset) throw new Error("Website 资产信息不完整");
+        if (!meta.asset) throw new Error(t("ConnectError.WebsiteAssetIncomplete"));
         const assetDetail = await getAssetDetailRequest(meta.assetId, meta.orgId);
         if (!isCurrentConnectionAttempt()) return;
         const successSelector = String(assetDetail.spec_info?.success_selector || "").trim();
@@ -823,7 +823,7 @@ export const useAssetAction = () => {
           tokenId: token.id,
           orgId: token.org_id
         });
-        if (!ticket) throw new Error("Koko 未返回 Web Proxy connect ticket");
+        if (!ticket) throw new Error(t("ConnectError.MissingConnectTicket"));
         const settings = await getPublicSettings();
         webProxy = {
           ...webProxy,
