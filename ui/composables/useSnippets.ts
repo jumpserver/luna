@@ -117,7 +117,7 @@ export const useTerminalSnippetWriter = () => {
     const riskyPaste =
       !run &&
       Array.from(command.replace(/\r?\n$/, "")).some((char) => {
-        const code = char.charCodeAt(0);
+        const code = char.codePointAt(0) ?? 0;
         return code < 32 || code === 127;
       });
     if (hasVariables || count > 1 || riskyPaste) {
