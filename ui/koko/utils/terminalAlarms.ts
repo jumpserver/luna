@@ -51,8 +51,8 @@ export class TerminalAlarmDetector {
   noteInput(data: string) {
     // Bracketed paste markers are not part of the echoed text.
     const lines = data
-      .replaceAll("\x1b[200~", "")
-      .replaceAll("\x1b[201~", "")
+      .replaceAll("\x1B[200~", "")
+      .replaceAll("\x1B[201~", "")
       .split(/\r\n?|\n/);
     if (lines.length < 2) return;
     const marker = this.terminal.registerMarker(0);

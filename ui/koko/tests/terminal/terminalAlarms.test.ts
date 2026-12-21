@@ -63,11 +63,11 @@ it.skipIf(typeof document === "undefined")("skips command echoes and the alterna
   try {
     detector.noteInput("grep Exception app.log\r");
     await write("grep Exception app.log\r\nno match\r\n$ ");
-    detector.noteInput("\x1b[200~echo one\recho Exception two\x1b[201~\r");
+    detector.noteInput("\x1B[200~echo one\recho Exception two\x1B[201~\r");
     await write("echo one\r\n> echo Exception two\r\n$ ");
-    await write("\x1b[?1049hException in a full-screen program\r\n");
+    await write("\x1B[?1049hException in a full-screen program\r\n");
     await sleep(80);
-    await write("\x1b[?1049l");
+    await write("\x1B[?1049l");
     await sleep(80);
     expect(onMatch).not.toHaveBeenCalled();
 
