@@ -12,7 +12,7 @@ import type {
   UserIntiInfo
 } from "~/types";
 import type { DesktopConnectionResult } from "~/types/clientCompatibility";
-import { ApiRequestError, getUserPermissions, getWebSessionProfile } from "~/composables/useApiRequest";
+import { ApiRequestError, getUserPermissions, getWebSessionProfile, webApiRequest } from "~/composables/useApiRequest";
 import { useClientAccountHandoff } from "~/composables/useClientAccountHandoff";
 import { useClientCompatibility } from "~/composables/useClientCompatibility";
 import { useClientLockState } from "~/composables/useClientLockState";
@@ -324,19 +324,13 @@ export const useAuthSession = () => {
     }
   };
 
+  // webApiRequest, not apiRequest: identity checks must bypass the global 401 logout handler.
   const fetchWebJson = async <T>(paths: string[]): Promise<T | null> => {
     for (const path of paths) {
       try {
-        const response = await fetch(withWebSitePrefix(path), {
-          credentials: "include",
-          headers: getWebApiHeaders(),
-          signal: AbortSignal.timeout(5000)
-        });
-
-        if (response.status === 401 || response.status === 403) return null;
-        if (!response.ok) continue;
-        return (await response.json()) as T;
+        return await webApiRequest<T>({ method: "GET", path, timeoutMs: 5000 });
       } catch (error) {
+        if (error instanceof ApiRequestError && [401, 403].includes(error.status)) return null;
         console.debug("web auth request failed", { path, error });
       }
     }
@@ -345,9 +339,7 @@ export const useAuthSession = () => {
   };
 
   const bootstrapWebCookieSession = async () => {
-    webWorkspaceBrand.value = COMMUNITY_WORKSPACE_BRAND;
-    webWorkspaceFavicon.value = "";
-
+    // Keep the current brand until public settings return; resetting first made enterprise titles flicker.
     if (isWebAuthPath()) {
       userInfoStore.setUserLoggedIn(false);
       return false;
@@ -546,7 +538,7 @@ export const useAuthSession = () => {
       userInfoStore.setUserLoggedIn(false);
       bootstrapRetryTimer = setTimeout(() => {
         bootstrapRetryTimer = null;
-        bootstrapPromise = bootstrapSession(compatibilityConfirmationId);
+        void bootstrapPersistedSession(compatibilityConfirmationId);
       }, 5000);
       return false;
     } catch (error) {

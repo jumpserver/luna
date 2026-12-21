@@ -9,6 +9,7 @@ import type {
   FaceSessionStarted
 } from "~/types/face";
 import { createWebProxyBridge } from "@jumpserver/web-proxy/bridge";
+import { getCurrentScope, onScopeDispose } from "vue";
 import { getDesktopRuntime, isElectronRuntime } from "~/utils/runtime";
 import { cancelHttpLoginConfirmation, requestHttpConnectionConfirmation } from "./httpConfirmation";
 import { isLocalAiSettingsCommand, unwrapLocalAiResult } from "../codex/errorProtocol";
@@ -136,6 +137,26 @@ export async function desktopListen<T>(
   const electron = requireElectron();
   const subscription = await electron.listen(event, handler);
   return () => void electron.unlisten(subscription);
+}
+
+/**
+ * Keep a desktop subscription for the lifetime of the current effect scope (setup or a lifecycle hook).
+ * Registration is async, so a scope that ends first still releases it once it resolves. No-op outside Electron.
+ */
+export function useDesktopSubscription(subscribe: () => Promise<DesktopUnlistenFn>) {
+  if (!isElectronRuntime()) return;
+  let unlisten: DesktopUnlistenFn | undefined;
+  let disposed = false;
+  void subscribe().then((off) => {
+    if (disposed) off();
+    else unlisten = off;
+  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      disposed = true;
+      unlisten?.();
+    });
+  }
 }
 
 export async function desktopEmit<T>(event: string, payload?: T): Promise<void> {

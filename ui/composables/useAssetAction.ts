@@ -190,16 +190,17 @@ export const useAssetAction = () => {
   const toast = useToast();
   const { addErrorToast } = useErrorToast();
   const userInfoStore = useUserInfoStore();
-  // A connection started before an account switch must not resume under the new login.
+  // A connection started before an account switch must not resume under the new login. Compare identity
+  // fields, not the object: profile, org and session refreshes replace currentUser for the same login.
   const captureConnectionLogin = () => {
     const accountId = userInfoStore.currentAccountId;
     const site = userInfoStore.currentSite;
-    const user = userInfoStore.currentUser;
+    const userId = userInfoStore.currentUser?.userId;
     return () =>
       userInfoStore.loggedIn &&
       userInfoStore.currentAccountId === accountId &&
       userInfoStore.currentSite === site &&
-      userInfoStore.currentUser === user;
+      userInfoStore.currentUser?.userId === userId;
   };
   const {
     getSessionConnectionAttempt,

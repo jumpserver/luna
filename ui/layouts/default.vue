@@ -15,7 +15,7 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
-import { desktopInvoke, desktopListen, desktopWindow } from "~/shared/desktop/bridge";
+import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPanel/AiOverlayPanel.vue"));
@@ -204,8 +204,6 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 };
 
-let unlistenDesktopMenuCommand: (() => void) | null = null;
-let unlistenDesktopTrayConnect: (() => void) | null = null;
 
 async function openAssetWorkspace(ready: () => void) {
   await closeSettings();
@@ -286,25 +284,19 @@ onMounted(() => {
     return response.json() as Promise<{ ticket?: string }>;
   });
 
-  if (isDesktopRuntime()) {
-    void desktopListen<string>("desktop-menu-command", ({ payload }) => {
-      handleDesktopMenuCommand(payload);
-    }).then((unlisten) => {
-      unlistenDesktopMenuCommand = unlisten;
-    });
-    void desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
+  useDesktopSubscription(() =>
+    desktopListen<string>("desktop-menu-command", ({ payload }) => handleDesktopMenuCommand(payload))
+  );
+  useDesktopSubscription(() =>
+    desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
       void openAssetWorkspace(() => useEventBus().emit("workspaceQuickConnectAsset", payload));
-    }).then((unlisten) => {
-      unlistenDesktopTrayConnect = unlisten;
-    });
-  }
+    })
+  );
 });
 
 onBeforeUnmount(() => {
   stopScheduledWorkspaceTour();
   workspaceTour.destroy();
-  unlistenDesktopMenuCommand?.();
-  unlistenDesktopTrayConnect?.();
   clearEscapeHold();
   registerSessionDisposer(null);
   registerKokoTicketProvider(null);

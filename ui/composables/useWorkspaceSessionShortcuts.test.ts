@@ -42,7 +42,7 @@ function setup(desktop = false, mac = false, standalone = false) {
   let listener: (event: KeyboardEvent) => void;
   let menuListener: (event: { payload: string }) => void;
   let mounted: () => Promise<void>;
-  let dispose: () => void;
+  let dispose: () => void | Promise<void>;
   const off = vi.fn();
   const scope = {
     exports: {},
@@ -52,6 +52,12 @@ function setup(desktop = false, mac = false, standalone = false) {
       desktopListen: async (_name: string, fn: typeof menuListener) => {
         menuListener = fn;
         return off;
+      },
+      // Mirrors bridge.useDesktopSubscription: subscribe now, release when the owning scope ends.
+      useDesktopSubscription: (subscribe: () => Promise<() => void>) => {
+        if (!desktop) return;
+        const pending = subscribe();
+        dispose = async () => (await pending)();
       }
     }),
     window: {},
@@ -231,7 +237,7 @@ it("keeps menu clicks functional after disabling a shortcut and cleans up detach
   rt.state.settings.value = true;
   rt.menu("close-current-tab");
   expect(rt.actions.closeSession).toHaveBeenCalledOnce();
-  rt.dispose();
+  await rt.dispose();
   expect(rt.off).toHaveBeenCalledOnce();
 });
 

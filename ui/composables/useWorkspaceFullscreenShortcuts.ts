@@ -1,4 +1,4 @@
-import { desktopListen, desktopWindow } from "~/shared/desktop/bridge";
+import { desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 
 export function useWorkspaceFullscreenShortcuts() {
   const shortcuts = useAppShortcuts();
@@ -39,14 +39,11 @@ export function useWorkspaceFullscreenShortcuts() {
   useEventListener(window, "keydown", handleEscape, { capture: true });
   useEventListener(window, "keydown", handleFullscreenShortcut, { capture: true });
 
-  let unlistenMenu: (() => void) | null = null;
-  onMounted(() => {
-    if (!isDesktopRuntime()) return;
-    void desktopListen<string>("desktop-menu-command", ({ payload }) => {
-      if (payload === "toggle-fullscreen-mode") void toggleDesktopFullscreen();
-    }).then((unlisten) => {
-      unlistenMenu = unlisten;
-    });
-  });
-  onBeforeUnmount(() => unlistenMenu?.());
+  onMounted(() =>
+    useDesktopSubscription(() =>
+      desktopListen<string>("desktop-menu-command", ({ payload }) => {
+        if (payload === "toggle-fullscreen-mode") void toggleDesktopFullscreen();
+      })
+    )
+  );
 }

@@ -1,6 +1,6 @@
 import type { DesktopEvent, DesktopTheme } from "~/shared/desktop/bridge";
 import { nextTick } from "vue";
-import { desktopWindow } from "~/shared/desktop/bridge";
+import { desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 
 export type ThemeRevealOrigin = { x: number; y: number };
 
@@ -293,7 +293,7 @@ export const useThemeAdapter = () => {
       const media = globalThis.matchMedia?.("(prefers-color-scheme: dark)");
       if (!media) return;
 
-      media.addEventListener("change", (event) => {
+      useEventListener(media, "change", (event: MediaQueryListEvent) => {
         const nextTheme: DesktopTheme = event.matches ? "dark" : "light";
         currentOSTheme.value = nextTheme;
 
@@ -307,17 +307,19 @@ export const useThemeAdapter = () => {
       return;
     }
 
-    // 监听 OS 主题变化
-    desktopWindow.onThemeChanged((event: DesktopEvent<DesktopTheme>) => {
-      currentOSTheme.value = event.payload;
+    // 监听 OS 主题变化；随调用方作用域释放，布局重新挂载时不会叠加监听。
+    useDesktopSubscription(() =>
+      desktopWindow.onThemeChanged((event: DesktopEvent<DesktopTheme>) => {
+        currentOSTheme.value = event.payload;
 
-      if (themeMode.value === "withSystem" || followSystem.value) {
-        runThemeTransition(() => {
-          applyVisualTheme(event.payload);
-          setTheme(event.payload);
-        });
-      }
-    });
+        if (themeMode.value === "withSystem" || followSystem.value) {
+          runThemeTransition(() => {
+            applyVisualTheme(event.payload);
+            setTheme(event.payload);
+          });
+        }
+      })
+    );
   };
 
   return {
