@@ -23,6 +23,7 @@ import { useI18n } from "vue-i18n";
 
 import LogConsolePanel from "~/chen/components/LogConsolePanel.vue";
 import { chenErrorText } from "~/chen/utils/errorMessages";
+import { chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { writeClipboardText } from "~/utils/clipboard";
 import { ChenGoError, executionActive, executionCanCancel, programParameterType } from "./api";
 import { objectKey, sameProgramRef } from "./catalogIdentity";
@@ -220,6 +221,18 @@ const gridRows = computed(() => {
   return `minmax(0, ${editorRatio.value}fr) 1px minmax(0, ${100 - editorRatio.value}fr)`;
 });
 const blocking = computed(() => !!props.actionBusy);
+const commentDisabledReason = computed(() => {
+  if (!props.ready || !props.consoleId) return t("Chen.DatabaseSessionNotReady");
+  if (reading.value) return t("Chen.GoV1Loading");
+  if (!canEditComment.value) return t("Chen.ProgramMySQLRoutineCommentUnavailable");
+  const tx = props.query?.console?.transaction;
+  if (!tx || tx.state === "unknown") return t("Chen.Errors.transaction_state_unknown");
+  if (blocking.value) return t("Chen.Errors.console_busy");
+  if (tx.manual || tx.state !== "idle") {
+    return t("Chen.ProgramCommentImplicitCommit", { dialect: chenSqlDialect(props.dialect).label });
+  }
+  return "";
+});
 const canInvoke = computed(
   () =>
     editsSource.value &&
@@ -601,16 +614,29 @@ watch(
         :label="t('Chen.Reset')"
         @click="confirmDiscard = true"
       />
-      <UButton
-        v-if="canEditComment && section === 'properties'"
-        size="xs"
-        color="neutral"
-        variant="ghost"
-        icon="i-lucide-pencil"
-        :label="t('Chen.ProgramEditComment')"
-        :disabled="!ready || reading || blocking"
-        @click="emit('objectAction', { ...request, action: 'edit' })"
-      />
+      <UTooltip
+        v-if="mysqlRoutine && !createState && section === 'properties' && detail"
+        :text="commentDisabledReason"
+        :delay-duration="150"
+        :ui="{ content: 'h-auto max-w-[min(24rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+      >
+        <span
+          class="inline-flex shrink-0 rounded-md"
+          :class="{ 'comment-disabled': commentDisabledReason }"
+          :tabindex="commentDisabledReason ? 0 : undefined"
+        >
+          <UButton
+            size="xs"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-pencil"
+            class="disabled:pointer-events-none"
+            :label="t('Chen.ProgramEditComment')"
+            :disabled="!!commentDisabledReason"
+            @click="emit('objectAction', { ...request, action: 'edit' })"
+          />
+        </span>
+      </UTooltip>
       <UButton
         v-if="canInvoke"
         size="xs"
@@ -1006,3 +1032,14 @@ watch(
     </div>
   </section>
 </template>
+
+<style scoped>
+.comment-disabled {
+  cursor: not-allowed;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--app-fg) 4%, transparent) 0 4.5px,
+    color-mix(in srgb, var(--app-fg) 9%, transparent) 4.5px 6px
+  );
+}
+</style>

@@ -3948,7 +3948,8 @@
     "GoV1ExportPageRowsHint": "匯出本次資料庫頁的 {rows} 行，不會重新執行查詢。",
     "ProgramObjectExists": "此物件已存在。",
     "ProgramFunctionExists": "函式 {object} 已存在，名稱和參數類型均相同。",
-    "ProgramProcedureExists": "預存程序 {object} 已存在，名稱和參數類型均相同。"
+    "ProgramProcedureExists": "預存程序 {object} 已存在，名稱和參數類型均相同。",
+    "ProgramCommentImplicitCommit": "{dialect} 修改註解時會隱含提交目前的交易，請先結束目前的交易並切換至自動提交模式。"
   },
   "Face": {
     "Title": "人臉中心",

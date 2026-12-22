@@ -3948,7 +3948,8 @@
     "GoV1ExportPageRowsHint": "このデータベースページの {rows} 行をエクスポートします。クエリは再実行しません。",
     "ProgramObjectExists": "このオブジェクトは既に存在します。",
     "ProgramFunctionExists": "同じ引数型の関数 {object} が既に存在します。",
-    "ProgramProcedureExists": "同じ引数型のプロシージャ {object} が既に存在します。"
+    "ProgramProcedureExists": "同じ引数型のプロシージャ {object} が既に存在します。",
+    "ProgramCommentImplicitCommit": "{dialect} でコメントを変更すると、現在のトランザクションが暗黙的にコミットされます。先にトランザクションを終了し、自動コミットモードに切り替えてください。"
   },
   "Face": {
     "Title": "顔認証センター",

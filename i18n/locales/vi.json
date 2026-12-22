@@ -3948,7 +3948,8 @@
     "GoV1ExportPageRowsHint": "Xuất {rows} hàng của trang cơ sở dữ liệu này, không chạy lại truy vấn.",
     "ProgramObjectExists": "Đối tượng đã tồn tại.",
     "ProgramFunctionExists": "Hàm {object} với cùng kiểu đối số đã tồn tại.",
-    "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại."
+    "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại.",
+    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước."
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",

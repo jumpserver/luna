@@ -4131,7 +4131,8 @@
     "GoV1ExportPageRowsHint": "Exporte les {rows} lignes de cette page de la base de données, sans relancer la requête.",
     "ProgramObjectExists": "Cet objet existe déjà.",
     "ProgramFunctionExists": "La fonction {object} existe déjà avec les mêmes types d’arguments.",
-    "ProgramProcedureExists": "La procédure {object} existe déjà avec les mêmes types d’arguments."
+    "ProgramProcedureExists": "La procédure {object} existe déjà avec les mêmes types d’arguments.",
+    "ProgramCommentImplicitCommit": "La modification d’un commentaire dans {dialect} valide implicitement la transaction en cours. Terminez d’abord la transaction et activez la validation automatique."
   },
   "ClientCompatibility": {
     "Title": "Avis de compatibilité",
