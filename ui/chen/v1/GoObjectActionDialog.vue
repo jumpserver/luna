@@ -115,6 +115,9 @@ const query = computed(() =>
 const busy = ref(false);
 const loading = ref(false);
 const error = ref("");
+const canLocateDraft = computed(
+  () => error.value && !props.commentOnly && (props.sourceCreate || (props.sourceBaseline && action === "edit"))
+);
 const preview = ref<GoProgramPlan & { renameTo?: string }>();
 const dirty = ref(
   props.restored?.comment !== undefined ||
@@ -761,14 +764,6 @@ defineExpose({ dirty: unsaved });
         <p v-if="loading">{{ t("Chen.GoV1Loading") }}</p>
         <p v-if="error" class="whitespace-pre-wrap text-error" role="alert">{{ error }}</p>
         <UButton
-          v-if="error && !commentOnly && (sourceCreate || (sourceBaseline && action === 'edit'))"
-          size="xs"
-          variant="soft"
-          :disabled="busy || loading"
-          :label="t('Chen.ProgramLocateDraft')"
-          @click="emit('locateDraft')"
-        />
-        <UButton
           v-if="baselineChanged && !sourceBaseline"
           size="xs"
           variant="soft"
@@ -821,6 +816,7 @@ defineExpose({ dirty: unsaved });
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
         <UButton
           v-if="(!sourceBaseline && !sourceCreate && !previewDrop) || !preview || endsAt"
+          :color="canLocateDraft ? 'neutral' : 'primary'"
           variant="soft"
           :label="t('Chen.SqlPreview')"
           :loading="busy"
@@ -828,6 +824,13 @@ defineExpose({ dirty: unsaved });
           @click="prepare"
         />
         <UButton
+          v-if="canLocateDraft"
+          :disabled="busy || loading"
+          :label="t('Chen.ProgramLocateDraft')"
+          @click="emit('locateDraft')"
+        />
+        <UButton
+          v-else
           :color="action === 'drop' ? 'error' : 'primary'"
           :label="
             action === 'drop'
