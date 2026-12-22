@@ -1,5 +1,5 @@
 import type { ConnectorSessionContext } from "@jumpserver/connectors-core";
-import { resolveEndpointUrl } from "@jumpserver/connectors-core";
+import { connectorUrl, resolveEndpointUrl } from "@jumpserver/connectors-core";
 import { apiRequest, getSmartEndpoint } from "~/composables/useApiRequest";
 import { getKokoMonitorComponent } from "~/koko/composables/useKokoMonitor";
 import { createLionConnectTicket } from "~/lion/hooks/useLionConnectTicket";
@@ -34,6 +34,7 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
   const sessionContext = shallowRef<ConnectorSessionContext | null>(null);
   const component = shallowRef("");
   const endpointUrl = shallowRef("");
+  const frameUrl = shallowRef("");
   const loading = shallowRef(true);
   const error = shallowRef("");
   const toggling = shallowRef(false);
@@ -41,7 +42,8 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
 
   const supportedLock = computed(
     () =>
-      session.value?.type.value === "normal" && ["koko", "lion", "chen", "razor"].includes(session.value.terminal.type)
+      session.value?.type.value === "normal" &&
+      ["koko", "lion", "chen", "razor", "nec"].includes(session.value.terminal.type)
   );
 
   async function load() {
@@ -63,15 +65,18 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
       const endpoint = await getSmartEndpoint({ protocol, sessionId }, detail.org_id || orgId);
       if (disposed) return;
       let target = monitorEndpointUrl(endpoint, site);
-      if (desktop && detail.terminal.type !== "razor") {
+      const terminal = detail.terminal.type;
+      if (terminal === "razor" || terminal === "nec") {
+        component.value = terminal;
+        endpointUrl.value = target;
+        frameUrl.value = connectorUrl(target, `/${terminal}/monitor/${encodeURIComponent(sessionId)}/`);
+        return;
+      }
+      if (desktop) {
         target = await desktopInvoke<string>("resolve_koko_endpoint", { endpointUrl: target });
       }
       endpointUrl.value = target;
 
-      if (detail.terminal.type === "razor") {
-        component.value = "razor";
-        return;
-      }
       const ticket = await createLionConnectTicket(target);
       if (disposed) return;
       const { component: renderer } = await getKokoMonitorComponent(sessionId, target, ticket);
@@ -129,5 +134,16 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
     if (activePaneId.value === sessionContext.value?.tabId) activePaneId.value = "";
   });
 
-  return { session, sessionContext, component, endpointUrl, loading, error, supportedLock, toggling, togglePause };
+  return {
+    session,
+    sessionContext,
+    component,
+    endpointUrl,
+    frameUrl,
+    loading,
+    error,
+    supportedLock,
+    toggling,
+    togglePause
+  };
 }

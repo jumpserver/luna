@@ -70,6 +70,25 @@ it.each(["koko", "lion"])("enters the %s monitor selected by the running session
   );
 });
 
+it.each(["nec", "razor"])("opens the %s monitor on the selected endpoint without a Koko ticket", async (type) => {
+  mocks.desktop = true;
+  mocks.request.mockResolvedValue({ can_join: true, terminal: { type }, type: { value: "normal" } });
+  const state = useSessionMonitor("session");
+  await mocks.mounted.mock.calls[0]![0]();
+  expect(state.frameUrl.value).toBe(`https://endpoint.example:9443/${type}/monitor/session/`);
+  expect(mocks.invoke).not.toHaveBeenCalled();
+  expect(mocks.ticket).not.toHaveBeenCalled();
+});
+
+it("keeps the web deployment prefix for a same-site NEC monitor", async () => {
+  vi.stubGlobal("window", { location: { origin: "https://web.example", pathname: "/tenant/luna/monitor/session" } });
+  mocks.request.mockResolvedValue({ can_join: true, terminal: { type: "nec" }, type: { value: "normal" } });
+  mocks.endpoint.mockResolvedValue({ https_port: 0 });
+  const state = useSessionMonitor("session");
+  await mocks.mounted.mock.calls[0]![0]();
+  expect(state.frameUrl.value).toBe("https://web.example/tenant/nec/monitor/session/");
+});
+
 it("uses the desktop site protocol and preserves its port for a default endpoint", async () => {
   mocks.desktop = true;
   mocks.endpoint.mockResolvedValue({ https_port: 0 });
@@ -90,6 +109,8 @@ it("does not connect finished sessions", async () => {
 it.each([
   ["koko", ""],
   ["koko", "ticket-id"],
+  ["nec", ""],
+  ["nec", "ticket-id"],
   ["razor", ""],
   ["razor", "ticket-id"]
 ])("uses the matching lock API for %s and ticket %s and only updates accepted tasks", async (component, ticketId) => {

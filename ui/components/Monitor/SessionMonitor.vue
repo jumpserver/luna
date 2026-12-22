@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { connectorSessionKey } from "@jumpserver/connectors-core";
-import { useEventListener } from "@vueuse/core";
+import { useEventListener, useTimeoutFn } from "@vueuse/core";
 import { KokoConnectView } from "#koko";
 import LionProvider from "~/components/lion/LionProvider.vue";
 import { useSessionMonitor } from "~/composables/useSessionMonitor";
@@ -8,19 +8,41 @@ import LionMonitorView from "~/lion/views/MonitorView.vue";
 
 const props = defineProps<{ sessionId: string; ticketId?: string; orgId?: string }>();
 const { t } = useI18n();
-const { session, sessionContext, component, endpointUrl, loading, error, supportedLock, toggling, togglePause } =
-  useSessionMonitor(props.sessionId, props.ticketId, props.orgId);
+const {
+  session,
+  sessionContext,
+  component,
+  endpointUrl,
+  frameUrl,
+  loading,
+  error,
+  supportedLock,
+  toggling,
+  togglePause
+} = useSessionMonitor(props.sessionId, props.ticketId, props.orgId);
 provide(connectorSessionKey, sessionContext);
 
-const razorFrame = useTemplateRef<HTMLIFrameElement>("razorFrame");
-function connectRazorFrame() {
-  const frame = razorFrame.value;
+const monitorFrame = useTemplateRef<HTMLIFrameElement>("monitorFrame");
+const { start: waitForMonitor, stop: monitorReady } = useTimeoutFn(
+  () => (error.value = t("Monitor.Unavailable")),
+  5000,
+  { immediate: false }
+);
+function connectMonitorFrame() {
+  const frame = monitorFrame.value;
+  // A missing gateway route can also fire iframe load, without loading the viewer.
+  if (component.value === "nec") waitForMonitor();
   frame?.contentWindow?.postMessage({ name: "PING", id: props.sessionId }, new URL(frame.src).origin);
 }
 useEventListener("message", (event: MessageEvent) => {
-  const frame = razorFrame.value;
+  const frame = monitorFrame.value;
   if (!frame || event.source !== frame.contentWindow || event.origin !== new URL(frame.src).origin) return;
-  if (event.data?.name === "CLOSE" && event.data.id === props.sessionId) error.value = t("Monitor.Unavailable");
+  if (event.data?.id !== props.sessionId) return;
+  if (event.data.name === "PONG") monitorReady();
+  if (event.data.name === "CLOSE") {
+    monitorReady();
+    error.value = t("Monitor.Unavailable");
+  }
 });
 
 const details = computed(() => [
@@ -67,12 +89,12 @@ const details = computed(() => [
       </LionProvider>
       <KokoConnectView v-else-if="component === 'koko' && sessionContext" />
       <iframe
-        v-else-if="component === 'razor'"
-        ref="razorFrame"
-        :src="`${endpointUrl}/razor/monitor/${encodeURIComponent(sessionId)}/`"
+        v-else-if="frameUrl"
+        ref="monitorFrame"
+        :src="frameUrl"
         :title="t('RightPanel.MonitorInfo')"
         class="h-full w-full border-0"
-        @load="connectRazorFrame"
+        @load="connectMonitorFrame"
       />
     </div>
   </div>
