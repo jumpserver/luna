@@ -2,13 +2,13 @@
 import type { GuacamoleFile } from "@/lion/hooks/useGuacamoleClient";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
 import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
+import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import type { ConnectorSessionContext } from "~/shared/connectors/types/session";
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 import { useDebounceFn } from "@vueuse/core";
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { useSftpTransferUi } from "#koko/composables/sftp/useSftpTransferUi";
-import Osk from "@/lion/components/Osk.vue";
 import { useGuacamoleClient } from "@/lion/hooks/useGuacamoleClient";
 import { createLionConnectTicket } from "@/lion/hooks/useLionConnectTicket";
 import { useLionEndpoint } from "@/lion/hooks/useLionEndpoint";
@@ -77,6 +77,7 @@ const {
   loading,
   registerMouseAndKeyboardHandler,
   sessionObject,
+  currentUser,
   currentFolder,
   currentFolderFiles,
   hasClipboardPermission,
@@ -133,7 +134,6 @@ const uploadingFiles = ref<Array<UploadItem>>([]);
 const isUploading = ref(false);
 const pane = tabs.value.flatMap((tab) => tab.panes).find((item) => item.id === props.tabId);
 const displayUploadingFiles = useLionUploadHistory(pane);
-const showOsk = ref<boolean>(false);
 const clipboardDraft = ref("");
 const showRemoteClipboard = ref(false);
 let uploadSequence = 0;
@@ -396,11 +396,6 @@ onUnmounted(() => {
   lunaCommunicator.sendLuna(LUNA_MESSAGE_TYPE.CLOSE, "");
 });
 
-const handleScreenKeyboard = (name: "keydown" | "keyup", keysym: number) => {
-  if (name === "keydown") sendKeyEvent(1, keysym);
-  else if (name === "keyup") sendKeyEvent(0, keysym);
-};
-
 const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFile["streamName"] }) => {
   if (!currentGuacFsObject.value || !file?.streamName) return;
   if (action_permission.value && !action_permission.value.enable_download) {
@@ -450,6 +445,7 @@ const controller = {
   actionPermission: action_permission,
   disconnected,
   autoFit,
+  canSendKeys: computed(() => connectStatus.value === 3 && isInputActive() && currentUser.value.writable !== false),
   clipboardDraft,
   clipboardPasteTextLimit,
   currentFolder,
@@ -464,7 +460,6 @@ const controller = {
   remoteClipboardText,
   share: shareAdapter,
   showRemoteClipboard,
-  virtualKeyboardOpen: showOsk,
   downloadFile: handleDownloadFile,
   openFolder: handleFolderOpen,
   removeUploadFile: handleRemoveFile,
@@ -480,10 +475,19 @@ const controller = {
   uploadFile: handleUploadFile
 };
 
+const standaloneId = useId();
+const sessionId = computed(() => props.tabId || standaloneId);
+const standaloneSession = computed<Pick<WorkspacePane, "id" | "assetName" | "protocol" | "status">>(() => ({
+  id: sessionId.value,
+  assetName: sessionObject.value?.asset?.name || "",
+  protocol: String(sessionObject.value?.protocol || ""),
+  status: disconnected.value ? "disconnected" : connectStatus.value === 3 ? "connected" : "connecting"
+}));
+
 watch(
-  () => props.tabId,
-  (tabId, _previous, onCleanup) => {
-    onCleanup(registerLionWorkspaceSession(tabId || createUploadId(), controller));
+  sessionId,
+  (id, _previous, onCleanup) => {
+    onCleanup(registerLionWorkspaceSession(id, controller));
   },
   { immediate: true }
 );
@@ -505,6 +509,6 @@ watch(
       @pointerdown.capture="activateInputPane"
     />
 
-    <Osk v-if="showOsk" :keyboard="keyboardLayout" @keyboard-change="handleScreenKeyboard" />
+    <slot name="footer" :session="standaloneSession" />
   </div>
 </template>

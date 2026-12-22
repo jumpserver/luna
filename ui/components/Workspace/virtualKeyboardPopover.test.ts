@@ -7,12 +7,14 @@ import source from "./virtualKeyboardPopover.vue?raw";
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).forEach((cleanup) => cleanup()));
 
-function setup(protocol = "ssh", keyboardLayout = "en-us-qwerty") {
+function setup(protocol = "ssh", keyboardLayout = "en-us-qwerty", standalone = false) {
   const sendKokoTerminalData = vi.fn(() => true);
   const sendCombinationKeys = vi.fn();
   const sendKeyEvent = vi.fn();
   const otherSessionKeyEvent = vi.fn();
   const isRemoteApp = ref(false);
+  const canSendKeys = ref(true);
+  const session = { canSendKeys, sendCombinationKeys, isRemoteApp, keyboardLayout: ref(keyboardLayout), sendKeyEvent };
   const activePaneId = ref("session");
   const activeTab = ref({
     panes: [
@@ -27,17 +29,14 @@ function setup(protocol = "ssh", keyboardLayout = "en-us-qwerty") {
   const { outputText } = ts.transpileModule(script, { compilerOptions: { module: ts.ModuleKind.CommonJS } });
   const scope = {
     exports: {},
+    defineProps: () => ({ session: standalone ? { id: "direct", protocol, status: "connected" } : undefined }),
     require: () => ({
       getKeyboardCharacter,
       getKeyboardCharacterRows,
       sendKokoTerminalData,
       dispatchKokoBroadcastInput: () => "inactive",
-      getLionWorkspaceSession: (id: string) => ({
-        sendCombinationKeys,
-        isRemoteApp,
-        keyboardLayout: ref(keyboardLayout),
-        sendKeyEvent: id === "session" ? sendKeyEvent : otherSessionKeyEvent
-      }),
+      getLionWorkspaceSession: (id: string) =>
+        id === "other" ? { ...session, sendKeyEvent: otherSessionKeyEvent } : id ? session : null,
       useEventListener: (...args: any[]) => {
         const [event, listener] = typeof args[0] === "string" ? args : args.slice(1);
         for (const name of Array.isArray(event) ? event : [event]) listeners.set(name, listener);
@@ -70,6 +69,7 @@ function setup(protocol = "ssh", keyboardLayout = "en-us-qwerty") {
     sendCombinationKeys,
     sendKeyEvent,
     otherSessionKeyEvent,
+    canSendKeys,
     isRemoteApp,
     activePaneId,
     activeTab,
@@ -471,7 +471,26 @@ it.each(["ssh", "telnet", "kubernetes", "k8s", "local-shell"])("sends every Linu
   expect(keyboard.sendCombinationKeys).not.toHaveBeenCalled();
 });
 
-it.each(["rdp", "vnc"])("sends every Windows shortcut in %s", (protocol) => {
+it("routes the status bar keyboard to a direct Lion connection without a workspace pane", () => {
+  const keyboard = setup("vnc", "en-us-qwerty", true);
+  keyboard.activeTab.value.panes = [];
+  keyboard.open.value = true;
+  const shortcut = keyboard.commonShortcuts.value.find((item: { label: string }) => item.label === "Ctrl+Alt+Del");
+  keyboard.sendShortcut(shortcut);
+  expect(keyboard.sendCombinationKeys).toHaveBeenCalledWith(["65507", "65513", "65535"]);
+  keyboard.toggleModifier("ctrl");
+  keyboard.canSendKeys.value = false;
+  expect(keyboard.open.value).toBe(false);
+  expect(keyboard.sendKeyEvent.mock.calls).toEqual([
+    [1, 65507],
+    [0, 65507]
+  ]);
+  keyboard.sendShortcut(shortcut);
+  expect(keyboard.sendCombinationKeys).toHaveBeenCalledTimes(1);
+  expect(keyboard.sendKokoTerminalData).not.toHaveBeenCalled();
+});
+
+it.each(["rdp", "vnc", "svnc"])("sends every Windows shortcut in %s", (protocol) => {
   const keyboard = setup(protocol);
   for (const [label, keys] of [
     ["Ctrl+Alt+Del", ["65507", "65513", "65535"]],
