@@ -123,7 +123,7 @@ describe("terminal command specs", () => {
     expect(terminalCommandSpec("git", onLoad)).toBeUndefined();
     await vi.waitFor(() => expect(onLoad).toHaveBeenCalledTimes(1));
     const git = terminalCommandSpec("git", onLoad)!;
-    expect(getTerminalCommandSpecSuggestions("git chec", () => git)).toContainEqual({
+    expect(getTerminalCommandSpecSuggestions("git checkou", () => git)).toContainEqual({
       command: "git checkout",
       description: "Switch branches or restore working tree files"
     });
