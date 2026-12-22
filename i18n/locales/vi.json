@@ -3945,7 +3945,10 @@
     "SearchScope": "Đang tìm trong {scope}",
     "SqlEditor": "Trình soạn thảo SQL",
     "GoV1ExportLoadedRowsHint": "Xuất {rows} hàng đã tải đến hiện tại, không chạy lại truy vấn.",
-    "GoV1ExportPageRowsHint": "Xuất {rows} hàng của trang cơ sở dữ liệu này, không chạy lại truy vấn."
+    "GoV1ExportPageRowsHint": "Xuất {rows} hàng của trang cơ sở dữ liệu này, không chạy lại truy vấn.",
+    "ProgramObjectExists": "Đối tượng đã tồn tại.",
+    "ProgramFunctionExists": "Hàm {object} với cùng kiểu đối số đã tồn tại.",
+    "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại."
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",

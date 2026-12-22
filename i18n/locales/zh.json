@@ -4122,7 +4122,10 @@
     "SearchScope": "搜索范围：{scope}",
     "SqlEditor": "SQL 编辑器",
     "GoV1ExportLoadedRowsHint": "导出目前已加载的 {rows} 行，不会重新执行查询。",
-    "GoV1ExportPageRowsHint": "导出本次数据库页的 {rows} 行，不会重新执行查询。"
+    "GoV1ExportPageRowsHint": "导出本次数据库页的 {rows} 行，不会重新执行查询。",
+    "ProgramObjectExists": "该对象已存在。",
+    "ProgramFunctionExists": "函数 {object} 已存在，名称和参数类型均相同。",
+    "ProgramProcedureExists": "存储过程 {object} 已存在，名称和参数类型均相同。"
   },
   "NotFound": {
     "Title": "页面未找到",

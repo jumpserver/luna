@@ -3945,7 +3945,10 @@
     "SearchScope": "검색 범위: {scope}",
     "SqlEditor": "SQL 편집기",
     "GoV1ExportLoadedRowsHint": "지금까지 불러온 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다.",
-    "GoV1ExportPageRowsHint": "이 데이터베이스 페이지의 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다."
+    "GoV1ExportPageRowsHint": "이 데이터베이스 페이지의 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다.",
+    "ProgramObjectExists": "해당 객체가 이미 존재합니다.",
+    "ProgramFunctionExists": "인수 유형이 동일한 함수 {object}이(가) 이미 존재합니다.",
+    "ProgramProcedureExists": "인수 유형이 동일한 프로시저 {object}이(가) 이미 존재합니다."
   },
   "Face": {
     "Title": "얼굴 인식 센터",

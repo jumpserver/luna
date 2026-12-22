@@ -4128,7 +4128,10 @@
     "SearchScope": "Searching in {scope}",
     "SqlEditor": "SQL editor",
     "GoV1ExportLoadedRowsHint": "Exports the {rows} rows loaded so far, without running the query again.",
-    "GoV1ExportPageRowsHint": "Exports the {rows} rows of this database page, without running the query again."
+    "GoV1ExportPageRowsHint": "Exports the {rows} rows of this database page, without running the query again.",
+    "ProgramObjectExists": "The object already exists.",
+    "ProgramFunctionExists": "Function {object} already exists with the same argument types.",
+    "ProgramProcedureExists": "Procedure {object} already exists with the same argument types."
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",
