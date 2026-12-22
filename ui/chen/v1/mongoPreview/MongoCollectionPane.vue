@@ -66,6 +66,7 @@ const observed = ref<string[]>([]);
 const sampledFields = ref<string[]>([]);
 const fields = computed(() => [...new Set([...observed.value, ...sampledFields.value])].sort());
 const metadata = shallowRef<MongoCollectionMetadata>();
+const collectionTotal = ref<number>();
 const metadataError = ref("");
 let metadataRequest: AbortController | undefined;
 const planPanel = ref<InstanceType<typeof MongoExplainPanel>>();
@@ -99,6 +100,7 @@ const canUseField = computed(
 function clearDiscovery() {
   metadataRequest?.abort();
   metadata.value = undefined;
+  collectionTotal.value = undefined;
   metadataError.value = "";
   authorized.value = false;
   observed.value = [];
@@ -387,6 +389,11 @@ async function load(remember = false, submitted = { ...applied.value }, afterWri
     // A new array resets the document tree. Track row replacements without proxying BSON values.
     page.value = { ...result, documents: shallowReactive(result.documents) };
     authorized.value = true;
+    // A filter or a sparse index hint can restrict matches. Skip and limit only affect total.
+    if (!hasFilter.value && !submitted.hint.trim()) {
+      const count = result.matchedTotal ?? (hasWindow.value ? undefined : result.total);
+      if (count != null) collectionTotal.value = count;
+    }
     if (!metadata.value && !metadataRequest) void loadMetadata();
     observed.value = [...new Set([...inferFields(result.documents), ...observed.value])].slice(0, 100);
     status = "succeeded";
@@ -613,7 +620,10 @@ const initialGridView = computed(() => ({
     @paste.capture="pasteGate"
     @drop.capture="pasteGate"
   >
-    <MongoCollectionSections :document-count="metadata?.documentCount" :index-count="metadata?.indexCount">
+    <MongoCollectionSections
+      :document-count="collectionTotal ?? metadata?.documentCount"
+      :index-count="metadata?.indexCount"
+    >
       <template #documents="{ active: selected }">
         <MongoQueryBar
           ref="queryBar"
