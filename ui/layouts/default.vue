@@ -342,12 +342,14 @@ onBeforeUnmount(() => {
       </template>
 
       <template #footer>
-        <div
-          v-if="!standaloneAssetWindow"
-          v-show="loggedIn && (activeWorkspaceMode === 'assets' || activeWorkspaceMode === 'files') && statusBarVisible"
-        >
-          <WorkspaceStatusFooter />
-        </div>
+        <WorkspaceStatusFooter
+          v-if="
+            !standaloneAssetWindow &&
+            loggedIn &&
+            (activeWorkspaceMode === 'assets' || activeWorkspaceMode === 'files') &&
+            statusBarVisible
+          "
+        />
       </template>
     </WorkspaceShell>
 

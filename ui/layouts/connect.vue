@@ -4,7 +4,8 @@ import { shouldShowSessionTabStrip } from "~/composables/useSessionWindowConnect
 
 const route = useRoute();
 const { isMacOS } = usePlatform();
-const { focusMode, nativeFullscreen } = useWorkspaceTabs();
+const { activeTab, focusMode, nativeFullscreen } = useWorkspaceTabs();
+const { statusBarVisible } = useSettingManager();
 useWorkspaceFullscreenShortcuts();
 useWorkspaceSessionShortcuts();
 const isSessionWindow = computed(() => route.path.startsWith("/session/"));
@@ -38,5 +39,6 @@ const macTrafficLightInset = computed(() => isDesktopRuntime() && isMacOS.value 
       <slot />
     </div>
     <KokoSftpTransferCenter />
+    <WorkspaceStatusFooter v-if="isSessionWindow && activeTab && statusBarVisible && !focusMode" standalone />
   </div>
 </template>

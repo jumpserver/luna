@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import { useEventListener, useMediaQuery } from "@vueuse/core";
 import { sendKokoTerminalData } from "#koko";
 import { dispatchKokoBroadcastInput } from "#koko/composables/terminal/useTerminalBroadcast";
@@ -21,6 +22,7 @@ interface ShortcutKey {
   windowsKeys?: string[];
 }
 
+const props = defineProps<{ session?: Pick<WorkspacePane, "id" | "protocol" | "status"> }>();
 const { t } = useI18n();
 const toast = useToast();
 const { activeTab, activePaneId } = useWorkspaceTabs();
@@ -136,7 +138,9 @@ function movePanelWithKeyboard(event: KeyboardEvent) {
   event.stopPropagation();
 }
 
-const activePane = computed(() => activeTab.value?.panes.find((pane) => pane.id === activePaneId.value));
+const activePane = computed(
+  () => props.session ?? activeTab.value?.panes.find((pane) => pane.id === activePaneId.value)
+);
 const terminalProtocols = new Set(["ssh", "telnet", "kubernetes", "k8s", "local-shell"]);
 const windowsProtocols = new Set(["rdp", "vnc", "svnc"]);
 const isWindowsSession = computed(() => windowsProtocols.has(activePane.value?.protocol.toLowerCase() || ""));
@@ -146,8 +150,9 @@ const keyboardLayout = computed(() =>
 const characterRows = computed(() => (keyboardLayout.value ? getKeyboardCharacterRows(keyboardLayout.value) : null));
 const available = computed(() => {
   const pane = activePane.value;
-  const protocol = pane?.protocol.toLowerCase() || "";
-  return Boolean(pane?.status === "connected" && (terminalProtocols.has(protocol) || windowsProtocols.has(protocol)));
+  if (pane?.status !== "connected") return false;
+  if (isWindowsSession.value) return getLionWorkspaceSession(pane.id)?.canSendKeys.value === true;
+  return !props.session && terminalProtocols.has(pane.protocol.toLowerCase());
 });
 
 const terminalShortcuts: ShortcutKey[] = [

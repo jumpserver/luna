@@ -10,6 +10,7 @@ export interface LionWorkspaceSessionController {
   actionPermission: Ref<Record<string, any>>;
   disconnected: ComputedRef<boolean>;
   autoFit: Ref<boolean>;
+  canSendKeys: ComputedRef<boolean>;
   clipboardDraft: Ref<string>;
   clipboardPasteTextLimit: ComputedRef<number | undefined>;
   currentFolder: Ref<any>;
@@ -24,7 +25,6 @@ export interface LionWorkspaceSessionController {
   remoteClipboardText: Ref<string>;
   share: SessionShareAdapter;
   showRemoteClipboard: Ref<boolean>;
-  virtualKeyboardOpen: Ref<boolean>;
   downloadFile: (file: any) => Promise<void>;
   openFolder: (folder: any) => void;
   removeUploadFile: (file: LionUploadFileInfo) => void;
