@@ -4,7 +4,7 @@ import type { DraftLocation } from "./definitionPosition";
 import type { SqlSourceRange } from "./executionRange";
 import { nextTick, onBeforeUnmount, onMounted, shallowRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
-import { chenSqlDialect } from "~/chen/utils/sqlDialect";
+import { catalogNameInsertion, chenSqlDialect } from "~/chen/utils/sqlDialect";
 import { formatChenSql } from "~/chen/utils/sqlFormat";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { formatAnalysisEditorError, isRetryableAnalysisError } from "./analysisError";
@@ -461,8 +461,11 @@ function insertText(text: string) {
   if (!editor || !model || props.readOnly || !props.canPaste) return;
   const range = editor.getSelection();
   if (!range) return;
+  const before = model.getLineContent(range.startLineNumber).charAt(range.startColumn - 2);
+  const after = model.getLineContent(range.endLineNumber).charAt(range.endColumn - 1);
+  const padded = catalogNameInsertion(text, before, after);
   editor.pushUndoStop();
-  editor.executeEdits("chen.insert", [{ range, text, forceMoveMarkers: true }]);
+  editor.executeEdits("chen.insert", [{ range, text: padded, forceMoveMarkers: true }]);
   editor.pushUndoStop();
   editor.focus();
 }
@@ -560,7 +563,7 @@ onMounted(() => {
     tabSize: 2,
     readOnly: props.readOnly,
     accessibilitySupport: "auto",
-    ariaLabel: "SQL editor",
+    ariaLabel: t("Chen.SqlEditor"),
     quickSuggestions: { other: true, comments: false, strings: false },
     acceptSuggestionOnEnter: "smart",
     suggestSelection: "first",

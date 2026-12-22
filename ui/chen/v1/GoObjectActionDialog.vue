@@ -198,6 +198,14 @@ const request = computed<GoProgramRequest>(() => ({
   ...(action === "setState" ? { state: state.value } : {}),
   ...(action === "rename" ? { new_name: name.value } : {})
 }));
+// Read the current state so the choice starts on a real change and a no-op cannot be previewed.
+const currentState = computed(() => {
+  const properties = detail.value?.properties;
+  if (action !== "setState" || !properties) return;
+  if (mysqlFamily)
+    return properties.status === "ENABLED" ? "ENABLE" : properties.status === "DISABLED" ? "DISABLE" : undefined;
+  return typeof properties.state === "string" ? properties.state : undefined;
+});
 const states = computed(() =>
   mysqlFamily
     ? ["ENABLE", "DISABLE"]
@@ -254,6 +262,7 @@ const valid = computed(
     !baselineChanged.value &&
     (props.sourceCreate || !!currentRef.value.name) &&
     (action !== "rename" || (!!name.value && name.value !== target.name)) &&
+    (action !== "setState" || state.value !== currentState.value) &&
     (action !== "invoke" || !!detail.value) &&
     (action !== "edit" || (original.value?.status === "complete" && !!original.value.version)) &&
     (props.commentOnly
@@ -291,13 +300,14 @@ watch(
       await prepare();
       return;
     }
-    if (!consoleId || !(["edit", "invoke"].includes(action) || (action === "setState" && mysqlFamily))) return;
+    if (!consoleId || !["edit", "invoke", "setState"].includes(action)) return;
     loading.value = true;
     try {
       if (
         props.commentOnly ||
         action === "invoke" ||
         (mysqlFamily && target.kind === "event") ||
+        (action === "setState" && !mysqlFamily && target.kind === "trigger") ||
         (action === "edit" && mysqlFamily && target.kind === "trigger")
       ) {
         const result = await props.api.consoleObjectDetail(consoleId, identity, cancel.signal);
@@ -331,7 +341,14 @@ watch(
         detail.value = result;
         if (props.commentOnly && props.restored?.comment === undefined && !dirty.value)
           comment.value = originalComment.value;
-        if (action === "setState") state.value = result.properties.status === "ENABLED" ? "DISABLE" : "ENABLE";
+        if (action === "setState")
+          state.value = mysqlFamily
+            ? result.properties.status === "ENABLED"
+              ? "DISABLE"
+              : "ENABLE"
+            : result.properties.state === "O"
+              ? "D"
+              : "O";
         if (action === "invoke")
           args.value = inputs.value.map((p) => ({
             mode: p.has_default ? "default" : "value",

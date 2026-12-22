@@ -129,7 +129,9 @@ const assetTooltip = computed(() => {
   return [details, parentNodeNames.value].filter(Boolean).join("\n\n");
 });
 
-const activate = () => {
+const activate = (event?: MouseEvent) => {
+  // A double-click delivers two clicks; acting on both opened two sessions for one asset.
+  if (event && event.detail > 1) return;
   if (isParent.value && !props.searchMode) {
     emit("toggle", props.node, props.treeKind);
   } else {
@@ -247,7 +249,7 @@ watch(
           :aria-current="isAutomationFocused ? 'true' : undefined"
           :aria-expanded="isParent && !searchMode ? isOpen : undefined"
           :data-workspace-tour="workspaceTourTarget"
-          @click="!batchLeaf && activate()"
+          @click="!batchLeaf && activate($event)"
         >
           <UIcon v-if="node.loading" name="i-lucide-loader-circle" class="app-tree-icon sidebar-icon animate-spin" />
           <AppTreeFolderIcon
@@ -266,7 +268,7 @@ watch(
             </span>
             <span
               v-if="isParent && node.assetCount != null"
-              class="ml-1 shrink-0"
+              class="ml-1 shrink-0 font-normal text-muted tabular-nums"
               :title="treeKind === 'authorization' ? '' : assetCountTitle"
             >
               ({{ node.assetCount }})
@@ -274,7 +276,7 @@ watch(
           </span>
           <span
             v-if="parentNodeNames"
-            class="ml-2 max-w-[45%] truncate text-(length:--app-ui-font-sm) text-(--app-muted)"
+            class="ml-2 max-w-[45%] truncate text-xs text-(--app-muted)"
           >
             {{ parentNodeNames }}
           </span>

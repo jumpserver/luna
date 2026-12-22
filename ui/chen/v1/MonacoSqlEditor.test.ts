@@ -2,11 +2,26 @@ import ts from "typescript";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
+import { catalogNameInsertion } from "~/chen/utils/sqlDialect";
 import * as analysisError from "./analysisError";
 import { ChenGoError } from "./api";
 import * as completion from "./completion";
 import * as executionRange from "./executionRange";
 import source from "./MonacoSqlEditor.client.vue?raw";
+
+describe("catalog name insertion", () => {
+  it.each([
+    ["FROM", "WHERE", " `db`.`t` "],
+    ["", "SELECT", "`db`.`t` "],
+    ["SELECT ", ";", "`db`.`t`"],
+    ["(", ")", "`db`.`t`"],
+    ["schema.", ".id", "`db`.`t`"],
+    ["=", ",", "`db`.`t`"],
+    ["表", "列", " `db`.`t` "]
+  ])("preserves token boundaries between '%s' and '%s'", (left, right, expected) => {
+    expect(catalogNameInsertion("`db`.`t`", left.slice(-1), right.charAt(0))).toBe(expected);
+  });
+});
 
 const translations: Record<string, string> = {
   "Chen.GoV1SelectExecutionRange": "Cannot determine the current statement. Select SQL explicitly or use Run all.",

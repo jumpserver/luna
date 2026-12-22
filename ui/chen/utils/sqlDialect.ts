@@ -1,5 +1,12 @@
 import type { SqlLanguage } from "sql-formatter";
 
+// Only separate adjacent identifier tokens. Keep qualification dots, operators and punctuation intact.
+export function catalogNameInsertion(name: string, before: string, after: string) {
+  const left = /[\p{L}\p{N}_$`"\])]/u.test(before) ? " " : "";
+  const right = /[\p{L}\p{N}_$`"\[]/u.test(after) ? " " : "";
+  return left + name + right;
+}
+
 interface SqlDialectProfile {
   label: string;
   databaseNamespace: boolean;

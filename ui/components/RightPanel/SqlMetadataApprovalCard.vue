@@ -32,19 +32,19 @@ function metadataCategoryLabel(category: string) {
         <div class="text-xs font-semibold text-highlighted">
           {{ t("RightPanel.SQLAIMetadataApprovalTitle") }}
         </div>
-        <p class="mt-0.5 text-[10px] leading-4 text-muted">
+        <p class="mt-0.5 text-3xs leading-4 text-muted">
           {{ t(terminal ? "RightPanel.AIMetadataApprovalDescription" : "RightPanel.SQLAIMetadataApprovalDescription") }}
         </p>
       </div>
     </header>
 
-    <div class="space-y-2 p-2.5 text-[11px]">
+    <div class="space-y-2 p-2.5 text-2xs">
       <div v-if="approval.expandedScope" class="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-warning">
         <UIcon name="i-lucide-triangle-alert" class="mt-0.5 size-3.5 shrink-0" />
         <span>{{ t("RightPanel.SQLAIMetadataExpandedScope") }}</span>
       </div>
 
-      <p class="rounded-lg bg-elevated/60 p-2 text-[10px] leading-4 text-muted">
+      <p class="rounded-lg bg-elevated/60 p-2 text-3xs leading-4 text-muted">
         {{ t(terminal ? "RightPanel.AIMetadataInitialContextNotice" : "RightPanel.SQLAIMetadataInitialContextNotice") }}
       </p>
 
@@ -86,7 +86,7 @@ function metadataCategoryLabel(category: string) {
         <div class="rounded-md bg-elevated px-2 py-1.5 text-highlighted">
           {{ t("RightPanel.SQLAIMetadataDiscoveryValue") }}
         </div>
-        <p class="text-[10px] text-warning">
+        <p class="text-3xs text-warning">
           {{
             t("RightPanel.SQLAIMetadataDiscoveryLimit", {
               count: approval.maxMatches,
@@ -99,7 +99,7 @@ function metadataCategoryLabel(category: string) {
       <div v-else-if="approval.query" class="space-y-1">
         <div class="text-muted">{{ t("RightPanel.SQLAIMetadataSearch") }}</div>
         <code class="block break-all rounded-md bg-elevated px-2 py-1.5">{{ approval.query }}</code>
-        <p class="text-[10px] text-warning">
+        <p class="text-3xs text-warning">
           {{ t("RightPanel.SQLAIMetadataSearchLimit", { count: approval.maxMatches }) }}
         </p>
       </div>
@@ -119,12 +119,12 @@ function metadataCategoryLabel(category: string) {
         </div>
       </div>
 
-      <p class="rounded-lg bg-elevated/60 p-2 text-[10px] leading-4 text-muted">
+      <p class="rounded-lg bg-elevated/60 p-2 text-3xs leading-4 text-muted">
         {{ t("RightPanel.SQLAIMetadataNoRows") }}
       </p>
     </div>
 
-    <p v-if="expired" class="px-2.5 pb-2 text-[11px] text-warning">{{ t("RightPanel.AIApprovalExpired") }}</p>
+    <p v-if="expired" class="px-2.5 pb-2 text-2xs text-warning">{{ t("RightPanel.AIApprovalExpired") }}</p>
     <div class="flex flex-wrap justify-end gap-1.5 border-t border-warning/30 p-2">
       <UButton
         size="xs"

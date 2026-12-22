@@ -55,6 +55,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
     useEventBus: () => bus,
     useAssetTree: () => ({}),
     useRecentConnections: () => ({ recentConnections: ref([]) }),
+    useAssetIcon: () => () => ({ src: "", fallback: "" }),
     useSavedSessionGroups: () => ({ savedGroups: ref([]) }),
     useWorkspaceTabs: () => ({ openLocalShell }),
     useI18n: () => ({ t: (key: string) => key }),

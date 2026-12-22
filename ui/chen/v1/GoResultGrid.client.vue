@@ -81,6 +81,8 @@ const props = defineProps<{
   changedCells?: string[];
   defaultCells?: string[];
   deletedRows?: number[];
+  /** Double-clicking a cell that cannot be edited inline opens its value viewer. */
+  viewOnOpen?: boolean;
 }>();
 const emit = defineEmits<{
   edit: [row: number, column: number];
@@ -758,8 +760,11 @@ function openCell(event: CellDoubleClickedEvent) {
   const col = props.rows.columns.findIndex((_, i) => resultColumnId(i) === event.column.getColId());
   const target = event.event?.target;
   const cell = target instanceof Element ? target.closest<HTMLElement>('[role="gridcell"]') : undefined;
-  if (event.data && col >= 0)
-    emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
+  if (!event.data || col < 0) return;
+  const colId = event.column.getColId();
+  if (props.viewOnOpen && event.rowIndex != null && !(props.active !== false && editableTarget(event.data, colId)))
+    openValue({ rowIndex: event.rowIndex, colId }, event.data);
+  emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
 }
 function mouseOver(event: CellMouseOverEvent) {
   if (!selection.value.dragging || event.node.rowIndex == null) return;
@@ -1397,7 +1402,8 @@ onBeforeUnmount(() => {
         class="pointer-events-none absolute inset-x-0 top-[30px] bottom-0 flex flex-col items-center justify-center gap-2 px-4 text-xs text-muted"
         role="status"
       >
-        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Chen.GoV1EmptyRows") }}</span>
+        <UIcon :name="filter ? 'i-lucide-search-x' : 'i-lucide-table-2'" class="size-5" aria-hidden="true" />
+        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Common.NoData") }}</span>
         <UButton
           v-if="filter"
           class="pointer-events-auto"
@@ -1421,7 +1427,7 @@ onBeforeUnmount(() => {
     </UDropdownMenu>
     <div
       v-if="positionLabel || selectionLabel"
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-[11px] text-muted"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-2xs text-muted"
     >
       <span class="truncate" :title="[positionLabel, selectionLabel].filter(Boolean).join(' · ')">
         <template v-if="positionLabel">{{ positionLabel }} ·</template>

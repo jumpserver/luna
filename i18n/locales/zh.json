@@ -4117,7 +4117,12 @@
     "MongoSelectCollection": "选择集合以浏览文档",
     "SqlSnippetLegacy": "旧收藏 · 跨组织",
     "SqlSnippetLegacyHint": "旧收藏的 SQL 内容只读。可插入编辑器后另存到当前组织。",
-    "FavoriteOrganizationRequired": "请选择具体组织后再使用收藏。"
+    "FavoriteOrganizationRequired": "请选择具体组织后再使用收藏。",
+    "ObjectNavigator": "对象导航",
+    "SearchScope": "搜索范围：{scope}",
+    "SqlEditor": "SQL 编辑器",
+    "GoV1ExportLoadedRowsHint": "导出目前已加载的 {rows} 行，不会重新执行查询。",
+    "GoV1ExportPageRowsHint": "导出本次数据库页的 {rows} 行，不会重新执行查询。"
   },
   "NotFound": {
     "Title": "页面未找到",

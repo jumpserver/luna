@@ -691,7 +691,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
         <div v-for="group in snippetGroups" v-else :key="group.key">
           <button
             type="button"
-            class="sidebar-row flex min-h-7 w-full items-center gap-1 pr-2 text-left text-(length:--app-ui-font-sm)"
+            class="sidebar-row flex min-h-7 w-full items-center gap-1 pr-2 text-left text-xs"
             :class="normalizedSnippetSearch ? 'cursor-default' : ''"
             :aria-expanded="isSnippetGroupOpen(group.key)"
             :style="{ paddingLeft: '10px' }"
@@ -704,7 +704,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             />
             <UIcon :name="group.icon" class="sidebar-icon" />
             <span class="min-w-0 flex-1 truncate font-medium">{{ group.label }}</span>
-            <span class="shrink-0 font-ui-mono text-(length:--app-ui-font-2xs) text-[var(--app-muted)]">
+            <span class="shrink-0 font-ui-mono text-3xs text-[var(--app-muted)]">
               {{ group.items.length }}
             </span>
           </button>
@@ -724,8 +724,8 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             >
               <UIcon :name="getSnippetIcon(snippet)" class="sidebar-icon shrink-0" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-(length:--app-ui-font-xs) font-medium">{{ snippet.name }}</span>
-                <span class="block truncate font-ui-mono text-(length:--app-ui-font-2xs) text-gray-400">
+                <span class="block truncate text-2xs font-medium">{{ snippet.name }}</span>
+                <span class="block truncate font-ui-mono text-3xs text-muted">
                   {{ snippet.args }}
                 </span>
               </span>
@@ -753,7 +753,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
                   content: 'min-w-24',
                   group: 'p-0.5',
                   item: 'px-2 py-1',
-                  itemLabel: 'text-(length:--app-ui-font-sm)'
+                  itemLabel: 'text-xs'
                 }"
               >
                 <UButton

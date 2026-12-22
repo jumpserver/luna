@@ -906,7 +906,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               color="neutral"
               variant="ghost"
               size="xs"
-              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-(length:--app-ui-font-xs)"
+              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-2xs"
               :aria-expanded="!entry.group.collapsed"
               :aria-label="`${t(entry.group.collapsed ? 'TabMenu.ExpandGroup' : 'TabMenu.CollapseGroup')}: ${groupDisplayTitle(entry.group)}`"
               :title="groupDisplayTitle(entry.group)"
@@ -959,7 +959,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               />
               <template v-if="entry.tab.panes?.some((pane) => hasUnreadTerminalAlarm(pane.id))">
                 <span
-                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-red-500"
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-error"
                   aria-hidden="true"
                 />
                 <span class="sr-only">{{ t("TerminalAlarm.Unread") }}</span>
@@ -968,17 +968,17 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"
                 :class="
                   entry.tab.status === 'connected'
-                    ? 'bg-blue-500'
+                    ? 'bg-success'
                     : entry.tab.status === 'ready'
-                      ? 'bg-blue-400'
+                      ? 'bg-info'
                       : entry.tab.status === 'failed'
-                        ? 'bg-red-500'
-                        : 'bg-gray-400 dark:bg-gray-500'
+                        ? 'bg-error'
+                        : 'bg-(--app-text-muted)'
                 "
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate font-ui-mono text-(length:--app-ui-font-xs) tracking-[0.01em]"
+              class="min-w-0 flex-1 truncate font-ui-mono text-2xs tracking-[0.01em]"
               :class="activeTabId === entry.tab.id ? 'font-medium' : ''"
             >
               {{ tabDisplayTitle(entry.tab) }}

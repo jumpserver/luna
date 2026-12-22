@@ -129,6 +129,7 @@ import {
   postgresTriggerTemplate,
   programDirty,
   programEditorLocked,
+  queryDirty,
   reconcileExport,
   recoverableObjectDraft,
   resultLoadingLocked,
@@ -204,9 +205,14 @@ function objectTitle(tab: ChenWorkspaceTab) {
     return `${scope} · ${tab.sessionId}`;
   }
   if (tab.kind !== "object" || tab.title !== tab.object.name) return tab.title;
-  return workspacePreferences.value.tabTitleFormat === "table-schema" && tab.object.schema
-    ? `${tab.object.name}.${tab.object.schema}`
-    : tab.title;
+  const { name, schema, database } = tab.object;
+  if (workspacePreferences.value.tabTitleFormat === "table-schema" && schema) return `${name}.${schema}`;
+  // public.users and auth.users must not render as two identical "users" tabs.
+  const peers = tabs.value.filter(
+    (item): item is ObjectWorkspaceTab => item !== tab && item.kind === "object" && item.object.name === name
+  );
+  if (peers.some((item) => item.object.schema !== schema)) return `${schema || database}.${name}`;
+  return peers.some((item) => item.object.database !== database) ? `${database}.${name}` : tab.title;
 }
 function queryTarget(query: QueryWorkspaceTab, owner?: ProgramWorkspaceTab) {
   const { database, schema } = query.context;
@@ -262,6 +268,7 @@ const error = ref("");
 const busy = ref(true);
 const authenticationUnknown = ref(false);
 const sessionCapacityReached = ref(false);
+const canRetryAuthentication = computed(() => authenticationUnknown.value || sessionCapacityReached.value);
 const eventConnected = ref(false);
 const drawer = ref(false);
 const workspaceBody = useTemplateRef<HTMLElement>("workspaceBody");
@@ -273,6 +280,8 @@ const {
   max: sidebarMax,
   resize: sidebarResize
 } = useChenSidebarWidth(workspaceWidth);
+// The drawer is a narrow-layout overlay; widening must not leave it armed to pop open on the next resize.
+watch(desktopTree, (desktop) => desktop && (drawer.value = false));
 let eventController = new AbortController();
 interface QueryPaneHandle {
   focus: () => void;
@@ -305,22 +314,30 @@ function nextQueryTitle(prefix = t("Chen.Query")) {
   return `${prefix} ${number}`;
 }
 const tabDefinitions = computed(() =>
-  tabs.value.map((tab) => ({
-    id: tab.id,
-    label: objectTitle(tab),
-    dirty: tab.kind === "program" && programDirty(tab),
-    icon:
-      tab.kind === "overview"
-        ? "i-lucide-list-tree"
-        : tab.kind === "program"
-          ? "i-lucide-braces"
-          : tab.kind === "object"
-            ? "i-lucide-table-properties"
-            : tab.kind === "console"
-              ? "i-lucide-square-terminal"
-              : "i-lucide-terminal-square",
-    title: objectTitle(tab)
-  }))
+  tabs.value.map((tab) => {
+    const query = workspaceQuery(tab);
+    const busy = !!query && executionActive(query.execution);
+    const lost = query?.console?.state === "lost";
+    const label = objectTitle(tab);
+    return {
+      id: tab.id,
+      label,
+      dirty: tab.kind === "program" ? programDirty(tab) : !!query && queryDirty(query),
+      busy,
+      icon: lost
+        ? "i-lucide-unplug"
+        : tab.kind === "overview"
+          ? "i-lucide-list-tree"
+          : tab.kind === "program"
+            ? "i-lucide-braces"
+            : tab.kind === "object"
+              ? "i-lucide-table-properties"
+              : tab.kind === "console"
+                ? "i-lucide-square-terminal"
+                : "i-lucide-terminal-square",
+      title: [label, busy ? t("Chen.Running") : lost ? t("Chen.GoV1ConnectionLost") : ""].filter(Boolean).join(" · ")
+    };
+  })
 );
 const createTabItems = computed(() => [
   {
@@ -503,7 +520,7 @@ function requestSqlAi(operation: ChenSqlAiOperation) {
 }
 function markDisconnected(reason: string) {
   appendLog("session", session.value?.asset || "Chen", "warning", reason);
-  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason);
+  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason, { inline: canRetryAuthentication.value });
 }
 function setQueryPane(id: string, value: unknown) {
   if (value) queryPanes.set(id, value as QueryPaneHandle);
@@ -536,8 +553,9 @@ async function tabKeydown(event: KeyboardEvent) {
 }
 const renameTarget = ref<ChenWorkspaceTab | null>(null);
 const renameTitle = ref("");
+const renamable = (tab: ChenWorkspaceTab) => tab.kind === "query" || tab.kind === "console";
 function renameTab(tab: ChenWorkspaceTab) {
-  if (tab.kind !== "query") return;
+  if (!renamable(tab)) return;
   renameTitle.value = tab.title;
   renameTarget.value = tab;
 }
@@ -551,9 +569,13 @@ function tabMenu(tab: ChenWorkspaceTab) {
   const index = tabs.value.indexOf(tab);
   const others = tabs.value.filter((item) => item.id !== tab.id);
   const right = tabs.value.slice(index + 1);
-  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some((item) => workspaceQuery(item)?.busy);
+  const blocked = (item: ChenWorkspaceTab) => {
+    const query = workspaceQuery(item);
+    return !!query && closeBlocked(query);
+  };
+  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some(blocked);
   return [
-    ...(tab.kind === "query"
+    ...(renamable(tab)
       ? [{ label: t("Chen.GoV1RenameTab"), icon: "i-lucide-pencil", onSelect: () => renameTab(tab) }]
       : []),
     ...(isQueryWorkspaceTab(tab)
@@ -569,7 +591,7 @@ function tabMenu(tab: ChenWorkspaceTab) {
     {
       label: t("Chen.GoV1CloseTab"),
       icon: "i-lucide-x",
-      disabled: !!workspaceQuery(tab)?.busy,
+      disabled: blocked(tab),
       onSelect: () => closeTab(tab)
     },
     {
@@ -3158,6 +3180,8 @@ const closeWarningText = {
   transactionUnknown: "Chen.GoV1CloseDescription"
 } as const;
 const closeDialog = ref<{ title: string; messages: string[]; confirm: string } | null>(null);
+// Discard / rollback loses work; disconnect, reconnect and unpin keep the page content.
+const closeDestructive = computed(() => /Discard|Rollback/.test(closeDialog.value?.confirm ?? ""));
 let closeFocus: HTMLElement | null = null;
 function restoreCloseFocus(event: Event) {
   if (closeFocus?.isConnected) {
@@ -3261,7 +3285,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
     if (identity) messages.push(identity);
   }
-  if (options.target === "reconnect" && !mongo) messages.unshift(t(preserving
+  // Only replacing the whole workspace can clear it; a per-query reconnect keeps everything on the page.
+  if (options.target === "reconnect" && options.includeSchema && !mongo) messages.unshift(t(preserving
     ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
   if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
     warnings.sql = false;
@@ -3576,9 +3601,15 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
     if (id && !retained.has(id)) void api.releaseResult(id).catch(() => {});
   }
 }
+// A tab still waiting for its console may close: connectQuery releases a console that arrives for a closed owner.
+function closeBlocked(query: QueryWorkspaceTab) {
+  const connecting = query.busy && !query.console && !executionActive(query.execution);
+  return (connecting ? !!query.exportBusy : query.busy || !!query.exportBusy) ||
+    query.pinnedResults.some((item) => item.busy || item.exportBusy);
+}
 async function closeTabs(list: ChenWorkspaceTab[]) {
   const queries = workspaceQueries(list);
-  if (queries.some((query) => query.busy) || !(await confirmClose(queries, { target: "tabs" }))) return;
+  if (queries.some(closeBlocked) || !(await confirmClose(queries, { target: "tabs" }))) return;
   // Another tab can change while a preceding console is being released.
   const targets = list.map(tab => ({ tab, unchanged: tabDraftGuard(tab) }));
   for (const { tab, unchanged } of targets) {
@@ -3599,7 +3630,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
   if (query) {
     if (
-      [query, ...query.pinnedResults].some((item) => item.busy || item.exportBusy) ||
+      closeBlocked(query) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
           target:
@@ -3650,7 +3681,11 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const index = tabs.value.indexOf(tab);
   if (index < 0) return;
   tabs.value.splice(index, 1);
-  if (activeId.value === tab.id) activeId.value = tabs.value[Math.max(0, index - 1)]?.id || "";
+  if (activeId.value !== tab.id) return;
+  // Activate through selectTab so a neighbouring data or program tab loads exactly as if clicked.
+  const next = tabs.value[Math.max(0, index - 1)];
+  if (next) selectTab(next);
+  else activeId.value = "";
 }
 // Allocate a fresh local owner as well as a fresh pinned console. Old async handlers retain only the retired owner.
 function retireQueryOwner(query: QueryWorkspaceTab, sessionId: string): QueryWorkspaceTab {
@@ -3904,7 +3939,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
     @copy.capture="preventCopy"
     @cut.capture="preventCopy"
   >
-    <div v-if="error" role="alert" class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error">
+    <div
+      v-if="error && session"
+      role="alert"
+      class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
+    >
       {{ error }}
     </div>
     <div
@@ -3926,18 +3965,42 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         )
       }}
     </div>
-    <div v-if="!session" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
-      <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
-      {{ busy ? t("Chen.GoV1Connecting") : t("Chen.GoV1ConnectionFailed") }}
-      <UButton
-        v-if="(authenticationUnknown || sessionCapacityReached) && !busy"
-        :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
-        :title="authenticationUnknown ? t('Chen.GoV1RecoverAuthenticationHint') : undefined"
-        color="warning"
-        variant="soft"
-        size="xs"
-        @click="startSession"
-      />
+    <div
+      v-if="!session"
+      v-show="!tab?.connectionProgress"
+      class="grid min-h-0 flex-1 place-items-center overflow-auto p-6"
+    >
+      <span v-if="busy" role="status" class="inline-flex items-center gap-2 text-sm text-muted">
+        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+        {{ t("Chen.GoV1Connecting") }}
+      </span>
+      <div
+        v-else
+        class="w-full min-w-0 max-w-lg space-y-3 rounded-xl border border-default bg-default p-5 shadow-[var(--theme-shadow-soft)]"
+      >
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-highlighted">
+          <UIcon name="i-lucide-circle-alert" class="size-5 shrink-0 text-error" />
+          {{ t("Chen.GoV1ConnectionFailed") }}
+        </h2>
+        <p
+          v-if="error"
+          role="alert"
+          class="max-h-40 overflow-y-auto rounded-lg bg-elevated px-3.5 py-3 font-ui-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere"
+        >
+          {{ error }}
+        </p>
+        <div v-if="canRetryAuthentication" class="flex flex-wrap items-center justify-end gap-3">
+          <span v-if="authenticationUnknown" class="min-w-40 flex-1 text-xs text-muted">
+            {{ t("Chen.GoV1RecoverAuthenticationHint") }}
+          </span>
+          <UButton
+            :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
+            color="primary"
+            icon="i-lucide-rotate-cw"
+            @click="startSession"
+          />
+        </div>
+      </div>
     </div>
     <MongoSessionWorkspace
       v-else-if="session.data_model === 'document'"
@@ -3968,6 +4031,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               : 'hidden'
         "
         :style="{ width: `${desktopTree ? sidebarWidth : 360}px` }"
+        @keydown.esc="!desktopTree && (drawer = false)"
       >
         <GoCatalogTree
           :api="api"
@@ -4059,8 +4123,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               <UButton
                 v-if="!desktopTree"
                 :icon="drawer ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'"
-                :aria-label="t('Chen.GoV1Objects')"
-                :title="t('Chen.GoV1Objects')"
+                :aria-label="t('Chen.ObjectNavigator')"
+                :title="t('Chen.ObjectNavigator')"
                 :aria-expanded="drawer"
                 :aria-controls="sidebarId"
                 size="xs"
@@ -4445,7 +4509,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton :label="t('Chen.GoV1KeepEditing')" color="neutral" variant="soft" @click="renameTarget = null" />
+          <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="renameTarget = null" />
           <UButton :label="t('Chen.GoV1RenameTab')" :disabled="!renameTitle.trim()" @click="finishRename" />
         </div>
       </template>
@@ -4520,8 +4584,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="finishClose(false)" />
           <UButton
             :label="closeDialog ? t(closeDialog.confirm) : ''"
-            color="error"
-            icon="i-lucide-trash-2"
+            :color="closeDestructive ? 'error' : 'primary'"
+            :icon="closeDestructive ? 'i-lucide-trash-2' : undefined"
             @click="finishClose(true)"
           />
         </div>

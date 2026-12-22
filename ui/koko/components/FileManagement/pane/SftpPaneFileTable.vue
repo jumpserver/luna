@@ -189,7 +189,7 @@ onUnmounted(() => {
               />
             </th>
             <th
-              class="h-8.5 min-w-0 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-left text-[11px] font-semibold text-muted"
+              class="h-8.5 min-w-0 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-left text-2xs font-semibold text-muted"
               :aria-sort="columnSort('name')"
             >
               <UButton
@@ -197,7 +197,7 @@ onUnmounted(() => {
                 color="neutral"
                 variant="link"
                 :trailing-icon="sortBy === 'name' ? sortIcon : undefined"
-                class="gap-1 p-0 text-[11px] font-semibold text-muted"
+                class="gap-1 p-0 text-2xs font-semibold text-muted"
                 @click="requestSort('name')"
               >
                 {{ t("koko.fileManagement.name") }}
@@ -205,7 +205,7 @@ onUnmounted(() => {
             </th>
             <th
               v-if="!compact"
-              class="hidden h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-right text-[11px] font-semibold text-muted md:table-cell"
+              class="hidden h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-right text-2xs font-semibold text-muted md:table-cell"
               :aria-sort="columnSort('mod_time')"
             >
               <UButton
@@ -213,14 +213,14 @@ onUnmounted(() => {
                 color="neutral"
                 variant="link"
                 :trailing-icon="sortBy === 'mod_time' ? sortIcon : undefined"
-                class="gap-1 p-0 text-[11px] font-semibold text-muted"
+                class="gap-1 p-0 text-2xs font-semibold text-muted"
                 @click="requestSort('mod_time')"
               >
                 {{ t("koko.fileManagement.modifiedTime") }}
               </UButton>
             </th>
             <th
-              class="h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) py-1.5 text-right text-[11px] font-semibold text-muted"
+              class="h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) py-1.5 text-right text-2xs font-semibold text-muted"
               :class="sizeColClass"
               :aria-sort="columnSort('size')"
             >
@@ -229,7 +229,7 @@ onUnmounted(() => {
                 color="neutral"
                 variant="link"
                 :trailing-icon="sortBy === 'size' ? sortIcon : undefined"
-                class="gap-1 p-0 text-[11px] font-semibold text-muted"
+                class="gap-1 p-0 text-2xs font-semibold text-muted"
                 @click="requestSort('size')"
               >
                 {{ t("koko.fileManagement.size") }}
@@ -237,7 +237,7 @@ onUnmounted(() => {
             </th>
             <th
               v-if="!compact"
-              class="h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-left text-[11px] font-semibold text-muted"
+              class="h-8.5 border-b border-(--app-border) bg-(--app-panel-bg) px-3.5 py-1.5 text-left text-2xs font-semibold text-muted"
               :aria-sort="columnSort('type')"
             >
               <UButton
@@ -245,7 +245,7 @@ onUnmounted(() => {
                 color="neutral"
                 variant="link"
                 :trailing-icon="sortBy === 'type' ? sortIcon : undefined"
-                class="gap-1 p-0 text-[11px] font-semibold text-muted"
+                class="gap-1 p-0 text-2xs font-semibold text-muted"
                 @click="requestSort('type')"
               >
                 {{ t("koko.fileManagement.type") }}
@@ -302,7 +302,7 @@ onUnmounted(() => {
                 @update:model-value="emit('toggle', entry, $event === true)"
               />
             </td>
-            <td class="h-8.5 min-w-0 border-b border-(--app-border)/60 px-3.5 py-1 text-[12px] text-(--app-fg)">
+            <td class="h-8.5 min-w-0 border-b border-(--app-border)/60 px-3.5 py-1 text-xs text-(--app-fg)">
               <button
                 type="button"
                 class="flex min-w-0 w-full cursor-pointer items-center gap-2 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--app-focus-ring)"

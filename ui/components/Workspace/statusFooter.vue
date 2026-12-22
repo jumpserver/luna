@@ -40,7 +40,7 @@ const activeText = computed(() => {
   return activeTab.value.assetName;
 });
 const compactBadgeUi = {
-  base: "h-5 rounded px-1.5 font-ui-mono text-[10px] leading-none"
+  base: "h-5 rounded px-1.5 text-3xs leading-none tabular-nums"
 };
 const { open: transferOpen, hasActiveTasks, transferTone, taskCount, attentionSequence, toggle } = useSftpTransferUi();
 const transferAttracting = ref(false);
@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
 
 <template>
   <footer
-    class="workspace-status-footer flex h-7 min-w-0 items-center justify-between px-3 text-[11px] backdrop-saturate-150"
+    class="workspace-status-footer flex h-7 min-w-0 items-center justify-between px-3 text-2xs backdrop-saturate-150"
     :style="{
       backgroundColor: 'var(--app-footer-bg)',
       color: 'var(--app-muted)',
@@ -88,11 +88,11 @@ onBeforeUnmount(() => {
             ? 'cursor-pointer hover:bg-(--app-hover-soft) focus-visible:outline-2 focus-visible:outline-(--app-focus-ring)'
             : undefined
         "
-        :ui="{ base: 'max-w-full h-5 px-1.5 text-[11px]' }"
+        :ui="{ base: 'max-w-full h-5 px-1.5 text-2xs' }"
         @click="loggedIn && openSettings('/setting/user')"
       >
         <template #leading>
-          <span class="size-1.5 rounded-full" :class="loggedIn ? 'bg-emerald-500' : 'bg-(--app-muted)'" />
+          <span class="size-1.5 rounded-full" :class="loggedIn ? 'bg-success' : 'bg-(--app-muted)'" />
         </template>
         <span class="truncate" :title="isDesktopRuntime() ? siteAddress : undefined">{{ loginStatusText }}</span>
       </UBadge>
@@ -100,7 +100,7 @@ onBeforeUnmount(() => {
 
     <div class="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
       <span class="hidden min-w-0 items-center gap-1.5 truncate md:flex">
-        <span class="truncate font-ui-mono">{{ activeText }}</span>
+        <span class="truncate">{{ activeText }}</span>
         <UBadge v-if="activeProtocol" color="neutral" variant="soft" size="xs" :ui="compactBadgeUi">
           {{ activeProtocol }}
         </UBadge>
@@ -148,7 +148,7 @@ onBeforeUnmount(() => {
         data-sftp-transfer-trigger
         data-sftp-tour="transfer-center"
         size="xs"
-        class="sftp-transfer-trigger-anchor cursor-pointer font-ui-mono"
+        class="sftp-transfer-trigger-anchor cursor-pointer"
         :class="{
           'is-idle': transferTone === 'idle',
           'is-busy': transferTone === 'moving',

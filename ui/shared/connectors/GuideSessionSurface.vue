@@ -346,7 +346,7 @@ onMounted(async () => {
                           :content="{ side: 'top' }"
                           :disabled="copiedKey === `row:${row.name}`"
                         >
-                          <span class="min-w-0 flex-1 break-all font-ui-mono text-[13px] leading-5">
+                          <span class="min-w-0 flex-1 break-all font-ui-mono text-sm leading-5">
                             {{ row.name === "password" && !passwordVisible ? "••••••••" : row.value }}
                           </span>
                         </UTooltip>

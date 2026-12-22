@@ -45,7 +45,7 @@ const sizeClasses = computed(() => {
     :size="size"
     v-bind="imageProps"
     :ui="{ root: 'rounded-md', image: `${sizeClasses} p-1` }"
-    class="shrink-0 bg-neutral-200 dark:bg-neutral-600"
+    class="shrink-0 bg-accented"
     :class="[props.class]"
   />
 </template>

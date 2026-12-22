@@ -61,7 +61,7 @@ const sections = computed(() => [
 const basicInfo = computed(() => [
   { label: t("Chen.Name"), value: props.scope.schema || props.scope.database },
   { label: t("Chen.DatabaseType"), value: props.dialect },
-  { label: t("Chen.ObjectType"), value: "schema" },
+  { label: t("Chen.ObjectType"), value: t(props.scope.schema ? "Chen.Schema" : "Chen.Database") },
   ...["tables", "views", "indexes"].map((key) => ({
     label: label(key),
     value: display(data.value?.section === "statistics" ? data.value.fields[key] : undefined, key)
@@ -184,15 +184,16 @@ async function copyDDL() {
     if (current === generation) copyFailed.value = true;
   }
 }
-function stop() {
+function stop(markStale = true) {
   generation++;
   copyFailed.value = false;
   controller?.abort();
   loading.value = false;
-  if (data.value) stale.value = true;
+  if (markStale && data.value) stale.value = true;
 }
 async function load(append = false) {
-  stop();
+  // A reload replaces the rows in place; only leaving the ready/visible state makes them stale.
+  stop(false);
   if (!props.ready || !props.visible || unavailable.value || section.value === "diagram") return;
   const current = generation;
   const abort = new AbortController();
@@ -393,7 +394,11 @@ onBeforeUnmount(stop);
           />
         </div>
       </div>
-      <div v-if="loading" class="grid min-h-0 flex-1 place-items-center text-sm text-muted" role="status">
+      <div
+        v-if="loading && data?.section !== requestSection"
+        class="grid min-h-0 flex-1 place-items-center text-sm text-muted"
+        role="status"
+      >
         <span class="flex items-center gap-2">
           <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
           {{ t(paged ? "Chen.LoadingCatalog" : "Chen.LoadingSchemaMetadata") }}
@@ -405,7 +410,7 @@ onBeforeUnmount(stop);
           :key="item.label"
           class="rounded-lg border border-default bg-[var(--workspace-surface-sub-panel)] px-3 py-2"
         >
-          <dt class="mb-1 text-[11px] uppercase tracking-wide text-muted">{{ item.label }}</dt>
+          <dt class="mb-1 text-2xs uppercase tracking-wide text-muted">{{ item.label }}</dt>
           <dd class="break-words text-sm">{{ item.value }}</dd>
         </div>
       </dl>
@@ -430,11 +435,7 @@ onBeforeUnmount(stop);
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="row in catalogRows"
-                :key="overviewRowKey(row)"
-                class="border-t border-default"
-              >
+              <tr v-for="row in catalogRows" :key="overviewRowKey(row)" class="border-t border-default">
                 <td
                   v-for="key in catalogColumns"
                   :key="key"
@@ -447,7 +448,7 @@ onBeforeUnmount(stop);
                   :title="catalogTitle(row, key)"
                 >
                   <button
-                    v-if="section === 'tables' && key === 'name'"
+                    v-if="section !== 'indexes' && key === 'name'"
                     type="button"
                     class="text-left text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                     :disabled="!ready || stale"
@@ -499,7 +500,8 @@ onBeforeUnmount(stop);
             color="neutral"
             variant="ghost"
             :class="workspaceButtonClass"
-            :disabled="!ready || stale || data.items.length >= 10000"
+            :loading="loading"
+            :disabled="!ready || stale || loading || data.items.length >= 10000"
             @click="load(true)"
           />
         </div>

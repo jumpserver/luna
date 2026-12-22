@@ -221,7 +221,7 @@ onBeforeUnmount(() => {
         ref="pathInputRef"
         v-model="pathDraft"
         type="text"
-        class="h-full w-full min-w-0 bg-transparent px-2 font-ui-mono text-[12px] text-(--app-fg) outline-none"
+        class="h-full w-full min-w-0 bg-transparent px-2 font-ui-mono text-xs text-(--app-fg) outline-none"
         :aria-label="t('koko.fileManagement.editPath')"
         spellcheck="false"
         @keydown="onPathKeydown"
@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
       <button
         v-else
         type="button"
-        class="sftp-path-crumb flex h-full min-w-0 flex-1 cursor-text items-center truncate px-2 text-left font-ui-mono text-[12px] text-(--app-fg) hover:bg-accented/40"
+        class="sftp-path-crumb flex h-full min-w-0 flex-1 cursor-text items-center truncate px-2 text-left font-ui-mono text-xs text-(--app-fg) hover:bg-accented/40"
         :title="currentPath || t('koko.localFile.folder')"
         @click="beginPathEdit"
       >
@@ -260,7 +260,7 @@ onBeforeUnmount(() => {
           autofocus
           :placeholder="t('koko.fileManagement.filterCurrentDirectory')"
           class="h-full min-w-0"
-          :ui="{ base: 'h-full bg-transparent text-[12px]' }"
+          :ui="{ base: 'h-full bg-transparent text-xs' }"
           @keydown="onSearchKeydown"
           @blur="closeSearchIfEmpty"
         />

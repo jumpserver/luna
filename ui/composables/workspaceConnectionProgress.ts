@@ -9,6 +9,8 @@ export type WorkspaceConnectionProgressStage = "token" | "session" | "connected"
 
 export interface WorkspaceConnectionFailureOptions {
   dismissible?: boolean;
+  /** The session surface provides its own recovery action. */
+  inline?: boolean;
 }
 
 interface SessionMatch {
@@ -240,9 +242,8 @@ export function createWorkspaceConnectionProgress(host: {
     const match = host.findPane(paneId);
     if (!match) return;
 
-    stopConnectionProgressTimer(match.pane.id);
-    connectionProgressGoal.delete(match.pane.id);
-    match.pane.connectionProgress = "connected";
+    clearConnectionProgress(match.pane);
+    if (!options.inline) match.pane.connectionProgress = "connected";
     match.pane.status = "disconnected";
     match.pane.connectionFailure = normalizeConnectionFailure(reason) || undefined;
     match.pane.connectionFailureDismissible = Boolean(match.pane.connectionFailure && options.dismissible);

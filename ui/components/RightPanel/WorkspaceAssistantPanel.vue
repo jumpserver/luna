@@ -336,7 +336,7 @@ watch(
         />
         <div
           v-else-if="session.errorCode || session.errorText"
-          class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-[11px] text-error"
+          class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-2xs text-error"
         >
           <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
           <span class="min-w-0 flex-1 break-words">{{ session.errorText || session.errorCode }}</span>
@@ -383,7 +383,7 @@ watch(
               :portal="true"
               :content="{ side: 'top', align: 'start' }"
               :ui="{
-                base: 'ps-6 pe-6 text-[11px]',
+                base: 'ps-6 pe-6 text-2xs',
                 leading: 'ps-1',
                 trailing: 'pe-1',
                 content: 'min-w-64 max-w-[calc(100vw-2rem)]',
@@ -393,7 +393,7 @@ watch(
               {{ targetLabel }}
               <template v-if="contextItems.length" #content-top>
                 <div class="space-y-1.5 border-b border-default px-3 py-2">
-                  <p class="text-[10px] font-medium text-muted">{{ t("RightPanel.AIContext") }}</p>
+                  <p class="text-3xs font-medium text-muted">{{ t("RightPanel.AIContext") }}</p>
                   <div v-for="item in contextItems" :key="item.key" class="flex items-start gap-2 text-xs">
                     <UIcon :name="item.icon" class="mt-0.5 size-3.5 shrink-0 text-muted" />
                     <span class="min-w-0 break-all">{{ item.title || item.label }}</span>

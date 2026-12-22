@@ -32,17 +32,17 @@ const { t } = useI18n();
     />
     <div
       v-else-if="presentation.errorLabel"
-      class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-[11px] text-error"
+      class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-2xs text-error"
     >
       <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
       <span class="min-w-0 flex-1">
         <span class="block">{{ presentation.errorLabel }}</span>
-        <span v-if="presentation.errorDetail" class="mt-0.5 block break-words text-[10px] opacity-80">
+        <span v-if="presentation.errorDetail" class="mt-0.5 block break-words text-3xs opacity-80">
           {{ presentation.errorDetail }}
         </span>
         <span
           v-if="presentation.showElapsedInError && presentation.elapsedDurationMs > 0"
-          class="mt-1 flex items-center gap-1 font-mono text-[10px] tabular-nums opacity-80"
+          class="mt-1 flex items-center gap-1 font-mono text-3xs tabular-nums opacity-80"
         >
           <UIcon name="i-lucide-clock-3" class="size-3" />
           {{ t("RightPanel.SQLAITiming") }} · {{ formatAiDuration(presentation.elapsedDurationMs) }}
@@ -62,7 +62,7 @@ const { t } = useI18n();
       v-if="
         presentation.showRuntimeStatus && (presentation.runtimeStatusLabel || presentation.busy || presentation.running)
       "
-      class="flex items-center gap-1.5 text-[11px] text-muted"
+      class="flex items-center gap-1.5 text-2xs text-muted"
     >
       <UIcon
         :name="presentation.busy || presentation.running ? 'i-lucide-loader-circle' : 'i-lucide-circle-dot'"
@@ -77,7 +77,7 @@ const { t } = useI18n();
 
     <p
       v-if="!presentation.backgroundExecAvailable && presentation.backgroundReasonLabel"
-      class="text-[11px] text-muted"
+      class="text-2xs text-muted"
     >
       {{ presentation.backgroundReasonLabel }}
     </p>

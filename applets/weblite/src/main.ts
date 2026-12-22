@@ -49,7 +49,7 @@ function webProxyLog() {
   let file: string | undefined;
   if (dir) {
     try {
-      if (!path.isAbsolute(dir)) throw new Error();
+      if (!path.isAbsolute(dir)) throw new Error("WEBLITE_DEBUG_DIR must be an absolute path");
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       file = path.join(dir, `weblite-${Date.now()}-${process.pid}.log`);
     } catch {

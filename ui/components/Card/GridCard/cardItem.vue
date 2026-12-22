@@ -122,7 +122,7 @@ const cancelRename = () => {
 
             <UTooltip arrow :text="displayAddressLine">
               <span
-                class="font-ui-mono block max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap text-[11px] tracking-[0.01em] text-neutral-500 dark:text-neutral-400"
+                class="font-ui-mono block max-w-full cursor-pointer overflow-hidden text-ellipsis whitespace-nowrap text-2xs tracking-[0.01em] text-muted"
               >
                 {{ displayAddressLine }}
               </span>
@@ -135,7 +135,7 @@ const cancelRename = () => {
             size="xs"
             color="primary"
             variant="soft"
-            class="group btn-connect rounded-xl px-3.5 py-1.5 text-[11px] font-semibold shadow-sm ring-1 ring-primary/10 dark:shadow-none"
+            class="group btn-connect rounded-xl px-3.5 py-1.5 text-2xs font-semibold shadow-sm ring-1 ring-primary/10 dark:shadow-none"
             :disabled="!props.asset.isActive"
             @click="emits('connectAsset', props.asset)"
           >

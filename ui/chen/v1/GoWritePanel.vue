@@ -151,7 +151,7 @@ const rowActions = computed<DropdownMenuItem[]>(() =>
 );
 function stageCell(row: number, column: number, value: string | null) {
   if (!canChange.value) return;
-  if (!stageEditCell(draft.value, props.query.rows!, row, column, value)) error.value = t("Chen.GoWriteLimit");
+  error.value = stageEditCell(draft.value, props.query.rows!, row, column, value) ? "" : t("Chen.GoWriteLimit");
 }
 function stageFill(cells: EditCell[], skipped: number, fromClipboard: boolean) {
   if (!canChange.value || !props.query.rows || (fromClipboard && !props.session.permissions.can_paste)) return;
@@ -236,7 +236,10 @@ async function loadMetadata() {
         offset += next.row_refs.length;
       }
     }
-    if (!current.signal.aborted && props.query.rows === rowSet) draft.value.metadata = metadata;
+    if (!current.signal.aborted && props.query.rows === rowSet) {
+      draft.value.metadata = metadata;
+      error.value = "";
+    }
   } catch (cause) {
     if (!current.signal.aborted) {
       draft.value.metadata = null;
@@ -304,7 +307,7 @@ function addRow() {
 }
 function deleteRows() {
   if (!canChange.value || !props.query.rows) return;
-  if (!stageDeleteRows(draft.value, props.query.rows, selected.value)) error.value = t("Chen.GoWriteLimit");
+  error.value = stageDeleteRows(draft.value, props.query.rows, selected.value) ? "" : t("Chen.GoWriteLimit");
   selected.value = [];
 }
 const cell = ref<{ row: number; column: GoEditColumn } | null>(null);
@@ -315,6 +318,9 @@ const cellModes = computed(() => [
   ...(cell.value?.column.nullable ? [{ value: "null", label: "NULL" }] : []),
   ...(cell.value && cell.value.row >= props.query.rows!.rows.length ? [{ value: "default", label: "DEFAULT" }] : [])
 ]);
+// Esc / outside click must not silently drop typed text; the explicit buttons still close it.
+const cellInitial = ref("");
+const cellPristine = computed(() => `${cellMode.value}:${cellValue.value}` === cellInitial.value);
 function editCell(row: number, columnIndex: number) {
   if (!canChange.value) return;
   const column = draft.value.metadata?.columns.find((item) => item.index === columnIndex);
@@ -323,6 +329,7 @@ function editCell(row: number, columnIndex: number) {
   const value = rows.value.rows[row]?.[columnIndex];
   cellValue.value = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   cellMode.value = value === undefined ? "default" : value === null ? "null" : "value";
+  cellInitial.value = `${cellMode.value}:${cellValue.value}`;
 }
 function saveCell() {
   if (!cell.value || !canChange.value) return;
@@ -412,7 +419,9 @@ function apply() {
   previewOpen.value = false;
   emit("apply", draft.value.plan);
 }
+const discardOpen = ref(false);
 function discard() {
+  discardOpen.value = false;
   if (cannotDiscard.value) return;
   clearEditDraft(draft.value);
   error.value = "";
@@ -454,6 +463,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     </p>
     <GoResultGrid
       ref="grid"
+      view-on-open
       :rows="rows"
       :scalar-heading="scalarHeading"
       :view-id="query.resultViewId"
@@ -541,21 +551,45 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             :disabled="!canChange"
             @click="preview"
           />
-          <UButton
-            v-if="dirty"
-            icon="i-lucide-undo-2"
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            :class="workspaceButtonClass"
-            :label="t('Common.Cancel')"
-            :disabled="cannotDiscard"
-            @click="discard"
-          />
+          <UPopover v-if="dirty" v-model:open="discardOpen">
+            <UButton
+              icon="i-lucide-undo-2"
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              :class="workspaceButtonClass"
+              :label="t('Chen.Discard')"
+              :disabled="cannotDiscard"
+            />
+            <template #content>
+              <div class="flex items-center gap-2 p-2 text-sm">
+                {{ t("Chen.DiscardUnsavedChanges") }}
+                <UButton
+                  size="xs"
+                  color="neutral"
+                  variant="ghost"
+                  :label="t('Common.Cancel')"
+                  autofocus
+                  @click="discardOpen = false"
+                />
+                <UButton size="xs" color="error" :label="t('Chen.Discard')" @click="discard" />
+              </div>
+            </template>
+          </UPopover>
           <span v-if="dirty" class="text-xs text-muted">
             {{ t("Chen.GoWritePending", { count, limit: GO_EDIT_LIMIT }) }}
           </span>
         </template>
+        <!-- The server reason is untranslated detail; the chip itself says why edit actions are absent. -->
+        <span
+          v-else-if="draft.metadata?.supported === false"
+          class="inline-flex items-center gap-1 px-1 text-xs text-muted"
+          :title="draft.metadata.reason"
+          data-edit-read-only
+        >
+          <UIcon name="i-lucide-lock" class="size-3.5" />
+          {{ t("Chen.GoV1GridReadOnly") }}
+        </span>
       </template>
       <template #settings-actions><slot name="settings-actions" /></template>
       <template #toolbar-end>
@@ -609,6 +643,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
     <UModal
       :open="!!cell"
       :title="t('Chen.GoWriteEditCell')"
+      :dismissible="cellPristine"
       :ui="{ content: 'sm:max-w-3xl' }"
       @update:open="
         (value) => {

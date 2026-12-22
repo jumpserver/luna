@@ -97,7 +97,7 @@ function setShowRemoteClipboard(value: boolean) {
         :placeholder="t('RightPanel.ClipboardPlaceholder')"
         class="w-full"
       />
-      <div class="flex items-center justify-between gap-3 text-[11px] text-muted">
+      <div class="flex items-center justify-between gap-3 text-2xs text-muted">
         <span>{{ t("RightPanel.ClipboardLength") }}</span>
         <span>
           {{ clipboardLength }}

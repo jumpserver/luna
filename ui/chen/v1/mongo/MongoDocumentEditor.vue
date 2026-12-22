@@ -68,7 +68,11 @@ function toText(value: MongoValue, type: Kind): string {
   if (type === "Boolean") return String(value);
   if (type in wrapping && isDoc(value)) {
     const v = value[wrapping[type as keyof typeof wrapping]];
-    if (type === "Date" && isDoc(v) && typeof v.$numberLong === "string") return v.$numberLong;
+    if (type === "Date" && isDoc(v) && typeof v.$numberLong === "string") {
+      // Canonical EJSON carries epoch milliseconds; edit it as the ISO text the list shows and readValue accepts.
+      const date = new Date(Number(v.$numberLong));
+      return Number.isNaN(date.getTime()) ? v.$numberLong : date.toISOString();
+    }
     return typeof v === "string" ? v : JSON.stringify(v);
   }
   return JSON.stringify(value, null, 2);

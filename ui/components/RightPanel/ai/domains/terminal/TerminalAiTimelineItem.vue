@@ -59,7 +59,7 @@ function setExecutionOverride(id: string, value: string) {
 
   <div
     v-else-if="item.kind === 'alert'"
-    class="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-[11px] text-warning"
+    class="flex items-start gap-1.5 rounded-lg bg-warning/10 p-2 text-2xs text-warning"
   >
     <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
     {{ t("RightPanel.AICommandAcl") }}:

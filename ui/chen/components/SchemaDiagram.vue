@@ -336,7 +336,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
     >
       <div class="mr-1 shrink-0">
         <div class="text-xs font-semibold">{{ displayTitle }}</div>
-        <div class="text-[10px] text-muted">
+        <div class="text-3xs text-muted">
           {{
             t("Chen.DiagramSummary", {
               visibleTables: focusMode ? visibleTables.length : tables.length,
@@ -373,7 +373,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
             @mousedown.prevent="chooseTable(match.id, true)"
           >
             <span class="truncate">{{ match.name }}</span>
-            <span class="shrink-0 text-[10px] text-muted">{{ match.schema }}</span>
+            <span class="shrink-0 text-3xs text-muted">{{ match.schema }}</span>
           </button>
           <div v-if="!searchMatches.length" class="px-2 py-2 text-xs text-muted">
             {{ t("Chen.NoMatchingTables") }}
@@ -431,7 +431,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
           :aria-label="t('Chen.ZoomOut')"
           @click="setScale(scale / 1.15)"
         />
-        <span class="w-11 text-center text-[11px] tabular-nums text-muted">{{ Math.round(scale * 100) }}%</span>
+        <span class="w-11 text-center text-2xs tabular-nums text-muted">{{ Math.round(scale * 100) }}%</span>
         <UButton
           icon="i-lucide-plus"
           size="xs"
@@ -460,7 +460,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
     >
       <div class="border-b border-default px-3 py-2">
         <div class="truncate text-xs font-semibold">{{ selectedTable.name }}</div>
-        <div class="text-[10px] text-muted">
+        <div class="text-3xs text-muted">
           {{ t("Chen.DirectlyRelatedTables", { count: relatedTables.length }) }}
         </div>
       </div>
@@ -476,7 +476,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
             {{ related.outgoing && related.incoming ? "↔" : related.outgoing ? "→" : "←" }}
           </span>
           <span class="min-w-0 flex-1 truncate">{{ related.name }}</span>
-          <span class="shrink-0 text-[10px] text-muted">{{ related.schema }}</span>
+          <span class="shrink-0 text-3xs text-muted">{{ related.schema }}</span>
         </button>
         <div v-if="!relatedTables.length" class="px-2 py-3 text-center text-xs text-muted">
           {{ t("Chen.NoRelatedTables") }}
@@ -564,7 +564,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
               <UIcon name="i-lucide-table-2" class="size-4 shrink-0 text-primary" />
               <div class="min-w-0 flex-1">
                 <div class="truncate text-xs font-semibold">{{ entity.name }}</div>
-                <div class="truncate text-[10px] text-muted">
+                <div class="truncate text-3xs text-muted">
                   {{ entity.schema }}
                   <span v-if="showDetails && entity.metadataStatus">
                     · {{ t(`Chen.GoDiagram${entity.metadataStatus}`) }}
@@ -588,7 +588,7 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
             <div
               v-for="column in entity.columns.slice(0, maxVisibleColumns)"
               :key="column.name"
-              class="flex h-[27px] items-center gap-2 border-b border-default/60 px-3 text-[11px] last:border-b-0"
+              class="flex h-[27px] items-center gap-2 border-b border-default/60 px-3 text-2xs last:border-b-0"
             >
               <UIcon
                 :name="entity.primaryColumns.has(column.name) ? 'i-lucide-key-round' : 'i-lucide-minus'"
@@ -598,11 +598,11 @@ onBeforeUnmount(() => resizeObserver?.disconnect());
               <span class="min-w-0 flex-1 truncate font-ui-mono">{{ column.name }}</span>
               <span class="max-w-24 truncate text-muted">{{ column.nativeType ?? t("Chen.GoDiagramUnknown") }}</span>
             </div>
-            <div v-if="entity.columns.length > maxVisibleColumns" class="h-6 px-3 py-1 text-[10px] text-muted">
+            <div v-if="entity.columns.length > maxVisibleColumns" class="h-6 px-3 py-1 text-3xs text-muted">
               {{ t("Chen.MoreColumns", { count: entity.columns.length - maxVisibleColumns }) }}
             </div>
           </div>
-          <div v-else class="flex h-7 items-center px-3 text-[11px] text-muted">
+          <div v-else class="flex h-7 items-center px-3 text-2xs text-muted">
             {{
               t(
                 entity.metadataStatus && entity.metadataStatus !== "Current"

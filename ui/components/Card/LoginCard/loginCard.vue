@@ -31,7 +31,7 @@ const handleLogin = () => {
         </div>
 
         <p
-          class="text-[15px] font-medium text-gray-500 dark:text-gray-100 leading-none whitespace-nowrap overflow-hidden text-ellipsis"
+          class="text-[15px] font-medium text-highlighted leading-none whitespace-nowrap overflow-hidden text-ellipsis"
           :title="t('Common.LoginFirst')"
         >
           {{ t("Common.LoginFirst") }}

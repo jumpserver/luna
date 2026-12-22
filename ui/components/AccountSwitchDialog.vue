@@ -150,11 +150,11 @@ onBeforeUnmount(() => finish(false));
     <template #body>
       <div class="space-y-4 text-sm">
         <dl class="space-y-1">
-          <dt class="text-[13px] leading-5 text-muted">{{ t("Common.LoginSite") }}</dt>
+          <dt class="text-sm leading-5 text-muted">{{ t("Common.LoginSite") }}</dt>
           <dd class="m-0 text-[14px] break-all font-medium text-highlighted">{{ pending?.account.site }}</dd>
         </dl>
         <dl class="space-y-1">
-          <dt class="text-[13px] leading-5 text-muted">{{ t("Common.User") }}</dt>
+          <dt class="text-sm leading-5 text-muted">{{ t("Common.User") }}</dt>
           <dd class="m-0 text-[14px] break-words font-medium text-highlighted">{{ accountLabel }}</dd>
         </dl>
         <template v-if="!isLogin">
@@ -165,7 +165,7 @@ onBeforeUnmount(() => finish(false));
             <UFormField
               :label="t('ClientLock.Password')"
               :error="error || undefined"
-              :ui="{ label: 'text-[13px] leading-5 font-normal text-muted' }"
+              :ui="{ label: 'text-sm leading-5 font-normal text-muted' }"
             >
               <UInput
                 v-model="password"

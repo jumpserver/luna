@@ -101,13 +101,13 @@ async function handleOrgChange(org: PermOrgItem) {
         data-workspace-tour="organization"
         class="h-7 min-w-0 w-fit max-w-full py-0 pr-1.5 pl-1"
         :ui="{
-          base: 'flex items-center justify-start gap-1.5 rounded-md bg-transparent transition-colors hover:bg-black/5 focus:bg-transparent active:bg-transparent data-[state=open]:bg-black/[0.06] dark:hover:bg-white/8 dark:data-[state=open]:bg-white/10'
+          base: 'flex items-center justify-start gap-1.5 rounded-md bg-transparent transition-colors hover:bg-accented focus:bg-transparent active:bg-transparent data-[state=open]:bg-accented'
         }"
       >
         <span data-overflow-tooltip class="min-w-0 truncate text-left text-sm font-medium text-[var(--app-fg)]">
           {{ currentOrgName }}
         </span>
-        <UIcon name="i-lucide-chevrons-up-down" class="size-3.5 shrink-0 text-gray-400 dark:text-gray-500" />
+        <UIcon name="i-lucide-chevrons-up-down" class="size-3.5 shrink-0 text-muted" />
       </UButton>
     </UDropdownMenu>
     <span

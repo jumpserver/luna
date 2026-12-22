@@ -4123,7 +4123,12 @@
     "MongoSelectCollection": "Select a collection to browse documents",
     "SqlSnippetLegacy": "Legacy · Cross-organization",
     "SqlSnippetLegacyHint": "Legacy SQL is read-only. Insert it into the editor to save a copy in this organization.",
-    "FavoriteOrganizationRequired": "Select a specific organization to use favorites."
+    "FavoriteOrganizationRequired": "Select a specific organization to use favorites.",
+    "ObjectNavigator": "Object navigator",
+    "SearchScope": "Searching in {scope}",
+    "SqlEditor": "SQL editor",
+    "GoV1ExportLoadedRowsHint": "Exports the {rows} rows loaded so far, without running the query again.",
+    "GoV1ExportPageRowsHint": "Exports the {rows} rows of this database page, without running the query again."
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",

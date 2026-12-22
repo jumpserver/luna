@@ -89,7 +89,7 @@ function submit() {
         </p>
         <p v-if="riskyPaste" class="text-muted">{{ t("ClipboardHistory.RiskDescription") }}</p>
         <pre
-          class="max-h-32 overflow-auto rounded-md bg-elevated px-2.5 py-2 font-ui-mono text-[11px] whitespace-pre-wrap break-all"
+          class="max-h-32 overflow-auto rounded-md bg-elevated px-2.5 py-2 font-ui-mono text-2xs whitespace-pre-wrap break-all"
           >{{ preview }}</pre>
         <button type="submit" class="hidden" />
       </form>

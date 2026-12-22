@@ -187,7 +187,7 @@ function handleCopyShareURL() {
   <section>
     <div class="mb-2 flex items-center gap-2">
       <div
-        class="flex min-w-0 items-center gap-2 text-(length:--app-ui-font-sm) font-medium text-gray-800 dark:text-gray-100"
+        class="flex min-w-0 items-center gap-2 text-xs font-medium text-highlighted"
       >
         <span>{{ t("RightPanel.OnlineUsers") }}</span>
         <UBadge
@@ -219,14 +219,14 @@ function handleCopyShareURL() {
       <div
         v-for="user in onlineUsers"
         :key="user.user_id"
-        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200 px-2.5 py-2 text-(length:--app-ui-font-xs) dark:border-white/10"
+        class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-default px-2.5 py-2 text-2xs"
       >
         <div class="min-w-0 max-w-full">
-          <div class="truncate font-medium text-gray-800 dark:text-gray-100">
+          <div class="truncate font-medium text-highlighted">
             {{ user.user }}
           </div>
           <UTooltip v-if="user.remote_addr" :text="t('RightPanel.OnlineUserSourceIpHint')">
-            <div class="truncate text-(length:--app-ui-font-2xs) text-gray-500 dark:text-gray-400">
+            <div class="truncate text-3xs text-muted">
               {{ t("RightPanel.OnlineUserSourceIp") }} {{ user.remote_addr }}
             </div>
           </UTooltip>
@@ -264,7 +264,7 @@ function handleCopyShareURL() {
         </div>
       </div>
     </div>
-    <p v-else class="text-(length:--app-ui-font-xs) text-gray-500 dark:text-gray-400">
+    <p v-else class="text-2xs text-muted">
       {{ t("RightPanel.NoOnlineUsers") }}
     </p>
 

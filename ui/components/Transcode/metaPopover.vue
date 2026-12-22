@@ -42,57 +42,57 @@ const formatMetaDate = (raw: string | undefined | null): string => {
       color="neutral"
       variant="link"
       size="xs"
-      class="p-0 text-gray-400 hover:text-primary"
+      class="p-0 text-muted hover:text-primary"
     />
 
     <template #content>
       <dl class="grid min-w-[260px] grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 px-4 py-3 text-xs">
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaUser") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ metadata.user || "-" }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaAsset") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ metadata.asset || "-" }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaAccount") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ metadata.account || "-" }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaRemoteAddr") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ metadata.remote_addr || "-" }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaProtocol") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ (metadata.protocol || "-").toUpperCase() }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaDateStart") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ formatMetaDate(metadata.date_start) }}
         </dd>
 
-        <dt class="font-medium text-gray-500 dark:text-gray-400">
+        <dt class="font-medium text-muted">
           {{ t("Transcode.MetaDateEnd") }}
         </dt>
-        <dd class="break-all text-gray-800 dark:text-gray-200">
+        <dd class="break-all text-highlighted">
           {{ formatMetaDate(metadata.date_end) }}
         </dd>
       </dl>

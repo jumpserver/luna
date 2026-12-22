@@ -37,7 +37,7 @@ function tableName(table: SqlTableSchema) {
       </span>
       <div class="min-w-0">
         <div class="text-xs font-semibold text-highlighted">{{ t("RightPanel.AISchemaResultTitle") }}</div>
-        <div class="truncate text-[10px] text-muted">{{ data.database || "-" }}</div>
+        <div class="truncate text-3xs text-muted">{{ data.database || "-" }}</div>
       </div>
     </header>
 
@@ -48,17 +48,17 @@ function tableName(table: SqlTableSchema) {
       {{ t("RightPanel.AISchemaResultEmpty") }}
     </p>
 
-    <p v-if="data.truncated" class="border-b border-default bg-warning/5 px-2.5 py-2 text-[10px] text-warning">
+    <p v-if="data.truncated" class="border-b border-default bg-warning/5 px-2.5 py-2 text-3xs text-warning">
       {{ t("RightPanel.AISchemaResultTruncated") }}
     </p>
 
     <div v-else class="divide-y divide-default">
       <section v-for="table in tables" :key="`${table.schema || ''}.${table.table}`" class="p-2.5">
-        <div class="mb-2 truncate font-mono text-[11px] font-semibold text-highlighted" :title="tableName(table)">
+        <div class="mb-2 truncate font-mono text-2xs font-semibold text-highlighted" :title="tableName(table)">
           {{ tableName(table) }}
         </div>
         <div class="overflow-x-auto rounded-lg border border-default">
-          <table class="w-full min-w-[420px] text-left text-[10px]">
+          <table class="w-full min-w-[420px] text-left text-3xs">
             <thead class="bg-elevated text-muted">
               <tr>
                 <th class="px-2 py-1.5 font-medium">{{ t("RightPanel.AISchemaColumnName") }}</th>

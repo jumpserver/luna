@@ -328,21 +328,18 @@ onMounted(loadAsset);
             >
               <div class="flex min-w-0 flex-1 items-center gap-2">
                 <div ref="headerActionTarget" class="contents" />
-                <span class="truncate font-semibold text-(--app-fg)" :class="modernIsland ? 'text-[13px]' : 'text-sm'">
+                <span class="min-w-0 truncate text-sm font-semibold text-highlighted">
                   <template v-if="!compactLayout || loading || launchSuccessVisible">
-                    {{ t("ContextMenu.Connect") }}
-                    {{ modernIsland ? " · " : " - " }}
+                    {{ t("ContextMenu.Connect") }}<template v-if="assetName || assetAddress"> · </template>
                   </template>
-                  <span class="font-ui-mono font-medium">{{ assetAddress }}</span>
+                  {{ assetName || assetAddress }}
                 </span>
-                <UBadge
-                  v-if="assetName && assetName !== assetAddress"
-                  :label="assetName"
-                  color="neutral"
-                  variant="soft"
-                  size="sm"
-                  class="max-w-48 shrink truncate"
-                />
+                <span
+                  v-if="assetName && assetAddress && assetName !== assetAddress"
+                  class="min-w-0 shrink truncate font-ui-mono text-xs text-muted"
+                >
+                  {{ assetAddress }}
+                </span>
               </div>
               <UButton
                 class="connection-setup-close shrink-0"

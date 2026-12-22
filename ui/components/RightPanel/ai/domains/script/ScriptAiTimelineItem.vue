@@ -45,7 +45,7 @@ function variablePlaceholder(varName: string) {
       </UBadge>
     </header>
 
-    <div v-if="proposal" class="space-y-2 border-b border-default p-2.5 text-[11px]">
+    <div v-if="proposal" class="space-y-2 border-b border-default p-2.5 text-2xs">
       <p class="whitespace-pre-wrap text-muted">{{ proposal.summary }}</p>
       <div class="flex flex-wrap gap-1">
         <UBadge color="neutral" variant="subtle" size="xs">{{ proposal.module }}</UBadge>
@@ -75,24 +75,24 @@ function variablePlaceholder(varName: string) {
 
     <div v-if="proposal" class="grid min-h-0 gap-px bg-[var(--app-border)] sm:grid-cols-2">
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-error/10 px-2 py-1 text-[10px] font-medium text-error">
+        <div class="border-b border-default bg-error/10 px-2 py-1 text-3xs font-medium text-error">
           {{ t("RightPanel.ScriptAIBefore") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[11px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-2xs"
         ><code>{{ proposal.base.content || t("RightPanel.ScriptAINewScript") }}</code></pre>
       </div>
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-success/10 px-2 py-1 text-[10px] font-medium text-success">
+        <div class="border-b border-default bg-success/10 px-2 py-1 text-3xs font-medium text-success">
           {{ t("RightPanel.ScriptAIAfter") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[11px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-2xs"
         ><code>{{ proposal.content }}</code></pre>
       </div>
     </div>
 
-    <div v-else class="flex items-start gap-2 p-2.5 text-[11px] text-error">
+    <div v-else class="flex items-start gap-2 p-2.5 text-2xs text-error">
       <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0" />
       <span>{{ proposalError || t("RightPanel.ScriptAIProposalInvalid") }}</span>
     </div>

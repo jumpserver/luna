@@ -192,7 +192,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
     :class="
       visuallyCollapsed || modernIsland
         ? 'border-r-0 shadow-none'
-        : 'border-r border-[color:var(--sidebar-divider-light)] dark:border-[color:var(--sidebar-divider-dark)]'
+        : 'border-r border-default'
     "
     :style="{
       backgroundColor: modernIsland ? 'transparent' : contentBackgroundColor
@@ -201,7 +201,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
     <div class="flex flex-col w-full">
       <div
         v-show="!visuallyCollapsed && activeWorkspaceMode === 'assets' && loggedIn"
-        class="flex h-[var(--workspace-toolbar-height)] items-center gap-px border-b border-[color:var(--sidebar-divider-light)] px-2.5 dark:border-[color:var(--sidebar-divider-dark)]"
+        class="flex h-[var(--workspace-toolbar-height)] items-center gap-px border-b border-default px-2.5"
       >
         <div class="min-w-0 flex-1">
           <HeaderOrganizationSelector :selectable="shouldShowOrganizationSelector" />
@@ -256,10 +256,10 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
         :collapsed="visuallyCollapsed"
         color="neutral"
         :ui="{
-          link: 'sidebar-row px-2.5 my-1 menu-item flex items-center light:text-gray-800 dark:text-gray-200',
+          link: 'sidebar-row px-2.5 my-1 menu-item flex items-center text-default',
           linkLeadingIcon: 'sidebar-icon',
           label:
-            'light:text-gray-500 dark:text-gray-400 pb-0 text-(length:--app-ui-font-xs) font-medium uppercase tracking-[0.12em]'
+            'text-muted pb-0 text-2xs font-medium uppercase tracking-[0.12em]'
         }"
       />
     </div>
@@ -307,7 +307,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
 
         <div
           v-else
-          class="grid min-h-0 flex-1 place-items-center px-4 text-(length:--app-ui-font-sm) text-[var(--app-muted)]"
+          class="grid min-h-0 flex-1 place-items-center px-4 text-xs text-[var(--app-muted)]"
         >
           {{ t("Sidebar.SearchAssetsHint") }}
         </div>

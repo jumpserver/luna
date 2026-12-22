@@ -3940,7 +3940,12 @@
     "MongoSelectCollection": "Selecciona una colección para explorar sus documentos",
     "SqlSnippetLegacy": "Anterior · Entre organizaciones",
     "SqlSnippetLegacyHint": "El SQL anterior es de solo lectura. Insértalo en el editor para guardar una copia en esta organización.",
-    "FavoriteOrganizationRequired": "Seleccione una organización concreta para usar los favoritos."
+    "FavoriteOrganizationRequired": "Seleccione una organización concreta para usar los favoritos.",
+    "ObjectNavigator": "Navegador de objetos",
+    "SearchScope": "Buscando en {scope}",
+    "SqlEditor": "Editor SQL",
+    "GoV1ExportLoadedRowsHint": "Exporta las {rows} filas cargadas hasta ahora, sin volver a ejecutar la consulta.",
+    "GoV1ExportPageRowsHint": "Exporta las {rows} filas de esta página de la base de datos, sin volver a ejecutar la consulta."
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",

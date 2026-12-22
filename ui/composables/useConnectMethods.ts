@@ -326,7 +326,10 @@ export const normalizeWebConnectMethods = (
       );
 
       if (declaredMethods.length) {
-        normalizedMethods.splice(chenWebIndex, 0, ...declaredMethods);
+        // Prefer the database workspace over the generic CLI, preserving explicit choices and other methods.
+        const terminalIndex = normalizedMethods.findIndex((method) => method.value === WEB_CLI_NATIVE_VALUE);
+        const index = terminalIndex < 0 ? chenWebIndex : Math.min(terminalIndex, chenWebIndex);
+        normalizedMethods.splice(index, 0, ...declaredMethods);
       }
     }
 

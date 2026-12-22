@@ -4123,7 +4123,12 @@
     "MongoSelectCollection": "Sélectionnez une collection pour parcourir ses documents",
     "SqlSnippetLegacy": "Ancien · Interorganisations",
     "SqlSnippetLegacyHint": "Les anciennes requêtes SQL sont en lecture seule. Insérez-les dans l’éditeur pour en enregistrer une copie dans cette organisation.",
-    "FavoriteOrganizationRequired": "Sélectionnez une organisation pour utiliser les favoris."
+    "FavoriteOrganizationRequired": "Sélectionnez une organisation pour utiliser les favoris.",
+    "ObjectNavigator": "Navigateur d'objets",
+    "SearchScope": "Recherche dans {scope}",
+    "SqlEditor": "Éditeur SQL",
+    "GoV1ExportLoadedRowsHint": "Exporte les {rows} lignes chargées jusqu'ici, sans relancer la requête.",
+    "GoV1ExportPageRowsHint": "Exporte les {rows} lignes de cette page de la base de données, sans relancer la requête."
   },
   "ClientCompatibility": {
     "Title": "Avis de compatibilité",

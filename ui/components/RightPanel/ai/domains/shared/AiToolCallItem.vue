@@ -62,7 +62,7 @@ function statusClass(status: AgentToolStatus) {
 </script>
 
 <template>
-  <section class="min-w-0 text-[11px]">
+  <section class="min-w-0 text-2xs">
     <UCollapsible v-model:open="open" :disabled="!hasArguments && !hasResult">
       <UButton
         color="neutral"
@@ -72,13 +72,13 @@ function statusClass(status: AgentToolStatus) {
         :title="commandPreview || item.data.toolName"
       >
         <UIcon :name="statusIcon(item.data.status)" class="size-3.5 shrink-0" :class="statusClass(item.data.status)" />
-        <span v-if="!label" class="shrink-0 text-[11px] text-muted">
+        <span v-if="!label" class="shrink-0 text-2xs text-muted">
           {{ t(commandPreview ? "RightPanel.AICommand" : "RightPanel.AIToolCall") }}
         </span>
-        <span class="min-w-0 flex-1 truncate text-left text-[11px] text-muted" :class="{ 'font-mono': !label }">
+        <span class="min-w-0 flex-1 truncate text-left text-2xs text-muted" :class="{ 'font-mono': !label }">
           {{ label || commandPreview || item.data.toolName }}
         </span>
-        <span class="shrink-0 text-[10px] text-muted">{{ statusLabel(item.data.status) }}</span>
+        <span class="shrink-0 text-3xs text-muted">{{ statusLabel(item.data.status) }}</span>
         <UIcon
           v-if="hasArguments || hasResult"
           name="i-lucide-chevron-right"
@@ -88,18 +88,18 @@ function statusClass(status: AgentToolStatus) {
       </UButton>
       <template #content>
         <div class="mt-1 space-y-2 rounded-lg border border-default p-2.5">
-          <div class="flex flex-wrap items-center gap-2 text-[10px] text-muted">
+          <div class="flex flex-wrap items-center gap-2 text-3xs text-muted">
             <code>{{ item.data.toolName }}</code>
             <span v-if="Number(item.data.durationMs) > 0">
               {{ t("RightPanel.AIToolDuration") }} {{ formatAiDuration(item.data.durationMs) }}
             </span>
           </div>
           <div v-if="hasArguments" class="min-w-0">
-            <div class="mb-1 text-[10px] font-medium text-muted">{{ t("RightPanel.AIToolArguments") }}</div>
+            <div class="mb-1 text-3xs font-medium text-muted">{{ t("RightPanel.AIToolArguments") }}</div>
             <pre class="tool-payload" tabindex="0">{{ argumentsText }}</pre>
           </div>
           <div v-if="hasResult" class="min-w-0">
-            <div class="mb-1 text-[10px] font-medium text-muted">{{ t("RightPanel.AIToolResult") }}</div>
+            <div class="mb-1 text-3xs font-medium text-muted">{{ t("RightPanel.AIToolResult") }}</div>
             <pre class="tool-payload" tabindex="0">{{ resultText }}</pre>
           </div>
         </div>

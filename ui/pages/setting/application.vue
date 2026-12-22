@@ -246,7 +246,7 @@ const handlePluginUninstall = async (pluginId: string) => {
         :aria-label="t('Setting.ApplicationDescription')"
       >
         <div v-for="group in appMenu" :key="group.label" class="px-2.5 py-1.5 first:pt-0 last:pb-0">
-          <div class="mb-1 flex items-center gap-1.5 px-2 py-1 text-[11px] font-semibold tracking-[0.06em] text-muted">
+          <div class="mb-1 flex items-center gap-1.5 px-2 py-1 text-2xs font-semibold tracking-[0.06em] text-muted">
             <UIcon v-if="group.icon" :name="group.icon" class="size-3.5" />
             <span>{{ group.label }}</span>
           </div>

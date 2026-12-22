@@ -4,6 +4,7 @@ import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import * as errorMessages from "~/chen/utils/errorMessages";
 import * as sqlDialect from "~/chen/utils/sqlDialect";
+import * as catalogIdentity from "./catalogIdentity";
 import * as workspace from "./workspace";
 import source from "./GoCatalogTree.vue?raw";
 
@@ -68,6 +69,7 @@ function setupCatalogTree(api: Record<string, any>) {
       if (name === "~/chen/utils/errorMessages") return errorMessages;
       if (name === "~/chen/utils/sqlDialect") return sqlDialect;
       if (name === "~/utils/clipboard") return { writeClipboardText: vi.fn() };
+      if (name === "./catalogIdentity") return catalogIdentity;
       if (name === "./workspace") return workspace;
       return {};
     },
@@ -117,6 +119,20 @@ function setupCatalogTree(api: Record<string, any>) {
 }
 
 describe("database search in GoCatalogTree", () => {
+  it("groups table commands without leaving empty groups on other nodes", () => {
+    const h = setupCatalogTree({ catalogDatabases: () => new Promise(() => {}) });
+    try {
+      const table = h.state.entry({ database: "db1", schema: "public", name: "t", kind: "table" });
+      const groups = h.state.menu(table);
+      expect(groups.map((group: unknown[]) => group.length)).toEqual([3, 4, 3, 1]);
+      expect(groups[0][2].label).toBe("Chen.GoV1InsertName");
+      expect(groups[2][0].label).toBe("Chen.GoV1GenerateSelect");
+      expect(h.state.menu(h.state.root.value).every((group: unknown[]) => group.length)).toBe(true);
+    } finally {
+      h.unmount();
+    }
+  });
+
   it("resumes loading remaining database pages when search starts during initial root load", async () => {
     const page1 = deferred<any>();
     const page2 = deferred<any>();

@@ -237,6 +237,9 @@ const rows = computed(() => {
   return result;
 });
 const focusable = computed(() => rows.value.filter((row) => row.type === "node"));
+const tabStop = computed(() =>
+  focusable.value.some((item) => item.node.id === selected.value) ? selected.value : focusable.value[0]?.node.id
+);
 const capabilities = ref(new Map<string, GoCatalogCapabilities>());
 const searchKinds = computed(() =>
   groups("", searchScope.value.database).map((group) => ({
@@ -456,7 +459,9 @@ function activate(current: Node) {
     holdingRecent = true;
     emit("program", current.object);
   } else if (current.object) emit("object", current.object, "data");
-  else if (current.type === "schema") emit("overview", context(current));
+  // Spec §4.3: double click / Enter on a database or schema opens its overview (arrows still expand).
+  else if ((current.type === "schema" || current.type === "database") && props.ready)
+    emit("overview", context(current));
 }
 const catalogIcons = new Map<string, { name: string; class?: string }>([
   ["recent", { name: "i-lucide-history", class: "[--catalog-ink-scale:1.08]" }],
@@ -582,67 +587,69 @@ function menu(current: Node) {
   const scope = context(current);
   const relation = current.object && !isProgram(current.object) ? current.object : undefined;
   return [
-    ...createActions(current),
-    ...(current.object && isProgram(current.object)
-      ? [
-          { label: t("Chen.BasicInfo"), icon: "i-lucide-braces", onSelect: () => activate(current) },
-          ...programActions(
-            current.object,
-            selected.value === current.id ? menuActions.value : [],
-            props.ready,
-            t,
-            (intent) => emit("objectAction", intent)
-          )
-        ]
-      : []),
-    ...(current.id.startsWith("recent:") && current.object
-      ? [
-          {
-            label: t("Chen.RemoveFromRecent"),
-            icon: "i-lucide-trash-2",
-            onSelect: () => emit("removeRecent", current.object!)
-          }
-        ]
-      : []),
-    ...(["connection", "database", "schema"].includes(current.type)
-      ? [
-          {
-            label: t("Chen.GoDiagramTitle"),
-            icon: "i-lucide-network",
-            disabled:
-              !props.ready ||
-              !scope.database ||
-              ![
-                "postgresql",
-                "mysql",
-                "mariadb",
-                "oceanbase-mysql",
-                "sqlserver",
-                "oracle",
-                "dameng",
-                "oceanbase-oracle",
-                "db2",
-                "clickhouse"
-              ].includes(props.dialect),
-            onSelect: () => {
-              if (props.ready && scope.database) emit("overview", scope, "diagram");
+    [
+      ...createActions(current),
+      ...(current.object && isProgram(current.object)
+        ? [
+            { label: t("Chen.BasicInfo"), icon: "i-lucide-braces", onSelect: () => activate(current) },
+            ...programActions(
+              current.object,
+              selected.value === current.id ? menuActions.value : [],
+              props.ready,
+              t,
+              (intent) => emit("objectAction", intent)
+            )
+          ]
+        : []),
+      ...(current.id.startsWith("recent:") && current.object
+        ? [
+            {
+              label: t("Chen.RemoveFromRecent"),
+              icon: "i-lucide-trash-2",
+              onSelect: () => emit("removeRecent", current.object!)
             }
-          }
-        ]
-      : []),
-    ...(current.type === "schema" || current.type === "database"
-      ? [
-          {
-            label: t("Chen.GoOverviewOpen"),
-            icon: "i-lucide-list-tree",
-            disabled: !props.ready,
-            onSelect: () => {
-              if (props.ready) emit("overview", scope);
+          ]
+        : []),
+      ...(["connection", "database", "schema"].includes(current.type)
+        ? [
+            {
+              label: t("Chen.GoDiagramTitle"),
+              icon: "i-lucide-network",
+              disabled:
+                !props.ready ||
+                !scope.database ||
+                ![
+                  "postgresql",
+                  "mysql",
+                  "mariadb",
+                  "oceanbase-mysql",
+                  "sqlserver",
+                  "oracle",
+                  "dameng",
+                  "oceanbase-oracle",
+                  "db2",
+                  "clickhouse"
+                ].includes(props.dialect),
+              onSelect: () => {
+                if (props.ready && scope.database) emit("overview", scope, "diagram");
+              }
             }
-          }
-        ]
-      : []),
-    ...(["database", "schema", "object"].includes(current.type)
+          ]
+        : []),
+      ...(current.type === "schema" || current.type === "database"
+        ? [
+            {
+              label: t("Chen.GoOverviewOpen"),
+              icon: "i-lucide-list-tree",
+              disabled: !props.ready,
+              onSelect: () => {
+                if (props.ready) emit("overview", scope);
+              }
+            }
+          ]
+        : [])
+    ],
+    ["database", "schema", "object"].includes(current.type)
       ? [
           {
             label: t("Chen.GoV1CopyName"),
@@ -669,8 +676,8 @@ function menu(current: Node) {
             }
           }
         ]
-      : []),
-    ...(relation
+      : [],
+    relation
       ? [
           {
             label: t("Chen.GoV1Structure"),
@@ -683,16 +690,6 @@ function menu(current: Node) {
             disabled: !props.ready,
             onSelect: () => emit("object", relation, "data")
           },
-          {
-            label: t("Chen.GoV1GenerateSelect"),
-            icon: "i-lucide-file-code-2",
-            disabled: !props.ready || !props.canPaste,
-            onSelect: () => emit("query", scope, relation)
-          }
-        ]
-      : []),
-    ...(relation
-      ? [
           { label: "DDL", icon: "i-lucide-file-code-2", onSelect: () => emit("object", relation, "ddl") },
           {
             label: t("Chen.GoDiagramTitle"),
@@ -701,26 +698,40 @@ function menu(current: Node) {
             onSelect: () => emit("object", relation, "diagram")
           }
         ]
-      : []),
-    {
-      label: t("Chen.CreateTable"),
-      icon: "i-lucide-table-2",
-      disabled: !props.ready || !scope.database,
-      onSelect: () => emit("createTable", scope)
-    },
-    {
-      label: t("Chen.GoV1NewQueryHere"),
-      icon: "i-lucide-plus",
-      disabled: !props.ready,
-      onSelect: () => emit("query", scope)
-    },
-    {
-      label: t("Chen.GoV1Refresh"),
-      icon: "i-lucide-refresh-cw",
-      disabled: !props.ready || current.loading,
-      onSelect: () => refresh(current)
-    }
-  ];
+      : [],
+    [
+      ...(relation
+        ? [
+            {
+              label: t("Chen.GoV1GenerateSelect"),
+              icon: "i-lucide-file-code-2",
+              disabled: !props.ready || !props.canPaste,
+              onSelect: () => emit("query", scope, relation)
+            }
+          ]
+        : []),
+      {
+        label: t("Chen.GoV1NewQueryHere"),
+        icon: "i-lucide-plus",
+        disabled: !props.ready,
+        onSelect: () => emit("query", scope)
+      },
+      {
+        label: t("Chen.CreateTable"),
+        icon: "i-lucide-table-2",
+        disabled: !props.ready || !scope.database,
+        onSelect: () => emit("createTable", scope)
+      }
+    ],
+    [
+      {
+        label: t("Chen.GoV1Refresh"),
+        icon: "i-lucide-refresh-cw",
+        disabled: !props.ready || current.loading,
+        onSelect: () => refresh(current)
+      }
+    ]
+  ].filter((group) => group.length);
 }
 async function focusNode(index: number) {
   const target = focusable.value[index];
@@ -754,7 +765,7 @@ async function keydown(event: KeyboardEvent, current: Node) {
   if (event.key === "End") void focusNode(focusable.value.length - 1);
   if (event.key === "Enter") {
     if (searching.value && current.type === "database") void openDatabase(current);
-    else if (current.object || current.type === "schema") activate(current);
+    else if (current.object || current.type === "schema" || current.type === "database") activate(current);
     else void toggle(current);
   }
   if (event.key === " ") selected.value = current.id;
@@ -1001,7 +1012,7 @@ onBeforeUnmount(() => {
         </template>
       </UPopover>
     </div>
-    <p v-if="!ready" class="shrink-0 border-b border-default px-3 py-1 text-[11px] text-warning">
+    <p v-if="!ready" class="shrink-0 border-b border-default px-3 py-1 text-2xs text-warning">
       {{ t("Chen.GoV1CatalogStale") }}
     </p>
     <div v-if="searchOpen" class="shrink-0 border-b border-default px-2.5 py-1.5">
@@ -1020,6 +1031,22 @@ onBeforeUnmount(() => {
         :clear-label="t('Chen.GoV1ClearSearch')"
         @keydown.down="focusSearchResults"
       />
+      <!-- Search covers one database; name it so "no results" is not read as "does not exist anywhere". -->
+      <p v-if="searchScope.database" class="mt-1 flex min-w-0 items-center gap-1 text-2xs text-muted">
+        <UIcon name="i-lucide-database" class="size-3 shrink-0" />
+        <span class="truncate">
+          {{
+            t("Chen.SearchScope", {
+              scope: [
+                searchScope.database,
+                searchKinds.length <= 2 && searchScope.schema !== searchScope.database && searchScope.schema
+              ]
+                .filter(Boolean)
+                .join(".")
+            })
+          }}
+        </span>
+      </p>
     </div>
     <p
       v-if="searchOpen && !searchScope.database && !databaseMatches.length"
@@ -1046,18 +1073,13 @@ onBeforeUnmount(() => {
           <div
             role="treeitem"
             data-tree-node
-            :tabindex="
-              selected === row.node.id ||
-              (!focusable.some((item) => item.node.id === selected) && focusable[0]?.node.id === row.node.id)
-                ? 0
-                : -1
-            "
+            :tabindex="tabStop === row.node.id ? 0 : -1"
             :aria-level="row.depth + 1"
             :aria-selected="selected === row.node.id"
             :aria-expanded="expandable(row.node) ? row.node.expanded : undefined"
             :aria-busy="row.node.loading"
             class="app-tree-row sidebar-row group flex cursor-default items-center gap-1 rounded-md pr-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-            :class="{ 'bg-[var(--app-hover-soft)]': selected === row.node.id }"
+            :class="{ 'bg-(--app-selected-soft) text-primary': selected === row.node.id }"
             :data-active="selected === row.node.id ? '' : undefined"
             :style="{ paddingLeft: `${row.depth * 12 + 6}px` }"
             :title="
@@ -1139,7 +1161,7 @@ onBeforeUnmount(() => {
             />
           </div>
         </UContextMenu>
-        <div v-else :style="{ paddingLeft: `${row.depth * 12 + 14}px` }" class="pr-2 py-1.5 text-[11px] text-muted">
+        <div v-else :style="{ paddingLeft: `${row.depth * 12 + 14}px` }" class="pr-2 py-1.5 text-2xs text-muted">
           <span v-if="row.type === 'loading'" role="status">{{ t("Chen.GoV1Loading") }}</span>
           <span v-else-if="row.type === 'empty'">
             {{ t("Chen.GoV1EmptyCatalog") }}

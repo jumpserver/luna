@@ -172,8 +172,8 @@ async function openProtocolApplicationSettings() {
               base: 'bg-transparent ring-[color-mix(in_srgb,var(--theme-fg)_40%,transparent)] data-[state=checked]:bg-transparent data-[state=checked]:ring-[var(--theme-accent)]',
               indicator: 'bg-transparent after:block after:size-1.5 after:rounded-full after:bg-[var(--theme-accent)]',
               wrapper: 'flex items-center',
-              label: '!flex items-center gap-2 text-[13px] font-medium',
-              description: 'text-[11px] text-[var(--app-text-muted)]'
+              label: '!flex items-center gap-2 text-sm font-medium',
+              description: 'text-2xs text-[var(--app-text-muted)]'
             }"
           >
             <template #label="{ item }">
