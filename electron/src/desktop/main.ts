@@ -255,6 +255,7 @@ function installConnectorSessionHooks(targetSession) {
   targetSession.webRequest.onBeforeSendHeaders({ urls: socketPatterns }, (details, callback) => {
     const requestHeaders = { ...details.requestHeaders };
     void (async () => {
+      let isFaceSocket = false;
       let isConnectorSocket = false;
       try {
         const target = parseUrl(details.url);
@@ -264,12 +265,10 @@ function installConnectorSessionHooks(targetSession) {
         const isKokoSocket =
           (target.pathname.startsWith("/koko/ws/") || target.pathname.startsWith("/koko/lion/ws/")) &&
           allowedKokoOrigins.has(httpOrigin);
-        const originHeader = Object.keys(requestHeaders).find((name) => name.toLowerCase() === "origin") || "Origin";
-        const useSiteLogin =
-          isFaceLiveWebSocket(details.url, httpOrigin) ||
-          (target.pathname === "/nec/ws/monitor/" && requestHeaders[originHeader] === httpOrigin);
-        isConnectorSocket = isKokoSocket || useSiteLogin || isChenSocket;
+        isFaceSocket = isFaceLiveWebSocket(details.url, httpOrigin);
+        isConnectorSocket = isKokoSocket || isFaceSocket || isChenSocket;
         if (isConnectorSocket) {
+          const originHeader = Object.keys(requestHeaders).find((name) => name.toLowerCase() === "origin") || "Origin";
           requestHeaders[originHeader] = httpOrigin;
 
           // Connector HTTP uses an isolated site session. Supply its cookies to
@@ -280,14 +279,14 @@ function installConnectorSessionHooks(targetSession) {
           if (cookies.length) {
             requestHeaders[cookieHeader] = cookies.map((cookie) => `${cookie.name}=${cookie.value}`).join("; ");
           }
-          if (useSiteLogin) {
+          if (isFaceSocket) {
             const source = [...windows.values()].find(
               (win) => !win.isDestroyed() && win.webContents.id === details.webContentsId
             );
             const binding = source ? (windowSessionBindings.get(source.webContents) ?? null) : null;
             const sourceSession = authService.getRequestSession(binding);
             if (normalizedHttpOrigin(sourceSession.origin, "JumpServer site") !== httpOrigin)
-              throw new Error("WebSocket endpoint does not match this window's login");
+              throw new Error("FaceLive endpoint does not match this window's login");
             const bearer = await authService.freshToken(
               sourceSession.origin,
               sourceSession.sessionKey,
