@@ -217,7 +217,7 @@ function keyEvent(partial: Partial<KeyboardEvent> = {}) {
 }
 
 function startContextMenuInput(overrides: {
-  getTerminalConfig: () => { quickPaste?: string; ctrlCAsCtrlZ?: string };
+  getTerminalConfig: () => { quickPaste?: string; ctrlCAsCtrlZ?: string; inputCompatibility?: string };
   socket?: { send: ReturnType<typeof vi.fn> } | null;
   isSocketOpen?: () => boolean;
   inputLocked?: (data?: string) => boolean;
@@ -981,4 +981,24 @@ it("aborts zmodem upload when the file exceeds the size cap", async () => {
 
   expect(onAbortSession).toHaveBeenCalledTimes(1);
   expect(addErrorToast).toHaveBeenCalledTimes(1);
+});
+
+it("sends short text and IME commits one code point per write in input compatibility mode", () => {
+  let compatibility = "1";
+  const { input, send, onData, container } = startContextMenuInput({
+    getTerminalConfig: () => ({ inputCompatibility: compatibility })
+  });
+  onData("ab");
+  expect(send).toHaveBeenCalledTimes(2);
+  container.dispatchEvent(new Event("compositionend"));
+  onData("\x1B[0n");
+  onData("中".repeat(40));
+  expect(send).toHaveBeenCalledTimes(43);
+  onData("x".repeat(40));
+  onData("\x1B[200~中文\x1B[201~");
+  expect(send).toHaveBeenCalledTimes(45);
+  compatibility = "0";
+  onData("中文");
+  expect(send).toHaveBeenCalledTimes(46);
+  input.stop();
 });

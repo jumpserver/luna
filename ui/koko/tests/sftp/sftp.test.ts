@@ -358,6 +358,31 @@ describe("sFTP browser protocol", () => {
     await expect(read.then((blob) => blob.text())).resolves.toBe("hello");
   });
 
+  it("streams a multi-path archive to its sink in order before resolving", async () => {
+    const { fake, socket } = openSocket();
+    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const written: string[] = [];
+    const progress: number[] = [];
+
+    const archive = operations.downloadArchive(["/workspace/a", "/workspace/.env"], {
+      onProgress: (bytes) => progress.push(bytes),
+      write: async (chunk) => {
+        await new Promise((resolve) => setTimeout(resolve, 5 - written.length));
+        written.push(new TextDecoder().decode(chunk));
+      }
+    });
+    await nextMessage();
+    const download = lastSent(fake);
+    expect(JSON.parse(download.data || "{}")).toEqual({ paths: ["/workspace/a", "/workspace/.env"] });
+    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("PK") });
+    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("zip") });
+    fake.receive({ id: download.id, type: SftpMessageType.Data, cmd: SftpCommand.Download, data: "workspace.zip" });
+
+    await expect(archive).resolves.toBe("workspace.zip");
+    expect(written).toEqual(["PK", "zip"]);
+    expect(progress).toEqual([2, 5]);
+  });
+
   it("allows downloads to wait longer than ordinary SFTP requests", async () => {
     vi.useFakeTimers();
     const { fake, socket } = openSocket();

@@ -4,6 +4,7 @@ import type { AiCommandSuggestion, CommandSuggestionTurn } from "#koko/host";
 
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 import { isSafeTerminalCommandHistory, useKokoHostAdapter } from "#koko/host";
+import { terminalCommandSpec } from "./terminalCommandSpecs";
 import {
   getTerminalCommandSuggestions,
   nextTerminalSuggestionChunk,
@@ -129,6 +130,7 @@ export function useKokoTerminalCommandSuggestions(options: {
           item.command === next[index]?.command &&
           item.source === next[index]?.source &&
           item.label === next[index]?.label &&
+          item.description === next[index]?.description &&
           item.risk === next[index]?.risk
       )
     ) {
@@ -295,7 +297,8 @@ export function useKokoTerminalCommandSuggestions(options: {
     const next = getTerminalCommandSuggestions(profile.value, tracker.prefix, history.value, {
       sources: adapter?.sources?.(),
       snippets: snippets.value,
-      manual
+      manual,
+      spec: (name) => terminalCommandSpec(name, scheduleRefresh)
     });
     if (aiEnabled.value && isSafeTerminalCommandHistory(tracker.prefix)) {
       for (const answer of answers)

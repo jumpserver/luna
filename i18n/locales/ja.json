@@ -244,7 +244,9 @@
     "LocalShell": "ローカルシェル",
     "LocalShellHint": "ローカルターミナルを開く",
     "SearchResults": "検索結果",
-    "NoMatchingAssets": "一致するアセットがありません"
+    "NoMatchingAssets": "一致するアセットがありません",
+    "RecentlyClosed": "最近閉じたタブ",
+    "PaneCount": "{count} 個のペイン"
   },
   "Auth": {
     "SignInTitle": "続行するにはブラウザーからログインしてください",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "タブを左にスクロール",
     "ScrollRight": "タブを右にスクロール",
     "SelectTab": "タブを選択",
-    "SwitchTab": "タブを切り替え"
+    "SwitchTab": "タブを切り替え",
+    "ReopenClosed": "閉じたタブを再度開く"
   },
   "TerminalAi": {
     "Title": "ターミナル AI",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "このセッションは閉じられています",
     "Unread": "未読のアラーム",
     "NotificationTitle": "{session} でアラーム",
-    "NotificationBody": "ルール: {rule}"
+    "NotificationBody": "ルール: {rule}",
+    "UnreadNotification": "未読のターミナル通知"
   },
   "TerminalBroadcast": {
     "EditTargets": "一斉送信先を管理",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "この端末に保存した自動接続設定、資産のパスワード、接続設定を消去します。",
     "ClearAssetConnections": "資産の接続情報を消去しますか？",
     "ClearAssetConnectionsConfirm": "現在のアカウントで全組織に保存した資産のアカウント選択、パスワード、プロトコル、接続方法を消去します。最近の接続、開いているセッション、サーバー上の個人認証情報には影響しません。",
-    "AssetConnectionsCleared": "資産の接続情報を消去しました"
+    "AssetConnectionsCleared": "資産の接続情報を消去しました",
+    "RestoreWorkspace": "起動時に前回のタブを復元",
+    "RestoreWorkspaceDescription": "このサイトとユーザーのタブと分割レイアウトを復元します。ブラウザーではこのページの再読み込み時に復元します。アクティブなタブが先に接続され、他のタブは開いたときに接続されます。パスワードとトークンは保存されません。",
+    "TerminalInputCompatibility": "入力互換モード：1 文字ずつ送信",
+    "TerminalInputCompatibilityDescription": "中国語入力や短い貼り付けで文字が欠ける場合にお試しください。",
+    "TerminalOscNotifications": "ターミナルプログラムからの通知",
+    "TerminalOscNotificationsDescription": "セッションが非表示またはウィンドウが非アクティブのとき、プログラムが OSC 9、99、777 で要求した通知をシステム通知として表示します。",
+    "TerminalHibernate": "非表示ターミナルのグラフィックスを解放",
+    "TerminalHibernateDescription": "この時間非表示のままのターミナルの GPU レンダラーを解放します。セッションは接続されたままで、出力も保持されます。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内蔵",
@@ -1894,7 +1906,8 @@
       "historySearchEmpty": "一致するコマンドはありません",
       "X11Display": "X11 画面",
       "taskManager": "タスク マネージャー",
-      "processExited": "[プロセスが終了しました]"
+      "processExited": "[プロセスが終了しました]",
+      "commandSuggestionSpec": "構文"
     },
     "drawer": {
       "general": "一般",
@@ -2036,7 +2049,14 @@
       "distributeToTargets": "{count} 台のマシンに配布 | {count} 台のマシンに配布",
       "activeTransferCloseTitle": "アップロード中です",
       "activeTransferCloseDescription": "このセッションを閉じると、使用中のファイル転送が停止します。",
-      "activeTransferCloseConfirm": "それでも閉じる"
+      "activeTransferCloseConfirm": "それでも閉じる",
+      "archiveDownloadConfirm": "選択項目を 1 つの zip アーカイブとしてダウンロードしますか？",
+      "archiveDestination": "保存先フォルダー",
+      "archiveExtract": "保存先フォルダーに展開して元の構成を復元",
+      "archiveConflict": "{names} はこのフォルダーに既に存在します。別のフォルダーを選択するか、キャンセルしてください。",
+      "archiveDownloading": "{name} を zip としてダウンロード中",
+      "archiveReceived": "{size} 受信済み",
+      "showInFolder": "フォルダーに表示"
     },
     "sftpTransferCenter": {
       "title": "転送センター",
@@ -4223,7 +4243,8 @@
       "localShell": "新しいローカルターミナル",
       "clipboardHistory": "クリップボード履歴",
       "lockClient": "クライアントをロック",
-      "terminalHistorySearch": "コマンド履歴を検索"
+      "terminalHistorySearch": "コマンド履歴を検索",
+      "reopenClosedTab": "閉じたセッションを再度開く"
     },
     "Scopes": {
       "workspace": "ワークスペース · セッションがアクティブなとき",

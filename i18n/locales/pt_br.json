@@ -244,7 +244,9 @@
     "LocalShell": "Shell local",
     "LocalShellHint": "Abrir um terminal local",
     "SearchResults": "Resultados da pesquisa",
-    "NoMatchingAssets": "Nenhum ativo correspondente"
+    "NoMatchingAssets": "Nenhum ativo correspondente",
+    "RecentlyClosed": "Fechadas recentemente",
+    "PaneCount": "{count} painéis"
   },
   "Auth": {
     "SignInTitle": "Entre pelo navegador para continuar",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "Rolar abas para a esquerda",
     "ScrollRight": "Rolar abas para a direita",
     "SelectTab": "Selecionar aba",
-    "SwitchTab": "Alternar abas"
+    "SwitchTab": "Alternar abas",
+    "ReopenClosed": "Reabrir aba fechada"
   },
   "TerminalAi": {
     "Title": "IA do Terminal",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "Esta sessão foi fechada",
     "Unread": "Alarmes não lidos",
     "NotificationTitle": "Alarme em {session}",
-    "NotificationBody": "Regra: {rule}"
+    "NotificationBody": "Regra: {rule}",
+    "UnreadNotification": "Notificação de terminal não lida"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gerenciar destinos da transmissão",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "Limpe as configurações de conexão automática, as senhas dos ativos e as preferências de conexão salvas neste dispositivo.",
     "ClearAssetConnections": "Limpar as conexões de ativos salvas?",
     "ClearAssetConnectionsConfirm": "As seleções de contas, senhas, protocolos e métodos de conexão salvos para a conta atual em todas as organizações serão apagados. As conexões recentes, as sessões abertas e as credenciais pessoais no servidor serão mantidas.",
-    "AssetConnectionsCleared": "Conexões de ativos salvas removidas"
+    "AssetConnectionsCleared": "Conexões de ativos salvas removidas",
+    "RestoreWorkspace": "Restaurar abas anteriores ao iniciar",
+    "RestoreWorkspaceDescription": "Restaura as abas e divisões deste site e usuário; no navegador, ao recarregar esta página. A aba ativa conecta primeiro e as demais ao serem abertas. Senhas e tokens nunca são salvos.",
+    "TerminalInputCompatibility": "Compatibilidade de entrada: enviar caractere por caractere",
+    "TerminalInputCompatibilityDescription": "Experimente se a entrada em chinês ou colagens curtas perderem caracteres.",
+    "TerminalOscNotifications": "Notificações de programas do terminal",
+    "TerminalOscNotificationsDescription": "Mostra uma notificação do sistema quando um programa a solicita com OSC 9, 99 ou 777 enquanto a sessão está oculta ou a janela não está em foco.",
+    "TerminalHibernate": "Liberar os gráficos de terminais ocultos",
+    "TerminalHibernateDescription": "Libera o renderizador de GPU de um terminal que fica oculto por esse tempo. A sessão continua conectada e mantém a saída."
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1894,7 +1906,8 @@
       "historySearchEmpty": "Nenhum comando correspondente",
       "X11Display": "Tela X11",
       "taskManager": "Gerenciador de Tarefas",
-      "processExited": "[Processo encerrado]"
+      "processExited": "[Processo encerrado]",
+      "commandSuggestionSpec": "Sintaxe"
     },
     "drawer": {
       "general": "Geral",
@@ -2036,7 +2049,14 @@
       "distributeToTargets": "Distribuir para {count} computador | Distribuir para {count} computadores",
       "activeTransferCloseTitle": "Uploads em andamento",
       "activeTransferCloseDescription": "Fechar esta sessão interromperá as transferências de arquivos que a usam.",
-      "activeTransferCloseConfirm": "Fechar mesmo assim"
+      "activeTransferCloseConfirm": "Fechar mesmo assim",
+      "archiveDownloadConfirm": "Baixar a seleção como um único arquivo zip?",
+      "archiveDestination": "Pasta de destino",
+      "archiveExtract": "Extrair na pasta de destino e restaurar a estrutura original",
+      "archiveConflict": "{names} já existe nesta pasta. Escolha outra pasta ou cancele.",
+      "archiveDownloading": "Baixando {name} como zip",
+      "archiveReceived": "{size} recebidos",
+      "showInFolder": "Mostrar na pasta"
     },
     "sftpTransferCenter": {
       "title": "Central de transferências",
@@ -4223,7 +4243,8 @@
       "localShell": "Novo terminal local",
       "clipboardHistory": "Histórico da área de transferência",
       "lockClient": "Bloquear cliente",
-      "terminalHistorySearch": "Pesquisar histórico de comandos"
+      "terminalHistorySearch": "Pesquisar histórico de comandos",
+      "reopenClosedTab": "Reabrir sessão fechada"
     },
     "Scopes": {
       "workspace": "Área de trabalho · quando há uma sessão ativa",

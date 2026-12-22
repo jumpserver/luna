@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "打开本机终端",
     "SearchResults": "搜索结果",
-    "NoMatchingAssets": "未找到匹配资产"
+    "NoMatchingAssets": "未找到匹配资产",
+    "RecentlyClosed": "最近关闭",
+    "PaneCount": "{count} 个分屏"
   },
   "Auth": {
     "SignInTitle": "请在浏览器中完成登录",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "向左滚动标签",
     "ScrollRight": "向右滚动标签",
     "SelectTab": "选择标签",
-    "SwitchTab": "切换标签"
+    "SwitchTab": "切换标签",
+    "ReopenClosed": "重新打开已关闭的标签"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "此会话已关闭",
     "Unread": "未读告警",
     "NotificationTitle": "{session} 中的告警",
-    "NotificationBody": "规则：{rule}"
+    "NotificationBody": "规则：{rule}",
+    "UnreadNotification": "未读终端通知"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理广播目标",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "清空本机保存的「下次自动连接」、资产密码和连接偏好。",
     "ClearAssetConnections": "清空资产连接信息？",
     "ClearAssetConnectionsConfirm": "将清空当前账号在所有组织中保存的资产账号选择、密码、协议和连接方式。最近连接、已打开的会话和服务端个人凭据不受影响。",
-    "AssetConnectionsCleared": "资产连接信息已清空"
+    "AssetConnectionsCleared": "资产连接信息已清空",
+    "RestoreWorkspace": "启动时恢复上次的标签",
+    "RestoreWorkspaceDescription": "按站点和用户恢复标签与分屏布局；在浏览器中，于本页面刷新后恢复。当前标签会先连接，其他标签在打开时再连接。不会保存密码和令牌。",
+    "TerminalInputCompatibility": "输入兼容模式：逐字发送",
+    "TerminalInputCompatibilityDescription": "中文输入或短粘贴出现丢字时尝试开启。",
+    "TerminalOscNotifications": "终端程序通知",
+    "TerminalOscNotificationsDescription": "会话不可见或窗口未聚焦时，将程序通过 OSC 9、99 或 777 请求的通知显示为系统通知。",
+    "TerminalHibernate": "释放隐藏终端的图形资源",
+    "TerminalHibernateDescription": "终端隐藏达到该时长后释放其 GPU 渲染器。会话保持连接，输出不会丢失。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内置",
@@ -2071,7 +2083,8 @@
       "historySearchEmpty": "没有匹配的命令",
       "X11Display": "X11 窗口",
       "taskManager": "任务管理器",
-      "processExited": "[进程已退出]"
+      "processExited": "[进程已退出]",
+      "commandSuggestionSpec": "语法"
     },
     "drawer": {
       "general": "通用",
@@ -2213,7 +2226,14 @@
       "distributeToTargets": "开始分发到 {count} 台机器",
       "activeTransferCloseTitle": "文件正在传输",
       "activeTransferCloseDescription": "关闭此会话会中断正在进行的文件传输。",
-      "activeTransferCloseConfirm": "仍然关闭"
+      "activeTransferCloseConfirm": "仍然关闭",
+      "archiveDownloadConfirm": "确定将所选内容打包为一个 zip 下载？",
+      "archiveDestination": "目标文件夹",
+      "archiveExtract": "解压到目标文件夹并还原原始结构",
+      "archiveConflict": "此文件夹中已存在 {names}。请选择其他文件夹或取消。",
+      "archiveDownloading": "正在将 {name} 打包下载",
+      "archiveReceived": "已接收 {size}",
+      "showInFolder": "在文件夹中显示"
     },
     "sftpTransferCenter": {
       "title": "传输中心",
@@ -4223,7 +4243,8 @@
       "localShell": "新建本地终端",
       "clipboardHistory": "剪贴板历史",
       "lockClient": "锁屏",
-      "terminalHistorySearch": "搜索命令历史"
+      "terminalHistorySearch": "搜索命令历史",
+      "reopenClosedTab": "重新打开已关闭的会话"
     },
     "Scopes": {
       "workspace": "工作区 · 有活动会话时",

@@ -244,7 +244,9 @@
     "LocalShell": "Shell local",
     "LocalShellHint": "Abrir un terminal local",
     "SearchResults": "Resultados de búsqueda",
-    "NoMatchingAssets": "No hay activos coincidentes"
+    "NoMatchingAssets": "No hay activos coincidentes",
+    "RecentlyClosed": "Cerradas recientemente",
+    "PaneCount": "{count} paneles"
   },
   "Auth": {
     "SignInTitle": "Inicie sesión desde el navegador para continuar",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "Desplazar pestañas a la izquierda",
     "ScrollRight": "Desplazar pestañas a la derecha",
     "SelectTab": "Seleccionar pestaña",
-    "SwitchTab": "Cambiar de pestaña"
+    "SwitchTab": "Cambiar de pestaña",
+    "ReopenClosed": "Reabrir pestaña cerrada"
   },
   "TerminalAi": {
     "Title": "IA de terminal",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "Esta sesión está cerrada",
     "Unread": "Alarmas sin leer",
     "NotificationTitle": "Alarma en {session}",
-    "NotificationBody": "Regla: {rule}"
+    "NotificationBody": "Regla: {rule}",
+    "UnreadNotification": "Notificación de terminal sin leer"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gestionar destinos de difusión",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "Borra los ajustes de conexión automática, las contraseñas de activos y las preferencias de conexión guardadas en este dispositivo.",
     "ClearAssetConnections": "¿Borrar las conexiones a activos guardadas?",
     "ClearAssetConnectionsConfirm": "Se borrarán las cuentas seleccionadas, contraseñas, protocolos y métodos de conexión guardados para la cuenta actual en todas las organizaciones. Se conservarán las conexiones recientes, las sesiones abiertas y las credenciales personales del servidor.",
-    "AssetConnectionsCleared": "Conexiones a activos guardadas borradas"
+    "AssetConnectionsCleared": "Conexiones a activos guardadas borradas",
+    "RestoreWorkspace": "Restaurar las pestañas anteriores al iniciar",
+    "RestoreWorkspaceDescription": "Restaura las pestañas y las divisiones de este sitio y usuario; en el navegador, al recargar esta página. La pestaña activa se conecta primero y las demás al abrirlas. Nunca se guardan contraseñas ni tokens.",
+    "TerminalInputCompatibility": "Compatibilidad de entrada: enviar carácter a carácter",
+    "TerminalInputCompatibilityDescription": "Pruébelo si la entrada en chino o los pegados cortos pierden caracteres.",
+    "TerminalOscNotifications": "Notificaciones de programas del terminal",
+    "TerminalOscNotificationsDescription": "Muestra una notificación del sistema cuando un programa la solicita con OSC 9, 99 o 777 mientras su sesión está oculta o la ventana no tiene el foco.",
+    "TerminalHibernate": "Liberar los gráficos de terminales ocultos",
+    "TerminalHibernateDescription": "Libera el renderizador de GPU de un terminal que permanece oculto este tiempo. La sesión sigue conectada y conserva su salida."
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1894,7 +1906,8 @@
       "historySearchEmpty": "No hay comandos coincidentes",
       "X11Display": "Pantalla X11",
       "taskManager": "Administrador de tareas",
-      "processExited": "[Proceso finalizado]"
+      "processExited": "[Proceso finalizado]",
+      "commandSuggestionSpec": "Sintaxis"
     },
     "drawer": {
       "general": "General",
@@ -2036,7 +2049,14 @@
       "distributeToTargets": "Distribuir a {count} equipo | Distribuir a {count} equipos",
       "activeTransferCloseTitle": "Cargas en curso",
       "activeTransferCloseDescription": "Cerrar esta sesión detendrá las transferencias de archivos que la usan.",
-      "activeTransferCloseConfirm": "Cerrar de todos modos"
+      "activeTransferCloseConfirm": "Cerrar de todos modos",
+      "archiveDownloadConfirm": "¿Descargar la selección como un único archivo zip?",
+      "archiveDestination": "Carpeta de destino",
+      "archiveExtract": "Extraer en la carpeta de destino y restaurar la estructura original",
+      "archiveConflict": "{names} ya existe en esta carpeta. Elija otra carpeta o cancele.",
+      "archiveDownloading": "Descargando {name} como zip",
+      "archiveReceived": "{size} recibidos",
+      "showInFolder": "Mostrar en la carpeta"
     },
     "sftpTransferCenter": {
       "title": "Centro de transferencias",
@@ -4223,7 +4243,8 @@
       "localShell": "Nuevo terminal local",
       "clipboardHistory": "Historial del portapapeles",
       "lockClient": "Bloquear cliente",
-      "terminalHistorySearch": "Buscar en el historial de comandos"
+      "terminalHistorySearch": "Buscar en el historial de comandos",
+      "reopenClosedTab": "Reabrir sesión cerrada"
     },
     "Scopes": {
       "workspace": "Espacio de trabajo · cuando hay una sesión activa",

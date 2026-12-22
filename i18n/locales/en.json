@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "Open a local terminal",
     "SearchResults": "Search results",
-    "NoMatchingAssets": "No matching assets"
+    "NoMatchingAssets": "No matching assets",
+    "RecentlyClosed": "Recently closed",
+    "PaneCount": "{count} panes"
   },
   "Auth": {
     "SignInTitle": "Sign in from your browser to continue",
@@ -1103,7 +1105,8 @@
     "CloseAll": "Close All Tabs",
     "CloseOther": "Close Other Tabs",
     "CloseLeft": "Close Left Tabs",
-    "CloseRight": "Close Right Tabs"
+    "CloseRight": "Close Right Tabs",
+    "ReopenClosed": "Reopen Closed Tab"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "This session is closed",
     "Unread": "Unread alarms",
     "NotificationTitle": "Alarm in {session}",
-    "NotificationBody": "Rule: {rule}"
+    "NotificationBody": "Rule: {rule}",
+    "UnreadNotification": "Unread terminal notification"
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "Clear auto-connect settings, asset passwords and connection preferences saved on this device.",
     "ClearAssetConnections": "Clear saved asset connections?",
     "ClearAssetConnectionsConfirm": "This clears saved account choices, passwords, protocols and connection methods for your current account across all organizations. Recent connections, open sessions and personal credentials on the server are unaffected.",
-    "AssetConnectionsCleared": "Saved asset connections cleared"
+    "AssetConnectionsCleared": "Saved asset connections cleared",
+    "RestoreWorkspace": "Restore previous tabs on startup",
+    "RestoreWorkspaceDescription": "Reopens your tabs and split layouts for this site and user; in a browser, when this page reloads. The active tab connects first and other tabs connect when opened. Passwords and tokens are never saved.",
+    "TerminalInputCompatibility": "Input compatibility: send character by character",
+    "TerminalInputCompatibilityDescription": "Try this if Chinese input or short pastes lose characters.",
+    "TerminalOscNotifications": "Notifications from terminal programs",
+    "TerminalOscNotificationsDescription": "Show a system notification when a program requests one with OSC 9, 99 or 777 while its session is hidden or the window is not focused.",
+    "TerminalHibernate": "Release hidden terminal graphics",
+    "TerminalHibernateDescription": "Release the GPU renderer of a terminal that stays hidden this long. The session stays connected and keeps its output."
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -2071,7 +2083,8 @@
       "historySearchEmpty": "No matching commands",
       "X11Display": "X11 display",
       "taskManager": "Task Manager",
-      "processExited": "[Process exited]"
+      "processExited": "[Process exited]",
+      "commandSuggestionSpec": "Syntax"
     },
     "drawer": {
       "general": "General",
@@ -2213,7 +2226,14 @@
       "distributeToTargets": "Distribute to {count} machine | Distribute to {count} machines",
       "activeTransferCloseTitle": "Uploads in progress",
       "activeTransferCloseDescription": "Closing this session will stop file transfers that use it.",
-      "activeTransferCloseConfirm": "Close anyway"
+      "activeTransferCloseConfirm": "Close anyway",
+      "archiveDownloadConfirm": "Download the selection as one zip archive?",
+      "archiveDestination": "Destination folder",
+      "archiveExtract": "Extract into the destination folder and restore the original layout",
+      "archiveConflict": "{names} already exists in this folder. Choose another folder or cancel.",
+      "archiveDownloading": "Downloading {name} as a zip",
+      "archiveReceived": "{size} received",
+      "showInFolder": "Show in folder"
     },
     "sftpTransferCenter": {
       "title": "Transfer center",
@@ -4223,7 +4243,8 @@
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
       "lockClient": "Lock client",
-      "terminalHistorySearch": "Search command history"
+      "terminalHistorySearch": "Search command history",
+      "reopenClosedTab": "Reopen closed session"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",

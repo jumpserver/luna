@@ -4,7 +4,14 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const { t } = useI18n();
 const { sectionItems } = useSidebarSectionControls();
-const { assetTreeOrder, setAssetTreeOrder, showAssetAddress, setShowAssetAddress } = useSettingManager();
+const {
+  assetTreeOrder,
+  setAssetTreeOrder,
+  showAssetAddress,
+  setShowAssetAddress,
+  restoreWorkspaceOnStartup,
+  setRestoreWorkspaceOnStartup
+} = useSettingManager();
 const orderOptions = computed(() => [
   { value: "name" as const, label: t("AssetCard.AssetName") },
   { value: "address" as const, label: t("AssetCard.Address") }
@@ -40,6 +47,16 @@ async function clearConnections() {
     <SettingsGroup>
       <SettingsRow :title="t('Common.Language')">
         <LanguageSelect />
+      </SettingsRow>
+    </SettingsGroup>
+
+    <SettingsGroup>
+      <SettingsRow :title="t('Setting.RestoreWorkspace')" :description="t('Setting.RestoreWorkspaceDescription')">
+        <USwitch
+          :model-value="restoreWorkspaceOnStartup"
+          :aria-label="t('Setting.RestoreWorkspace')"
+          @update:model-value="setRestoreWorkspaceOnStartup"
+        />
       </SettingsRow>
     </SettingsGroup>
 

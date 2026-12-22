@@ -58,6 +58,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
     useAssetIcon: () => () => ({ src: "", fallback: "" }),
     useSavedSessionGroups: () => ({ savedGroups: ref([]) }),
     useWorkspaceTabs: () => ({ openLocalShell }),
+    useWorkspaceRestore: () => ({ recentClosedTabs: ref([]), reopenClosedTab: vi.fn() }),
     useI18n: () => ({ t: (key: string) => key }),
     useToast: () => ({}),
     useAppShortcuts: () => ({}),

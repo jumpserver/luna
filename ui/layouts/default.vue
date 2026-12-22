@@ -14,7 +14,9 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
+import { attentionCount } from "~/composables/useTerminalAlarms";
 import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
+import { useWorkspaceRestore, useWorkspaceStartupRestore } from "~/composables/useWorkspaceRestore";
 import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -26,7 +28,12 @@ const shortcuts = useAppShortcuts();
 const { activeWorkspaceMode, uiWorkspaceMode, isUtilityRoute, isVideoPlayerRoute } = useWorkspaceMode();
 const { exitFocusMode, focusMode, openLocalShell, registerSessionDisposer } = useWorkspaceTabs();
 useWorkspaceFullscreenShortcuts();
-useWorkspaceSessionShortcuts(() => activeWorkspaceMode.value === "assets", openNewSession);
+const { reopenClosedTab } = useWorkspaceRestore();
+useWorkspaceSessionShortcuts(
+  () => activeWorkspaceMode.value === "assets",
+  openNewSession,
+  () => void reopenClosedTab()
+);
 const { registerKokoTicketProvider } = useWorkspaceConnectors();
 const userInfoStore = useUserInfoStore();
 const { loggedIn, currentUser } = storeToRefs(userInfoStore);
@@ -68,6 +75,7 @@ const activeSettingsPage = computed(() => settingsSectionPages[activeSettingsSec
 const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
+useWorkspaceStartupRestore(() => authReady.value);
 const workspaceTour = useWorkspaceTour();
 const canStartWorkspaceTour = computed(
   () =>
@@ -173,6 +181,11 @@ const handleDesktopMenuCommand = (command: string) => {
     return;
   }
 
+  if (command === "reopen-closed-tab") {
+    void openAssetWorkspace(() => void reopenClosedTab());
+    return;
+  }
+
   if (command === "toggle-left-panel") {
     setSidebarCollapsed(!sidebarCollapsed.value);
     return;
@@ -210,6 +223,14 @@ async function openAssetWorkspace(ready: () => void) {
   setSidebarCollapsed(false);
   await nextTick();
   ready();
+}
+
+// Terminal notifications that arrived while the window was in the background: a count in the browser tab title,
+// or on the desktop app badge.
+if (isDesktopRuntime()) {
+  watch(attentionCount, (count) => void desktopInvoke("set_attention_count", { count }).catch(() => {}));
+} else {
+  useHead(() => ({ titleTemplate: attentionCount.value ? `(${attentionCount.value}) %s` : "%s" }));
 }
 
 const syncTrayRecentConnections = () => {

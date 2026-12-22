@@ -244,7 +244,9 @@
     "LocalShell": "Shell cục bộ",
     "LocalShellHint": "Mở terminal cục bộ",
     "SearchResults": "Kết quả tìm kiếm",
-    "NoMatchingAssets": "Không có tài sản phù hợp"
+    "NoMatchingAssets": "Không có tài sản phù hợp",
+    "RecentlyClosed": "Đã đóng gần đây",
+    "PaneCount": "{count} khung"
   },
   "Auth": {
     "SignInTitle": "Đăng nhập từ trình duyệt để tiếp tục",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "Cuộn thẻ sang trái",
     "ScrollRight": "Cuộn thẻ sang phải",
     "SelectTab": "Chọn thẻ",
-    "SwitchTab": "Chuyển thẻ"
+    "SwitchTab": "Chuyển thẻ",
+    "ReopenClosed": "Mở lại thẻ đã đóng"
   },
   "TerminalAi": {
     "Title": "AI Terminal",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "Phiên này đã đóng",
     "Unread": "Cảnh báo chưa đọc",
     "NotificationTitle": "Cảnh báo trong {session}",
-    "NotificationBody": "Quy tắc: {rule}"
+    "NotificationBody": "Quy tắc: {rule}",
+    "UnreadNotification": "Thông báo terminal chưa đọc"
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "Xóa cài đặt tự động kết nối, mật khẩu tài sản và tùy chọn kết nối lưu trên thiết bị này.",
     "ClearAssetConnections": "Xóa thông tin kết nối tài sản?",
     "ClearAssetConnectionsConfirm": "Các lựa chọn tài khoản, mật khẩu, giao thức và phương thức kết nối đã lưu cho tài khoản hiện tại trong mọi tổ chức sẽ bị xóa. Các kết nối gần đây, phiên đang mở và thông tin xác thực cá nhân trên máy chủ sẽ được giữ lại.",
-    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản"
+    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản",
+    "RestoreWorkspace": "Khôi phục các thẻ trước đó khi khởi động",
+    "RestoreWorkspaceDescription": "Khôi phục các thẻ và bố cục chia màn hình cho trang và người dùng này; trong trình duyệt, khi tải lại trang này. Thẻ đang hoạt động kết nối trước, các thẻ khác kết nối khi được mở. Mật khẩu và token không bao giờ được lưu.",
+    "TerminalInputCompatibility": "Tương thích nhập liệu: gửi từng ký tự",
+    "TerminalInputCompatibilityDescription": "Hãy thử nếu nhập tiếng Trung hoặc dán đoạn ngắn bị mất ký tự.",
+    "TerminalOscNotifications": "Thông báo từ chương trình terminal",
+    "TerminalOscNotificationsDescription": "Hiển thị thông báo hệ thống khi chương trình yêu cầu qua OSC 9, 99 hoặc 777 trong lúc phiên bị ẩn hoặc cửa sổ không được chọn.",
+    "TerminalHibernate": "Giải phóng đồ họa của terminal bị ẩn",
+    "TerminalHibernateDescription": "Giải phóng trình kết xuất GPU của terminal bị ẩn quá thời gian này. Phiên vẫn kết nối và giữ nguyên đầu ra."
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1894,7 +1906,8 @@
       "historySearchEmpty": "Không có lệnh phù hợp",
       "X11Display": "Màn hình X11",
       "taskManager": "Trình quản lý tác vụ",
-      "processExited": "[Tiến trình đã thoát]"
+      "processExited": "[Tiến trình đã thoát]",
+      "commandSuggestionSpec": "Cú pháp"
     },
     "drawer": {
       "general": "Chung",
@@ -2036,7 +2049,14 @@
       "distributeToTargets": "Phân phối đến {count} máy | Phân phối đến {count} máy",
       "activeTransferCloseTitle": "Đang tải lên",
       "activeTransferCloseDescription": "Đóng phiên này sẽ dừng các tác vụ truyền tệp đang dùng phiên.",
-      "activeTransferCloseConfirm": "Vẫn đóng"
+      "activeTransferCloseConfirm": "Vẫn đóng",
+      "archiveDownloadConfirm": "Tải phần đã chọn xuống thành một tệp zip?",
+      "archiveDestination": "Thư mục đích",
+      "archiveExtract": "Giải nén vào thư mục đích và khôi phục cấu trúc ban đầu",
+      "archiveConflict": "{names} đã tồn tại trong thư mục này. Hãy chọn thư mục khác hoặc hủy.",
+      "archiveDownloading": "Đang tải {name} xuống dạng zip",
+      "archiveReceived": "Đã nhận {size}",
+      "showInFolder": "Hiện trong thư mục"
     },
     "sftpTransferCenter": {
       "title": "Trung tâm truyền",
@@ -4223,7 +4243,8 @@
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
       "lockClient": "Khóa ứng dụng khách",
-      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh",
+      "reopenClosedTab": "Mở lại phiên đã đóng"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",

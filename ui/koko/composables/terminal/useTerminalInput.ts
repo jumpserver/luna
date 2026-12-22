@@ -7,7 +7,12 @@ import { FORMATTER_MESSAGE_TYPE, HOST_MESSAGE_TYPE } from "@jumpserver/connector
 
 import { readText, writeText } from "clipboard-polyfill";
 import { createTerminalCopyInterruptHandler, KeyboardKey } from "#koko/constants/keyboard";
-import { formatMessage, getXTerminalLineContent, preprocessInput } from "#koko/utils/terminalUtils";
+import {
+  formatMessage,
+  getXTerminalLineContent,
+  preprocessInput,
+  splitCompatibleInput
+} from "#koko/utils/terminalUtils";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { TerminalMittEvent } from "./protocol";
 
@@ -136,6 +141,11 @@ export function useKokoTerminalInput(options: {
 
     let keyboardData: string | undefined;
     let textInputPending = false;
+    // xterm emits an IME commit after compositionend, so the next data is the committed text.
+    let compositionCommitted = false;
+    const markComposition = () => (compositionCommitted = true);
+    container.addEventListener("compositionend", markComposition, true);
+    cleanup.push(() => container.removeEventListener("compositionend", markComposition, true));
     if (options.routeUserInput) {
       // onData also carries device replies and mouse/focus reports. Only keyboard
       // data and committed text may be broadcast; clipboard input is routed above.
@@ -154,6 +164,9 @@ export function useKokoTerminalInput(options: {
       });
     }
     const sendInput = (data: string, explicitUserInput = false) => {
+      const composed = compositionCommitted;
+      // Terminal replies can arrive between compositionend and the commit.
+      if (!data.includes("\x1B")) compositionCommitted = false;
       const userInput =
         explicitUserInput ||
         keyboardData === data ||
@@ -172,13 +185,11 @@ export function useKokoTerminalInput(options: {
       options.lastSendTime.value = new Date();
       options.onData?.(data);
       const isZmodemInterrupt = options.isZmodemActive() && data.length === 1 && data.charCodeAt(0) === 3;
-      socket.send(
-        formatMessage(
-          options.terminalId.value,
-          FORMATTER_MESSAGE_TYPE.TERMINAL_DATA,
-          isZmodemInterrupt || options.inputLocked() ? data : preprocessInput(data, options.getTerminalConfig())
-        )
-      );
+      const config = options.getTerminalConfig();
+      const payload = isZmodemInterrupt || options.inputLocked() ? data : preprocessInput(data, config);
+      for (const part of config.inputCompatibility === "1" ? splitCompatibleInput(payload, composed) : [payload]) {
+        socket.send(formatMessage(options.terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, part));
+      }
       if (isZmodemInterrupt) options.abortZmodem();
       options.sendToHost(HOST_MESSAGE_TYPE.INPUT_ACTIVE, "");
     };

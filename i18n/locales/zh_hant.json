@@ -244,7 +244,9 @@
     "LocalShell": "本機 Shell",
     "LocalShellHint": "開啟本機終端",
     "SearchResults": "搜尋結果",
-    "NoMatchingAssets": "未找到匹配資產"
+    "NoMatchingAssets": "未找到匹配資產",
+    "RecentlyClosed": "最近關閉",
+    "PaneCount": "{count} 個分割窗格"
   },
   "Auth": {
     "SignInTitle": "請在瀏覽器中完成登入",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "向左滾動標籤",
     "ScrollRight": "向右滾動標籤",
     "SelectTab": "選擇標籤",
-    "SwitchTab": "切換標籤"
+    "SwitchTab": "切換標籤",
+    "ReopenClosed": "重新開啟已關閉的標籤"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1139,7 +1142,8 @@
     "SessionClosed": "此會話已關閉",
     "Unread": "未讀告警",
     "NotificationTitle": "{session} 中的告警",
-    "NotificationBody": "規則：{rule}"
+    "NotificationBody": "規則：{rule}",
+    "UnreadNotification": "未讀終端通知"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理廣播目標",
@@ -1650,7 +1654,15 @@
     "AssetConnectionRecordsDescription": "清空本機儲存的自動連線設定、資產密碼和連線偏好。",
     "ClearAssetConnections": "清空資產連線資訊？",
     "ClearAssetConnectionsConfirm": "將清空目前帳號在所有組織中儲存的資產帳號選擇、密碼、通訊協定和連線方式。最近連線、已開啟的工作階段和伺服器上的個人憑證不受影響。",
-    "AssetConnectionsCleared": "資產連線資訊已清空"
+    "AssetConnectionsCleared": "資產連線資訊已清空",
+    "RestoreWorkspace": "啟動時還原上次的標籤",
+    "RestoreWorkspaceDescription": "依站點和使用者還原標籤與分割版面；在瀏覽器中，於本頁面重新整理後還原。目前標籤會先連線，其他標籤在開啟時再連線。不會儲存密碼和權杖。",
+    "TerminalInputCompatibility": "輸入相容模式：逐字傳送",
+    "TerminalInputCompatibilityDescription": "中文輸入或短貼上出現漏字時嘗試開啟。",
+    "TerminalOscNotifications": "終端程式通知",
+    "TerminalOscNotificationsDescription": "工作階段不可見或視窗未聚焦時，將程式透過 OSC 9、99 或 777 要求的通知顯示為系統通知。",
+    "TerminalHibernate": "釋放隱藏終端的圖形資源",
+    "TerminalHibernateDescription": "終端隱藏達到該時長後釋放其 GPU 渲染器。工作階段保持連線，輸出不會遺失。"
   },
   "ConnectMethodType": {
     "BuiltIn": "內建",
@@ -1894,7 +1906,8 @@
       "historySearchEmpty": "沒有符合的命令",
       "X11Display": "X11 視窗",
       "taskManager": "工作管理員",
-      "processExited": "[處理程序已結束]"
+      "processExited": "[處理程序已結束]",
+      "commandSuggestionSpec": "語法"
     },
     "drawer": {
       "general": "通用",
@@ -2036,7 +2049,14 @@
       "distributeToTargets": "開始分發到 {count} 臺機器 | 開始分發到 {count} 臺機器",
       "activeTransferCloseTitle": "檔案正在傳輸",
       "activeTransferCloseDescription": "關閉此工作階段會中斷正在進行的檔案傳輸。",
-      "activeTransferCloseConfirm": "仍然關閉"
+      "activeTransferCloseConfirm": "仍然關閉",
+      "archiveDownloadConfirm": "確定將所選內容打包為一個 zip 下載？",
+      "archiveDestination": "目標資料夾",
+      "archiveExtract": "解壓縮到目標資料夾並還原原始結構",
+      "archiveConflict": "此資料夾中已存在 {names}。請選擇其他資料夾或取消。",
+      "archiveDownloading": "正在將 {name} 打包下載",
+      "archiveReceived": "已接收 {size}",
+      "showInFolder": "在資料夾中顯示"
     },
     "sftpTransferCenter": {
       "title": "傳輸中心",
@@ -4223,7 +4243,8 @@
       "localShell": "新增本機終端機",
       "clipboardHistory": "剪貼簿歷史",
       "lockClient": "鎖定",
-      "terminalHistorySearch": "搜尋命令歷史"
+      "terminalHistorySearch": "搜尋命令歷史",
+      "reopenClosedTab": "重新開啟已關閉的工作階段"
     },
     "Scopes": {
       "workspace": "工作區 · 有作用中工作階段時",

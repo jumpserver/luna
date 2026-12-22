@@ -19,6 +19,7 @@ function compileComponent(source: string, services: Record<string, unknown> = {}
     ...terminalBroadcast,
     useWorkspacePaneSurfaceRegistry: () => ({ focusPaneSurface: vi.fn() }),
     hasUnreadTerminalAlarm: () => false,
+    hasUnreadTerminalNotification: () => false,
     useAppShortcuts: () => ({ kbds: () => [], sessionDigitShortcuts: Vue.ref(false) }),
     ...services
   };
@@ -92,6 +93,7 @@ it.skipIf(typeof document === "undefined").each([false, true])(
         toggleTabGroup: () => (group.collapsed = !group.collapsed)
       }),
       useWorkspaceTabMenu: () => ({}),
+      useWorkspaceRestore: () => ({ canReopenClosedTab: Vue.ref(false), reopenClosedTab: vi.fn() }),
       useEventListener: vi.fn(),
       isDesktopRuntime: () => false
     });

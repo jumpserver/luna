@@ -11,6 +11,16 @@ import {
   snapshotSessionPane,
   useSavedSessionGroups
 } from "./useSavedSessionGroups";
+import {
+  CLOSED_TAB_LIMIT,
+  canReopenClosedTab,
+  normalizeWorkspaceRestore,
+  recentClosedTabs,
+  rememberClosedTab,
+  snapshotWorkspace,
+  takeClosedTab,
+  useWorkspaceRestore
+} from "./useWorkspaceRestore";
 
 const mocks = vi.hoisted(() => ({ user: null as any, detail: vi.fn(), script: vi.fn(), launch: vi.fn() }));
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => mocks.user }));
@@ -387,5 +397,88 @@ describe("saved session groups", () => {
     makeGroup();
     expect(sessionGroupSaveError.value).toBe("SavedGroups.SaveFailed");
     expect(workspace.tabs.value).toHaveLength(3);
+  });
+});
+
+describe("workspace restore", () => {
+  beforeEach(() => {
+    while (takeClosedTab());
+  });
+
+  it("reopens the last closed tab in place through the normal connection path", async () => {
+    const a = open("a");
+    const b = open("b");
+    workspace.splitWorkspace(b.id, "vertical");
+    const c = open("c");
+    await workspace.closeSession(b.id);
+    expect(canReopenClosedTab.value).toBe(true);
+    expect(await useWorkspaceRestore().reopenClosedTab()).toBe(true);
+    const reopened = workspace.tabs.value[1]!;
+    expect(workspace.tabs.value.map((tab) => tab.id)).toEqual([a.id, reopened.id, c.id]);
+    expect(workspace.activeTabId.value).toBe(reopened.id);
+    expect(reopened).toMatchObject({ assetId: "b", layoutMode: "columns-2", group: undefined });
+    expect(reopened.panes.map((pane) => pane.mode)).toEqual(["session", "empty"]);
+    expect(mocks.detail).toHaveBeenCalledWith("b", "org-a");
+    expect(mocks.launch).toHaveBeenCalledTimes(1);
+    expect(reopened.payload?.id).toBe("fresh-token");
+    expect(canReopenClosedTab.value).toBe(false);
+    expect(await useWorkspaceRestore().reopenClosedTab()).toBe(false);
+  });
+
+  it("reopens a chosen entry from the recently closed list", async () => {
+    await workspace.closeSession(open("first").id);
+    await workspace.closeSession(open("second").id);
+    const [latest, older] = recentClosedTabs.value;
+    expect([latest, older].map((entry) => (entry!.tab.panes[0] as any).asset.id)).toEqual(["second", "first"]);
+    expect(await useWorkspaceRestore().reopenClosedTab(older)).toBe(true);
+    expect(workspace.tabs.value.at(-1)).toMatchObject({ assetId: "first" });
+    expect(recentClosedTabs.value).toEqual([latest]);
+  });
+
+  it("keeps no secrets, caps the stack, scopes it per site and user, and skips forced teardown", async () => {
+    const tab = open("secret");
+    tab.panes[0]!.payload = { id: "secret-token", token: { id: "secret-token", value: "secret-value" } };
+    tab.panes[0]!.setupDraft = { manualPassword: "secret-password", dynamicPassword: "secret-otp" } as any;
+    rememberClosedTab(tab, 0);
+    expect(JSON.stringify(takeClosedTab())).not.toContain("secret-");
+
+    for (let index = 0; index < CLOSED_TAB_LIMIT + 5; index++) await workspace.closeSession(open(`s${index}`).id);
+    mocks.user.currentUser.userId = "user-b";
+    expect(canReopenClosedTab.value).toBe(false);
+    expect(takeClosedTab()).toBeUndefined();
+    mocks.user.currentUser.userId = "user-a";
+    const reopened: string[] = [];
+    for (let entry = takeClosedTab(); entry; entry = takeClosedTab()) reopened.push(entry.tab.panes[0]!.kind);
+    expect(reopened).toHaveLength(CLOSED_TAB_LIMIT);
+
+    open("forced");
+    await workspace.closeAllSessions({ force: true });
+    expect(takeClosedTab()).toBeUndefined();
+  });
+
+  it("snapshots the workspace shape and rejects malformed restore payloads", () => {
+    const a = open("a");
+    workspace.splitWorkspace(a.id, "horizontal");
+    a.panes[0]!.payload = { id: "secret-token" };
+    const b = open("b");
+    workspace.openLocalShell();
+    workspace.setActiveSession(b.id);
+    const snapshot = snapshotWorkspace(workspace.tabs.value, workspace.activeTabId.value);
+    expect(JSON.stringify(snapshot)).not.toContain("secret-");
+    expect(snapshot.active).toBe(1);
+    expect(snapshot.tabs.map((tab) => tab.panes.map((pane) => pane.kind))).toEqual([
+      ["asset", "empty"],
+      ["asset"],
+      ["local-shell"]
+    ]);
+    expect(snapshot.tabs[0]).toMatchObject({ layoutMode: "rows-2", paneLayout: { type: "split" } });
+    expect(normalizeWorkspaceRestore(JSON.parse(JSON.stringify(snapshot)))).toEqual(snapshot);
+    expect(
+      normalizeWorkspaceRestore({
+        tabs: [{ panes: [{ kind: "unknown" }] }, { panes: [{ kind: "empty" }] }, snapshot.tabs[1]],
+        active: 7
+      })
+    ).toEqual({ tabs: [snapshot.tabs[1]], active: 0 });
+    expect(normalizeWorkspaceRestore("broken")).toEqual({ tabs: [], active: 0 });
   });
 });

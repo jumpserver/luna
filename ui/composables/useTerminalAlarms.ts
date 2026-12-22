@@ -1,6 +1,6 @@
 import type { TerminalAlarmEvent, TerminalAlarmMatch } from "~/shared/terminalAlarms";
-import { computed, shallowRef } from "vue";
-import { desktopInvoke } from "~/shared/desktop/bridge";
+import { computed, ref, shallowRef } from "vue";
+import { desktopInvoke, desktopListen } from "~/shared/desktop/bridge";
 import { recordTerminalAlarm } from "~/shared/terminalAlarms";
 import { isDesktopRuntime } from "~/utils/runtime";
 
@@ -19,6 +19,39 @@ export function recordTerminalAlarmEvent(match: TerminalAlarmMatch, seen: boolea
 
 export const hasUnreadTerminalAlarm = (paneId: string) => unreadPaneIds.value.has(paneId);
 
+// Panes with a terminal notification the user has not looked at. Kept apart from alarms, which have their own panel.
+const notifiedPaneIds = shallowRef<ReadonlySet<string>>(new Set());
+
+export const hasUnreadTerminalNotification = (paneId: string) => notifiedPaneIds.value.has(paneId);
+
+export function markTerminalNotified(paneId: string) {
+  if (!notifiedPaneIds.value.has(paneId)) notifiedPaneIds.value = new Set([...notifiedPaneIds.value, paneId]);
+}
+
+export function markTerminalNotificationRead(paneId: string) {
+  if (notifiedPaneIds.value.has(paneId))
+    notifiedPaneIds.value = new Set([...notifiedPaneIds.value].filter((id) => id !== paneId));
+}
+
+const ATTENTION_MAX = 99;
+/** Notifications shown while this window was hidden or unfocused; the page title or app badge shows the count. */
+export const attentionCount = ref(0);
+let attentionListening = false;
+
+const windowAttended = () => document.visibilityState === "visible" && document.hasFocus();
+
+function noteAttention() {
+  if (typeof document === "undefined" || windowAttended()) return;
+  attentionCount.value = Math.min(attentionCount.value + 1, ATTENTION_MAX);
+  if (attentionListening) return;
+  attentionListening = true;
+  const reset = () => {
+    if (windowAttended()) attentionCount.value = 0;
+  };
+  window.addEventListener("focus", reset);
+  document.addEventListener("visibilitychange", reset);
+}
+
 /** Marks the alarms of one pane, or all alarms, as read. */
 export function markTerminalAlarmsRead(paneId?: string) {
   const matches = (event: TerminalAlarmEvent) => !event.read && (!paneId || event.sessionId === paneId);
@@ -30,15 +63,40 @@ export function clearTerminalAlarms() {
   events.value = [];
 }
 
-/** Shows a system notification. Callers pass only the session and rule names, never terminal output. */
-export function showTerminalAlarmNotification(title: string, body: string) {
+/** Asks the browser for notification permission; the desktop client needs none. */
+export async function requestNotificationPermission() {
+  if (isDesktopRuntime()) return true;
+  return typeof Notification !== "undefined" && (await Notification.requestPermission()) === "granted";
+}
+
+const notificationClicks = new Map<string, () => void>();
+let notificationClickListener: Promise<unknown> | undefined;
+
+/** Shows a system notification; a click focuses the window and calls `onClick`. Callers sanitize terminal text. */
+export function showTerminalAlarmNotification(title: string, body: string, onClick?: () => void) {
+  noteAttention();
   if (isDesktopRuntime()) {
-    void desktopInvoke("plugin:notification|notify", { options: { title, body } }).catch(() => {});
+    const id = onClick ? crypto.randomUUID() : undefined;
+    if (id && onClick) {
+      notificationClicks.set(id, onClick);
+      // ponytail: only the 20 newest notifications keep a click action; older ones just focus the window.
+      if (notificationClicks.size > 20) notificationClicks.delete(notificationClicks.keys().next().value!);
+      notificationClickListener ??= desktopListen<string>("notification-click", ({ payload }) => {
+        const click = notificationClicks.get(payload);
+        notificationClicks.delete(payload);
+        click?.();
+      }).catch(() => (notificationClickListener = undefined));
+    }
+    void desktopInvoke("plugin:notification|notify", { options: { title, body, id } }).catch(() => {});
     return;
   }
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const notification = new Notification(title, { body });
-  notification.onclick = () => globalThis.focus();
+  notification.onclick = () => {
+    globalThis.focus();
+    notification.close();
+    onClick?.();
+  };
 }
 
 export const useTerminalAlarms = () => ({ events, unreadCount });
