@@ -1075,6 +1075,101 @@ test("decodes local client URLs and preserves quoted application arguments", () 
     "name=one two",
     "escaped value"
   ]);
+  assert.deepEqual(
+    localAppLauncherInternals.splitArguments(
+      "-newtab*sshpass -psecret ssh -o StrictHostKeyChecking=no JMS-token-id@127.0.0.1 -p2222"
+    ),
+    ["-newtab", "sshpass -psecret ssh -o StrictHostKeyChecking=no JMS-token-id@127.0.0.1 -p2222"]
+  );
+  assert.deepEqual(localAppLauncherInternals.splitArguments("--settings-dir*C:\\Users\\Alice Smith\\config"), [
+    "--settings-dir",
+    "C:\\Users\\Alice Smith\\config"
+  ]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments("-f 'a*b' c"), ["-f", "a*b", "c"]);
+  assert.deepEqual(
+    localAppLauncherInternals.splitArguments("-ssh JMS-token-id@127.0.0.1 -P 2222 -pw sec*ret", {
+      allowStarDelimiter: false
+    }),
+    ["-ssh", "JMS-token-id@127.0.0.1", "-P", "2222", "-pw", "sec*ret"]
+  );
+  assert.deepEqual(localAppLauncherInternals.splitArguments(undefined), []);
+  assert.deepEqual(localAppLauncherInternals.splitArguments(""), []);
+});
+
+test("Windows MobaXterm keeps the -newtab command intact as a single argument", async () => {
+  const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
+  const application = await service.buildItem(
+    {
+      id: "windows.mobaxterm",
+      category: "terminal",
+      builtin: true,
+      pluginDir: path.join(projectRoot, "plugins/windows/windows.mobaxterm")
+    },
+    {
+      selections: { "terminal:ssh": "windows.mobaxterm" },
+      plugins: { "windows.mobaxterm": { path: process.execPath } }
+    }
+  );
+  const launcher = new LocalApplicationLauncher(
+    { isPackaged: false },
+    projectRoot,
+    { getConfig: async () => ({ terminal: [application] }) },
+    null
+  );
+  let capturedArgs;
+  launcher.launchExecutable = async (selected, args) => {
+    assert.equal(selected.name, "mobaxterm");
+    capturedArgs = args;
+  };
+  const payload = {
+    protocol: "ssh",
+    client: "mobaxterm",
+    name: "prod-ssh",
+    endpoint: { host: "10.0.0.1", port: 2222 },
+    token: { id: "token-id", value: "sec*ret" }
+  };
+  await launcher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedArgs, [
+    "-newtab",
+    "sshpass -psec*ret ssh -o StrictHostKeyChecking=no JMS-token-id@10.0.0.1 -p2222"
+  ]);
+});
+
+test("non-star args templates preserve literal asterisks in rendered credentials", async () => {
+  const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
+  const application = await service.buildItem(
+    {
+      id: "windows.putty",
+      category: "terminal",
+      builtin: true,
+      pluginDir: path.join(projectRoot, "plugins/windows/windows.putty")
+    },
+    {
+      selections: { "terminal:ssh": "windows.putty" },
+      plugins: { "windows.putty": { path: process.execPath } }
+    }
+  );
+  const launcher = new LocalApplicationLauncher(
+    { isPackaged: false },
+    projectRoot,
+    { getConfig: async () => ({ terminal: [application] }) },
+    null
+  );
+  let capturedArgs;
+  launcher.launchExecutable = async (_selected, argumentString, _values, options) => {
+    capturedArgs = Array.isArray(argumentString)
+      ? argumentString
+      : localAppLauncherInternals.splitArguments(argumentString, options);
+  };
+  const payload = {
+    protocol: "ssh",
+    client: "putty",
+    name: "prod-ssh",
+    endpoint: { host: "10.0.0.1", port: 2222 },
+    token: { id: "token-id", value: "sec*ret" }
+  };
+  await launcher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedArgs, ["-ssh", "JMS-token-id@10.0.0.1", "-P", "2222", "-pw", "sec*ret"]);
 });
 
 test("launches RDP connection files without endpoint fields", async () => {

@@ -39,12 +39,44 @@ function render(template, values) {
   );
 }
 
-function splitArguments(input) {
+function updateQuoteState(character, quote) {
+  if (quote) return character === quote ? "" : quote;
+  return character === "'" || character === '"' ? character : "";
+}
+
+function splitStarDelimitedArguments(input) {
+  const text = String(input ?? "");
+  if (!text.includes("*")) return null;
+  const args = [];
+  let start = 0;
+  let quote = "";
+  let sawDelimiter = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const character = text[i];
+    if (character === "\\" && quote !== "'") {
+      i += 1;
+      continue;
+    }
+    if (character === "*" && !quote) {
+      sawDelimiter = true;
+      if (i > start) args.push(text.slice(start, i));
+      start = i + 1;
+      continue;
+    }
+    quote = updateQuoteState(character, quote);
+  }
+  if (quote) throw new Error("application argument template contains an unclosed quote");
+  if (!sawDelimiter) return null;
+  if (start < text.length) args.push(text.slice(start));
+  return args;
+}
+
+function splitShellArguments(input) {
   const args = [];
   let current = "";
   let quote = "";
   let escaped = false;
-  for (const character of String(input)) {
+  for (const character of String(input ?? "")) {
     if (escaped) {
       current += character;
       escaped = false;
@@ -67,7 +99,15 @@ function splitArguments(input) {
   if (escaped) current += "\\";
   if (quote) throw new Error("application argument template contains an unclosed quote");
   if (current) args.push(current);
-  return args.flatMap((argument) => argument.split("*"));
+  return args;
+}
+
+function splitArguments(input, { allowStarDelimiter = true } = {}) {
+  if (allowStarDelimiter) {
+    const starArgs = splitStarDelimitedArguments(input);
+    if (starArgs) return starArgs;
+  }
+  return splitShellArguments(input);
 }
 
 function spawnDetached(executable, args, options = {}, waitForExit = false, input?: string, exitMessages = {}) {
@@ -227,9 +267,11 @@ export class LocalApplicationLauncher {
     throw new Error(`configured application '${application.display_name}' not found at '${configured}'`);
   }
 
-  async launchExecutable(application, argumentString, values) {
+  async launchExecutable(application, argumentString, values, { allowStarDelimiter = true } = {}) {
     const executable = await this.resolveExecutable(application);
-    const args = Array.isArray(argumentString) ? argumentString : splitArguments(argumentString);
+    const args = Array.isArray(argumentString)
+      ? argumentString
+      : splitArguments(argumentString, { allowStarDelimiter });
     if (!args.every((arg) => typeof arg === "string" && !arg.includes("\0"))) {
       throw new Error("Invalid application arguments");
     }
@@ -397,9 +439,20 @@ export class LocalApplicationLauncher {
     if (application.launch_type === "module") return this.launchModule(application, payload, values);
     if (application.launch_type === "script") return this.launchScript(application, payload, values);
     const template = application.protocol_templates?.[payload.protocol] || application.arg_format;
-    const argumentString = render(template, values);
-    if (application.launch_type === "url") return this.electronShell.openExternal(argumentString);
-    if (application.launch_type === "args") return this.launchExecutable(application, argumentString, values);
+    if (application.launch_type === "url") return this.electronShell.openExternal(render(template, values));
+    if (application.launch_type === "args") {
+      const starArgs = splitStarDelimitedArguments(template);
+      if (starArgs) {
+        return this.launchExecutable(
+          application,
+          starArgs.map((part) => render(part, values)),
+          values
+        );
+      }
+      return this.launchExecutable(application, render(template, values), values, {
+        allowStarDelimiter: false
+      });
+    }
     throw new Error("Unsupported application launch type");
   }
 }
