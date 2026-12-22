@@ -1,4 +1,5 @@
 export { default as KokoFileManagement } from "./components/FileManagement/index.vue";
+export { default as KokoTerminalScrollToBottom } from "./components/Terminal/ScrollToBottom.vue";
 export type { SftpCapabilities } from "./composables/sftp/protocol";
 export {
   getKokoLinuxMetrics,

@@ -1874,6 +1874,7 @@
       "clipboardTextLimitExceeded": "Văn bản {action} vượt giới hạn {limit} ký tự",
       "splitVertically": "Chia dọc",
       "splitHorizontally": "Chia ngang",
+      "scrollToBottom": "Cuộn xuống cuối",
       "shareLink": "Liên kết",
       "verificationCode": "Mã",
       "shareLinkCopied": "Đã sao chép liên kết chia sẻ",

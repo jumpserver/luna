@@ -617,6 +617,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   return {
     x11,
     focusTerminal: () => terminalRef.value?.focus(),
+    terminal: terminalRef,
     searchAddon,
     commandSuggestions,
     connectionError,

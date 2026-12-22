@@ -10,6 +10,7 @@ import {
   createTerminalCopyInterruptHandler,
   getDefaultTerminalConfig,
   KeyboardKey,
+  KokoTerminalScrollToBottom,
   observeAppTerminalTheme,
   registerLocalShellTerminalSession,
   syncXtermBackground,
@@ -222,7 +223,10 @@ defineExpose({ focus });
 </script>
 
 <template>
-  <div ref="containerRef" class="local-shell-terminal h-full min-h-0 w-full" />
+  <div class="relative h-full min-h-0 w-full">
+    <div ref="containerRef" class="local-shell-terminal h-full min-h-0 w-full" />
+    <KokoTerminalScrollToBottom :terminal="terminal" />
+  </div>
 </template>
 
 <style scoped>

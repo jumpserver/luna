@@ -1874,6 +1874,7 @@
       "clipboardTextLimitExceeded": "{action}するテキストが {limit} 文字の上限を超えています",
       "splitVertically": "左右に分割",
       "splitHorizontally": "上下に分割",
+      "scrollToBottom": "最下部へスクロール",
       "shareLink": "リンク",
       "verificationCode": "コード",
       "shareLinkCopied": "共有リンクをコピーしました",

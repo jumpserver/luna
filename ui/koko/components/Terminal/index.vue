@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 
 import KokoSearchInput from "#koko/components/SearchInput/index.vue";
+import KokoTerminalScrollToBottom from "#koko/components/Terminal/ScrollToBottom.vue";
 import { TerminalMittEvent } from "#koko/composables/terminal/protocol";
 import { getKokoTerminalAiSession, isKokoTerminalAiAvailable } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useKokoTerminalEvents } from "#koko/composables/terminal/useTerminalEvents";
@@ -37,6 +38,7 @@ const {
   validateClipboardText,
   searchAddon,
   selectionText,
+  terminal,
   zmodem
 } = useKokoTerminalSocket((id, event) => !shortcuts.blocked(event) && shortcuts.matches(id, event));
 const { uploadOpen, fileInfo, confirmUpload, cancelUpload } = zmodem;
@@ -463,6 +465,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         </UDropdownMenu>
       </div>
     </div>
+    <KokoTerminalScrollToBottom v-if="!connectionError" :terminal="terminal" />
     <UDropdownMenu
       :open="contextMenuVisible"
       :items="contextMenuItems"
