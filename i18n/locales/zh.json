@@ -4125,7 +4125,8 @@
     "GoV1ExportPageRowsHint": "导出本次数据库页的 {rows} 行，不会重新执行查询。",
     "ProgramObjectExists": "该对象已存在。",
     "ProgramFunctionExists": "函数 {object} 已存在，名称和参数类型均相同。",
-    "ProgramProcedureExists": "存储过程 {object} 已存在，名称和参数类型均相同。"
+    "ProgramProcedureExists": "存储过程 {object} 已存在，名称和参数类型均相同。",
+    "ProgramCommentImplicitCommit": "{dialect} 修改注释时会隐式提交当前事务，请先结束当前事务并切换到自动提交模式。"
   },
   "NotFound": {
     "Title": "页面未找到",

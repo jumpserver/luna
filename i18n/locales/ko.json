@@ -3948,7 +3948,8 @@
     "GoV1ExportPageRowsHint": "이 데이터베이스 페이지의 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다.",
     "ProgramObjectExists": "해당 객체가 이미 존재합니다.",
     "ProgramFunctionExists": "인수 유형이 동일한 함수 {object}이(가) 이미 존재합니다.",
-    "ProgramProcedureExists": "인수 유형이 동일한 프로시저 {object}이(가) 이미 존재합니다."
+    "ProgramProcedureExists": "인수 유형이 동일한 프로시저 {object}이(가) 이미 존재합니다.",
+    "ProgramCommentImplicitCommit": "{dialect}에서 주석을 수정하면 현재 트랜잭션이 암시적으로 커밋됩니다. 먼저 트랜잭션을 종료하고 자동 커밋 모드로 전환하세요."
   },
   "Face": {
     "Title": "얼굴 인식 센터",

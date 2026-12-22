@@ -4131,7 +4131,8 @@
     "GoV1ExportPageRowsHint": "Exports the {rows} rows of this database page, without running the query again.",
     "ProgramObjectExists": "The object already exists.",
     "ProgramFunctionExists": "Function {object} already exists with the same argument types.",
-    "ProgramProcedureExists": "Procedure {object} already exists with the same argument types."
+    "ProgramProcedureExists": "Procedure {object} already exists with the same argument types.",
+    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first."
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",
