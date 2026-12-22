@@ -70,6 +70,7 @@ const isLoading = ref(false);
 const sidebarSearch = ref("");
 const showAssetSearch = ref(false);
 const assetSearchInputRef = useTemplateRef("assetSearchInputRef");
+const assetSearchTreeRef = useTemplateRef("assetSearchTreeRef");
 const workspaceUiAutomationHost = useWorkspaceUiAutomationHost();
 const {
   currentCommand: workspaceUiCommand,
@@ -291,11 +292,17 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
         :style="{ backgroundColor: contentBackgroundColor }"
       >
         <div class="px-2.5 py-1.5">
-          <SideBarSearchInput ref="assetSearchInputRef" v-model="sidebarSearch" :placeholder="t('Operation.Search')" />
+          <SideBarSearchInput
+            ref="assetSearchInputRef"
+            v-model="sidebarSearch"
+            :placeholder="t('Operation.Search')"
+            @keydown.enter="assetSearchTreeRef?.openFirstSearchResult($event)"
+          />
         </div>
 
         <div v-if="sidebarSearch.trim()" class="flex min-h-0 flex-1 flex-col">
           <SideBarAssetTree
+            ref="assetSearchTreeRef"
             :search="sidebarSearch"
             :open="true"
             @select="handleAssetConnect"
