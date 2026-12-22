@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "Impossible de récupérer le certificat",
     "CertificateExpired": "Le certificat a expiré ou n’est pas encore valide",
     "CertificateDomainMismatch": "Le certificat ne correspond pas au domaine du site"
+  },
+  "ConnectionRequest": {
+    "Title": "Demander une autorisation de connexion",
+    "SelectAccounts": "Sélectionner des comptes",
+    "Duration": "Durée",
+    "Days": "Jours",
+    "Hours": "Heures",
+    "Workflow": "Circuit de validation",
+    "Reason": "Motif de la demande",
+    "Submit": "Envoyer la demande",
+    "ConnectNow": "Se connecter",
+    "Reapply": "Renouveler la demande",
+    "Activating": "Demande approuvée, accès en attente d’activation",
+    "NoWorkflow": "Aucun circuit de demande d’accès aux actifs n’est disponible dans cette organisation.",
+    "NoResources": "Aucun compte ou protocole ne peut être demandé pour cet actif.",
+    "CopyAssetLink": "Copier le lien de l’actif",
+    "Unavailable": "Actif indisponible ou accès refusé",
+    "Required": "Vous devez disposer d’une autorisation pour vous connecter à cet actif",
+    "InvalidDuration": "Saisissez un nombre entier entre 1 et {max}.",
+    "ReasonTooLong": "Le motif ne peut pas dépasser {max} caractères.",
+    "OptionsChanged": "Certains choix ne sont plus disponibles. Vérifiez le formulaire avant de l’envoyer.",
+    "Reviewer": "Approbateur",
+    "ValidUntil": "Valide jusqu’au",
+    "Withdraw": "Retirer la demande",
+    "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?"
   }
 }

@@ -2,6 +2,7 @@ import type { AssetItem, PermedAccount } from "~/types";
 import { describe, expect, it } from "vitest";
 import {
   getConnectionAccounts,
+  hasConnectionAccess,
   hasReusableSavedConnection,
   isManualCredentialReady,
   isSavedConnectionAvailable,
@@ -26,6 +27,17 @@ const asset = {
   permedAccounts: [account],
   savedConnection: { protocol: "ssh", username: "root", accountId: "account-id", accountMode: "hosted" }
 } as AssetItem;
+
+it("distinguishes view-only access from transfers over SFTP and incomplete data", () => {
+  const ssh = { name: "ssh", port: 22, public: true };
+  const sftp = { ...ssh, name: "sftp" };
+  const transfer = { ...account, actions: [{ value: "upload", label: "Upload" }] };
+  expect(hasConnectionAccess([], [ssh])).toBe(false);
+  expect(hasConnectionAccess([transfer], [ssh])).toBe(false);
+  expect(hasConnectionAccess([transfer], [ssh, sftp])).toBe(true);
+  expect(hasConnectionAccess([account], [ssh])).toBeUndefined();
+  expect(hasConnectionAccess(undefined, [ssh])).toBeUndefined();
+});
 
 describe("manual connection credentials", () => {
   const input = { protocol: "ssh", manualUsername: "user", manualPassword: "" };

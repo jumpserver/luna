@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "No se pudo obtener el certificado",
     "CertificateExpired": "El certificado ha caducado o aún no es válido",
     "CertificateDomainMismatch": "El certificado no coincide con el dominio del sitio"
+  },
+  "ConnectionRequest": {
+    "Title": "Solicitar permiso de conexión",
+    "SelectAccounts": "Seleccionar cuentas",
+    "Duration": "Duración",
+    "Days": "Días",
+    "Hours": "Horas",
+    "Workflow": "Flujo de trabajo",
+    "Reason": "Motivo de la solicitud",
+    "Submit": "Enviar solicitud",
+    "ConnectNow": "Conectar ahora",
+    "Reapply": "Volver a solicitar",
+    "Activating": "Solicitud aprobada, pendiente de activación",
+    "NoWorkflow": "Esta organización no tiene un flujo de solicitud de activos disponible.",
+    "NoResources": "No hay cuentas o protocolos disponibles para solicitar acceso a este activo.",
+    "CopyAssetLink": "Copiar enlace del activo",
+    "Unavailable": "El activo no está disponible o se denegó el acceso",
+    "Required": "Necesitas permiso para conectarte a este activo",
+    "InvalidDuration": "Introduce un número entero entre 1 y {max}.",
+    "ReasonTooLong": "El motivo no puede superar los {max} caracteres.",
+    "OptionsChanged": "Algunas opciones ya no están disponibles. Revisa el formulario antes de enviarlo.",
+    "Reviewer": "Aprobador",
+    "ValidUntil": "Válido hasta",
+    "Withdraw": "Retirar solicitud",
+    "ConfirmWithdraw": "¿Retirar la solicitud de conexión del ticket {number}?"
   }
 }

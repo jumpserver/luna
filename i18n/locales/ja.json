@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "証明書の取得に失敗しました",
     "CertificateExpired": "証明書の有効期限が切れているか、まだ有効ではありません",
     "CertificateDomainMismatch": "証明書がサイトのドメインと一致しません"
+  },
+  "ConnectionRequest": {
+    "Title": "接続権限の申請",
+    "SelectAccounts": "申請するアカウントを選択",
+    "Duration": "有効期間",
+    "Days": "日",
+    "Hours": "時間",
+    "Workflow": "ワークフロー",
+    "Reason": "申請理由",
+    "Submit": "申請する",
+    "ConnectNow": "今すぐ接続",
+    "Reapply": "再申請",
+    "Activating": "承認済み、権限の反映待ち",
+    "NoWorkflow": "この組織では資産申請のワークフローを利用できません。",
+    "NoResources": "この資産には申請可能なアカウントまたはプロトコルがありません。",
+    "CopyAssetLink": "資産リンクをコピー",
+    "Unavailable": "資産が存在しないか、アクセス権限がありません",
+    "Required": "この資産への接続には権限が必要です",
+    "InvalidDuration": "1 から {max} までの整数を入力してください。",
+    "ReasonTooLong": "申請理由は {max} 文字以内で入力してください。",
+    "OptionsChanged": "前回の選択肢の一部が無効です。内容を確認してから申請してください。",
+    "Reviewer": "承認者",
+    "ValidUntil": "有効期限",
+    "Withdraw": "申請を取り下げる",
+    "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？"
   }
 }

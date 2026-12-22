@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "Não foi possível obter o certificado",
     "CertificateExpired": "O certificado expirou ou ainda não é válido",
     "CertificateDomainMismatch": "O certificado não corresponde ao domínio do site"
+  },
+  "ConnectionRequest": {
+    "Title": "Solicitar permissão de conexão",
+    "SelectAccounts": "Selecionar contas",
+    "Duration": "Duração",
+    "Days": "Dias",
+    "Hours": "Horas",
+    "Workflow": "Fluxo de trabalho",
+    "Reason": "Motivo da solicitação",
+    "Submit": "Enviar solicitação",
+    "ConnectNow": "Conectar agora",
+    "Reapply": "Solicitar novamente",
+    "Activating": "Aprovado, aguardando ativação do acesso",
+    "NoWorkflow": "Não há fluxo de solicitação de ativos disponível nesta organização.",
+    "NoResources": "Não há contas ou protocolos disponíveis para solicitar acesso a este ativo.",
+    "CopyAssetLink": "Copiar link do ativo",
+    "Unavailable": "Ativo indisponível ou acesso negado",
+    "Required": "É preciso ter permissão para se conectar a este ativo",
+    "InvalidDuration": "Insira um número inteiro entre 1 e {max}.",
+    "ReasonTooLong": "O motivo não pode exceder {max} caracteres.",
+    "OptionsChanged": "Algumas opções anteriores não estão mais disponíveis. Confira o formulário antes de enviar.",
+    "Reviewer": "Aprovador",
+    "ValidUntil": "Válido até",
+    "Withdraw": "Retirar solicitação",
+    "ConfirmWithdraw": "Retirar a solicitação de conexão do chamado {number}?"
   }
 }

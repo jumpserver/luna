@@ -1,15 +1,18 @@
 import type { AssetItem } from "~/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { effectScope, nextTick } from "vue";
+import { getAssetDetailRequest } from "./useApiRequest";
 import { useConnectionFormState } from "./useConnectionFormState";
 
 const store = {
+  canRequestConnection: true,
   currentUser: { org: { id: "org" } },
   getConnectionPreferenceForAsset: vi.fn(),
   getConnectionPreferenceForProtocol: vi.fn()
 };
 
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => store }));
+vi.mock("~/composables/useApiRequest", () => ({ getAssetDetailRequest: vi.fn() }));
 
 const asset: AssetItem = {
   id: "asset",
@@ -28,13 +31,71 @@ const asset: AssetItem = {
 describe("personal credential connection form", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    store.canRequestConnection = true;
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
     vi.stubGlobal("isDesktopRuntime", () => false);
+    vi.stubGlobal("useConnectionRequest", () => ({ openConnectionRequest: vi.fn() }));
   });
 
   afterEach(() => {
     vi.unstubAllGlobals();
   });
+
+  it("keeps the ordinary connection form for view-only assets when tickets are unavailable", async () => {
+    store.canRequestConnection = false;
+    const openConnectionRequest = vi.fn();
+    vi.stubGlobal("useConnectionRequest", () => ({ openConnectionRequest }));
+    vi.mocked(getAssetDetailRequest).mockResolvedValueOnce({
+      permed_accounts: [],
+      permed_protocols: asset.permedProtocols
+    });
+    const loaded = await useConnectionFormState().loadAssetDetails(asset);
+    expect(loaded?.asset.permedAccounts).toEqual([]);
+    expect(openConnectionRequest).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])(
+    "resumes a view-only connection only after explicit approval and connect (%s)",
+    async (connect) => {
+      const openConnectionRequest = vi.fn().mockResolvedValue(connect ? "rdp" : false);
+      vi.stubGlobal("useConnectionRequest", () => ({ openConnectionRequest }));
+      const account = {
+        id: "ops",
+        alias: "ops",
+        name: "ops",
+        username: "ops",
+        has_secret: true,
+        has_username: true,
+        date_expired: "",
+        secret_type: "password",
+        actions: [{ value: "connect", label: "Connect" }]
+      };
+      const ssh = { name: "ssh", port: 22, public: true };
+      const target = { ...asset, permedProtocols: [ssh] };
+      vi.mocked(getAssetDetailRequest)
+        .mockReset()
+        .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: [ssh] })
+        .mockResolvedValueOnce({
+          permed_accounts: [account],
+          permed_protocols: [ssh, { name: "rdp", port: 3389, public: true }]
+        });
+      const state = useConnectionFormState();
+      const result = await state.loadAssetDetails(target, "ssh");
+      expect(openConnectionRequest).toHaveBeenCalledExactlyOnceWith({
+        assetId: asset.id,
+        orgId: "org",
+        protocol: "ssh"
+      });
+      expect(getAssetDetailRequest).toHaveBeenCalledTimes(connect ? 2 : 1);
+      if (connect) {
+        expect(target.permedAccounts).toEqual([account]);
+        expect(target.permedProtocols.map((p) => p.name)).toEqual(["ssh", "rdp"]);
+        expect(result?.grantedProtocol).toBe("rdp");
+        state.initDraft(result!.asset, result!.grantedProtocol);
+        expect(state.draft.value.protocol).toBe("rdp");
+      } else expect(result).toBeNull();
+    }
+  );
 
   it.each([false, true])("hides private protocols from selection and saved choices (desktop=%s)", (desktop) => {
     vi.stubGlobal("isDesktopRuntime", () => desktop);

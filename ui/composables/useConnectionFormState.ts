@@ -9,12 +9,14 @@ import type {
 } from "~/types";
 
 import { ApiRequestError } from "~/composables/useApiRequest";
+import { useConnectionAccess } from "~/composables/useConnectionAccess";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { sortPermedProtocols, sortProtocolNames } from "~/utils";
 import {
   findMatchingPersonalCredential,
   getConnectionAccounts,
   getVisibleConnectionProtocols,
+  hasConnectionAccess,
   isAutoPushAccount,
   resolvePersonalCredentialSecretType,
   supportsPersonalCredential
@@ -65,6 +67,7 @@ export function resolveConnectionAttemptError(error: unknown, translate: (key: s
 export function useConnectionFormState() {
   const { t } = useI18n();
   const userInfoStore = useUserInfoStore();
+  const { loadConnectionAsset } = useConnectionAccess();
   const draft = ref<ConnectionFormDraft>({
     protocol: "",
     account: "",
@@ -359,15 +362,23 @@ export function useConnectionFormState() {
     }
   );
 
-  const loadAssetDetails = async (asset: AssetItem) => {
+  const loadAssetDetails = async (asset: AssetItem, protocol?: string) => {
     const hasDetails = asset.permedAccounts?.length && asset.permedProtocols?.length;
-    if (hasDetails) return asset;
-    const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.currentUser?.org?.id || "");
-    return {
-      ...asset,
-      permedAccounts: detail.permed_accounts ?? asset.permedAccounts ?? [],
-      permedProtocols: detail.permed_protocols ?? asset.permedProtocols ?? []
-    };
+    if (hasDetails && hasConnectionAccess(asset.permedAccounts, asset.permedProtocols) !== false) return { asset };
+    const loaded = await loadConnectionAsset(
+      asset.id,
+      asset.org_id || userInfoStore.currentUser?.org?.id || "",
+      protocol
+    );
+    if (!loaded) return null;
+    const { detail, grantedProtocol } = loaded;
+    // Batch and external-client launchers validate the form against the
+    // original asset after the dialog closes. Keep that grant up to date.
+    const updated = grantedProtocol ? asset : { ...asset };
+    updated.org_id = detail.org_id || asset.org_id;
+    updated.permedAccounts = detail.permed_accounts ?? asset.permedAccounts ?? [];
+    updated.permedProtocols = detail.permed_protocols ?? asset.permedProtocols ?? [];
+    return { asset: updated, grantedProtocol };
   };
 
   return {

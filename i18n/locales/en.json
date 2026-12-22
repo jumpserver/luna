@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "Failed to retrieve certificate",
     "CertificateExpired": "Certificate has expired or is not yet valid",
     "CertificateDomainMismatch": "Certificate does not match the site domain"
+  },
+  "ConnectionRequest": {
+    "Title": "Request connection access",
+    "SelectAccounts": "Select accounts",
+    "Duration": "Duration",
+    "Days": "Days",
+    "Hours": "Hours",
+    "Workflow": "Workflow",
+    "Reason": "Reason for access",
+    "Submit": "Submit request",
+    "ConnectNow": "Connect now",
+    "Reapply": "Request again",
+    "Activating": "Approved, waiting for access",
+    "NoWorkflow": "No asset request workflow is available in this organization.",
+    "NoResources": "No accounts or protocols are available to request for this asset.",
+    "CopyAssetLink": "Copy asset link",
+    "Unavailable": "Asset unavailable or access denied",
+    "Required": "You need permission to connect to this asset",
+    "InvalidDuration": "Enter a whole number from 1 to {max}.",
+    "ReasonTooLong": "The reason cannot exceed {max} characters.",
+    "OptionsChanged": "Some previous selections are unavailable. Check the form before submitting.",
+    "Reviewer": "Approver",
+    "ValidUntil": "Valid until",
+    "Withdraw": "Withdraw request",
+    "ConfirmWithdraw": "Withdraw the connection request for ticket {number}?"
   }
 }
