@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
       :aria-valuemin="220"
       :aria-valuemax="maxWidth"
       :aria-label="t('Chen.ResizeDatabaseSidebar')"
-      class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] hover:bg-primary focus-visible:bg-primary"
+      class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] outline-none focus-visible:bg-primary"
       v-on="resize.listeners"
     >
       <span class="absolute inset-y-0 -left-1.5 -right-1.5" />

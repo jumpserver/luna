@@ -639,7 +639,6 @@ onUnmounted(() => {
       :manager="manager"
       :is-narrow-screen="isNarrowScreen"
       :responsive-explorer-width="responsiveExplorerWidth"
-      :resizing-explorer="resizingExplorer"
       :root-path="rootPath"
       :explorer-root-path="explorerRootPath"
       :selected-directory="selectedDirectory"

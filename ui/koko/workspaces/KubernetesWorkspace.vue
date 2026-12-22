@@ -845,7 +845,7 @@ onUnmounted(() => {
         :aria-valuenow="sidebarWidth"
         aria-valuemin="220"
         aria-valuemax="420"
-        class="group relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-(--workspace-surface-sub-border) hover:bg-primary/60 active:bg-primary max-md:hidden"
+        class="relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-(--workspace-surface-sub-border) max-md:hidden"
         @pointerdown="startSidebarResize"
       >
         <div class="absolute inset-y-0 -left-1.5 -right-1.5" />
