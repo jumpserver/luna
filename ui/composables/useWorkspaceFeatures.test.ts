@@ -66,6 +66,20 @@ it("ignores settings returned for a previous site and clears state on logout", a
   expect(mocks.request).toHaveBeenCalledTimes(3);
 });
 
+it("enables connection requests only with a valid license and tickets enabled", async () => {
+  mocks.request
+    .mockResolvedValueOnce({ XPACK_LICENSE_IS_VALID: false, TICKETS_ENABLED: true })
+    .mockResolvedValueOnce({ XPACK_LICENSE_IS_VALID: true, TICKETS_ENABLED: false })
+    .mockResolvedValueOnce({ XPACK_LICENSE_IS_VALID: true })
+    .mockResolvedValueOnce({ XPACK_LICENSE_IS_VALID: true, TICKETS_ENABLED: true })
+    .mockRejectedValueOnce(new Error("offline"));
+  const features = scope.run(() => useWorkspaceFeatures(shallowRef(true)))!;
+  for (const expected of [false, false, false, true, false]) {
+    await features.refresh();
+    expect(mocks.store.canRequestConnection).toBe(expected);
+  }
+});
+
 it("requires explicit enablement and disables AI if refreshing settings fails", async () => {
   mocks.request
     .mockResolvedValueOnce({})

@@ -121,6 +121,7 @@ export const useUserInfoStore = defineStore(
     const currentAccountId = ref("");
     const currentSite = ref("");
     const loggedIn = ref(false);
+    const canRequestConnection = ref<boolean>();
 
     const currentUser = ref<UserData | null>(null);
     const currentOrganizations = ref<PermOrgItem[]>([]);
@@ -817,6 +818,7 @@ export const useUserInfoStore = defineStore(
       orgId,
       userMap,
       loggedIn,
+      canRequestConnection,
       isLoggingOut,
       currentAccountId,
       currentSite,

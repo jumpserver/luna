@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "인증서를 가져오지 못했습니다",
     "CertificateExpired": "인증서가 만료되었거나 아직 유효하지 않습니다",
     "CertificateDomainMismatch": "인증서가 사이트 도메인과 일치하지 않습니다"
+  },
+  "ConnectionRequest": {
+    "Title": "연결 권한 신청",
+    "SelectAccounts": "신청할 계정 선택",
+    "Duration": "유효 기간",
+    "Days": "일",
+    "Hours": "시간",
+    "Workflow": "워크플로",
+    "Reason": "신청 사유",
+    "Submit": "신청하기",
+    "ConnectNow": "지금 연결",
+    "Reapply": "다시 신청",
+    "Activating": "승인됨, 권한 적용 대기 중",
+    "NoWorkflow": "이 조직에는 사용 가능한 자산 신청 워크플로가 없습니다.",
+    "NoResources": "이 자산에 신청할 수 있는 계정 또는 프로토콜이 없습니다.",
+    "CopyAssetLink": "자산 링크 복사",
+    "Unavailable": "자산이 없거나 접근 권한이 없습니다",
+    "Required": "이 자산에 연결하려면 권한이 필요합니다",
+    "InvalidDuration": "1부터 {max}까지의 정수를 입력하세요.",
+    "ReasonTooLong": "신청 사유는 {max}자를 초과할 수 없습니다.",
+    "OptionsChanged": "이전에 선택한 일부 항목을 사용할 수 없습니다. 제출하기 전에 내용을 확인하세요.",
+    "Reviewer": "승인자",
+    "ValidUntil": "만료 일시",
+    "Withdraw": "신청 철회",
+    "ConfirmWithdraw": "티켓 {number}의 연결 신청을 철회하시겠습니까?"
   }
 }

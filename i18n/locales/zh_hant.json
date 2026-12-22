@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "取得憑證失敗",
     "CertificateExpired": "憑證已過期或尚未生效",
     "CertificateDomainMismatch": "憑證與站點網域不相符"
+  },
+  "ConnectionRequest": {
+    "Title": "申請連線權限",
+    "SelectAccounts": "請選擇申請帳號",
+    "Duration": "有效期限",
+    "Days": "天",
+    "Hours": "小時",
+    "Workflow": "工單流程",
+    "Reason": "申請原因",
+    "Submit": "提交申請",
+    "ConnectNow": "立即連線",
+    "Reapply": "重新申請",
+    "Activating": "已通過，等待授權生效",
+    "NoWorkflow": "目前的組織沒有可用的資產申請工單流程",
+    "NoResources": "此資產沒有可申請的帳號或通訊協定",
+    "CopyAssetLink": "複製資產連結",
+    "Unavailable": "資產不存在或沒有存取權限",
+    "Required": "連線至此資產需要授權",
+    "InvalidDuration": "請輸入 1 到 {max} 之間的整數",
+    "ReasonTooLong": "申請原因不能超過 {max} 個字元",
+    "OptionsChanged": "部分選項已失效，請確認後再提交",
+    "Reviewer": "審批人",
+    "ValidUntil": "有效至",
+    "Withdraw": "撤回申請",
+    "ConfirmWithdraw": "確認撤回工單 {number} 的連線申請嗎？"
   }
 }

@@ -1,24 +1,25 @@
 import type { PermOrgItem } from "~/types";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ref } from "vue";
+import { useUserInfoStore } from "~/store/modules/userInfo";
+import { ApiRequestError, getAssetDetailRequest, getPublicSettings } from "./useApiRequest";
 import {
   buildAdminConnectSessionPath,
   buildSessionPath,
   shouldShowSessionTabStrip,
   syncSessionWindowOrganization,
-  toAdminAssetItem
+  toAdminAssetItem,
+  useSessionWindowConnect
 } from "./useSessionWindowConnect";
 
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: vi.fn() }));
 vi.mock("~/shared/desktop/bridge", () => ({ desktopInvoke: vi.fn(), desktopOs: {} }));
-vi.mock("~/composables/useApiRequest", () => ({
+vi.mock("~/composables/useApiRequest", async (original) => ({
+  ...(await original<typeof import("~/composables/useApiRequest")>()),
   getAccountDetail: vi.fn(),
+  getPublicSettings: vi.fn(),
   getAssetDetailRequest: vi.fn(),
   getConsoleAssetDetail: vi.fn()
-}));
-vi.mock("~/utils/connection", () => ({
-  hasReusableSavedConnection: vi.fn(),
-  isSavedConnectionAvailable: vi.fn(),
-  needsInputSecret: vi.fn()
 }));
 
 const organization = (id: string): PermOrgItem => ({
@@ -27,6 +28,140 @@ const organization = (id: string): PermOrgItem => ({
   is_root: false,
   is_default: false,
   is_system: false
+});
+
+describe("asset links", () => {
+  const openConnectionRequest = vi.fn();
+  const openSetupSession = vi.fn();
+  const detail = vi.mocked(getAssetDetailRequest);
+  const account = {
+    id: "ops-id",
+    alias: "ops",
+    username: "ops",
+    name: "ops",
+    actions: [{ value: "connect", label: "Connect" }],
+    date_expired: "",
+    has_secret: true,
+    has_username: true,
+    secret_type: "password"
+  };
+  const authorized = { permed_accounts: [account], permed_protocols: [{ name: "ssh", port: 22, public: true }] };
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("isDesktopRuntime", () => false);
+    vi.stubGlobal("useRoute", () => ({ params: { assetId: "asset" }, query: { org: "org-a" } }));
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    vi.stubGlobal("useState", () => ref(""));
+    vi.stubGlobal("useAssetConnection", () => ({ confirmConnection: vi.fn() }));
+    vi.stubGlobal("useConnectionRequest", () => ({ openConnectionRequest }));
+    vi.stubGlobal("useWorkspaceTabs", () => ({ activeTab: ref(null), openSetupSession }));
+    vi.mocked(useUserInfoStore).mockReturnValue({
+      canRequestConnection: true,
+      currentOrganizations: [organization("org-a")],
+      currentAccountId: "user-1",
+      setCurrentOrg: vi.fn(),
+      getConnectionInfoForAsset: vi.fn(),
+      getConnectionPreferenceForAsset: vi.fn(() => ({ protocol: "ssh" }))
+    } as unknown as ReturnType<typeof useUserInfoStore>);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the usual setup for recipients who can already connect", async () => {
+    useUserInfoStore().canRequestConnection = false;
+    detail.mockResolvedValue(authorized);
+    await useSessionWindowConnect().ensureConnected();
+    expect(openSetupSession).toHaveBeenCalledOnce();
+    expect(openConnectionRequest).not.toHaveBeenCalled();
+    expect(getPublicSettings).not.toHaveBeenCalled();
+  });
+
+  it("offers a request to a view-only recipient without starting a session", async () => {
+    detail.mockResolvedValueOnce({ ...authorized, permed_accounts: [] });
+    openConnectionRequest.mockResolvedValueOnce(false);
+    await useSessionWindowConnect().ensureConnected();
+    expect(openConnectionRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ assetId: "asset", orgId: "org-a" })
+    );
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])("does not offer requests on inaccessible community links (HTTP %s)", async (status) => {
+    useUserInfoStore().canRequestConnection = false;
+    const denied = new ApiRequestError(status, {});
+    detail.mockRejectedValueOnce(denied);
+    const session = useSessionWindowConnect();
+    await session.ensureConnected();
+    expect(session.error.value).toBe(denied.message);
+    expect(openConnectionRequest).not.toHaveBeenCalled();
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it.each([true, false])("checks site settings on a cold asset link (enterprise=%s)", async (licensed) => {
+    useUserInfoStore().canRequestConnection = undefined;
+    vi.mocked(getPublicSettings).mockResolvedValueOnce({ XPACK_LICENSE_IS_VALID: licensed, TICKETS_ENABLED: true });
+    detail.mockRejectedValueOnce(new ApiRequestError(404, {}));
+    await useSessionWindowConnect().ensureConnected();
+    expect(openConnectionRequest).toHaveBeenCalledTimes(licensed ? 1 : 0);
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it.each([403, 404])("checks eligibility after HTTP %s and reloads permissions after approval", async (status) => {
+    detail.mockRejectedValueOnce(new ApiRequestError(status, {})).mockResolvedValueOnce({
+      ...authorized,
+      permed_protocols: [...authorized.permed_protocols, { name: "rdp", port: 3389, public: true }]
+    });
+    openConnectionRequest.mockResolvedValueOnce("rdp");
+    await useSessionWindowConnect().ensureConnected();
+    expect(openConnectionRequest).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ assetId: "asset", orgId: "org-a" })
+    );
+    expect(detail).toHaveBeenCalledTimes(2);
+    expect(detail).toHaveBeenLastCalledWith("asset", "org-a");
+    expect(openSetupSession).toHaveBeenCalledWith(expect.objectContaining({ permedAccounts: [account] }), {
+      protocol: "rdp"
+    });
+  });
+
+  it("does not use another available protocol when the granted one has disappeared", async () => {
+    detail.mockRejectedValueOnce(new ApiRequestError(404, {})).mockResolvedValueOnce(authorized);
+    openConnectionRequest.mockResolvedValueOnce("rdp");
+    const session = useSessionWindowConnect();
+    await session.ensureConnected();
+    expect(session.error.value).toBe("ConnectError.ProtocolUnavailable");
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it("does not resume after the recipient switches accounts", async () => {
+    detail.mockRejectedValueOnce(new ApiRequestError(404, {}));
+    openConnectionRequest.mockImplementationOnce(() => {
+      useUserInfoStore().currentAccountId = "user-2";
+      return "ssh";
+    });
+    await useSessionWindowConnect().ensureConnected();
+    expect(detail).toHaveBeenCalledOnce();
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps the recipient's organization when the request dialog closes without a grant", async () => {
+    detail.mockRejectedValueOnce(new ApiRequestError(404, {}));
+    openConnectionRequest.mockResolvedValueOnce(false);
+    const session = useSessionWindowConnect();
+    await session.ensureConnected();
+    expect(session.error.value).toBe("ConnectionRequest.Unavailable");
+    expect(useUserInfoStore().setCurrentOrg).not.toHaveBeenCalled();
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
+
+  it("does not offer an access request for a network failure", async () => {
+    detail.mockRejectedValueOnce(new ApiRequestError(502, "Network unavailable"));
+    const session = useSessionWindowConnect();
+    await session.ensureConnected();
+    expect(session.error.value).toBe("Network unavailable");
+    expect(openConnectionRequest).not.toHaveBeenCalled();
+    expect(openSetupSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("syncSessionWindowOrganization", () => {

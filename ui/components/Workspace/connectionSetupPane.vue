@@ -120,9 +120,14 @@ async function loadAsset() {
 
   loading.value = true;
   try {
-    currentAsset.value = await loadAssetDetails(asset);
-    if (props.tab.setupDraft) restoreDraft(currentAsset.value, props.tab.setupDraft);
-    else initDraft(currentAsset.value, props.tab.protocol);
+    const loaded = await loadAssetDetails(asset, props.tab.protocol);
+    if (!loaded) {
+      closePane(props.tab.id);
+      return;
+    }
+    currentAsset.value = loaded.asset;
+    if (props.tab.setupDraft && !loaded.grantedProtocol) restoreDraft(loaded.asset, props.tab.setupDraft);
+    else initDraft(loaded.asset, loaded.grantedProtocol || props.tab.protocol);
   } catch (error) {
     addErrorToast({
       id: "asset-load-failed",

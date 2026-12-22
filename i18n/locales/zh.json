@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "获取证书失败",
     "CertificateExpired": "证书已过期或尚未生效",
     "CertificateDomainMismatch": "证书与站点域名不匹配"
+  },
+  "ConnectionRequest": {
+    "Title": "申请连接权限",
+    "SelectAccounts": "请选择申请账号",
+    "Duration": "有效期",
+    "Days": "天",
+    "Hours": "小时",
+    "Workflow": "工单流",
+    "Reason": "申请原因",
+    "Submit": "提交申请",
+    "ConnectNow": "立即连接",
+    "Reapply": "重新申请",
+    "Activating": "已通过，等待授权生效",
+    "NoWorkflow": "当前组织没有可用的申请资产工单流",
+    "NoResources": "此资产没有可申请的账号或协议",
+    "CopyAssetLink": "复制资产链接",
+    "Unavailable": "资产不存在或无访问权限",
+    "Required": "连接此资产需要授权",
+    "InvalidDuration": "请输入 1 到 {max} 之间的整数",
+    "ReasonTooLong": "申请原因不能超过 {max} 个字符",
+    "OptionsChanged": "部分选项已失效，请核对后再提交",
+    "Reviewer": "审批人",
+    "ValidUntil": "有效至",
+    "Withdraw": "撤回申请",
+    "ConfirmWithdraw": "确认撤回工单 {number} 的连接申请吗？"
   }
 }

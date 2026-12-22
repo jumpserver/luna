@@ -4373,5 +4373,30 @@
     "CertificateUnavailable": "Không thể lấy chứng chỉ",
     "CertificateExpired": "Chứng chỉ đã hết hạn hoặc chưa có hiệu lực",
     "CertificateDomainMismatch": "Chứng chỉ không khớp với tên miền của trang web"
+  },
+  "ConnectionRequest": {
+    "Title": "Yêu cầu quyền kết nối",
+    "SelectAccounts": "Chọn tài khoản",
+    "Duration": "Thời hạn",
+    "Days": "Ngày",
+    "Hours": "Giờ",
+    "Workflow": "Quy trình",
+    "Reason": "Lý do yêu cầu",
+    "Submit": "Gửi yêu cầu",
+    "ConnectNow": "Kết nối ngay",
+    "Reapply": "Yêu cầu lại",
+    "Activating": "Đã duyệt, đang chờ cấp quyền",
+    "NoWorkflow": "Tổ chức này không có quy trình yêu cầu tài sản khả dụng.",
+    "NoResources": "Không có tài khoản hoặc giao thức nào để yêu cầu cho tài sản này.",
+    "CopyAssetLink": "Sao chép liên kết tài sản",
+    "Unavailable": "Tài sản không tồn tại hoặc bạn không có quyền truy cập",
+    "Required": "Bạn cần quyền để kết nối với tài sản này",
+    "InvalidDuration": "Nhập số nguyên từ 1 đến {max}.",
+    "ReasonTooLong": "Lý do không được vượt quá {max} ký tự.",
+    "OptionsChanged": "Một số lựa chọn trước đây không còn khả dụng. Hãy kiểm tra lại trước khi gửi.",
+    "Reviewer": "Người phê duyệt",
+    "ValidUntil": "Có hiệu lực đến",
+    "Withdraw": "Rút yêu cầu",
+    "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?"
   }
 }

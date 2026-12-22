@@ -6,6 +6,7 @@ import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { useLocalCodex } from "~/composables/useLocalCodex";
 import { setWorkspaceAiEnabled } from "~/shared/aiAvailability";
+import { connectionRequestsEnabled } from "~/utils/connection";
 
 // Read once per authenticated context, then refresh when returning from system settings.
 // This runs in app.vue so web, desktop and standalone asset windows share the policy.
@@ -29,11 +30,13 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
       .then((settings) => {
         if (generation !== currentGeneration) return;
         setWorkspaceAiEnabled(settings.CHAT_AI_ENABLED === true);
+        userInfoStore.canRequestConnection = connectionRequestsEnabled(settings);
         userInfoStore.setCommandExecutionEnabled(settings.SECURITY_COMMAND_EXECUTION === true);
       })
       .catch(() => {
         if (generation !== currentGeneration) return;
         setWorkspaceAiEnabled(false);
+        userInfoStore.canRequestConnection = false;
         userInfoStore.setCommandExecutionEnabled(false);
       })
       .finally(() => {
@@ -48,7 +51,10 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
     ([currentContext], previous) => {
       generation += 1;
       pending = null;
-      if (currentContext !== previous?.[0]) setWorkspaceAiEnabled(false);
+      if (currentContext !== previous?.[0]) {
+        setWorkspaceAiEnabled(false);
+        userInfoStore.canRequestConnection = undefined;
+      }
       void refresh();
     },
     { immediate: true, flush: "sync" }
@@ -63,6 +69,7 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
   );
   onScopeDispose(() => {
     generation += 1;
+    userInfoStore.canRequestConnection = undefined;
     setWorkspaceAiEnabled(false);
   });
 

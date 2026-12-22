@@ -48,10 +48,14 @@ const loadAsset = async () => {
   const sequence = ++loadSequence;
   loading.value = true;
   try {
-    const asset = await loadAssetDetails(request.asset);
+    const loaded = await loadAssetDetails(request.asset, request.options.protocol);
     if (sequence !== loadSequence || activeRequest.value?.id !== request.id) return;
-    currentAsset.value = asset;
-    initDraft(currentAsset.value, request.options.protocol);
+    if (!loaded) {
+      settle(null);
+      return;
+    }
+    currentAsset.value = loaded.asset;
+    initDraft(loaded.asset, loaded.grantedProtocol || request.options.protocol);
   } catch (error) {
     if (sequence !== loadSequence || activeRequest.value?.id !== request.id) return;
     addErrorToast({

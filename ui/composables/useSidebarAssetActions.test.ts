@@ -12,7 +12,14 @@ const openSession = vi.fn();
 const configure = vi.fn();
 const launchWithInfo = vi.fn();
 const addToast = vi.fn();
+const writeClipboardText = vi.fn();
+const canRequestConnection = ref(true);
 
+vi.mock("~/utils/clipboard", () => ({ writeClipboardText: (text: string) => writeClipboardText(text) }));
+vi.mock("~/utils/runtime", async (original) => ({
+  ...(await original<typeof import("~/utils/runtime")>()),
+  isDesktopRuntime: () => isDesktopRuntime()
+}));
 vi.mock("~/composables/useApiRequest", () => ({
   favoriteAssetsToFolder: vi.fn(),
   getAssetDetailRequest: (...args: unknown[]) => getAssetDetailRequest(...args)
@@ -30,7 +37,11 @@ vi.mock("~/composables/useFavoriteFolders", () => ({
 }));
 vi.mock("~/store/modules/userInfo", () => ({
   useUserInfoStore: () => ({
+    get canRequestConnection() {
+      return canRequestConnection.value;
+    },
     currentUser: ref({ org: { id: "org" } }),
+    currentSite: "https://desktop.example/prefix/",
     loggedIn: ref(false),
     getConnectionInfoForAsset,
     getConnectionPreferenceForAsset: vi.fn(),
@@ -77,12 +88,14 @@ const savedWebConnection = {
 
 describe("sidebar asset actions", () => {
   beforeEach(() => {
+    canRequestConnection.value = true;
     openSetupSession.mockReset();
     getConnectionInfoForAsset.mockReset();
     confirmConnection.mockReset();
     configure.mockReset();
     launchWithInfo.mockReset().mockResolvedValue(true);
     addToast.mockReset();
+    writeClipboardText.mockReset();
     openSession.mockReset().mockReturnValue({ id: "session-1" });
     vi.stubGlobal("isDesktopRuntime", () => false);
     getAssetDetailRequest.mockReset();
@@ -124,6 +137,50 @@ describe("sidebar asset actions", () => {
     useSidebarAssetActions();
     useEventBus().emit("workspaceConnectAsset", asset);
     await vi.waitFor(() => expect(openSetupSession).toHaveBeenCalledTimes(1));
+  });
+
+  it("hides only the new asset link action when connection requests are disabled", () => {
+    const actions = useSidebarAssetActions();
+    actions.handleAssetContextMenu(asset, { preventDefault() {}, stopPropagation() {} } as MouseEvent);
+    const labels = () => actions.assetContextMenuItems.value.map((item) => item.label);
+    expect(labels()).toContain("ConnectionRequest.CopyAssetLink");
+    canRequestConnection.value = false;
+    expect(labels()).not.toContain("ConnectionRequest.CopyAssetLink");
+    expect(labels()).toContain("ContextMenu.CopyAssetName");
+    expect(labels()).toContain("ContextMenu.Connect");
+  });
+
+  it.each([false, true])(
+    "copies only the site, organization and asset with view or connect access (desktop=%s)",
+    async (desktop) => {
+      vi.stubGlobal("isDesktopRuntime", () => desktop);
+      vi.stubGlobal("window", { location: new URL("https://web.example/prefix/luna/?account=private&admin=1") });
+      getConnectionInfoForAsset.mockReturnValue({ ...savedWebConnection, personalCredentialId: "private" });
+      const actions = useSidebarAssetActions();
+      actions.handleAssetContextMenu(asset, { preventDefault() {}, stopPropagation() {} } as MouseEvent);
+      const copy = actions.assetContextMenuItems.value.find((item) => item.label === "ConnectionRequest.CopyAssetLink");
+      const url = `https://${desktop ? "desktop" : "web"}.example/prefix/luna/session/asset-1`;
+      await copy?.onSelect?.(new Event("select"));
+      expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(`${url}?org=org-1`);
+      getAssetDetailRequest.mockResolvedValue({
+        org_id: "asset-org",
+        permed_accounts: [{ actions: [{ value: "connect" }] }],
+        permed_protocols: [{ name: "ssh" }]
+      });
+      await copy?.onSelect?.(new Event("select"));
+      expect(writeClipboardText).toHaveBeenNthCalledWith(2, `${url}?org=asset-org`);
+    }
+  );
+
+  it("does not copy a link after the sender loses asset visibility", async () => {
+    vi.stubGlobal("window", { location: new URL("https://web.example/luna/") });
+    getAssetDetailRequest.mockRejectedValueOnce(new Error("Not found"));
+    const actions = useSidebarAssetActions();
+    actions.handleAssetContextMenu(asset, { preventDefault() {}, stopPropagation() {} } as MouseEvent);
+    const copy = actions.assetContextMenuItems.value.find((item) => item.label === "ConnectionRequest.CopyAssetLink");
+    await copy?.onSelect?.(new Event("select"));
+    expect(getAssetDetailRequest).toHaveBeenCalledExactlyOnceWith(asset.id, asset.org_id);
+    expect(writeClipboardText).not.toHaveBeenCalled();
   });
 
   it("opens the connect dialog before asset details return", () => {
@@ -233,6 +290,19 @@ describe("sidebar asset actions", () => {
       getConnectionInfoForAsset.mockReturnValue({ ...savedWebConnection, username: "removed", accountId: "removed" });
       await useSidebarAssetActions().handleAssetConnect(webAsset);
       expect(openSetupSession).toHaveBeenCalledTimes(1);
+      expect(confirmConnection).not.toHaveBeenCalled();
+    });
+
+    it("returns a quick connection to setup when the saved account has lost the connect action", async () => {
+      getConnectionInfoForAsset.mockReturnValue(savedWebConnection);
+      getAssetDetailRequest.mockResolvedValue({
+        permed_accounts: [{ ...webAccount, actions: [{ value: "copy" }] }],
+        permed_protocols: [{ name: "https", port: 443, public: true }]
+      });
+      useSidebarAssetActions();
+      useEventBus().emit("workspaceQuickConnectAsset", webAsset);
+      await vi.waitFor(() => expect(openSetupSession).toHaveBeenCalledOnce());
+      expect(openSession).not.toHaveBeenCalled();
       expect(confirmConnection).not.toHaveBeenCalled();
     });
 

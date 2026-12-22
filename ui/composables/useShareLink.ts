@@ -7,13 +7,19 @@ export function useShareLink() {
     isDesktopRuntime() ? userInfo.currentSite : globalThis.window?.location.origin || ""
   );
 
-  function shareURL(id: string, code: string, component: "koko" | "lion") {
-    if (!id || !siteUrl.value) return "";
-    const path = `/luna/share/${encodeURIComponent(id)}/?component=${component}&code=${encodeURIComponent(code)}`;
-    return isDesktopRuntime()
-      ? new URL(path.slice(1), `${siteUrl.value.replace(/\/+$/, "")}/`).toString()
-      : new URL(withWebSitePrefix(path), siteUrl.value).toString();
+  function siteLink(path: string) {
+    if (!siteUrl.value || !path.startsWith("/") || path.startsWith("//")) return "";
+    const base = new URL(siteUrl.value);
+    const url = isDesktopRuntime()
+      ? new URL(`${base.pathname.replace(/\/+$/, "")}${path}`, base.origin)
+      : new URL(withWebSitePrefix(path), base.origin);
+    return url.origin === base.origin ? url.toString() : "";
   }
 
-  return { siteUrl, shareURL };
+  function shareURL(id: string, code: string, component: "koko" | "lion") {
+    if (!id) return "";
+    return siteLink(`/luna/share/${encodeURIComponent(id)}/?component=${component}&code=${encodeURIComponent(code)}`);
+  }
+
+  return { siteUrl, shareURL, siteLink };
 }

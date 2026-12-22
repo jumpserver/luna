@@ -1,9 +1,27 @@
+import type { PublicSettings } from "~/composables/useApiRequest";
 import type { AssetItem, PermedAccount, PermedProtocol, PersonalAssetCredential } from "~/types";
+
+export const connectionRequestsEnabled = (settings: PublicSettings) =>
+  settings.XPACK_LICENSE_IS_VALID === true && settings.TICKETS_ENABLED === true;
 
 export const getVisibleConnectionProtocols = (protocols?: PermedProtocol[] | null) =>
   (protocols || []).filter(
     (protocol) => typeof protocol?.name === "string" && protocol.name.trim() && protocol.public !== false
   );
+
+// Only a full permission response can establish that an asset is view-only.
+// Core also permits an SFTP session with a transfer action alone.
+export function hasConnectionAccess(accounts?: PermedAccount[], protocols?: PermedProtocol[]): boolean | undefined {
+  if (!accounts || !protocols) return undefined;
+  const sftp = protocols.some((protocol) => protocol.name === "sftp");
+  const allowed = accounts.some((account) =>
+    account.actions?.some(
+      ({ value }) => value === "connect" || (sftp && ["upload", "download", "delete"].includes(value))
+    )
+  );
+  if (allowed) return true;
+  return accounts.some((account) => !account.actions?.length) ? undefined : false;
+}
 
 export const getConnectionAccounts = (accounts: PermedAccount[] = [], protocol: string) =>
   protocol.toLowerCase() === "svnc"
@@ -101,6 +119,7 @@ export const hasReusableSavedConnection = (asset: AssetItem) => {
 export const isSavedConnectionAvailable = (asset: AssetItem) => {
   const saved = asset.savedConnection;
   if (!saved || !(asset.permedProtocols || []).some((protocol) => protocol.name === saved.protocol)) return false;
+  if (hasConnectionAccess(asset.permedAccounts, asset.permedProtocols) === false) return false;
 
   const mode = saved.accountMode || "hosted";
   const accounts = getConnectionAccounts(asset.permedAccounts, saved.protocol);
