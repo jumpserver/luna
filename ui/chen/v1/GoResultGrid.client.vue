@@ -957,6 +957,8 @@ function focusPendingInsert() {
   if (!colId || node?.rowIndex == null) return;
   api.ensureIndexVisible(node.rowIndex);
   api.ensureColumnVisible(colId);
+  // A browser text selection can receive paste even after the grid cell takes focus.
+  if (typeof document !== "undefined") document.getSelection()?.removeAllRanges();
   api.setFocusedCell(node.rowIndex, colId);
 }
 defineExpose({
