@@ -22,7 +22,7 @@ const isHiddenChar = (code: number) =>
 /** Drops C0/C1 controls and bidi overrides, collapses whitespace and caps the length in code points. */
 export function sanitizeNotificationText(value: string, max: number) {
   let text = "";
-  for (const char of value.slice(0, max * 4)) text += isHiddenChar(char.charCodeAt(0)) ? " " : char;
+  for (const char of value.slice(0, max * 4)) text += isHiddenChar(char.codePointAt(0)!) ? " " : char;
   const chars = Array.from(text.replace(/\s+/g, " ").trim());
   const capped =
     chars.length <= max
@@ -55,7 +55,7 @@ export function parseOsc777(data: string): TerminalNotification | null {
 
 function decodeBase64(value: string) {
   try {
-    return new TextDecoder().decode(Uint8Array.from(atob(value), (char) => char.charCodeAt(0)));
+    return new TextDecoder().decode(Uint8Array.from(atob(value), (char) => char.codePointAt(0)!));
   } catch {
     return "";
   }
@@ -98,7 +98,8 @@ export function createTerminalNotificationReader(now = Date.now) {
   const sent: number[] = [];
   const osc99 = createOsc99Assembler();
   return (ident: 9 | 99 | 777, data: string): TerminalNotification | null => {
-    const parsed = ident === 9 ? parseOsc9(data) : ident === 777 ? parseOsc777(data) : osc99(data);
+    const parse = { 9: parseOsc9, 777: parseOsc777, 99: osc99 }[ident];
+    const parsed = parse(data);
     if (!parsed) return null;
     const title = sanitizeNotificationText(parsed.title, TITLE_MAX);
     const body = sanitizeNotificationText(parsed.body, BODY_MAX);

@@ -18,7 +18,7 @@ export function suspendWhileHidden(visible: Ref<boolean>, delaySeconds: () => nu
     ([shown, delay]) => {
       clearTimeout(timer);
       timer = undefined;
-      if (shown || !(delay > 0)) {
+      if (shown || !Number.isFinite(delay) || delay <= 0) {
         suspended.value = false;
         return;
       }

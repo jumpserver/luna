@@ -45,7 +45,7 @@ export function zipEntryParts(name: string) {
     part === ".." ||
     /[\\\0]/.test(part) ||
     // oxlint-disable-next-line no-control-regex
-    (process.platform === "win32" && /[<>:"|?*\u0000-\u001F]|[. ]$/.test(part));
+    (process.platform === "win32" && (/[<>:"|?*\u0000-\u001F]/.test(part) || /[. ]$/.test(part)));
   if (!name || parts.some(invalid)) throw new Error(`Unsafe zip entry: ${name}`);
   return { parts, directory };
 }

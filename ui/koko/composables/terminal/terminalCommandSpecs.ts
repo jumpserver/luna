@@ -128,7 +128,7 @@ export function getTerminalCommandSpecSuggestions(
   lookup: (name: string) => TerminalCommandSpec | undefined
 ): TerminalCommandSpecSuggestion[] {
   const words = terminalCommandWords(line);
-  const current = /\S*$/.exec(line)![0];
+  const current = line.split(/\s/).at(-1) ?? "";
   // The word under the cursor must be typed plainly (no quotes or escapes) so its completion continues the line.
   if (!words || words.length < 2 || words.at(-1) !== current) return [];
   const spec = lookup(words[0]!);
