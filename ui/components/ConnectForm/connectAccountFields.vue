@@ -10,6 +10,7 @@ import {
 
 const props = defineProps<{
   accounts: PermedAccount[];
+  accountHint?: string;
   protocol?: string;
   assetType?: AssetPageType;
   personalCredentials: PersonalAssetCredential[];
@@ -425,7 +426,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-col gap-4">
-    <UFormField :label="t('EditModal.OptionalAccount')" :ui="formFieldUi" size="md">
+    <UFormField :label="t('EditModal.OptionalAccount')" :hint="accountHint" :ui="formFieldUi" size="md">
       <USelectMenu
         v-model="selectedConnectionAccountValue"
         :items="selectableAccountItems"
@@ -469,6 +470,7 @@ onBeforeUnmount(() => {
               :aria-label="t('Account.PersonalCredential')"
               :title="t('Account.PersonalCredential')"
               :content="{ align: 'end' }"
+              trailing-icon="i-lucide-key-round"
               value-key="value"
               color="neutral"
               variant="ghost"
@@ -554,6 +556,7 @@ onBeforeUnmount(() => {
                     :aria-label="t('Account.PersonalCredential')"
                     :title="t('Account.PersonalCredential')"
                     :content="{ align: 'end' }"
+                    trailing-icon="i-lucide-key-round"
                     value-key="value"
                     color="neutral"
                     variant="ghost"
@@ -622,6 +625,7 @@ onBeforeUnmount(() => {
                     :aria-label="t('Account.PersonalCredential')"
                     :title="t('Account.PersonalCredential')"
                     :content="{ align: 'end' }"
+                    trailing-icon="i-lucide-key-round"
                     value-key="value"
                     color="neutral"
                     variant="ghost"

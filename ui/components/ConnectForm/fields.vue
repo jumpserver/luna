@@ -58,10 +58,9 @@ let onlineFetchGeneration = 0;
 const showOnlineNum = computed(
   () => viewAssetOnlineSessionInfo.value && draft.value.protocol.trim().toLowerCase() === "rdp"
 );
-const submitLabel = computed(() => {
-  if (!showOnlineNum.value) return props.submitLabel;
-  return `${props.submitLabel} (${t("EditModal.CurrentOnline", { count: onlineNum.value ?? "-" })})`;
-});
+const onlineHint = computed(() =>
+  showOnlineNum.value ? t("EditModal.CurrentOnline", { count: onlineNum.value ?? "-" }) : ""
+);
 const accounts = computed(() => getConnectionAccounts(props.asset.permedAccounts, draft.value.protocol));
 const credentialReady = computed(() => {
   const isManual = draft.value.account === "@INPUT" || draft.value.account === t("Account.ManualInput");
@@ -172,6 +171,20 @@ watch(
   { immediate: true }
 );
 const downloadDisabled = computed(() => credentialsDisabled.value);
+const formRoot = useTemplateRef<HTMLElement>("formRoot");
+// Ready credentials focus Connect so Enter launches; otherwise focus the first empty credential input.
+const focusInitialControl = () => {
+  const root = formRoot.value;
+  if (!root || document.body.classList.contains("mobile") || root.contains(document.activeElement)) return;
+  const target = submitDisabled.value
+    ? [
+        ...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+          ".connect-form-controls :is(input:not([type=checkbox], [type=radio], [type=file]), textarea):not(:disabled)"
+        )
+      ].find((input) => !input.value)
+    : root.querySelector<HTMLElement>(".connection-form-submit");
+  target?.focus({ preventScroll: true });
+};
 const submit = () => {
   if (!submitDisabled.value) emit("submit");
 };
@@ -223,8 +236,12 @@ watch(
     !props.personalCredentialsLoading &&
     (!protocolMethods.value.length || !!draft.value.connectMethod) &&
     !appletOptionsLoading.value,
-  (ready) => {
-    if (ready) emit("ready");
+  async (ready) => {
+    if (!ready) return;
+    emit("ready");
+    // Parents reveal the form on ready; focus after that render.
+    await nextTick();
+    focusInitialControl();
   },
   { flush: "post", once: true }
 );
@@ -267,7 +284,7 @@ watchDebounced(
 </script>
 
 <template>
-  <div class="connection-form-fields" @keydown.enter.prevent="submit">
+  <div ref="formRoot" class="connection-form-fields" @keydown.enter.prevent="submit">
     <Teleport v-if="headerActionTarget" :to="headerActionTarget">
       <UButton
         :label="props.submitLabel"
@@ -303,6 +320,7 @@ watchDebounced(
       :personal-credentials-loaded="props.personalCredentialsLoaded"
       :personal-credentials-load-failed="props.personalCredentialsLoadFailed"
       :accounts="accounts"
+      :account-hint="onlineHint"
       :protocols="props.asset.permedProtocols || []"
       :asset-type="props.assetType"
       :has-x-pack="hasXPack"
@@ -323,7 +341,7 @@ watchDebounced(
       </p>
       <div class="connection-form-actions mt-6 mb-2 flex flex-wrap gap-2">
         <UButton
-          :label="submitLabel"
+          :label="props.submitLabel"
           :loading="props.submitting && !props.downloadingFile"
           :disabled="submitDisabled"
           :size="modernIsland ? 'md' : 'lg'"
