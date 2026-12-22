@@ -13,7 +13,6 @@ defineProps<{
   };
   isNarrowScreen: boolean;
   responsiveExplorerWidth: string;
-  resizingExplorer: boolean;
   rootPath: string;
   explorerRootPath: string;
   selectedDirectory: string;
@@ -359,12 +358,7 @@ defineExpose({
       :title="t('koko.sftpEditor.resizeExplorer')"
       @pointerdown="emit('beginResize', $event)"
       @dblclick="explorerWidth = 280"
-    >
-      <div
-        class="mx-auto h-full w-px transition-colors"
-        :class="resizingExplorer ? 'bg-primary' : 'bg-transparent hover:bg-primary/60'"
-      />
-    </div>
+    />
     <input ref="uploadInput" type="file" multiple class="hidden" @change="emit('uploadChange', $event)" />
     <UDropdownMenu
       :open="contextMenuVisible"

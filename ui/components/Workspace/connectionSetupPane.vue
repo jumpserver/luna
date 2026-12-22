@@ -464,7 +464,7 @@ onMounted(loadAsset);
                 class="border-t border-(--app-border) bg-(--workspace-surface-footer) px-5 py-3"
               >
                 <div
-                  class="mt-2 flex items-start gap-2 rounded-md border border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
+                  class="flex items-start gap-2 rounded-md border border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
                 >
                   <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0" />
                   <span class="min-w-0 wrap-break-word">{{ connectionError }}</span>

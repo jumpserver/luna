@@ -8,6 +8,7 @@ const { addErrorToast } = useErrorToast();
 const { activeRequest, settle } = useConnectionFormModal();
 const { isOpen: isAclOpen } = useAclDialog();
 const { confirmConnection } = useAssetConnection();
+const { modernIsland } = useSettingManager();
 const {
   buildConnectionInfo,
   clearEnteredSecrets,
@@ -31,7 +32,11 @@ let loadSequence = 0;
 const modalTitle = computed(() => {
   const request = activeRequest.value;
   const progress = request?.options.total ? ` (${request.options.position || 1}/${request.options.total})` : "";
-  return `${t("EditModal.ModifyConnectionInfo")}${progress} - ${request?.asset.name || ""}`;
+  return `${t("EditModal.ModifyConnectionInfo")}${progress} · ${request?.asset.name || ""}`;
+});
+const assetAddress = computed(() => {
+  const address = currentAsset.value?.address || activeRequest.value?.asset.address || "";
+  return address === activeRequest.value?.asset.name ? "" : address;
 });
 const loadAsset = async () => {
   const request = activeRequest.value;
@@ -112,7 +117,7 @@ watch(
     :dismissible="false"
     :title="modalTitle"
     :ui="{
-      content: `connection-form-modal w-[calc(100vw-3rem)] max-w-2xl ${loading || !formReady ? 'invisible' : ''}`,
+      content: `connection-form-modal w-[calc(100vw-3rem)] ${modernIsland ? 'max-w-[520px]' : 'max-w-[640px]'} ${loading || !formReady ? 'invisible' : ''}`,
       header: 'min-h-12 p-3 sm:px-4',
       title: 'connection-form-modal-title',
       close: 'connection-form-modal-close top-2 end-2 size-7 p-1',
@@ -120,10 +125,26 @@ watch(
     }"
     @update:open="updateOpen"
   >
+    <template #title>
+      <span class="flex min-w-0 items-baseline gap-2">
+        <span class="min-w-0 truncate">{{ modalTitle }}</span>
+        <span v-if="assetAddress" class="min-w-0 shrink truncate font-ui-mono text-xs font-normal text-muted">
+          {{ assetAddress }}
+        </span>
+      </span>
+    </template>
     <template #actions>
       <div ref="headerActionTarget" class="connection-form-modal-action-target" />
     </template>
     <template #body>
+      <!-- The content stays invisible until the form is ready; keep only the spinner visible. -->
+      <UIcon
+        v-if="loading || !formReady"
+        name="i-lucide-loader-circle"
+        class="visible absolute top-1/2 left-1/2 size-5 -translate-x-1/2 -translate-y-1/2 animate-spin text-muted"
+        role="status"
+        :aria-label="t('Loading.Loading')"
+      />
       <div v-if="!loading && currentAsset" class="connection-form-modal-fields">
         <ConnectFormFields
           v-model:draft="draft"

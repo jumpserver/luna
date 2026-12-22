@@ -20,6 +20,8 @@ function mountSetup(source: string, props: () => Record<string, unknown>, servic
     shallowRef: Vue.shallowRef,
     watch: Vue.watch,
     onMounted: Vue.onMounted,
+    nextTick: Vue.nextTick,
+    useTemplateRef: Vue.useTemplateRef,
     useI18n: () => ({ t: (key: string) => key }),
     useConnectFormAppearance: () => ({}),
     watchDebounced: () => {},
