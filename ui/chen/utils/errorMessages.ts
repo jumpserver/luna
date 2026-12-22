@@ -80,6 +80,7 @@ export function chenErrorText(cause: unknown, t: Translate, fallback = "unexpect
       ? (cause as { code?: unknown; message?: unknown; reason?: unknown; status?: unknown })
       : {};
   const code = typeof value.code === "string" ? value.code : "";
+  if (code === "object_already_exists") return t("Chen.ProgramObjectExists");
   if (code === "catalog_operation_unsupported" || code === "catalog_unsupported") return t("Chen.ProgramUnsupported");
   const raw = typeof cause === "string" ? cause : (value.message ?? value.reason);
   const message = typeof raw === "string" ? raw.trim() : "";

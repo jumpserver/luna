@@ -3945,7 +3945,10 @@
     "SearchScope": "Buscando en {scope}",
     "SqlEditor": "Editor SQL",
     "GoV1ExportLoadedRowsHint": "Exporta las {rows} filas cargadas hasta ahora, sin volver a ejecutar la consulta.",
-    "GoV1ExportPageRowsHint": "Exporta las {rows} filas de esta página de la base de datos, sin volver a ejecutar la consulta."
+    "GoV1ExportPageRowsHint": "Exporta las {rows} filas de esta página de la base de datos, sin volver a ejecutar la consulta.",
+    "ProgramObjectExists": "El objeto ya existe.",
+    "ProgramFunctionExists": "Ya existe la función {object} con los mismos tipos de argumentos.",
+    "ProgramProcedureExists": "Ya existe el procedimiento {object} con los mismos tipos de argumentos."
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",

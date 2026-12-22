@@ -3945,7 +3945,10 @@
     "SearchScope": "検索範囲：{scope}",
     "SqlEditor": "SQL エディター",
     "GoV1ExportLoadedRowsHint": "これまでに読み込んだ {rows} 行をエクスポートします。クエリは再実行しません。",
-    "GoV1ExportPageRowsHint": "このデータベースページの {rows} 行をエクスポートします。クエリは再実行しません。"
+    "GoV1ExportPageRowsHint": "このデータベースページの {rows} 行をエクスポートします。クエリは再実行しません。",
+    "ProgramObjectExists": "このオブジェクトは既に存在します。",
+    "ProgramFunctionExists": "同じ引数型の関数 {object} が既に存在します。",
+    "ProgramProcedureExists": "同じ引数型のプロシージャ {object} が既に存在します。"
   },
   "Face": {
     "Title": "顔認証センター",

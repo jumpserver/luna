@@ -17,7 +17,7 @@ import { ChenGoError, programParameterType } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
 import GoEventSchedule from "./GoEventSchedule.vue";
 import GoProgramHelp from "./GoProgramHelp.vue";
-import { definitionStatusMessage, needsRecordColumns } from "./programActions";
+import { definitionStatusMessage, isPostgresRoutine, needsRecordColumns } from "./programActions";
 import { mysqlRoutineTemplate, postgresRoutineTemplate, quoteIdentifier } from "./workspace";
 
 const props = defineProps<{
@@ -55,7 +55,7 @@ const conflictLabel = computed(() => {
     .filter((id): id is string => !!id)
     .map(quote)
     .join(".");
-  if (props.session.dialect !== "postgresql" || !["function", "procedure"].includes(found.kind)) return name;
+  if (!isPostgresRoutine(props.session.dialect, found.kind)) return name;
   const args = (found.input_types || []).map((type) => [quote(type.schema), quote(type.name)].join("."));
   return `${name}(${args.join(", ")})`;
 });
@@ -445,7 +445,7 @@ async function prepare() {
   } catch (cause) {
     if (current === generation) {
       error.value = chenErrorText(cause, t);
-      if (cause instanceof ChenGoError && cause.code === "object_changed") {
+      if (cause instanceof ChenGoError && (cause.code === "object_changed" || cause.code === "object_already_exists")) {
         if (action === "edit") baselineChanged.value = true;
         const found = cause.conflictRef;
         const requested = currentRef.value;
@@ -470,10 +470,16 @@ async function prepare() {
           found?.kind === requested.kind &&
           found.database === requested.database &&
           found.schema === requested.schema &&
-          found.name === requested.name &&
+          found.name &&
+          (found.name === requested.name || (props.sourceCreate && !requested.name)) &&
           found.table === requested.table
         ) {
           conflict.value = found;
+          if (isPostgresRoutine(props.session.dialect, found.kind)) {
+            error.value = t(found.kind === "function" ? "Chen.ProgramFunctionExists" : "Chen.ProgramProcedureExists", {
+              object: conflictLabel.value
+            });
+          }
         }
       }
     }
@@ -485,7 +491,7 @@ function editConflict() {
   const found = conflict.value;
   const consoleId = query.value?.console?.id;
   if (!found || !consoleId) return;
-  const pgRoutine = props.session.dialect === "postgresql" && ["function", "procedure"].includes(found.kind);
+  const pgRoutine = isPostgresRoutine(props.session.dialect, found.kind);
   // The native parser verifies the complete qualified target and input signature before replacement.
   const sql = pgRoutine
     ? definition.value.replace(/^(\s*)CREATE(?=\s+(?:FUNCTION|PROCEDURE)\b)/i, "$1CREATE OR REPLACE")

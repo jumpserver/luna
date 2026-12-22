@@ -3945,7 +3945,10 @@
     "SearchScope": "Pesquisando em {scope}",
     "SqlEditor": "Editor SQL",
     "GoV1ExportLoadedRowsHint": "Exporta as {rows} linhas carregadas até agora, sem executar a consulta novamente.",
-    "GoV1ExportPageRowsHint": "Exporta as {rows} linhas desta página do banco de dados, sem executar a consulta novamente."
+    "GoV1ExportPageRowsHint": "Exporta as {rows} linhas desta página do banco de dados, sem executar a consulta novamente.",
+    "ProgramObjectExists": "O objeto já existe.",
+    "ProgramFunctionExists": "A função {object} já existe com os mesmos tipos de argumentos.",
+    "ProgramProcedureExists": "O procedimento {object} já existe com os mesmos tipos de argumentos."
   },
   "Face": {
     "Title": "Central facial",

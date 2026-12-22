@@ -3945,7 +3945,10 @@
     "SearchScope": "搜尋範圍：{scope}",
     "SqlEditor": "SQL 編輯器",
     "GoV1ExportLoadedRowsHint": "匯出目前已載入的 {rows} 行，不會重新執行查詢。",
-    "GoV1ExportPageRowsHint": "匯出本次資料庫頁的 {rows} 行，不會重新執行查詢。"
+    "GoV1ExportPageRowsHint": "匯出本次資料庫頁的 {rows} 行，不會重新執行查詢。",
+    "ProgramObjectExists": "此物件已存在。",
+    "ProgramFunctionExists": "函式 {object} 已存在，名稱和參數類型均相同。",
+    "ProgramProcedureExists": "預存程序 {object} 已存在，名稱和參數類型均相同。"
   },
   "Face": {
     "Title": "人臉中心",
