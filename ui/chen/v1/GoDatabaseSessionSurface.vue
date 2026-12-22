@@ -569,7 +569,11 @@ function tabMenu(tab: ChenWorkspaceTab) {
   const index = tabs.value.indexOf(tab);
   const others = tabs.value.filter((item) => item.id !== tab.id);
   const right = tabs.value.slice(index + 1);
-  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some((item) => workspaceQuery(item)?.busy);
+  const blocked = (item: ChenWorkspaceTab) => {
+    const query = workspaceQuery(item);
+    return !!query && closeBlocked(query);
+  };
+  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some(blocked);
   return [
     ...(renamable(tab)
       ? [{ label: t("Chen.GoV1RenameTab"), icon: "i-lucide-pencil", onSelect: () => renameTab(tab) }]
@@ -587,7 +591,7 @@ function tabMenu(tab: ChenWorkspaceTab) {
     {
       label: t("Chen.GoV1CloseTab"),
       icon: "i-lucide-x",
-      disabled: !!workspaceQuery(tab)?.busy,
+      disabled: blocked(tab),
       onSelect: () => closeTab(tab)
     },
     {

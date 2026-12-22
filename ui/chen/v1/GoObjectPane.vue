@@ -507,7 +507,7 @@ function preventCopy(event: ClipboardEvent) {
       <p v-else-if="loaded && !columns.length && !error" class="p-4 text-xs text-muted">
         {{ t("Chen.GoV1EmptyCatalog") }}
       </p>
-      <p v-else-if="!filteredColumns.length && !error" class="p-4 text-xs text-muted">
+      <p v-else-if="loaded && !filteredColumns.length && !error" class="p-4 text-xs text-muted">
         {{ t("Chen.GoV1NoMatchingColumns") }}
       </p>
       <UButton
