@@ -86,6 +86,7 @@ const currentRef = computed(() =>
     : target
 );
 const boundConsole = props.intent.consoleId || props.restored?.consoleId;
+const previewDrop = action === "drop" && !!boundConsole;
 const candidates = computed(() =>
   props.queries
     .filter(
@@ -296,7 +297,7 @@ watch(
     resolvedOid.value = identity.oid;
     error.value = "";
     loading.value = false;
-    if (props.sourceCreate && consoleId) {
+    if ((props.sourceCreate || previewDrop) && consoleId) {
       await prepare();
       return;
     }
@@ -819,7 +820,7 @@ defineExpose({ dirty: unsaved });
       <template v-else>
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
         <UButton
-          v-if="(!sourceBaseline && !sourceCreate) || !preview || endsAt"
+          v-if="(!sourceBaseline && !sourceCreate && !previewDrop) || !preview || endsAt"
           variant="soft"
           :label="t('Chen.SqlPreview')"
           :loading="busy"
