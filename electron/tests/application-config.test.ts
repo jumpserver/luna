@@ -1085,6 +1085,22 @@ test("decodes local client URLs and preserves quoted application arguments", () 
     "--settings-dir",
     "C:\\Users\\Alice Smith\\config"
   ]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments('--settings-dir*"C:\\Users\\Alice Smith\\config"'), [
+    "--settings-dir",
+    "C:\\Users\\Alice Smith\\config"
+  ]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments('--profile*"Alice Smith"'), ["--profile", "Alice Smith"]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments("--profile*'Alice Smith'"), ["--profile", "Alice Smith"]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments("--profile*\"a*b\"*'c d'"), ["--profile", "a*b", "c d"]);
+  assert.deepEqual(localAppLauncherInternals.splitArguments('--profile*"Alice \\"Admin\\" Smith"'), [
+    "--profile",
+    'Alice "Admin" Smith'
+  ]);
+  assert.deepEqual(
+    localAppLauncherInternals.splitArguments('-newtab*ssh -o ProxyCommand="nc -X connect proxy:8080 %h %p" u@h'),
+    ["-newtab", 'ssh -o ProxyCommand="nc -X connect proxy:8080 %h %p" u@h']
+  );
+  assert.deepEqual(localAppLauncherInternals.splitArguments('--pair*"a" "b"'), ["--pair", '"a" "b"']);
   assert.deepEqual(localAppLauncherInternals.splitArguments("-f 'a*b' c"), ["-f", "a*b", "c"]);
   assert.deepEqual(
     localAppLauncherInternals.splitArguments("-ssh JMS-token-id@127.0.0.1 -P 2222 -pw sec*ret", {
@@ -1133,6 +1149,37 @@ test("Windows MobaXterm keeps the -newtab command intact as a single argument", 
     "-newtab",
     "sshpass -psec*ret ssh -o StrictHostKeyChecking=no JMS-token-id@10.0.0.1 -p2222"
   ]);
+});
+
+test("custom star-delimited args templates remove grouping quotes around arguments", async () => {
+  const application = {
+    name: "custom_terminal",
+    protocol: ["ssh"],
+    is_set: true,
+    enabled_protocols: ["ssh"],
+    match_first: ["ssh"],
+    launch_type: "args",
+    arg_format: '--profile*"Alice Smith"*--pw*"{value}"*{username}@{host}'
+  };
+  const launcher = new LocalApplicationLauncher(
+    { isPackaged: false },
+    projectRoot,
+    { getConfig: async () => ({ terminal: [application] }) },
+    null
+  );
+  let capturedArgs;
+  launcher.launchExecutable = async (_selected, args) => {
+    capturedArgs = args;
+  };
+  const payload = {
+    protocol: "ssh",
+    client: "custom_terminal",
+    name: "prod-ssh",
+    endpoint: { host: "10.0.0.1", port: 2222 },
+    token: { id: "token-id", value: 'sec*ret "1"' }
+  };
+  await launcher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedArgs, ["--profile", "Alice Smith", "--pw", 'sec*ret "1"', "JMS-token-id@10.0.0.1"]);
 });
 
 test("non-star args templates preserve literal asterisks in rendered credentials", async () => {

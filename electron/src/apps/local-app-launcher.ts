@@ -44,30 +44,59 @@ function updateQuoteState(character, quote) {
   return character === "'" || character === '"' ? character : "";
 }
 
+function unwrapQuotedSegment(segment, wrappedQuote) {
+  if (!wrappedQuote || segment.length < 2) return segment;
+  const inner = segment.slice(1, -1);
+  return wrappedQuote === '"' ? inner.replaceAll('\\"', '"') : inner;
+}
+
 function splitStarDelimitedArguments(input) {
   const text = String(input ?? "");
   if (!text.includes("*")) return null;
   const args = [];
   let start = 0;
   let quote = "";
+  let wrappedQuote = "";
+  let closedWrappedQuote = false;
   let sawDelimiter = false;
+  const resetWrappedQuote = () => {
+    wrappedQuote = "";
+    closedWrappedQuote = false;
+  };
+  const pushSegment = (end) => {
+    if (end <= start) return;
+    args.push(unwrapQuotedSegment(text.slice(start, end), closedWrappedQuote ? wrappedQuote : ""));
+  };
   for (let i = 0; i < text.length; i += 1) {
     const character = text[i];
     if (character === "\\" && quote !== "'") {
+      if (closedWrappedQuote) resetWrappedQuote();
       i += 1;
       continue;
     }
     if (character === "*" && !quote) {
       sawDelimiter = true;
-      if (i > start) args.push(text.slice(start, i));
+      pushSegment(i);
       start = i + 1;
+      resetWrappedQuote();
       continue;
     }
-    quote = updateQuoteState(character, quote);
+    if (!quote && i === start && (character === "'" || character === '"')) {
+      quote = character;
+      wrappedQuote = character;
+      continue;
+    }
+    const nextQuote = updateQuoteState(character, quote);
+    if (quote && !nextQuote && wrappedQuote) {
+      closedWrappedQuote = true;
+    } else if (closedWrappedQuote) {
+      resetWrappedQuote();
+    }
+    quote = nextQuote;
   }
   if (quote) throw new Error("application argument template contains an unclosed quote");
   if (!sawDelimiter) return null;
-  if (start < text.length) args.push(text.slice(start));
+  pushSegment(text.length);
   return args;
 }
 
