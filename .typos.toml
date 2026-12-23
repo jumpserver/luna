@@ -16,7 +16,7 @@ PN = "PN"
 extend-exclude = [
   "frontend/public",
   "go-client/go.mod",
-  "**/locales/**/{es,fr,pt_br,vi}.{json,ts}",
+  "**/locales/**/{es,fr,pt_br,tr,vi}.{json,ts}",
   "ui/utils/frenchComponents.test.ts",
   "packages/guacamole/upstream",
   "packages/guacamole/types",
