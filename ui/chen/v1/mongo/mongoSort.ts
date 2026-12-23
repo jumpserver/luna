@@ -22,7 +22,9 @@ enum Rank {
   Code,
   MaxKey
 }
-type SortKey = [rank: Rank, text?: string];
+type SortKey =
+  | [rank: Exclude<Rank, Rank.Timestamp>, text?: string]
+  | [rank: Rank.Timestamp, seconds: number, increment: number];
 
 function numberKey(text: string): SortKey {
   if (text === "NaN") return [Rank.NaN];
@@ -61,8 +63,11 @@ function objectKey(value: object): SortKey {
     case "UUID":
     case "Binary":
       return [Rank.Binary, resultValueText(value)];
-    case "Timestamp":
-      return [Rank.Timestamp, scalar.text];
+    case "Timestamp": {
+      const ts = record(value) ? value.$timestamp : undefined;
+      if (record(ts) && typeof ts.t === "number" && typeof ts.i === "number") return [Rank.Timestamp, ts.t, ts.i];
+      break;
+    }
     case "RegExp":
       return [Rank.RegExp, scalar.text];
     case "Code":
@@ -88,8 +93,9 @@ export function createBsonComparator() {
     return cached;
   }
   return (left: unknown, right: unknown) => {
-    const [a, x] = key(left);
-    const [b, y] = key(right);
+    const [a, x, i] = key(left);
+    const [b, y, j] = key(right);
+    if (a === Rank.Timestamp && b === Rank.Timestamp) return x - y || i - j;
     return a - b || compareResultValues(x, y, a === Rank.Number || a === Rank.Date);
   };
 }
