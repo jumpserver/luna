@@ -116,28 +116,6 @@ const cardUi = computed(() => {
   };
 });
 
-let escapeHoldTimer: ReturnType<typeof setTimeout> | null = null;
-
-const clearEscapeHold = () => {
-  if (!escapeHoldTimer) return;
-  clearTimeout(escapeHoldTimer);
-  escapeHoldTimer = null;
-};
-
-const startEscapeHold = (event: KeyboardEvent) => {
-  if (isWorkspaceTourActive() || event.key !== "Escape" || event.repeat) return;
-  if (event.defaultPrevented || !focusMode.value || escapeHoldTimer) return;
-
-  escapeHoldTimer = setTimeout(() => {
-    escapeHoldTimer = null;
-    void exitFocusMode();
-  }, 800);
-};
-
-const stopEscapeHold = (event: KeyboardEvent) => {
-  if (event.key === "Escape") clearEscapeHold();
-};
-
 async function openNewSession() {
   if (focusMode.value) await exitFocusMode();
   await openAssetWorkspace(() => useEventBus().emit("workspaceNewSession", undefined));
@@ -230,14 +208,7 @@ const syncTrayRecentConnections = () => {
   }).catch((error) => console.debug("sync tray recent connections failed", error));
 };
 
-useEventListener(window, "keydown", startEscapeHold, { capture: true });
 useEventListener(window, "keydown", handleChromeShortcut, { capture: true });
-useEventListener(window, "keyup", stopEscapeHold, { capture: true });
-useEventListener(window, "blur", clearEscapeHold);
-
-watch(focusMode, (active) => {
-  if (!active) clearEscapeHold();
-});
 
 watch([loggedIn, recentConnections], syncTrayRecentConnections, { immediate: true });
 
@@ -278,7 +249,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopScheduledWorkspaceTour();
   workspaceTour.destroy();
-  clearEscapeHold();
   registerSessionDisposer(null);
   registerKokoTicketProvider(null);
 });

@@ -185,8 +185,19 @@ const listenDesktopFullscreen = () => {
 const useSharedDocumentFullscreen = createSharedComposable(() => {
   const fullscreen = useFullscreen();
 
-  watch(fullscreen.isFullscreen, (full) => {
-    if (!full) leaveWorkspaceFullscreen();
+  watch(fullscreen.isFullscreen, (full, _, onCleanup) => {
+    if (!full) return leaveWorkspaceFullscreen();
+    if (!workspaceFullscreen.value) return;
+
+    // Without Keyboard Lock the browser can consume Escape before the terminal sees it.
+    const { keyboard } = navigator as Navigator & {
+      keyboard?: { lock: (keys: string[]) => Promise<void>; unlock: () => void };
+    };
+    if (!keyboard?.lock) return;
+    void keyboard.lock(["Escape"]).catch(() => {
+      // Permission denied. Keep the browser's native fullscreen behavior.
+    });
+    onCleanup(() => keyboard.unlock());
   });
 
   return fullscreen;
