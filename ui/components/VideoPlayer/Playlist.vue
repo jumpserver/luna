@@ -262,7 +262,7 @@ function metaDetailRows(item: VideoPlayerItem) {
                   <span class="block truncate text-sm font-medium text-[var(--app-text-primary)]">
                     {{ displayValue(itemAssetLabel(group.representative)) }}
                   </span>
-                  <span class="block truncate text-[11px] text-[var(--app-text-muted)]">
+                  <span class="block truncate text-2xs text-[var(--app-text-muted)]">
                     {{ groupSubline(group.representative) }}
                   </span>
                 </div>
@@ -275,7 +275,7 @@ function metaDetailRows(item: VideoPlayerItem) {
                   </dl>
                 </template>
               </UPopover>
-              <span class="self-start font-mono text-[11px] tabular-nums text-[var(--app-text-muted)]">
+              <span class="self-start font-mono text-2xs tabular-nums text-[var(--app-text-muted)]">
                 {{ $t("VideoPlayer.PartCount", { count: group.items.length }) }}
               </span>
             </div>
@@ -302,7 +302,7 @@ function metaDetailRows(item: VideoPlayerItem) {
                 />
                 <span class="min-w-0">
                   <span class="text-xs text-[var(--app-text-primary)]">{{ partLabel(part) }}</span>
-                  <span class="text-[11px] text-[var(--app-text-muted)]">
+                  <span class="text-2xs text-[var(--app-text-muted)]">
                     ·
                     {{
                       part.id === activeId
@@ -311,7 +311,7 @@ function metaDetailRows(item: VideoPlayerItem) {
                     }}
                   </span>
                 </span>
-                <span class="font-mono text-[11px] tabular-nums text-[var(--app-text-muted)] group-hover:invisible">
+                <span class="font-mono text-2xs tabular-nums text-[var(--app-text-muted)] group-hover:invisible">
                   {{ compactDuration(part) }}
                 </span>
                 <UButton
@@ -356,7 +356,7 @@ function metaDetailRows(item: VideoPlayerItem) {
                 <span class="block truncate text-sm font-medium text-[var(--app-text-primary)]">
                   {{ displayValue(itemAssetLabel(item)) }}
                 </span>
-                <span class="block truncate text-[11px] text-[var(--app-text-muted)]">
+                <span class="block truncate text-2xs text-[var(--app-text-muted)]">
                   <span v-if="item.id === activeId" class="font-semibold text-primary">
                     {{ $t("VideoPlayer.Playing") }} ·
                   </span>
@@ -373,7 +373,7 @@ function metaDetailRows(item: VideoPlayerItem) {
               </template>
             </UPopover>
             <span
-              class="self-start font-mono text-[11px] tabular-nums text-[var(--app-text-muted)] group-hover:invisible"
+              class="self-start font-mono text-2xs tabular-nums text-[var(--app-text-muted)] group-hover:invisible"
             >
               {{ compactDuration(item) }}
             </span>

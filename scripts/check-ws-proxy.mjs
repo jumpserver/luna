@@ -54,6 +54,7 @@ for (const [path, prefix] of [
   ["/koko/ws/terminal/", "/koko/ws/"],
   ["/koko/ws/sftp/", "/koko/ws/"],
   ["/koko/ws/monitor/", "/koko/ws/"],
+  ["/nec/ws/monitor/", "/nec/"],
   ["/koko/lion/ws/connect/", "/koko/lion/"]
 ]) {
   assert.equal(configuredRoutes.find((route) => path.startsWith(route.prefix))?.prefix, prefix);

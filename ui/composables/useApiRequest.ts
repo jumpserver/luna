@@ -135,6 +135,7 @@ export interface CommandSnippetVariablePayload {
 export interface PublicSettings {
   CHAT_AI_ENABLED?: boolean;
   XPACK_LICENSE_IS_VALID?: boolean;
+  TICKETS_ENABLED?: boolean;
   TERMINAL_RAZOR_ENABLED?: boolean;
   CONNECTION_TOKEN_REUSABLE?: boolean;
   XPACK_LICENSE_EDITION_ULTIMATE?: boolean;
@@ -700,10 +701,10 @@ export function getPublicSettings(): Promise<PublicSettings> {
   });
 }
 
-type LunaPreferences = {
+interface LunaPreferences {
   graphics?: RdpGraphics;
   command_line?: Partial<SettingResponse["command_line"]>;
-};
+}
 
 export function getLunaPreferences(): Promise<LunaPreferences> {
   return apiRequest({

@@ -5,6 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { writeText } from "clipboard-polyfill";
 import { withBase } from "ufo";
+import KokoTerminalScrollToBottom from "#koko/components/Terminal/ScrollToBottom.vue";
 import {
   KubernetesTerminalMessageType,
   KubernetesTerminalSocketFailureCode
@@ -33,8 +34,15 @@ import {
   resolveClipboardAccess,
   validateClipboardText as validateClipboardAccess
 } from "#koko/utils/clipboardAcl";
+import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
-import { applyXtermTheme, appTerminalTheme, syncXtermBackground } from "#koko/utils/terminalTheme";
+import {
+  applyXtermTheme,
+  appTerminalTheme,
+  observeAppTerminalTheme,
+  syncXtermBackground
+} from "#koko/utils/terminalTheme";
 import BaseWorkspaceShell from "#koko/workspaces/BaseWorkspaceShell.vue";
 import { useBaseWorkspaceSession } from "#koko/workspaces/useBaseWorkspaceSession";
 import "@xterm/xterm/css/xterm.css";
@@ -102,15 +110,22 @@ const connectionError = ref("");
 const connectorConnected = ref(false);
 const terminalTabs = ref<TerminalTab[]>([]);
 const activeTabId = ref("");
+const activeTerminal = shallowRef<Terminal | null>(null);
 const globalTerminalId = ref("");
 
 const terminals = new Map<
   string,
-  { terminal: Terminal; fit: FitAddon; cleanupClipboard: () => void; stopHighlights: () => void }
+  {
+    terminal: Terminal;
+    fit: FitAddon;
+    cleanupClipboard: () => void;
+    stopRuleWatchers: () => void;
+    noteAlarmInput?: (data: string) => void;
+  }
 >();
 const defaultClipboardAccess = shallowRef(createUnrestrictedClipboardAccess());
 const sessionClipboardAccess = new Map<string, ClipboardAccess>();
-let themeObserver: MutationObserver | null = null;
+let stopThemeObserver: (() => void) | null = null;
 let resizeStartX = 0;
 let resizeStartWidth = 0;
 let resizeHandle: HTMLElement | null = null;
@@ -152,6 +167,7 @@ function registerTerminalAiSession(k8sId: string, terminalId: number) {
 
 function syncActiveTerminalSession() {
   const k8sId = activeTabId.value;
+  activeTerminal.value = terminals.get(k8sId)?.terminal ?? null;
   setActiveKokoTerminalAiTarget(props.tab.id, k8sId || null);
   unregisterKokoTerminalSession(props.tab.id);
   if (!k8sId) return;
@@ -425,8 +441,7 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
   if (!el || !terminalSocket.connected.value || !globalTerminalId.value) return;
 
   const terminal = new Terminal({
-    cursorBlink: true,
-    allowProposedApi: true,
+    ...getDefaultTerminalConfig(),
     fontSize: hostAdapter.theme.codeFontSize(),
     theme: appTerminalTheme()
   });
@@ -435,13 +450,28 @@ function mountTerminal(tabItem: TerminalTab, target: ConnectTarget) {
   terminal.open(el);
   syncXtermBackground(terminal);
   fit.fit();
+  const alarmHost = hostAdapter.terminalAlarms;
+  const alarms =
+    alarmHost &&
+    watchTerminalAlarms(terminal, alarmHost.rules, (rule, line) => alarmHost.report(props.tab.id, rule, line));
   const sendInput = (data: string) => {
     if (!globalTerminalId.value || isKokoTerminalAiInputLocked(tabItem.id)) return;
+    alarms?.noteInput(data);
     terminalSocket.sendTerminalData(globalTerminalId.value, tabItem.id, target, data);
   };
   const cleanupClipboard = installClipboardControls(el, terminal, tabItem.id, sendInput);
   const stopHighlights = watchTerminalHighlights(terminal, () => hostAdapter.terminalHighlightRules?.() ?? []);
-  terminals.set(tabItem.id, { terminal, fit, cleanupClipboard, stopHighlights });
+  const stopRuleWatchers = () => {
+    stopHighlights();
+    alarms?.stop();
+  };
+  terminals.set(tabItem.id, {
+    terminal,
+    fit,
+    cleanupClipboard,
+    stopRuleWatchers,
+    noteAlarmInput: alarms?.noteInput
+  });
   syncActiveTerminalSession();
 
   terminal.onData(sendInput);
@@ -494,6 +524,7 @@ function connectCluster() {
 function sendVirtualKeyboardData(data: string) {
   const item = activeTab.value;
   if (!item || !terminalSocket.connected.value || !globalTerminalId.value) return false;
+  terminals.get(item.id)?.noteAlarmInput?.(data);
   terminalSocket.sendTerminalData(globalTerminalId.value, item.id, item, data);
   return true;
 }
@@ -516,7 +547,7 @@ function closeTab(tabItem: TerminalTab) {
     terminalSocket.closeTerminal(globalTerminalId.value, tabItem.id);
   }
   terminals.get(tabItem.id)?.cleanupClipboard();
-  terminals.get(tabItem.id)?.stopHighlights();
+  terminals.get(tabItem.id)?.stopRuleWatchers();
   terminals.get(tabItem.id)?.terminal.dispose();
   terminals.delete(tabItem.id);
   sessionClipboardAccess.delete(tabItem.id);
@@ -549,15 +580,6 @@ function syncTerminalTheme() {
   for (const { terminal } of terminals.values()) {
     applyXtermTheme(terminal, appTerminalTheme());
   }
-}
-
-function observeAppTheme() {
-  if (!import.meta.client) return;
-  themeObserver = new MutationObserver(() => syncTerminalTheme());
-  themeObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["class", "data-theme-preset", "data-terminal-theme-preset", "style"]
-  });
 }
 
 const stopMessageListener = terminalSocket.onMessage((message) => {
@@ -658,7 +680,7 @@ useEventListener(window, "pointermove", resizeSidebar);
 useEventListener(window, "pointerup", stopSidebarResize);
 useEventListener(window, "pointercancel", stopSidebarResize);
 onMounted(() => {
-  observeAppTheme();
+  stopThemeObserver = observeAppTerminalTheme(syncTerminalTheme);
   registerKokoTerminalDataSender(props.tab.id, sendVirtualKeyboardData);
 });
 onUnmounted(() => {
@@ -666,14 +688,14 @@ onUnmounted(() => {
   unregisterKokoTerminalDataSender(props.tab.id);
   unregisterKokoTerminalSession(props.tab.id);
   stopSidebarResize();
-  themeObserver?.disconnect();
+  stopThemeObserver?.();
   stopFailureListener();
   stopMcpMessageListener();
   stopMessageListener();
   for (const tabItem of terminalTabs.value) unregisterKokoTerminalAiSession(tabItem.id);
-  for (const { terminal, cleanupClipboard, stopHighlights } of terminals.values()) {
+  for (const { terminal, cleanupClipboard, stopRuleWatchers } of terminals.values()) {
     cleanupClipboard();
-    stopHighlights();
+    stopRuleWatchers();
     terminal.dispose();
   }
   terminals.clear();
@@ -826,7 +848,7 @@ onUnmounted(() => {
         :aria-valuenow="sidebarWidth"
         aria-valuemin="220"
         aria-valuemax="420"
-        class="group relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-(--workspace-surface-sub-border) hover:bg-primary/60 active:bg-primary max-md:hidden"
+        class="relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-(--workspace-surface-sub-border) max-md:hidden"
         @pointerdown="startSidebarResize"
       >
         <div class="absolute inset-y-0 -left-1.5 -right-1.5" />
@@ -867,6 +889,7 @@ onUnmounted(() => {
             class="kubernetes-terminal absolute inset-0"
             :class="activeTabId === item.id ? '' : 'pointer-events-none invisible'"
           />
+          <KokoTerminalScrollToBottom :terminal="activeTerminal" />
           <div
             v-if="!terminalTabs.length && !connectingOverlay"
             class="grid h-full place-items-center p-6 text-sm text-(--app-muted)"

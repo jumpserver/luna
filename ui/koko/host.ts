@@ -1,3 +1,4 @@
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { Extension } from "@codemirror/state";
@@ -117,6 +118,19 @@ export interface KokoTerminalCommandSuggestionsAdapter {
   ) => () => void;
 }
 
+export interface KokoTerminalAlarmsAdapter {
+  rules: () => readonly TerminalAlarmRule[];
+  /** Called for each output line of a pane that matches a rule. */
+  report: (paneId: string, rule: TerminalAlarmRule, line: string) => void;
+}
+
+export interface KokoTerminalActivityAdapter {
+  /** Called when a pane's terminal renders output after its connection warm-up; the output itself is not passed. */
+  report: (paneId: string) => void;
+  /** Called when a pane's terminal closes, including before a reconnect. */
+  clear: (paneId: string) => void;
+}
+
 export interface KokoEndpoint {
   host?: string;
   port?: string | number;
@@ -220,6 +234,7 @@ export interface KokoLocalFilesAdapter {
   dirname: (path: string) => Promise<string>;
   readDir: (path: string) => Promise<KokoLocalFileEntry[]>;
   stat: (path: string) => Promise<KokoLocalFileInfo>;
+  extractZip?: (archivePath: string, destination: string) => Promise<void>;
   readFile: (path: string, range?: { offset: number; length: number }) => Promise<Uint8Array<ArrayBuffer>>;
   writeFile: (path: string, data: Uint8Array, range?: { offset: number }) => Promise<void>;
   exists: (path: string) => Promise<boolean>;
@@ -250,7 +265,11 @@ export interface KokoHostAdapter {
   splitSession: (tabId: string, direction: "horizontal" | "vertical") => void;
   localFiles: KokoLocalFilesAdapter;
   terminalCommandSuggestions?: KokoTerminalCommandSuggestionsAdapter;
+  terminalActivity?: KokoTerminalActivityAdapter;
   terminalHighlightRules?: () => readonly TerminalHighlightRule[];
+  terminalAlarms?: KokoTerminalAlarmsAdapter;
+  /** Called for an OSC 9/99/777 notification from a pane's output; title and body are already sanitized. */
+  notifyTerminal?: (paneId: string, notification: { title: string; body: string }) => void;
   sftp: KokoSftpHostAdapter;
   theme: KokoThemeAdapter;
 }

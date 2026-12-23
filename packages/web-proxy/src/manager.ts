@@ -1154,16 +1154,16 @@ export function createWebProxyManager({
     return { label, url: target.toString(), title: "", loading: true, error: "" };
   }
 
-  async function closeWebProxyView(event, label) {
-    const managed = webProxyView(event, label);
-    electronLog.info(`web proxy close ${label}`);
+  // Synchronous teardown shared by tab close and host disposal. The native view must leave the screen
+  // at once: finishing the recording can take minutes, and the page is no longer recorded meanwhile.
+  function detachWebProxyView(managed, label) {
     webProxyViews.delete(label);
     managed.pageErrorObserver?.stop();
     clearInterval(managed.proxyHeartbeatTimer);
     managed.autofillPending = false;
     managed.autofillProbeId += 1;
     managed.autofillScript?.cancel();
-    await managed.interaction?.dispose();
+    const interactionDisposed = managed.interaction?.dispose();
     clearWebProxyAutofillWait(managed);
     try {
       managed.tabs?.setVisible(false);
@@ -1174,23 +1174,32 @@ export function createWebProxyManager({
     removeWebProxyInputShield(managed);
     managed.credentialSession?.dispose?.();
     managed.credentialSession = null;
-    managed.host.contentView.removeChildView(managed.view);
-    // The desktop tracks native recorders through app exit. Let the next tab
-    // activate while uploads finish, keeping the capture source alive until stop.
-    const finishing = (async () => {
-      try {
-        await (managed.recordingStopping || managed.recording?.finish());
-      } catch (error) {
-        electronLog.warn(
-          `failed to finish Web recording for ${label}`,
-          webProxyErrorMessage(error, "WebProxy.KokoRecordingFinishFailed")
-        );
-      }
-      managed.recording?.dispose();
-      managed.tabs?.dispose();
-      if (!managed.webContents.isDestroyed()) managed.webContents.close();
-      await releaseWebProxyAuthentication(managed);
-    })();
+    if (!managed.host.isDestroyed()) managed.host.contentView.removeChildView(managed.view);
+    return interactionDisposed;
+  }
+
+  // The desktop tracks native recorders through app exit, keeping the capture source alive until stop.
+  async function finishWebProxyView(managed, label) {
+    try {
+      await (managed.recordingStopping || managed.recording?.finish());
+    } catch (error) {
+      electronLog.warn(
+        `failed to finish Web recording for ${label}`,
+        webProxyErrorMessage(error, "WebProxy.KokoRecordingFinishFailed")
+      );
+    }
+    managed.recording?.dispose();
+    managed.tabs?.dispose();
+    if (!managed.webContents.isDestroyed()) managed.webContents.close();
+    await releaseWebProxyAuthentication(managed);
+  }
+
+  async function closeWebProxyView(event, label) {
+    const managed = webProxyView(event, label);
+    electronLog.info(`web proxy close ${label}`);
+    await detachWebProxyView(managed, label);
+    // Let the next tab activate while uploads finish.
+    const finishing = finishWebProxyView(managed, label);
     if (!managed.recording) await finishing;
   }
 
@@ -1421,28 +1430,8 @@ export function createWebProxyManager({
     lockedHosts.delete(windowWebContentsId);
     for (const [viewLabel, managed] of webProxyViews) {
       if (managed.hostWebContentsId !== windowWebContentsId) continue;
-      webProxyViews.delete(viewLabel);
-      managed.pageErrorObserver?.stop();
-      clearInterval(managed.proxyHeartbeatTimer);
-      managed.credentialSession?.dispose?.();
-      managed.autofillScript?.cancel();
-      void managed.interaction?.dispose();
-      managed.autofillPending = false;
-      managed.autofillProbeId += 1;
-      clearWebProxyAutofillWait(managed);
-      removeWebProxyInputShield(managed);
-      void Promise.resolve(managed.recordingStopping || managed.recording?.finish())
-        .catch((error) =>
-          electronLog.warn(
-            `failed to finish Web recording for ${viewLabel}`,
-            webProxyErrorMessage(error, "WebProxy.KokoRecordingFinishFailed")
-          )
-        )
-        .finally(() => {
-          managed.tabs?.dispose();
-          if (!managed.webContents.isDestroyed()) managed.webContents.close();
-          return releaseWebProxyAuthentication(managed);
-        });
+      void detachWebProxyView(managed, viewLabel);
+      void finishWebProxyView(managed, viewLabel);
     }
   }
   return { invoke, disposeHost, setHostLocked, setPageErrorLogger, flushPageErrors, views: webProxyViews };

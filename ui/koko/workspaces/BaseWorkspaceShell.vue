@@ -12,7 +12,7 @@ defineProps<{
     <slot v-if="ready" />
     <div v-else-if="error" class="grid h-full min-h-0 place-items-center text-sm text-muted">
       <div class="flex flex-col items-center gap-2">
-        <UIcon name="i-lucide-circle-alert" class="size-5 text-amber-500" />
+        <UIcon name="i-lucide-circle-alert" class="size-5 text-warning" />
         <div>{{ error }}</div>
         <slot name="error-actions" />
       </div>

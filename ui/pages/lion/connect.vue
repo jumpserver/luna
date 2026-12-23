@@ -5,13 +5,15 @@ import ConnectView from "@/lion/views/ConnectView.vue";
 definePageMeta({
   layout: "lion"
 });
+
+const { statusBarVisible } = useSettingManager();
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col">
-    <div class="min-h-0 flex-1">
-      <ConnectView />
-    </div>
-    <KokoSftpTransferCenter />
-  </div>
+  <ConnectView>
+    <template #footer="{ session }">
+      <KokoSftpTransferCenter />
+      <WorkspaceStatusFooter v-if="statusBarVisible" standalone :session="session" />
+    </template>
+  </ConnectView>
 </template>

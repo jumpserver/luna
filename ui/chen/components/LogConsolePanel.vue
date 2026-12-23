@@ -134,7 +134,7 @@ watch(
     <header class="flex h-9 shrink-0 items-center gap-2 border-b border-default px-3">
       <UIcon name="i-lucide-scroll-text" class="size-3.5 text-muted" />
       <h2 v-if="!embedded" class="text-xs font-medium text-highlighted">{{ t("Chen.LogConsole") }}</h2>
-      <span class="text-[11px] text-muted">{{ t("Chen.LogEntries", { count: entries.length }) }}</span>
+      <span class="text-2xs text-muted">{{ t("Chen.LogEntries", { count: entries.length }) }}</span>
       <UButton
         class="ml-auto"
         size="xs"
@@ -159,7 +159,7 @@ watch(
 
     <div
       ref="logBody"
-      class="min-h-0 flex-1 overflow-auto px-3 py-2 font-ui-mono text-[11px] leading-5"
+      class="min-h-0 flex-1 overflow-auto px-3 py-2 font-ui-mono text-2xs leading-5"
       @scroll="handleScroll"
     >
       <div v-if="entries.length" class="min-w-max">

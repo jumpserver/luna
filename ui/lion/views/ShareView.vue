@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import type { ConnectorSessionContext } from "@jumpserver/connectors-core";
 import { resolveWsUrl } from "@jumpserver/connectors-core";
-import { useDebounceFn, useWindowSize } from "@vueuse/core";
+import { useWindowSize } from "@vueuse/core";
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import SessionShare from "@/lion/components/SessionShare/index.vue";
@@ -33,11 +33,8 @@ const {
   sendInputActive
 } = useGuacamoleClient(t, endpointUrl);
 
-const debouncedResize = useDebounceFn(() => {
-  resizeGuaScale(width.value, height.value);
-}, 300);
-
-watch([width, height], () => debouncedResize(), { immediate: true });
+// resizeGuaScale already debounces shared and monitored sessions.
+watch([width, height], () => resizeGuaScale(width.value, height.value), { immediate: true });
 
 const onlineUsers = computed(() => Object.values(onlineUsersMap.value).filter(Boolean));
 const writable = computed(() => currentUser.value.writable === true);

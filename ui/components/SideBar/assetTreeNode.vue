@@ -151,7 +151,9 @@ const assetTooltip = computed(() => {
   return [details, meta?.data?.search_match, parentNodeNames.value].filter(Boolean).join("\n\n");
 });
 
-const activate = () => {
+const activate = (event: MouseEvent) => {
+  // A double-click on an asset must only open one session.
+  if (event.detail > 1) return;
   if (isParent.value) {
     emit("toggle", props.node, props.treeKind);
   } else {
@@ -230,7 +232,7 @@ watch(
           :aria-current="isAutomationFocused ? 'true' : undefined"
           :aria-expanded="isParent ? isOpen : undefined"
           :data-workspace-tour="workspaceTourTarget"
-          @click="!batchLeaf && activate()"
+          @click="!batchLeaf && activate($event)"
         >
           <AppTreeFolderIcon v-if="isFolderIcon" :open="isOpen" class="app-tree-icon sidebar-icon tree-folder-icon" />
           <UIcon v-else-if="icon" :name="icon" class="app-tree-icon shrink-0 text-(--theme-accent)" />
@@ -250,16 +252,13 @@ watch(
             <span v-else class="sidebar-tree-label truncate">{{ label }}</span>
             <span
               v-if="isParent && node.assetCount != null"
-              class="ml-1 shrink-0"
+              class="ml-1 shrink-0 font-normal text-muted tabular-nums"
               :title="treeKind === 'authorization' ? '' : assetCountTitle"
             >
               ({{ node.assetCount }})
             </span>
           </span>
-          <span
-            v-if="parentNodeNames"
-            class="ml-2 max-w-[45%] truncate text-(length:--app-ui-font-sm) text-(--app-muted)"
-          >
+          <span v-if="parentNodeNames" class="ml-2 max-w-[45%] truncate text-xs text-(--app-muted)">
             {{ parentNodeNames }}
           </span>
         </component>

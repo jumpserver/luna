@@ -56,7 +56,11 @@ export interface ConnectionHistory {
   resultSql: string;
   columns: string[];
   rows: unknown[][];
+  truncated?: boolean;
 }
+// Snapshots outlive their connection; keep them small enough to render as a plain table.
+const HISTORY_ENTRIES = 10;
+const HISTORY_ROWS = 100;
 
 export interface CloseReceipt {
   sessionId: string;
@@ -341,7 +345,12 @@ export function tabContext<T extends ChenWorkspaceTab | Pick<ObjectWorkspaceTab,
   return { ...tab.context };
 }
 export function queryDirty(query: QueryWorkspaceTab): boolean {
-  return query.sql !== query.baselineSql || editDirty(query.edit) || query.pinnedResults.some(queryDirty);
+  // Same rule as closeWarnings: a generated preview SELECT is not a user draft.
+  return (
+    (query.kind !== "preview" && query.sql !== query.baselineSql) ||
+    editDirty(query.edit) ||
+    query.pinnedResults.some(queryDirty)
+  );
 }
 export function reviewSubmission(query: QueryWorkspaceTab): QueryWorkspaceTab["pending"] {
   if (query.executionEditPlan && query.edit.plan?.plan_id !== query.executionEditPlan) return null;
@@ -514,8 +523,11 @@ export function archiveConnection(query: QueryWorkspaceTab, sessionId: string) {
     sessionId, consoleId: console.id, time: query.resultExecution?.finished_at || new Date().toISOString(),
     uncertain, rollback: query.closeReceipt && { ...query.closeReceipt },
     sql: query.pending?.sql || query.executionSql || "", resultSql: query.resultSql,
-    columns: query.rows?.columns.map((column) => column.name) || [], rows: query.rows?.rows || []
+    columns: query.rows?.columns.map((column) => column.name) || [],
+    rows: query.rows?.rows.slice(0, HISTORY_ROWS) || [],
+    truncated: (query.rows?.rows.length ?? 0) > HISTORY_ROWS
   });
+  if (history.length > HISTORY_ENTRIES) history.splice(0, history.length - HISTORY_ENTRIES);
 }
 export function needsCloseTransactionCheck(query: QueryWorkspaceTab): boolean {
   const console = query.console;

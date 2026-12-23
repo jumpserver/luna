@@ -52,10 +52,10 @@ const { t } = useI18n();
       </div>
     </div>
 
-    <p v-if="description" class="text-[10px] text-muted">{{ description }}</p>
+    <p v-if="description" class="text-3xs text-muted">{{ description }}</p>
 
     <div v-if="toolNames.length" class="ai-context-strip">
-      <span class="flex shrink-0 items-center gap-1 text-[10px] font-medium text-muted">
+      <span class="flex shrink-0 items-center gap-1 text-3xs font-medium text-muted">
         <UIcon name="i-lucide-wrench" class="size-3" />
         {{ t("RightPanel.AICapabilities") }}
       </span>

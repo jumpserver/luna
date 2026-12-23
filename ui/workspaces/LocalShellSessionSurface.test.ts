@@ -29,7 +29,7 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     onData(handler: typeof input) {
       input = handler;
     },
-    paste: vi.fn((text: string) => input(`\x1b[200~${text}\x1b[201~`))
+    paste: vi.fn((text: string) => input(`\x1B[200~${text}\x1B[201~`))
   };
   const write = vi.fn(async (_sessionId: string, _data: string) => {});
   const services = {
@@ -58,8 +58,13 @@ async function setupSurface(options: { selection?: string; isMacOS?: boolean } =
     registerLocalShellTerminalSession: vi.fn(),
     getDefaultTerminalConfig: () => ({}),
     appTerminalTheme: () => ({}),
+    applyXtermTheme: vi.fn(),
+    observeAppTerminalTheme: () => () => {},
     syncXtermBackground: vi.fn(),
     watchTerminalHighlights: vi.fn(() => vi.fn()),
+    watchTerminalAlarms: vi.fn(() => ({ noteInput: vi.fn(), stop: vi.fn() })),
+    watchTerminalNotifications: vi.fn(() => vi.fn()),
+    useKokoHostAdapter: () => ({ terminalAlarms: { rules: () => [], report: vi.fn() } }),
     createTerminalCopyInterruptHandler: (opts: Parameters<typeof createTerminalCopyInterruptHandler>[0]) =>
       createTerminalCopyInterruptHandler({
         ...opts,
@@ -102,7 +107,7 @@ it.each([false, true])("waits for the history paste's own IPC write (reject: %s)
   await Promise.resolve();
   expect(completed).not.toHaveBeenCalled();
   expect(terminal.paste).toHaveBeenCalledExactlyOnceWith("history text");
-  expect(write).toHaveBeenNthCalledWith(2, "local-pane", "\x1b[200~history text\x1b[201~");
+  expect(write).toHaveBeenNthCalledWith(2, "local-pane", "\x1B[200~history text\x1B[201~");
 
   if (reject) {
     const rejected = expect(paste).rejects.toThrow("Shell session closed");

@@ -235,10 +235,7 @@ function replaceDocument(sql: string) {
   return true;
 }
 function insertText(text: string) {
-  const current = snapshot();
-  const from = current.selectedSql ? current.selectionFrom : current.documentSql.length;
-  const to = current.selectedSql ? current.selectionTo : from;
-  replaceDocument(current.documentSql.slice(0, from) + text + current.documentSql.slice(to));
+  if (props.session.permissions.can_paste && !props.disabled) panel.value?.insertName(text);
 }
 defineExpose({
   snapshot,

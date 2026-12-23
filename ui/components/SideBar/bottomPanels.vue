@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
+import type { AssetTreeSearchResult } from "~/composables/useAssetTree";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { Snippet } from "~/composables/useSnippets";
 import type { AssetItem, AssetTreeSearchTarget } from "~/types";
+import { useTemplateRef } from "vue";
+import { resolveTerminalCommandProfile } from "#koko/composables/terminal/terminalCommandSuggestions";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
   isFavoriteFolderDuplicateNameError,
   isFavoriteFolderNameTooLong
 } from "~/composables/useFavoriteFolders";
 import { writeClipboardText } from "~/utils/clipboard";
+import { snippetMatchesTerminalProfile } from "~/utils/snippetVariables";
 
 const props = defineProps<{
   search?: string;
@@ -49,7 +53,14 @@ const {
   renameFavoriteAsset
 } = useFavoriteFolders();
 const { snippets, loading: snippetLoading, load: loadSnippets, remove: removeSnippet } = useSnippets();
-const { openScriptEditor } = useWorkspaceTabs();
+const { openScriptEditor, activeTab: activeWorkspaceTab, activePaneId } = useWorkspaceTabs();
+const writeSnippet = useTerminalSnippetWriter();
+const activeTerminalPane = computed(() => {
+  const tab = activeWorkspaceTab.value;
+  const pane = tab?.panes.find((item) => item.id === activePaneId.value) || tab;
+  const protocol = pane?.protocol?.toLowerCase() || "";
+  return pane?.status === "connected" && ["ssh", "telnet"].includes(protocol) ? pane : null;
+});
 const creating = ref(false);
 const folderMenuVisible = ref(false);
 const folderMenuPosition = ref({ x: 0, y: 0 });
@@ -101,6 +112,7 @@ const snippetCreateItems = computed<DropdownMenuItem[]>(() =>
 
 const searching = computed(() => Boolean(props.search?.trim()));
 const favoriteSearchRevision = ref(0);
+const favoriteSearchTreeRef = useTemplateRef<{ searchResult: AssetTreeSearchResult }>("favoriteSearchTreeRef");
 const isOpen = (kind: PanelKind) => (searching.value ? props.searchPanel : sidebarOpenPanel.value) === kind;
 const favoritesOpen = computed(() => props.visiblePanels.favorites && (props.hideChrome || isOpen("favorites")));
 const favoriteTreeVisible = computed(() => favoritesOpen.value && !searching.value);
@@ -409,13 +421,48 @@ async function copySnippet(snippet: Snippet) {
   }
 }
 
+function canWriteSnippetToTerminal(snippet: Snippet) {
+  const pane = activeTerminalPane.value;
+  return Boolean(
+    pane &&
+    snippetMatchesTerminalProfile(
+      snippet.module.value,
+      resolveTerminalCommandProfile({
+        protocol: pane.protocol,
+        assetPlatform: pane.assetPlatform,
+        assetType: pane.assetType,
+        assetCategory: pane.assetCategory
+      })
+    )
+  );
+}
+
+function writeSnippetToTerminal(snippet: Snippet, run: boolean) {
+  const paneId = activeTerminalPane.value?.id;
+  if (paneId) void writeSnippet(snippet, paneId, run);
+}
+
 function snippetActionItems(snippet: Snippet): DropdownMenuItem[] {
+  const terminalReady = canWriteSnippetToTerminal(snippet);
   return [
     {
       label: t("Snippets.Edit"),
       icon: "i-lucide-pencil",
       onSelect: () => editSnippet(snippet)
     },
+    {
+      label: t("Snippets.InsertToTerminal"),
+      icon: "i-lucide-text-cursor-input",
+      disabled: !terminalReady,
+      onSelect: () => writeSnippetToTerminal(snippet, false)
+    },
+    {
+      label: t("Snippets.RunInTerminal"),
+      icon: "i-lucide-play",
+      disabled: !terminalReady,
+      onSelect: () => writeSnippetToTerminal(snippet, true)
+    },
+    { type: "separator" as const },
     {
       label: t("Common.Delete"),
       icon: "i-lucide-trash-2",
@@ -484,6 +531,7 @@ watch(
 );
 
 defineExpose({
+  getSearchResult: () => favoriteSearchTreeRef.value?.searchResult,
   openCreateFolder: () => createAndRenameFolder(),
   refreshFavorites: () => refreshPanel("favorites"),
   favoriteLoading,
@@ -603,6 +651,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
       </template>
       <div v-if="search?.trim() && favoritesOpen" class="flex h-full min-h-0 flex-col">
         <SideBarAssetTree
+          ref="favoriteSearchTreeRef"
           :key="favoriteSearchRevision"
           :search="search"
           :search-target="searchTarget"
@@ -685,7 +734,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
         <div v-for="group in snippetGroups" v-else :key="group.key">
           <button
             type="button"
-            class="sidebar-row flex min-h-7 w-full items-center gap-1 pr-2 text-left text-(length:--app-ui-font-sm)"
+            class="sidebar-row flex min-h-7 w-full items-center gap-1 pr-2 text-left text-xs"
             :class="normalizedSnippetSearch ? 'cursor-default' : ''"
             :aria-expanded="isSnippetGroupOpen(group.key)"
             :style="{ paddingLeft: '10px' }"
@@ -698,7 +747,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             />
             <UIcon :name="group.icon" class="sidebar-icon" />
             <span class="min-w-0 flex-1 truncate font-medium">{{ group.label }}</span>
-            <span class="shrink-0 font-ui-mono text-(length:--app-ui-font-2xs) text-[var(--app-muted)]">
+            <span class="shrink-0 font-ui-mono text-3xs text-[var(--app-muted)]">
               {{ group.items.length }}
             </span>
           </button>
@@ -718,8 +767,8 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             >
               <UIcon :name="getSnippetIcon(snippet)" class="sidebar-icon shrink-0" />
               <span class="min-w-0 flex-1">
-                <span class="block truncate text-(length:--app-ui-font-xs) font-medium">{{ snippet.name }}</span>
-                <span class="block truncate font-ui-mono text-(length:--app-ui-font-2xs) text-gray-400">
+                <span class="block truncate text-2xs font-medium">{{ snippet.name }}</span>
+                <span class="block truncate font-ui-mono text-3xs text-muted">
                   {{ snippet.args }}
                 </span>
               </span>
@@ -747,7 +796,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
                   content: 'min-w-24',
                   group: 'p-0.5',
                   item: 'px-2 py-1',
-                  itemLabel: 'text-(length:--app-ui-font-sm)'
+                  itemLabel: 'text-xs'
                 }"
               >
                 <UButton

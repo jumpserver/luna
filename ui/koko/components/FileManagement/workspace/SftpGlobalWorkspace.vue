@@ -241,7 +241,7 @@ function dropRemotePaneOnSide(side: SftpWorkspaceSide, event: DragEvent) {
             <button
               v-if="side === 'left' && isDesktopRuntime"
               type="button"
-              class="flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-[11px] leading-none transition-colors"
+              class="flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-2xs leading-none transition-colors"
               :class="
                 globalActiveIds.left === 'local'
                   ? 'bg-accented text-highlighted'
@@ -255,7 +255,7 @@ function dropRemotePaneOnSide(side: SftpWorkspaceSide, event: DragEvent) {
             <button
               v-if="side === 'left' && !isDesktopRuntime"
               type="button"
-              class="flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-[11px] leading-none transition-colors"
+              class="flex h-7 min-w-20 max-w-40 basis-40 grow shrink items-center gap-1 rounded-md px-1.5 text-2xs leading-none transition-colors"
               :class="
                 globalActiveIds.left === 'web-upload'
                   ? 'bg-accented text-highlighted'

@@ -113,7 +113,15 @@ function fixture(tab?: { id: string; orgId: string; assetId: string; account: st
       useResultLoadingPreferences: () => Vue.ref({}),
       useChenWorkspacePreferences: () => Vue.ref({})
     },
-    "./usePaneResize": { usePaneResize: () => ({}) }
+    "./usePaneResize": {
+      usePaneResize: () => ({}),
+      useChenSidebarWidth: (width: { value: number }) => ({
+        desktop: Vue.computed(() => width.value >= 720),
+        width: Vue.ref(280),
+        max: Vue.ref(800),
+        resize: { dragging: Vue.ref(false), listeners: {} }
+      })
+    }
   };
   const dependencies = {
     require: (name: string) => imports[name] ?? {},
@@ -245,6 +253,18 @@ describe("object editor SQL console", () => {
     expect(item.data.runs).toMatchObject([{ consoleId: ownerId, sourceKey: "Chen.RunSourceBoundQuery", sql: "SELECT 1" }]);
     expect(other.runs).toMatchObject([{ consoleId: other.console.id, sourceKey: "Chen.RunSourceIndependentQuery", sql: "SELECT 2" }]);
     expect(item.data.console!.transaction!.revision).toBe(3);
+  });
+
+  it("keeps managed authentication recovery inline and restores generic reconnect for refusals", async () => {
+    const { state, api } = fixture({ id: "pane", orgId: "org", assetId: "db", account: "reader", protocol: "mysql" });
+    api.authenticate.mockRejectedValueOnce(new ChenGoError("gateway", "unknown", 502))
+      .mockRejectedValueOnce(new ChenGoError("authentication_failed", "refused", 403));
+    await state.replaceConnection("https://a.example", "first");
+    expect(state.workspace.markSessionDisconnected).toHaveBeenCalledWith("pane", "unknown", { inline: true });
+    await state.startSession();
+    expect(state.workspace.markSessionDisconnected).toHaveBeenLastCalledWith("pane", "refused", { inline: false });
+    expect(api.authenticate.mock.calls).toEqual([["first"], ["first"]]);
+    expect(api.execute).not.toHaveBeenCalled();
   });
 
   it("retries the same identity after a definite session quota refusal without treating an access refusal as capacity", async () => {
@@ -1052,10 +1072,9 @@ describe("one close intent on the pinned object console", () => {
     state.tabs.value[1] = { id: "table", kind: "object", sessionId: "session", object: q.browseObject, section: "data", data: q };
     api.transactionState.mockResolvedValue({ state: "idle" });
     api.browse.mockRejectedValueOnce(new Error("simulated read error"));
-    const reconnecting = state.reconnect(q);
-    await vi.waitFor(() => expect(state.closeDialog.value).not.toBeNull());
-    state.finishClose(true);
-    await reconnecting;
+    // Nothing to lose on a clean per-tab reconnect: no workspace-replacement warning, no dialog.
+    await state.reconnect(q);
+    expect(state.closeDialog.value).toBeNull();
     expect(api.browse).toHaveBeenCalledTimes(1);
     expect(api.browse.mock.calls[0]?.slice(0, 3)).toEqual([state.tabs.value[1].data.console.id, "public", "totals"]);
     expect(api.execute).not.toHaveBeenCalled();

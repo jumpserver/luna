@@ -11,6 +11,9 @@ import {
 import { useAssetIcon } from "~/composables/useAssetIcon";
 
 import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
+import { hasUnreadTerminalAlarm, hasUnreadTerminalNotification } from "~/composables/useTerminalAlarms";
+import { hasUnreadTerminalOutput } from "~/composables/useTerminalUnreadOutput";
+import { useWorkspaceRestore } from "~/composables/useWorkspaceRestore";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ standalone?: boolean }>(), { standalone: false });
@@ -55,6 +58,7 @@ const {
   setActiveSession
 } = useWorkspaceTabs();
 const { cloneSession, reconnectSession, splitSession } = useWorkspaceTabMenu();
+const { canReopenClosedTab, reopenClosedTab } = useWorkspaceRestore();
 const { broadcast } = useKokoTerminalBroadcast();
 const { focusPaneSurface } = useWorkspacePaneSurfaceRegistry();
 const broadcastDialogOpen = ref(false);
@@ -681,6 +685,18 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => {
         ]
       },
       "i-lucide-copy-x"
+    ),
+    tabMenuItem(
+      {
+        label: t("TabMenu.ReopenClosed"),
+        kbds: shortcuts.kbds("reopenClosedTab"),
+        disabled: !canReopenClosedTab.value,
+        onSelect: () => {
+          hideContextMenu();
+          void reopenClosedTab();
+        }
+      },
+      "i-lucide-history"
     )
   ];
 });
@@ -905,7 +921,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               color="neutral"
               variant="ghost"
               size="xs"
-              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-(length:--app-ui-font-xs)"
+              class="workspace-tab-group-label min-h-[22px] leading-none min-w-0 flex-1 gap-1 p-1 text-2xs"
               :aria-expanded="!entry.group.collapsed"
               :aria-label="`${t(entry.group.collapsed ? 'TabMenu.ExpandGroup' : 'TabMenu.CollapseGroup')}: ${groupDisplayTitle(entry.group)}`"
               :title="groupDisplayTitle(entry.group)"
@@ -956,21 +972,42 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                 :fallback="tabIcon(entry.tab).fallback"
                 :class="entry.tab.status === 'failed' ? 'opacity-40' : ''"
               />
+              <template v-if="entry.tab.panes?.some((pane) => hasUnreadTerminalAlarm(pane.id))">
+                <span
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-error"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ t("TerminalAlarm.Unread") }}</span>
+              </template>
+              <template v-else-if="entry.tab.panes?.some((pane) => hasUnreadTerminalNotification(pane.id))">
+                <span
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-info"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ t("TerminalAlarm.UnreadNotification") }}</span>
+              </template>
+              <template v-else-if="entry.tab.panes?.some((pane) => hasUnreadTerminalOutput(pane.id))">
+                <span
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-(--app-fg)"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ t("WorkspacePane.UnreadOutput") }}</span>
+              </template>
               <span
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"
                 :class="
                   entry.tab.status === 'connected'
-                    ? 'bg-blue-500'
+                    ? 'bg-success'
                     : entry.tab.status === 'ready'
-                      ? 'bg-blue-400'
+                      ? 'bg-info'
                       : entry.tab.status === 'failed'
-                        ? 'bg-red-500'
-                        : 'bg-gray-400 dark:bg-gray-500'
+                        ? 'bg-error'
+                        : 'bg-(--app-text-muted)'
                 "
               />
             </span>
             <span
-              class="min-w-0 flex-1 truncate font-ui-mono text-(length:--app-ui-font-xs) tracking-[0.01em]"
+              class="min-w-0 flex-1 truncate font-ui-mono text-2xs tracking-[0.01em]"
               :class="activeTabId === entry.tab.id ? 'font-medium' : ''"
             >
               {{ tabDisplayTitle(entry.tab) }}

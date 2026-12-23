@@ -6,6 +6,7 @@ const props = defineProps<{
   shortcut?: string;
   debounce?: number;
 }>();
+const emit = defineEmits<{ submit: [event: KeyboardEvent] }>();
 const query = defineModel<string>({ required: true });
 const draft = ref(query.value);
 const focused = ref(false);
@@ -56,6 +57,7 @@ function endComposition(event: CompositionEvent) {
 function submit(event: KeyboardEvent) {
   if (composing || event.isComposing || event.keyCode === 229) return;
   flush();
+  emit("submit", event);
 }
 
 function focus() {
@@ -65,7 +67,7 @@ function clear() {
   update("");
   focus();
 }
-defineExpose({ focus, flush, sync });
+defineExpose({ focus, flush, sync, draft });
 </script>
 
 <template>
@@ -83,7 +85,7 @@ defineExpose({ focus, flush, sync });
     class="search-input w-full rounded-xl [--spacing:calc(4*var(--app-ui-unit))]"
     :ui="{
       base: [
-        'h-7 rounded-xl bg-[var(--app-surface-panel-strong)] text-(length:--app-ui-font-sm)/4 text-[var(--app-fg)] ring-1 ring-inset ring-[var(--app-border)]',
+        'h-7 rounded-xl bg-[var(--app-surface-panel-strong)] text-xs/4 text-[var(--app-fg)] ring-1 ring-inset ring-[var(--app-border)]',
         shortcut
           ? 'placeholder:text-[var(--color-text-placeholder)]! focus-visible:ring-primary focus-visible:outline-0'
           : 'placeholder:text-[var(--app-muted)] focus-visible:ring-[var(--app-focus-ring)]',

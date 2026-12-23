@@ -155,18 +155,3 @@ export function overviewIndexRows(rows: OverviewRow[], hasMore = false): Overvie
     };
   });
 }
-export function overviewPageTotal(rows: OverviewRow[], key: string): OverviewValue {
-  let total = 0n;
-  let known = 0;
-  for (const row of rows) {
-    const v = row.fields[key];
-    if (v?.state === "supported" && v.value !== null && /^\d+$/.test(v.value)) {
-      total += BigInt(v.value);
-      known++;
-    }
-  }
-  return {
-    value: known ? total.toString() : null,
-    state: known === rows.length && known > 0 ? "supported" : known ? "partial" : "unknown"
-  };
-}

@@ -244,7 +244,9 @@
     "LocalShell": "Shell local",
     "LocalShellHint": "Ouvrir un terminal local",
     "SearchResults": "Résultats de recherche",
-    "NoMatchingAssets": "Aucun actif correspondant"
+    "NoMatchingAssets": "Aucun actif correspondant",
+    "RecentlyClosed": "Fermés récemment",
+    "PaneCount": "{count} volets"
   },
   "Auth": {
     "SignInTitle": "Connectez-vous depuis votre navigateur pour continuer",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "Une par ligne, au format libellé:valeur",
     "VariableTips": "Texte d'aide",
     "VariableInvalid": "Les variables du script sont incomplètes",
-    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection."
+    "VariableInvalidHint": "Vérifiez les noms d’affichage, les noms de variables, les doublons et les options de sélection.",
+    "TerminalVariablesTitle": "Renseigner les variables : {name}",
+    "TerminalVariablesDescription": "Les valeurs remplacent les variables avant l'envoi de la commande au terminal.",
+    "TerminalUnavailable": "Le terminal actif ne peut pas recevoir de saisie pour le moment",
+    "InsertToTerminal": "Coller dans le terminal actif",
+    "RunInTerminal": "Exécuter dans le terminal actif"
   },
   "RecentConnections": {
     "Empty": "Aucune connexion récente",
@@ -468,6 +475,7 @@
     "AIApprovalModeUpdateFailed": "Impossible de modifier le mode d’approbation",
     "SFTP": "Fichiers",
     "SFTPTooltip": "Fichiers de la session actuelle (mode léger)",
+    "Alarms": "Alarmes",
     "Clipboard": "Presse-papiers",
     "PasteClipboard": "Lire et envoyer le presse-papiers local",
     "ClipboardPlaceholder": "Saisissez le texte à envoyer à la session distante",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "Le service du modèle a refusé cette demande.",
     "AIModelRetrying": "Nouvel essai {attempt}/{total}",
     "AIModelRetryingHttp": "Nouvel essai {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "La réponse a atteint la limite de longueur et reste incomplète. Posez votre question en plusieurs parties ou demandez à l’assistant de continuer."
+    "AIModelOutputLimitExceeded": "La réponse a atteint la limite de longueur et reste incomplète. Posez votre question en plusieurs parties ou demandez à l’assistant de continuer.",
+    "Commands": "Commandes",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "Historique",
+    "CommandsSearch": "Rechercher des commandes",
+    "CommandsSnippetsEmpty": "Aucun script pour ce terminal",
+    "CommandsHistoryEmpty": "Aucune commande enregistrée sur cet actif",
+    "CommandsInsert": "Coller dans la ligne de commande",
+    "CommandsRun": "Exécuter",
+    "CommandsBroadcast": "Cette commande sera envoyée à {count} terminaux."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connecter un serveur SFTP distant",
@@ -1099,7 +1116,8 @@
     "CloseAll": "Fermer tous les onglets",
     "CloseOther": "Fermer les autres onglets",
     "CloseLeft": "Fermer les onglets à gauche",
-    "CloseRight": "Fermer les onglets à droite"
+    "CloseRight": "Fermer les onglets à droite",
+    "ReopenClosed": "Rouvrir l’onglet fermé"
   },
   "TerminalAi": {
     "Title": "IA du terminal",
@@ -1128,6 +1146,18 @@
     "AskSelection": "Demander à l’IA",
     "ExplainOutput": "Que signifie cette sortie du terminal et comment diagnostiquer le problème ?"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "Aucune alarme",
+    "EmptyDescription": "Les lignes qui correspondent à vos règles d'alarme s'affichent ici, y compris celles des onglets en arrière-plan.",
+    "Clear": "Effacer",
+    "SessionClosed": "Cette session est fermée",
+    "ExplainWithAi": "Expliquer avec l’IA",
+    "ExplainPrompt": "La dernière ligne de cette sortie du terminal a déclenché une alarme pour la règle « {rule} ». Que signifie-t-elle et comment diagnostiquer le problème ?",
+    "Unread": "Alarmes non lues",
+    "NotificationTitle": "Alarme dans {session}",
+    "NotificationBody": "Règle : {rule}",
+    "UnreadNotification": "Notification de terminal non lue"
+  },
   "TerminalBroadcast": {
     "EditTargets": "Gérer les cibles de diffusion",
     "ApplyTargets": "Appliquer les modifications",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "Une session est indisponible ou la saisie a été bloquée. Vérifiez chaque volet avant de reprendre."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Nouvelle sortie",
     "MovePane": "Déplacer le volet actif",
     "MovePaneHint": "Faites glisser pour déplacer : sur un bord pour diviser, au centre pour échanger. Les flèches déplacent aussi ce volet.",
     "EmptyTitle": "Non connecté",
@@ -1497,18 +1528,26 @@
     "ClearTerminalCommandHistory": "Effacer l’historique des commandes",
     "ClearTerminalCommandHistoryConfirm": "Effacer tout l’historique des commandes de terminal enregistré pour le site et le compte actuels ?",
     "TerminalCommandHistoryCleared": "Historique des commandes du terminal effacé",
+    "TerminalUnreadOutput": "Signaler les onglets avec une nouvelle sortie",
+    "TerminalUnreadOutputDescription": "Affiche un point sur un onglet en arrière-plan lorsqu’un de ses terminaux SSH ou Telnet produit une sortie. Le point disparaît quand l’onglet est affiché. La sortie des premières secondes après la connexion est ignorée et aucune sortie n’est enregistrée.",
     "TerminalHighlightRules": "Règles de surlignage",
     "TerminalHighlightRulesDescription": "Colorer des mots ou des motifs dans la sortie du terminal. En cas de chevauchement, la première règle de la liste l'emporte.",
-    "AddHighlightRule": "Ajouter une règle",
+    "AddTerminalRule": "Ajouter une règle",
     "NoHighlightRules": "Aucune règle pour l'instant. Ajoutez-en une pour colorer des mots comme ERROR, WARN ou Exception.",
-    "EnableHighlightRule": "Activer la règle",
-    "HighlightPattern": "Mot ou motif",
+    "EnableTerminalRule": "Activer la règle",
+    "TerminalRulePattern": "Mot ou motif",
     "HighlightTextColor": "Couleur du texte",
     "RemoveHighlightTextColor": "Supprimer la couleur du texte",
     "HighlightBackgroundColor": "Couleur d'arrière-plan",
     "RemoveHighlightBackgroundColor": "Supprimer la couleur d'arrière-plan",
-    "DeleteHighlightRule": "Supprimer la règle",
+    "DeleteTerminalRule": "Supprimer la règle",
     "HighlightPreview": "Aperçu",
+    "TerminalAlarmRules": "Règles d'alarme",
+    "TerminalAlarmRulesDescription": "Surveiller la sortie du terminal, y compris dans les onglets en arrière-plan, et déclencher une alarme quand une ligne correspond. Les correspondances d'une même règle à quelques secondes d'intervalle comptent pour une seule alarme.",
+    "NoAlarmRules": "Aucune règle pour l'instant. Ajoutez-en une pour être alerté de mots comme Exception, FAILED ou OutOfMemoryError.",
+    "TerminalAlarmNotifications": "Notifications système",
+    "TerminalAlarmNotificationsDescription": "Prévenir quand une alarme se déclenche dans une session que vous ne regardez pas. Les notifications n'affichent que la session et la règle, jamais la sortie du terminal.",
+    "TerminalAlarmNotificationsBlocked": "Le navigateur a bloqué les notifications de ce site.",
     "Resolution": "Résolution",
     "ResolutionDescription": "Les modifications définissent la résolution par défaut des options avancées pour les futures connexions Windows. Une sélection propre à une connexion s’applique uniquement à celle-ci et ne modifie pas ce paramètre.",
     "ConnectionResolutionDescription": "S’applique uniquement à cette connexion. La résolution par défaut reste inchangée.",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "Effacez les réglages de connexion automatique, les mots de passe des actifs et les préférences de connexion enregistrés sur cet appareil.",
     "ClearAssetConnections": "Effacer les connexions aux actifs enregistrées ?",
     "ClearAssetConnectionsConfirm": "Les choix de comptes, mots de passe, protocoles et modes de connexion enregistrés pour le compte actuel seront effacés dans toutes les organisations. Les connexions récentes, les sessions ouvertes et les identifiants personnels sur le serveur seront conservés.",
-    "AssetConnectionsCleared": "Connexions aux actifs enregistrées effacées"
+    "AssetConnectionsCleared": "Connexions aux actifs enregistrées effacées",
+    "RestoreWorkspace": "Restaurer les onglets précédents au démarrage",
+    "RestoreWorkspaceDescription": "Restaure les onglets et les divisions de ce site et de cet utilisateur ; dans un navigateur, au rechargement de cette page. L’onglet actif se connecte d’abord, les autres à leur ouverture. Les mots de passe et jetons ne sont jamais enregistrés.",
+    "TerminalInputCompatibility": "Compatibilité de saisie : envoyer caractère par caractère",
+    "TerminalInputCompatibilityDescription": "À essayer si la saisie en chinois ou les courts collages perdent des caractères.",
+    "TerminalOscNotifications": "Notifications des programmes du terminal",
+    "TerminalOscNotificationsDescription": "Affiche une notification système lorsqu'un programme en demande une avec OSC 9, 99 ou 777 alors que sa session est masquée ou que la fenêtre n'a pas le focus.",
+    "TerminalHibernate": "Libérer les ressources graphiques des terminaux masqués",
+    "TerminalHibernateDescription": "Libère le moteur de rendu GPU d'un terminal masqué pendant cette durée. La session reste connectée et conserve sa sortie."
   },
   "ConnectMethodType": {
     "BuiltIn": "Intégré",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "Le type d’identifiant sélectionné n’est pas pris en charge par ce protocole.",
     "AclFailed": "L’actif actuel est soumis à des politiques ACL et n’est pas accessible via le client. Utilisez la console web pour vous connecter.",
     "MethodDisabled": "Cette méthode de connexion est désactivée",
-    "ClientNotFound": "Client de bureau introuvable. Installez-le ou configurez son chemin.",
-    "ClientLaunchFailed": "Impossible de lancer le client de bureau. Vérifiez son installation ou les permissions.",
-    "ClientExited": "Le client de bureau s’est fermé de manière inattendue.",
-    "RdpAppMissing": "Aucune application RDP configurée ou trouvée. Définissez le chemin de l’exécutable dans les paramètres.",
-    "VncAppMissing": "Aucune application VNC configurée ou trouvée. Définissez le chemin de l’exécutable dans les paramètres.",
-    "DbAppMissing": "Aucune application de base de données configurée ou trouvée. Définissez le chemin de l’exécutable dans les paramètres.",
-    "RdpAppFailed": "Impossible de démarrer l’application RDP.",
-    "VncAppFailed": "Impossible de démarrer l’application VNC.",
-    "DbAppFailed": "Impossible de démarrer l’application de base de données.",
-    "DownloadSvncFailed": "Impossible de télécharger le fichier SVNC"
+    "DownloadSvncFailed": "Impossible de télécharger le fichier SVNC",
+    "MissingConnectTicket": "Le connecteur n’a pas renvoyé de ticket de connexion.",
+    "WebsiteAssetIncomplete": "Les informations de l’actif site web sont incomplètes.",
+    "MissingSftpToken": "Le serveur n’a pas renvoyé de jeton de connexion SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Envoyer le code",
@@ -2040,6 +2081,7 @@
       "clipboardTextLimitExceeded": "Le texte de l’action {action} dépasse la limite de {limit} caractères",
       "splitVertically": "Diviser verticalement",
       "splitHorizontally": "Diviser horizontalement",
+      "scrollToBottom": "Défiler jusqu’en bas",
       "shareLink": "Lien",
       "verificationCode": "Code",
       "shareLinkCopied": "Lien de partage copié",
@@ -2056,7 +2098,10 @@
       "historySearch": "Rechercher dans l'historique des commandes",
       "historySearchPlaceholder": "Rechercher dans l'historique et les scripts",
       "historySearchEmpty": "Aucune commande correspondante",
-      "X11Display": "Affichage X11"
+      "X11Display": "Affichage X11",
+      "taskManager": "Gestionnaire des tâches",
+      "processExited": "[Processus terminé]",
+      "commandSuggestionSpec": "Syntaxe"
     },
     "drawer": {
       "general": "Général",
@@ -2198,7 +2243,14 @@
       "distributeToTargets": "Distribuer vers {count} machine | Distribuer vers {count} machines",
       "activeTransferCloseTitle": "Téléversements en cours",
       "activeTransferCloseDescription": "Fermer cette session arrêtera les transferts de fichiers qui l’utilisent.",
-      "activeTransferCloseConfirm": "Fermer quand même"
+      "activeTransferCloseConfirm": "Fermer quand même",
+      "archiveDownloadConfirm": "Télécharger la sélection dans une seule archive zip ?",
+      "archiveDestination": "Dossier de destination",
+      "archiveExtract": "Extraire dans le dossier de destination et restaurer l’arborescence d’origine",
+      "archiveConflict": "{names} existe déjà dans ce dossier. Choisissez un autre dossier ou annulez.",
+      "archiveDownloading": "Téléchargement de {name} en zip",
+      "archiveReceived": "{size} reçus",
+      "showInFolder": "Afficher dans le dossier"
     },
     "sftpTransferCenter": {
       "title": "Centre de transfert",
@@ -2221,38 +2273,17 @@
         "completed": "Terminé",
         "canceled": "Annulé"
       },
-      "fileDistribution": "Distribution de fichiers",
       "taskCount": "{count} tâche | {count} tâches",
       "targetCount": "{count} cible | {count} cibles",
       "completedCount": "{count} terminés",
       "failedCount": "{count} en échec",
-      "cancelBatch": "Annuler la distribution",
-      "cancelTarget": "Annuler la cible",
-      "pauseBatch": "Suspendre la distribution",
-      "resumeBatch": "Reprendre la distribution",
-      "pauseTarget": "Suspendre la cible",
-      "resumeTarget": "Reprendre la cible",
       "schedulingHint": "Les transferts sont limités par point de terminaison ; une connexion SFTP ne fait pas l’objet de lectures ou d’écritures simultanées.",
-      "topology": "Topologie des transferts",
       "justNow": "À l’instant",
-      "minutesAgo": "Il y a {0} minute | Il y a {0} minutes",
-      "hoursAgo": "Il y a {0} heure | Il y a {0} heures",
-      "fileCount": "{count} fichier | {count} fichiers",
-      "targetMachineCount": "{count} cible | {count} cibles",
-      "completedTargets": "{count} terminés",
-      "failedTargets": "{count} en échec",
-      "failedTargetBanner": "{count} machine contient des éléments en échec | {count} machines contiennent des éléments en échec",
-      "retryFailedFiles": "Réessayer les fichiers en échec",
       "overwrite": "Écraser",
       "skip": "Ignorer",
       "keepBoth": "Conserver les deux",
-      "source": "Source {source}",
-      "writingTo": "Écriture vers {path}",
-      "targetConflict": "Un fichier nommé {filename} existe déjà sur la cible",
       "retryFile": "Réessayer le fichier",
-      "retryTarget": "Réessayer les fichiers en échec pour cette cible",
       "batchProgress": "Progression de la distribution",
-      "targetProgress": "Progression du transfert vers {target}",
       "fileProgress": "Progression du transfert de {file}",
       "fileConflict": "Le fichier cible existe",
       "fileConflictDetail": "La cible contient déjà le fichier {filename} ({size}, {date}). Choisissez une action.",
@@ -3526,6 +3557,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "{changed} cellules préparées. {skipped} valeurs en lecture seule, non valides ou ambiguës ignorées.",
+    "GoPasteShape": "Les lignes collées doivent avoir le même nombre de colonnes et tenir dans la zone cible.",
+    "GoPasteReview": "Vérifiez les nouvelles lignes avant l’enregistrement. Les valeurs masquées seront enregistrées telles qu’affichées.",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -4126,7 +4160,16 @@
     "MongoSelectCollection": "Sélectionnez une collection pour parcourir ses documents",
     "SqlSnippetLegacy": "Ancien · Interorganisations",
     "SqlSnippetLegacyHint": "Les anciennes requêtes SQL sont en lecture seule. Insérez-les dans l’éditeur pour en enregistrer une copie dans cette organisation.",
-    "FavoriteOrganizationRequired": "Sélectionnez une organisation pour utiliser les favoris."
+    "FavoriteOrganizationRequired": "Sélectionnez une organisation pour utiliser les favoris.",
+    "ObjectNavigator": "Navigateur d'objets",
+    "SearchScope": "Recherche dans {scope}",
+    "SqlEditor": "Éditeur SQL",
+    "GoV1ExportLoadedRowsHint": "Exporte les {rows} lignes chargées jusqu'ici, sans relancer la requête.",
+    "GoV1ExportPageRowsHint": "Exporte les {rows} lignes de cette page de la base de données, sans relancer la requête.",
+    "ProgramObjectExists": "Cet objet existe déjà.",
+    "ProgramFunctionExists": "La fonction {object} existe déjà avec les mêmes types d’arguments.",
+    "ProgramProcedureExists": "La procédure {object} existe déjà avec les mêmes types d’arguments.",
+    "ProgramCommentImplicitCommit": "La modification d’un commentaire dans {dialect} valide implicitement la transaction en cours. Terminez d’abord la transaction et activez la validation automatique."
   },
   "ClientCompatibility": {
     "Title": "Avis de compatibilité",
@@ -4217,7 +4260,8 @@
       "localShell": "Nouveau terminal local",
       "clipboardHistory": "Historique du presse-papiers",
       "lockClient": "Verrouiller le client",
-      "terminalHistorySearch": "Rechercher dans l'historique des commandes"
+      "terminalHistorySearch": "Rechercher dans l'historique des commandes",
+      "reopenClosedTab": "Rouvrir la session fermée"
     },
     "Scopes": {
       "workspace": "Espace de travail · lorsqu’une session est active",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "Impossible de récupérer le certificat",
     "CertificateExpired": "Le certificat a expiré ou n’est pas encore valide",
     "CertificateDomainMismatch": "Le certificat ne correspond pas au domaine du site"
+  },
+  "ConnectionRequest": {
+    "Title": "Demander une autorisation de connexion",
+    "SelectAccounts": "Sélectionner des comptes",
+    "Duration": "Durée",
+    "Days": "Jours",
+    "Hours": "Heures",
+    "Workflow": "Circuit de validation",
+    "Reason": "Motif de la demande",
+    "Submit": "Envoyer la demande",
+    "ConnectNow": "Se connecter",
+    "Reapply": "Renouveler la demande",
+    "Activating": "Demande approuvée, accès en attente d’activation",
+    "NoWorkflow": "Aucun circuit de demande d’accès aux actifs n’est disponible dans cette organisation.",
+    "NoResources": "Aucun compte ou protocole ne peut être demandé pour cet actif.",
+    "CopyAssetLink": "Copier le lien de l’actif",
+    "Unavailable": "Actif indisponible ou accès refusé",
+    "Required": "Vous devez disposer d’une autorisation pour vous connecter à cet actif",
+    "InvalidDuration": "Saisissez un nombre entier entre 1 et {max}.",
+    "ReasonTooLong": "Le motif ne peut pas dépasser {max} caractères.",
+    "OptionsChanged": "Certains choix ne sont plus disponibles. Vérifiez le formulaire avant de l’envoyer.",
+    "Reviewer": "Approbateur",
+    "ValidUntil": "Valide jusqu’au",
+    "Withdraw": "Retirer la demande",
+    "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?"
   }
 }

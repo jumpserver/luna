@@ -9,7 +9,7 @@ const base = {
   globalFileTargetId: "global-file-pane"
 };
 
-describe("AI panel target routing", () => {
+describe("aI panel target routing", () => {
   it("routes the files workspace to its scoped SFTP target", () => {
     expect(resolveAiPanelTarget({ ...base, workspaceMode: "files" })).toBe("global-file-pane");
   });

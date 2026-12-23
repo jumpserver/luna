@@ -1,4 +1,3 @@
-import type { DesktopUnlistenFn } from "~/shared/desktop/bridge";
 import type { AssetItem, ConnectionBody, PermedAccount, PermedProtocol, RdpGraphics, TokenResponse } from "~/types";
 import { resolveEndpointUrl } from "@jumpserver/connectors-core";
 
@@ -27,7 +26,7 @@ import {
   WEB_RDP_NATIVE_VALUE
 } from "~/composables/useConnectMethods";
 import { useSettingManager } from "~/composables/useSettingManager";
-import { desktopDialog, desktopFs, desktopInvoke, desktopListen } from "~/shared/desktop/bridge";
+import { desktopDialog, desktopFs, desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { transformAssetDetail } from "~/utils";
 import {
@@ -37,14 +36,6 @@ import {
   supportsPersonalCredential
 } from "~/utils/connection";
 import { pageLocation } from "~/utils/runtime";
-
-let desktopListenersInitialized = false;
-let desktopListenersRegistering = false;
-let desktopListenersRefCount = 0;
-let unlistenGetTokenSuccess: DesktopUnlistenFn | null = null;
-let unlistenPullUpFailure: DesktopUnlistenFn | null = null;
-let unlistenBuiltinSessionSuccess: DesktopUnlistenFn | null = null;
-let unlistenBuiltinSessionFailure: DesktopUnlistenFn | null = null;
 
 const BUILTIN_CLIENT_METHOD = "builtin_client";
 const WEB_CLI_NATIVE_METHOD = "web_cli_native";
@@ -157,49 +148,22 @@ interface PersonalCredentialSessionScope {
   requestOrgId: string;
   site: string;
 }
-const pendingBuiltinSessions: Array<{
-  tabId?: string;
-  assetId: string;
-  protocol: string;
-  account: string;
-  connectMethod?: string;
-  onSessionReady?: (payload: ConnectionSessionPayload) => void;
-  onSessionError?: (error: unknown) => void;
-}> = [];
-
-function releaseDesktopEventListeners() {
-  desktopListenersRefCount = Math.max(desktopListenersRefCount - 1, 0);
-  if (!desktopListenersInitialized || desktopListenersRegistering) return;
-  if (desktopListenersRefCount === 0) {
-    unlistenGetTokenSuccess?.();
-    unlistenPullUpFailure?.();
-    unlistenBuiltinSessionSuccess?.();
-    unlistenBuiltinSessionFailure?.();
-    unlistenGetTokenSuccess = null;
-    unlistenPullUpFailure = null;
-    unlistenBuiltinSessionSuccess = null;
-    unlistenBuiltinSessionFailure = null;
-    desktopListenersInitialized = false;
-  }
-}
-
 export const useAssetAction = () => {
-  const connectToken = ref<string | null>(null);
-
   const { t } = useI18n();
   const toast = useToast();
   const { addErrorToast } = useErrorToast();
   const userInfoStore = useUserInfoStore();
-  // A connection started before an account switch must not resume under the new login.
+  // A connection started before an account switch must not resume under the new login. Compare identity
+  // fields, not the object: profile, org and session refreshes replace currentUser for the same login.
   const captureConnectionLogin = () => {
     const accountId = userInfoStore.currentAccountId;
     const site = userInfoStore.currentSite;
-    const user = userInfoStore.currentUser;
+    const userId = userInfoStore.currentUser?.userId;
     return () =>
       userInfoStore.loggedIn &&
       userInfoStore.currentAccountId === accountId &&
       userInfoStore.currentSite === site &&
-      userInfoStore.currentUser === user;
+      userInfoStore.currentUser?.userId === userId;
   };
   const {
     getSessionConnectionAttempt,
@@ -802,7 +766,7 @@ export const useAssetAction = () => {
       }
       let webProxy;
       if (body.connect_method === WEB_PROXY_NATIVE_VALUE) {
-        if (!meta.asset) throw new Error("Website 资产信息不完整");
+        if (!meta.asset) throw new Error(t("ConnectError.WebsiteAssetIncomplete"));
         const assetDetail = await getAssetDetailRequest(meta.assetId, meta.orgId);
         if (!isCurrentConnectionAttempt()) return;
         const successSelector = String(assetDetail.spec_info?.success_selector || "").trim();
@@ -822,7 +786,7 @@ export const useAssetAction = () => {
           tokenId: token.id,
           orgId: token.org_id
         });
-        if (!ticket) throw new Error("Koko 未返回 Web Proxy connect ticket");
+        if (!ticket) throw new Error(t("ConnectError.MissingConnectTicket"));
         const settings = await getPublicSettings();
         webProxy = {
           ...webProxy,
@@ -1266,152 +1230,8 @@ export const useAssetAction = () => {
       });
   };
 
-  /**
-   * @description 获取详情
-   * @param assetId
-   */
-  const getAssetDetail = (assetId: string) => {
-    if (!assetId) return;
-
-    getAssetDetailRequest(assetId)
-      .then((assetDetail) => {
-        const permedAccounts = assetDetail.permed_accounts ?? [];
-        const permedProtocols = assetDetail.permed_protocols ?? [];
-
-        useEventBus().emit("assetDetailUpdated", {
-          assetId,
-          permedAccounts,
-          permedProtocols
-        });
-      })
-      .catch((error) => {
-        console.debug("get asset detail failed", { assetId, error });
-      });
-  };
-
-  /**
-   * @description 监听 desktop 事件
-   */
-  const listenDesktopEvent = async () => {
-    if (!isDesktopRuntime()) return;
-
-    if (desktopListenersInitialized || desktopListenersRegistering) {
-      desktopListenersRefCount++;
-      return;
-    }
-
-    desktopListenersRegistering = true;
-
-    try {
-      unlistenGetTokenSuccess = await desktopListen("get-token-success", (event) => {
-        interface eventPayload {
-          status: number;
-          data: TokenResponse;
-        }
-
-        const payload = event.payload as eventPayload;
-
-        if (payload.status === 201) {
-          connectToken.value = payload.data.id;
-        }
-      });
-
-      unlistenPullUpFailure = await desktopListen("pull-up-failure", (event) => {
-        interface eventPayload {
-          error: string;
-        }
-
-        const payload = event.payload as eventPayload;
-        const raw = payload.error || "";
-        const lower = raw.toLowerCase();
-        const withDetail = (base: string) => {
-          const detail = raw.trim();
-          const parts = [base];
-          if (detail && detail !== base) parts.push(detail);
-          return parts.join("\n");
-        };
-
-        let description = raw || t("ConnectError.ConnectFailed");
-
-        if (lower.includes("executable not found")) {
-          description = withDetail(t("ConnectError.ClientNotFound"));
-        } else if (lower.includes("failed to launch client")) {
-          description = withDetail(t("ConnectError.ClientLaunchFailed"));
-        } else if (lower.includes("client process exited")) {
-          description = withDetail(t("ConnectError.ClientExited"));
-        } else if (lower.includes("no rdp application")) {
-          description = withDetail(t("ConnectError.RdpAppMissing"));
-        } else if (lower.includes("no vnc application")) {
-          description = withDetail(t("ConnectError.VncAppMissing"));
-        } else if (lower.includes("no database application")) {
-          description = withDetail(t("ConnectError.DbAppMissing"));
-        } else if (lower.includes("failed to execute rdp application")) {
-          description = withDetail(t("ConnectError.RdpAppFailed"));
-        } else if (lower.includes("failed to execute vnc application")) {
-          description = withDetail(t("ConnectError.VncAppFailed"));
-        } else if (lower.includes("failed to execute database application")) {
-          description = withDetail(t("ConnectError.DbAppFailed"));
-        }
-
-        addErrorToast({
-          title: t("ConnectError.ConnectFailed"),
-          description,
-          icon: "line-md:close-circle",
-          progress: true,
-          duration: 4000
-        });
-      });
-
-      unlistenBuiltinSessionSuccess = await desktopListen("get-builtin-session-success", (event) => {
-        interface eventPayload {
-          status: number;
-          data: Record<string, unknown>;
-        }
-
-        const payload = event.payload as eventPayload;
-        const meta = pendingBuiltinSessions.shift();
-        if (!meta) return;
-
-        const data = {
-          ...payload.data,
-          connectMethod: { value: meta.connectMethod || BUILTIN_CLIENT_METHOD, component: "koko" }
-        };
-        if (meta.onSessionReady) meta.onSessionReady(data);
-        else updateSessionPayload(meta, data);
-      });
-
-      unlistenBuiltinSessionFailure = await desktopListen("get-builtin-session-failure", (event) => {
-        interface eventPayload {
-          status: number;
-          data: string;
-        }
-
-        const meta = pendingBuiltinSessions.shift();
-        const payload = event.payload as eventPayload;
-        if (meta?.onSessionError) meta.onSessionError(event.payload);
-        else if (meta) markSessionFailed(meta, payload.data || t("ConnectError.ConnectFailed"));
-      });
-
-      desktopListenersInitialized = true;
-      desktopListenersRefCount++;
-    } finally {
-      desktopListenersRegistering = false;
-    }
-  };
-
-  onMounted(() => {
-    listenDesktopEvent();
-  });
-
-  onBeforeUnmount(() => {
-    if (isDesktopRuntime()) {
-      releaseDesktopEventListeners();
-    }
-  });
-
   return {
     displayUser,
-    getAssetDetail,
     displayProtocol,
 
     handleAssetRename,

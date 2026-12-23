@@ -1,3 +1,4 @@
+import { branch, bsonScalar } from "./mongoDocumentTree";
 import type { MongoQueryDraft, MongoQueryField } from "./mongoQuery";
 
 export type MongoValue = string | number | boolean | null | MongoValue[] | MongoDocument;
@@ -280,20 +281,10 @@ export interface MongoSchemaField {
   typeCounts: { type: string; count: number }[];
   commonValues?: { label: string; count: number }[];
 }
-const bsonNames: Record<string, string> = {
-  $oid: "ObjectId",
-  $date: "Date",
-  $numberDecimal: "Decimal128",
-  $numberLong: "Int64",
-  $numberInt: "Int32",
-  $numberDouble: "Double",
-  $binary: "Binary",
-  $timestamp: "Timestamp"
-};
 function schemaType(value: MongoValue): string {
   if (value === null) return "Null";
   if (Array.isArray(value)) return "Array";
-  if (isDoc(value)) return bsonNames[tag(value) ?? ""] ?? "Object";
+  if (isDoc(value)) return bsonScalar(value)?.type ?? "Object";
   return typeof value === "number" ? "Double" : typeof value === "boolean" ? "Boolean" : "String";
 }
 // Keep only aggregate counts from the display-authorized sample. Never retain a document or a nested value.
@@ -321,9 +312,9 @@ export function observedFields(
         // every array element when the next component is a field name.
         for (const item of value.slice(0, 16)) {
           inspected++;
-          descend(item, parents, depth + 1);
+          if (branch(item)) descend(item, parents, depth + 1);
         }
-      } else if (isDoc(value) && !tag(value)) {
+      } else if (isDoc(value)) {
         for (const key in value) {
           if (++inspected > 512) break;
           if (!own(value, key)) continue;
@@ -348,7 +339,7 @@ export function observedFields(
             seen.add(name);
             info.seen++;
           }
-          descend(child, path, depth + 1);
+          if (type === "Object" || type === "Array") descend(child, path, depth + 1);
         }
       }
     }

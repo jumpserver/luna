@@ -17,7 +17,7 @@ it("uses the source terminal width before rendering monitored readline redraws",
     });
     expect(terminal.cols).toBe(40);
     const command = "dameng=>select id, name from test;";
-    await new Promise<void>((resolve) => terminal.write(`${command}\r\x1b[2K${command}\r\n`, resolve));
+    await new Promise<void>((resolve) => terminal.write(`${command}\r\x1B[2K${command}\r\n`, resolve));
     const lines = Array.from({ length: 3 }, (_, index) =>
       terminal.buffer.active.getLine(index)?.translateToString(true)
     );

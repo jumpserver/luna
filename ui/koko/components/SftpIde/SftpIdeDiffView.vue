@@ -17,7 +17,7 @@ defineProps<{
         <UIcon :name="localIcon" class="size-3.5 text-error" />
         {{ localTitle }}
       </header>
-      <div class="max-h-[58vh] overflow-auto bg-(--app-main-bg) font-ui-mono text-[11px] leading-5">
+      <div class="max-h-[58vh] overflow-auto bg-(--app-main-bg) font-ui-mono text-2xs leading-5">
         <div
           v-for="line in comparison.local"
           :key="line.number"
@@ -36,7 +36,7 @@ defineProps<{
         <UIcon :name="remoteIcon" class="size-3.5 text-success" />
         {{ remoteTitle }}
       </header>
-      <div class="max-h-[58vh] overflow-auto bg-(--app-main-bg) font-ui-mono text-[11px] leading-5">
+      <div class="max-h-[58vh] overflow-auto bg-(--app-main-bg) font-ui-mono text-2xs leading-5">
         <div
           v-for="line in comparison.remote"
           :key="line.number"

@@ -31,6 +31,10 @@ const error = ref("");
 const unavailable = ref(false);
 const refreshDisabled = computed(() => !props.ready || busy.value || unavailable.value);
 defineExpose({ refresh: () => load(true), refreshDisabled });
+// Per-table inspections survive an interrupted load (tab switch) so returning resumes instead of restarting.
+// Only an explicit refresh or a new scope discards them.
+let inspectedTables = new Map<string, ChenSchemaDiagramTable>();
+const progress = ref<{ done: number; total: number } | null>(null);
 const capped = ref(false);
 const partial = ref(false);
 const nodeMetadata = ref(new Map<string, ChenSchemaDiagramTable>());
@@ -58,9 +62,11 @@ function stop() {
   if (busy.value || !props.ready) stale.value = !!Object.keys(pages.value).length;
   busy.value = false;
 }
-async function load(refresh = false) {
+async function load(refresh = false, resume = false) {
   if (!props.ready || !props.active || busy.value || unavailable.value) return;
   stop();
+  if (refresh && !resume) inspectedTables = new Map();
+  progress.value = null;
   const current = generation;
   const abort = new AbortController();
   controller = abort;
@@ -119,13 +125,16 @@ async function load(refresh = false) {
     }
     // Reuse the authorized inspection endpoint, sequentially: each session has
     // two catalog connections and other workspace metadata may use the second.
-    const metadata = refresh ? new Map<string, ChenSchemaDiagramTable>() : new Map(nodeMetadata.value);
+    const metadata = refresh ? new Map(inspectedTables) : new Map(nodeMetadata.value);
     let metadataBytes = new TextEncoder().encode(JSON.stringify([...metadata.values()])).byteLength;
     metadataFailed.value = false;
-    for (const table of catalogDiagramTables(props.sessionId, nextObjects, nextEdges)) {
+    const pending = catalogDiagramTables(props.sessionId, nextObjects, nextEdges).filter(
+      (table) => table.id && table.object && table.object.database === props.scope.database && !metadata.has(table.id)
+    );
+    progress.value = pending.length ? { done: 0, total: pending.length } : null;
+    for (const table of pending) {
       if (abort.signal.aborted || generation !== current) return;
-      if (!table.id || !table.object || table.object.database !== props.scope.database || metadata.has(table.id))
-        continue;
+      if (!table.id || !table.object) continue;
       try {
         const info = await props.api.catalogInspect(
           props.sessionId,
@@ -144,10 +153,12 @@ async function load(refresh = false) {
           break;
         }
         metadata.set(table.id, source);
+        inspectedTables.set(table.id, source);
       } catch {
         if (abort.signal.aborted || generation !== current) return;
         metadataFailed.value = true;
       }
+      if (progress.value) progress.value.done++;
     }
     nodeMetadata.value = metadata;
     objects.value = nextObjects;
@@ -173,6 +184,7 @@ async function load(refresh = false) {
 }
 watch([identity, () => props.api], () => {
   stop();
+  inspectedTables = new Map();
   objects.value = [];
   nodeMetadata.value = new Map();
   metadataFailed.value = false;
@@ -189,7 +201,7 @@ watch(
   [() => props.ready, () => props.active],
   ([ready, active]) => {
     if (!ready || !active) stop();
-    else if (!pages.value.nodes || stale.value) void load(true);
+    else if (!pages.value.nodes || stale.value) void load(true, true);
   },
   { immediate: true }
 );
@@ -248,6 +260,7 @@ function copy(event: ClipboardEvent) {
       <span class="flex items-center gap-2">
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
         {{ t("Chen.LoadingSchemaDiagram") }}
+        <span v-if="progress" class="tabular-nums">{{ progress.done }} / {{ progress.total }}</span>
       </span>
     </div>
     <SchemaDiagram

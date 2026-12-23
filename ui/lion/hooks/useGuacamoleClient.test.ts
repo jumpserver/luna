@@ -9,7 +9,7 @@ vi.mock("@/lion/utils/clipboard", () => ({
   writeClipboardBlob: vi.fn()
 }));
 
-describe.skipIf(typeof document === "undefined")("Lion desktop scaling", () => {
+describe.skipIf(typeof document === "undefined")("lion desktop scaling", () => {
   it("keeps the selected zoom across viewport and remote resizes until auto-fit is restored", async () => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
@@ -51,7 +51,7 @@ describe.skipIf(typeof document === "undefined")("Lion desktop scaling", () => {
   });
 });
 
-describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
+describe.skipIf(typeof document === "undefined")("lion file transfers", () => {
   it.each([true, false])("reserves completion for HTTP success (guacd progress: %s)", async (supported) => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
@@ -222,7 +222,7 @@ describe.skipIf(typeof document === "undefined")("Lion file transfers", () => {
   });
 });
 
-describe.skipIf(typeof document === "undefined")("Lion desktop clipboard", () => {
+describe.skipIf(typeof document === "undefined")("lion desktop clipboard", () => {
   async function desktop() {
     const add = vi.fn();
     vi.stubGlobal("useToast", () => ({ add, remove: vi.fn() }));
@@ -367,7 +367,7 @@ describe.skipIf(typeof document === "undefined")("Lion desktop clipboard", () =>
   });
 });
 
-describe.skipIf(typeof document === "undefined")("Lion desktop keyboard focus", () => {
+describe.skipIf(typeof document === "undefined")("lion desktop keyboard focus", () => {
   it("delivers the first key after a click only to the active, writable desktop", async () => {
     vi.stubGlobal("useToast", () => ({ remove: vi.fn() }));
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));

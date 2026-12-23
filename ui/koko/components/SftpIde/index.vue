@@ -639,7 +639,6 @@ onUnmounted(() => {
       :manager="manager"
       :is-narrow-screen="isNarrowScreen"
       :responsive-explorer-width="responsiveExplorerWidth"
-      :resizing-explorer="resizingExplorer"
       :root-path="rootPath"
       :explorer-root-path="explorerRootPath"
       :selected-directory="selectedDirectory"
@@ -957,7 +956,7 @@ onUnmounted(() => {
               </div>
             </div>
             <footer
-              class="flex h-7 shrink-0 items-center justify-between gap-2 overflow-hidden border-t border-(--workspace-surface-sub-border) bg-(--workspace-surface-sub-header) px-2 text-[10px] text-(--app-muted)"
+              class="flex h-7 shrink-0 items-center justify-between gap-2 overflow-hidden border-t border-(--workspace-surface-sub-border) bg-(--workspace-surface-sub-header) px-2 text-3xs text-(--app-muted)"
             >
               <span class="min-w-0 flex-1 truncate">{{ tab.path }}</span>
               <div v-if="tab.kind === 'text'" class="flex min-w-0 shrink items-center gap-1 overflow-x-auto">
@@ -1023,7 +1022,7 @@ onUnmounted(() => {
           <span class="flex flex-col items-center gap-3">
             <UIcon :name="tabs.length ? 'i-lucide-panel-left' : 'i-lucide-file-code-2'" class="size-10" />
             <span>{{ tabs.length ? t("koko.sftpEditor.selectFileForPane") : t("koko.sftpEditor.editorEmpty") }}</span>
-            <span class="text-center text-[10px] text-(--app-muted)">
+            <span class="text-center text-3xs text-(--app-muted)">
               {{ t("koko.sftpEditor.editorEmptyHint") }}
             </span>
             <UButton

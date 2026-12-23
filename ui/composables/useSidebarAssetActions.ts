@@ -11,6 +11,8 @@ import {
   pickConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
+import { buildSessionPath } from "~/composables/useSessionWindowConnect";
+import { useShareLink } from "~/composables/useShareLink";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { writeClipboardText } from "~/utils/clipboard";
 import {
@@ -65,6 +67,7 @@ export function useSidebarAssetActions() {
   const { configure, launchWithInfo } = useConnectionLauncher();
   const { activeTab, canSplitWorkspace, openSession, openSetupSession, splitWorkspace } = useWorkspaceTabs();
   const { dispatchAssetWindow } = useAssetWindowLauncher();
+  const { siteLink } = useShareLink();
   const { handleAssetFavorite, handleAssetRename, handleAssetUnfavorite } = useAssetAction();
   const { folders: favoriteFolders, rootAssets: favoriteRootAssets, favoriteToFolder } = useFavoriteFolders();
   const { recentConnections } = useRecentConnections();
@@ -372,10 +375,21 @@ export function useSidebarAssetActions() {
     }
   };
 
-  const copyAssetName = async (asset: AssetItem) => {
+  const copyAsset = async (asset: AssetItem, link = false) => {
     contextMenuVisible.value = false;
     try {
-      await writeClipboardText([asset.name, asset.address].filter(Boolean).join(" "));
+      let text = [asset.name, asset.address].filter(Boolean).join(" ");
+      if (link) {
+        const orgId = asset.org_id || currentUser.value?.org?.id;
+        const accountId = userInfoStore.currentAccountId;
+        // Check the sender's visibility here. The recipient's permissions govern connection.
+        const detail = await getAssetDetailRequest(asset.id, orgId);
+        if (accountId !== userInfoStore.currentAccountId || !userInfoStore.canRequestConnection) return;
+        const targetOrg = detail.org_id || orgId;
+        text = targetOrg ? siteLink(`/luna${buildSessionPath({ ...asset, org_id: targetOrg })}`) : "";
+        if (!text) throw new Error(t("ConnectionRequest.Unavailable"));
+      }
+      await writeClipboardText(text);
       toast.add({ title: t("Common.CopySuccess"), color: "success", duration: 1200 });
     } catch (error) {
       addErrorToast({ title: t("Common.CopyFailed"), error, icon: "i-lucide-circle-alert" });
@@ -508,16 +522,27 @@ export function useSidebarAssetActions() {
         icon: "i-lucide-square-arrow-out-up-right",
         onSelect: () => handleAssetOpenInNewWindow(asset)
       },
+      { type: "separator" },
       {
         label: t("ContextMenu.CopyAssetName"),
         icon: "i-lucide-copy",
-        onSelect: () => copyAssetName(asset)
+        onSelect: () => copyAsset(asset)
       },
+      ...(userInfoStore.canRequestConnection
+        ? [
+            {
+              label: t("ConnectionRequest.CopyAssetLink"),
+              icon: "i-lucide-link",
+              onSelect: () => copyAsset(asset, true)
+            } satisfies DropdownMenuItem
+          ]
+        : []),
       {
         label: t("AssetCard.Details"),
         icon: "i-lucide-info",
         onSelect: () => openAssetDetails(asset)
       },
+      { type: "separator" },
       {
         label: t("ContextMenu.Rename"),
         icon: "i-lucide-pencil",

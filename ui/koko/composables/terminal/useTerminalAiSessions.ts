@@ -577,10 +577,6 @@ export function isKokoTerminalAiAvailable(paneId: string) {
   );
 }
 
-export function isKokoTerminalAiSessionInfoReady(paneId: string) {
-  return Boolean(resolveTerminalAiSession(paneId)?.sessionInfoReady);
-}
-
 export function markKokoTerminalAiSessionInfoReady(paneId: string) {
   const session = resolveTerminalAiSession(paneId);
   if (!session) return;

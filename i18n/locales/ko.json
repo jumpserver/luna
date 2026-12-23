@@ -244,7 +244,9 @@
     "LocalShell": "로컬 셸",
     "LocalShellHint": "로컬 터미널 열기",
     "SearchResults": "검색 결과",
-    "NoMatchingAssets": "일치하는 자산 없음"
+    "NoMatchingAssets": "일치하는 자산 없음",
+    "RecentlyClosed": "최근 닫은 탭",
+    "PaneCount": "패인 {count}개"
   },
   "Auth": {
     "SignInTitle": "계속하려면 브라우저에서 로그인하세요",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "한 줄에 하나씩, label:value 형식",
     "VariableTips": "도움말",
     "VariableInvalid": "스크립트 변수가 완전하지 않습니다",
-    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요."
+    "VariableInvalidHint": "표시 이름, 변수 이름, 중복, 선택 옵션을 확인하세요.",
+    "TerminalVariablesTitle": "변수 입력: {name}",
+    "TerminalVariablesDescription": "명령을 터미널로 보내기 전에 변수가 입력값으로 바뀝니다.",
+    "TerminalUnavailable": "활성 터미널이 지금은 입력을 받을 수 없습니다",
+    "InsertToTerminal": "활성 터미널에 붙여넣기",
+    "RunInTerminal": "활성 터미널에서 실행"
   },
   "RecentConnections": {
     "Empty": "최근 연결 없음",
@@ -467,6 +474,7 @@
     "WorkspaceAssistantApprovalDescription": "작업과 대상을 확인하세요. 기존 권한, ACL 및 저장하지 않은 내용 확인은 계속 적용됩니다.",
     "SFTP": "파일",
     "SFTPTooltip": "현재 세션 파일(간편)",
+    "Alarms": "알람",
     "Clipboard": "클립보드",
     "PasteClipboard": "로컬 클립보드를 읽고 전송",
     "ClipboardPlaceholder": "원격 세션에 보낼 텍스트 입력",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "모델 서비스가 이 요청을 거부했습니다.",
     "AIModelRetrying": "재시도 중 {attempt}/{total}",
     "AIModelRetryingHttp": "재시도 중 {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "답변이 길이 제한에 도달하여 일부 내용이 누락되었습니다. 질문을 나누거나 도우미에게 답변을 계속해 달라고 요청하세요."
+    "AIModelOutputLimitExceeded": "답변이 길이 제한에 도달하여 일부 내용이 누락되었습니다. 질문을 나누거나 도우미에게 답변을 계속해 달라고 요청하세요.",
+    "Commands": "명령",
+    "CommandsSnippets": "스크립트",
+    "CommandsHistory": "기록",
+    "CommandsSearch": "명령 검색",
+    "CommandsSnippetsEmpty": "이 터미널에서 사용할 스크립트가 없습니다",
+    "CommandsHistoryEmpty": "이 자산에서 기록된 명령이 아직 없습니다",
+    "CommandsInsert": "명령줄에 붙여넣기",
+    "CommandsRun": "실행",
+    "CommandsBroadcast": "이 명령은 터미널 {count}개로 전송됩니다."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "원격 SFTP 연결",
@@ -1099,7 +1116,8 @@
     "ScrollLeft": "탭 왼쪽으로 스크롤",
     "ScrollRight": "탭 오른쪽으로 스크롤",
     "SelectTab": "탭 선택",
-    "SwitchTab": "탭 전환"
+    "SwitchTab": "탭 전환",
+    "ReopenClosed": "닫은 탭 다시 열기"
   },
   "TerminalAi": {
     "Title": "터미널 AI",
@@ -1128,6 +1146,18 @@
     "AskSelection": "AI에 질문",
     "ExplainOutput": "이 터미널 출력은 무엇을 의미하며 어떻게 문제를 조사할 수 있나요?"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "알람 없음",
+    "EmptyDescription": "알람 규칙과 일치한 줄이 여기에 표시됩니다. 백그라운드 탭의 줄도 포함됩니다.",
+    "Clear": "지우기",
+    "SessionClosed": "이 세션은 닫혔습니다",
+    "ExplainWithAi": "AI로 설명",
+    "ExplainPrompt": "이 터미널 출력의 마지막 줄이 \"{rule}\" 규칙의 알람을 발생시켰습니다. 무엇을 의미하며 어떻게 문제를 조사할 수 있나요?",
+    "Unread": "읽지 않은 알람",
+    "NotificationTitle": "{session}에서 알람",
+    "NotificationBody": "규칙: {rule}",
+    "UnreadNotification": "읽지 않은 터미널 알림"
+  },
   "TerminalBroadcast": {
     "EditTargets": "일괄 전송 대상 관리",
     "ApplyTargets": "변경 사항 적용",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "세션을 사용할 수 없거나 입력이 차단되었습니다. 각 창을 확인한 후 다시 시작하세요."
   },
   "WorkspacePane": {
+    "UnreadOutput": "새 출력",
     "MovePane": "현재 창 이동",
     "MovePaneHint": "드래그하여 이동하세요. 가장자리에 놓으면 분할하고 중앙에 놓으면 위치를 바꿉니다. 방향키로도 이동할 수 있습니다.",
     "EmptyTitle": "연결되지 않음",
@@ -1496,18 +1527,26 @@
     "ClearTerminalCommandHistory": "명령 기록 지우기",
     "ClearTerminalCommandHistoryConfirm": "현재 사이트와 계정에 저장된 모든 터미널 명령 기록을 지울까요?",
     "TerminalCommandHistoryCleared": "터미널 명령 기록을 지웠습니다",
+    "TerminalUnreadOutput": "새 출력이 있는 탭 표시",
+    "TerminalUnreadOutputDescription": "백그라운드 탭의 SSH 또는 Telnet 터미널에 출력이 있으면 탭에 점을 표시합니다. 탭을 열면 점이 사라집니다. 연결 후 처음 몇 초간의 출력은 무시되며 출력 내용은 저장되지 않습니다.",
     "TerminalHighlightRules": "강조 규칙",
     "TerminalHighlightRulesDescription": "터미널 출력에서 단어나 패턴에 색을 지정합니다. 일치 항목이 겹치면 먼저 나열된 규칙이 우선합니다.",
-    "AddHighlightRule": "규칙 추가",
+    "AddTerminalRule": "규칙 추가",
     "NoHighlightRules": "아직 규칙이 없습니다. ERROR, WARN, Exception 같은 단어에 색을 지정하려면 규칙을 추가하세요.",
-    "EnableHighlightRule": "규칙 사용",
-    "HighlightPattern": "단어 또는 패턴",
+    "EnableTerminalRule": "규칙 사용",
+    "TerminalRulePattern": "단어 또는 패턴",
     "HighlightTextColor": "글자 색",
     "RemoveHighlightTextColor": "글자 색 제거",
     "HighlightBackgroundColor": "배경색",
     "RemoveHighlightBackgroundColor": "배경색 제거",
-    "DeleteHighlightRule": "규칙 삭제",
+    "DeleteTerminalRule": "규칙 삭제",
     "HighlightPreview": "미리보기",
+    "TerminalAlarmRules": "알람 규칙",
+    "TerminalAlarmRulesDescription": "백그라운드 탭을 포함한 터미널 출력을 감시하다가 일치하는 줄이 있으면 알람을 발생시킵니다. 몇 초 안에 같은 규칙이 여러 번 일치하면 알람 하나로 셉니다.",
+    "NoAlarmRules": "아직 규칙이 없습니다. Exception, FAILED, OutOfMemoryError 같은 단어가 나오면 알림을 받으려면 규칙을 추가하세요.",
+    "TerminalAlarmNotifications": "시스템 알림",
+    "TerminalAlarmNotificationsDescription": "보고 있지 않은 세션에서 알람이 발생하면 알립니다. 알림에는 세션과 규칙만 표시되며 터미널 출력은 포함되지 않습니다.",
+    "TerminalAlarmNotificationsBlocked": "브라우저가 이 사이트의 알림을 차단했습니다.",
     "Resolution": "해상도",
     "ResolutionDescription": "변경 사항은 이후 Windows 연결의 고급 옵션에 기본 해상도로 동기화됩니다. 개별 연결에서 선택한 해상도는 해당 연결에만 적용되며 이 설정을 변경하지 않습니다.",
     "ConnectionResolutionDescription": "이 연결에만 적용됩니다. 기본 해상도는 그대로 유지됩니다.",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "이 기기에 저장된 자동 연결 설정, 자산 비밀번호 및 연결 환경설정을 지웁니다.",
     "ClearAssetConnections": "자산 연결 정보를 지우시겠습니까?",
     "ClearAssetConnectionsConfirm": "현재 계정으로 모든 조직에서 저장한 자산 계정 선택, 비밀번호, 프로토콜 및 연결 방식을 지웁니다. 최근 연결, 열려 있는 세션 및 서버의 개인 자격 증명은 유지됩니다.",
-    "AssetConnectionsCleared": "자산 연결 정보를 지웠습니다"
+    "AssetConnectionsCleared": "자산 연결 정보를 지웠습니다",
+    "RestoreWorkspace": "시작 시 이전 탭 복원",
+    "RestoreWorkspaceDescription": "이 사이트와 사용자의 탭과 분할 레이아웃을 복원합니다. 브라우저에서는 이 페이지를 새로 고칠 때 복원합니다. 활성 탭이 먼저 연결되고 다른 탭은 열 때 연결됩니다. 비밀번호와 토큰은 저장되지 않습니다.",
+    "TerminalInputCompatibility": "입력 호환 모드: 한 글자씩 전송",
+    "TerminalInputCompatibilityDescription": "중국어 입력이나 짧은 붙여넣기에서 글자가 누락될 때 사용해 보세요.",
+    "TerminalOscNotifications": "터미널 프로그램 알림",
+    "TerminalOscNotificationsDescription": "세션이 보이지 않거나 창에 포커스가 없을 때 프로그램이 OSC 9, 99 또는 777로 요청한 알림을 시스템 알림으로 표시합니다.",
+    "TerminalHibernate": "숨겨진 터미널의 그래픽 리소스 해제",
+    "TerminalHibernateDescription": "이 시간 동안 숨겨진 터미널의 GPU 렌더러를 해제합니다. 세션은 연결된 상태로 유지되며 출력도 보존됩니다."
   },
   "ConnectMethodType": {
     "BuiltIn": "내장",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "선택한 자격 증명 유형은 이 프로토콜에서 지원되지 않습니다.",
     "AclFailed": "현재 자산은 ACL 정책으로 제한되어 클라이언트에서 접근할 수 없습니다. 웹 콘솔에서 연결하세요.",
     "MethodDisabled": "이 연결 방식은 비활성화되어 있습니다",
-    "ClientNotFound": "데스크톱 클라이언트를 찾을 수 없습니다. 클라이언트를 설치하거나 경로를 설정하세요.",
-    "ClientLaunchFailed": "데스크톱 클라이언트를 실행하지 못했습니다. 설치 상태 또는 권한을 확인하세요.",
-    "ClientExited": "데스크톱 클라이언트가 예기치 않게 종료되었습니다.",
-    "RdpAppMissing": "설정된 RDP 애플리케이션이 없거나 찾을 수 없습니다. 설정에서 실행 파일 경로를 지정하세요.",
-    "VncAppMissing": "설정된 VNC 애플리케이션이 없거나 찾을 수 없습니다. 설정에서 실행 파일 경로를 지정하세요.",
-    "DbAppMissing": "설정된 데이터베이스 애플리케이션이 없거나 찾을 수 없습니다. 설정에서 실행 파일 경로를 지정하세요.",
-    "RdpAppFailed": "RDP 애플리케이션을 시작하지 못했습니다.",
-    "VncAppFailed": "VNC 애플리케이션을 시작하지 못했습니다.",
-    "DbAppFailed": "데이터베이스 애플리케이션을 시작하지 못했습니다.",
-    "DownloadSvncFailed": "SVNC 파일을 다운로드하지 못했습니다"
+    "DownloadSvncFailed": "SVNC 파일을 다운로드하지 못했습니다",
+    "MissingConnectTicket": "커넥터가 연결 티켓을 반환하지 않았습니다.",
+    "WebsiteAssetIncomplete": "웹사이트 자산 정보가 불완전합니다.",
+    "MissingSftpToken": "서버가 SFTP 연결 토큰을 반환하지 않았습니다."
   },
   "AclDialog": {
     "SendMfaCode": "코드 전송",
@@ -1861,6 +1902,7 @@
       "clipboardTextLimitExceeded": "{action} 텍스트가 {limit}자 제한을 초과했습니다",
       "splitVertically": "세로 분할",
       "splitHorizontally": "가로 분할",
+      "scrollToBottom": "맨 아래로 스크롤",
       "shareLink": "링크",
       "verificationCode": "코드",
       "shareLinkCopied": "공유 링크를 복사했습니다",
@@ -1879,7 +1921,10 @@
       "historySearch": "명령 기록 검색",
       "historySearchPlaceholder": "기록 및 스크립트 검색",
       "historySearchEmpty": "일치하는 명령이 없습니다",
-      "X11Display": "X11 화면"
+      "X11Display": "X11 화면",
+      "taskManager": "작업 관리자",
+      "processExited": "[프로세스가 종료됨]",
+      "commandSuggestionSpec": "구문"
     },
     "drawer": {
       "general": "일반",
@@ -2021,7 +2066,14 @@
       "distributeToTargets": "{count}개 머신에 배포 | {count}개 머신에 배포",
       "activeTransferCloseTitle": "업로드가 진행 중입니다",
       "activeTransferCloseDescription": "이 세션을 닫으면 해당 세션을 사용하는 파일 전송이 중단됩니다.",
-      "activeTransferCloseConfirm": "그래도 닫기"
+      "activeTransferCloseConfirm": "그래도 닫기",
+      "archiveDownloadConfirm": "선택 항목을 하나의 zip 아카이브로 다운로드하시겠습니까?",
+      "archiveDestination": "대상 폴더",
+      "archiveExtract": "대상 폴더에 압축을 풀고 원래 구조를 복원",
+      "archiveConflict": "{names}이(가) 이 폴더에 이미 있습니다. 다른 폴더를 선택하거나 취소하세요.",
+      "archiveDownloading": "{name}을(를) zip으로 다운로드하는 중",
+      "archiveReceived": "{size} 수신됨",
+      "showInFolder": "폴더에서 보기"
     },
     "sftpTransferCenter": {
       "title": "전송 센터",
@@ -2044,38 +2096,17 @@
         "completed": "완료됨",
         "canceled": "취소됨"
       },
-      "fileDistribution": "파일 배포",
       "taskCount": "{count}개 작업 | {count}개 작업",
       "targetCount": "{count}개 대상 | {count}개 대상",
       "completedCount": "{count}개 완료",
       "failedCount": "{count}개 실패",
-      "cancelBatch": "배포 취소",
-      "cancelTarget": "대상 취소",
-      "pauseBatch": "배포 일시 중지",
-      "resumeBatch": "배포 재개",
-      "pauseTarget": "대상 일시 중지",
-      "resumeTarget": "대상 재개",
       "schedulingHint": "전송은 엔드포인트별로 제한되며, 하나의 SFTP 연결에서는 읽기나 쓰기가 동시에 수행되지 않습니다.",
-      "topology": "전송 토폴로지",
       "justNow": "방금",
-      "minutesAgo": "{0}분 전 | {0}분 전",
-      "hoursAgo": "{0}시간 전 | {0}시간 전",
-      "fileCount": "{count}개 파일 | {count}개 파일",
-      "targetMachineCount": "{count}개 대상 | {count}개 대상",
-      "completedTargets": "{count}개 완료",
-      "failedTargets": "{count}개 실패",
-      "failedTargetBanner": "실패한 항목이 있는 머신 {count}대 | 실패한 항목이 있는 머신 {count}대",
-      "retryFailedFiles": "실패한 파일 다시 시도",
       "overwrite": "덮어쓰기",
       "skip": "건너뛰기",
       "keepBoth": "둘 다 유지",
-      "source": "원본 {source}",
-      "writingTo": "{path}에 쓰는 중",
-      "targetConflict": "대상에 {filename} 이름의 파일이 이미 있습니다",
       "retryFile": "파일 다시 시도",
-      "retryTarget": "이 대상의 실패한 파일 다시 시도",
       "batchProgress": "배포 진행률",
-      "targetProgress": "{target}의 전송 진행률",
       "fileProgress": "{file}의 전송 진행률",
       "fileConflict": "대상 파일이 이미 존재함",
       "fileConflictDetail": "대상에 {filename} ({size}, {date}) 파일이 이미 있습니다. 동작을 선택하세요.",
@@ -3343,6 +3374,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "셀 {changed}개를 임시 저장했습니다. 읽기 전용이거나 유효하지 않거나 모호한 값 {skipped}개를 건너뛰었습니다.",
+    "GoPasteShape": "붙여넣을 각 행의 열 수가 같아야 하며 전체 내용이 대상 범위에 들어가야 합니다.",
+    "GoPasteReview": "저장 전에 새 행을 확인하세요. 마스킹된 값은 표시된 그대로 저장됩니다.",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -3943,7 +3977,16 @@
     "MongoSelectCollection": "문서를 보려면 컬렉션을 선택하세요",
     "SqlSnippetLegacy": "기존 즐겨찾기 · 조직 간 공유",
     "SqlSnippetLegacyHint": "기존 즐겨찾기의 SQL은 읽기 전용입니다. 편집기에 삽입하면 현재 조직에 사본을 저장할 수 있습니다.",
-    "FavoriteOrganizationRequired": "즐겨찾기를 사용하려면 특정 조직을 선택하세요."
+    "FavoriteOrganizationRequired": "즐겨찾기를 사용하려면 특정 조직을 선택하세요.",
+    "ObjectNavigator": "개체 탐색기",
+    "SearchScope": "검색 범위: {scope}",
+    "SqlEditor": "SQL 편집기",
+    "GoV1ExportLoadedRowsHint": "지금까지 불러온 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다.",
+    "GoV1ExportPageRowsHint": "이 데이터베이스 페이지의 {rows}개 행을 내보냅니다. 쿼리를 다시 실행하지 않습니다.",
+    "ProgramObjectExists": "해당 객체가 이미 존재합니다.",
+    "ProgramFunctionExists": "인수 유형이 동일한 함수 {object}이(가) 이미 존재합니다.",
+    "ProgramProcedureExists": "인수 유형이 동일한 프로시저 {object}이(가) 이미 존재합니다.",
+    "ProgramCommentImplicitCommit": "{dialect}에서 주석을 수정하면 현재 트랜잭션이 암시적으로 커밋됩니다. 먼저 트랜잭션을 종료하고 자동 커밋 모드로 전환하세요."
   },
   "Face": {
     "Title": "얼굴 인식 센터",
@@ -4217,7 +4260,8 @@
       "localShell": "새 로컬 터미널",
       "clipboardHistory": "클립보드 기록",
       "lockClient": "클라이언트 잠금",
-      "terminalHistorySearch": "명령 기록 검색"
+      "terminalHistorySearch": "명령 기록 검색",
+      "reopenClosedTab": "닫은 세션 다시 열기"
     },
     "Scopes": {
       "workspace": "작업 공간 · 활성 세션이 있을 때",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "인증서를 가져오지 못했습니다",
     "CertificateExpired": "인증서가 만료되었거나 아직 유효하지 않습니다",
     "CertificateDomainMismatch": "인증서가 사이트 도메인과 일치하지 않습니다"
+  },
+  "ConnectionRequest": {
+    "Title": "연결 권한 신청",
+    "SelectAccounts": "신청할 계정 선택",
+    "Duration": "유효 기간",
+    "Days": "일",
+    "Hours": "시간",
+    "Workflow": "워크플로",
+    "Reason": "신청 사유",
+    "Submit": "신청하기",
+    "ConnectNow": "지금 연결",
+    "Reapply": "다시 신청",
+    "Activating": "승인됨, 권한 적용 대기 중",
+    "NoWorkflow": "이 조직에는 사용 가능한 자산 신청 워크플로가 없습니다.",
+    "NoResources": "이 자산에 신청할 수 있는 계정 또는 프로토콜이 없습니다.",
+    "CopyAssetLink": "자산 링크 복사",
+    "Unavailable": "자산이 없거나 접근 권한이 없습니다",
+    "Required": "이 자산에 연결하려면 권한이 필요합니다",
+    "InvalidDuration": "1부터 {max}까지의 정수를 입력하세요.",
+    "ReasonTooLong": "신청 사유는 {max}자를 초과할 수 없습니다.",
+    "OptionsChanged": "이전에 선택한 일부 항목을 사용할 수 없습니다. 제출하기 전에 내용을 확인하세요.",
+    "Reviewer": "승인자",
+    "ValidUntil": "만료 일시",
+    "Withdraw": "신청 철회",
+    "ConfirmWithdraw": "티켓 {number}의 연결 신청을 철회하시겠습니까?"
   }
 }

@@ -29,7 +29,7 @@ export function exactWebOrigin(value) {
   if (
     typeof value !== "string" ||
     value.length > 512 ||
-    /[\s\\%*?#@\u0080-\uffff]/.test(value) ||
+    /[\s\\%*?#@\u0080-\uFFFF]/.test(value) ||
     !/^https?:\/\/[^/]+\/?$/i.test(value)
   )
     throw new WebProxyError("脚本 origin 请填写完整的 HTTP/HTTPS origin，不支持路径或通配符");

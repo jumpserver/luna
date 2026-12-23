@@ -9,6 +9,7 @@ import type {
 
 import ConsoleResultGrid from "~/chen/components/ConsoleResultGrid.client.vue";
 import ExecutionPlanTree from "~/chen/components/ExecutionPlanTree.vue";
+import { catalogNameInsertion } from "~/chen/utils/sqlDialect";
 
 const props = defineProps<{
   tab: ChenPromptConsoleTab;
@@ -238,7 +239,17 @@ onMounted(() => {
   inputRef.value?.focus();
 });
 
-defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
+function insertName(name: string) {
+  const input = inputRef.value;
+  if (!input || input.disabled) return;
+  const { selectionStart, selectionEnd, value } = input;
+  const text = catalogNameInsertion(name, value.charAt(selectionStart - 1), value.charAt(selectionEnd));
+  input.setRangeText(text, selectionStart, selectionEnd, "end");
+  pendingSqlValue.value = input.value;
+  input.focus();
+}
+
+defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot, insertName });
 </script>
 
 <template>
@@ -269,6 +280,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
           color="neutral"
           variant="ghost"
           :title="t('Chen.ClearConsole')"
+          :aria-label="t('Chen.ClearConsole')"
           :disabled="busy"
           @click="clear"
         />
@@ -328,7 +340,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
           </header>
 
           <pre
-            class="overflow-x-auto whitespace-pre-wrap break-words px-3 py-2 font-ui-mono text-[13px] leading-5 text-highlighted"
+            class="overflow-x-auto whitespace-pre-wrap break-words px-3 py-2 font-ui-mono text-sm leading-5 text-highlighted"
             >{{ entry.sql }}</pre>
 
           <div v-if="entry.logs.length" class="border-t border-default px-3 py-2 font-ui-mono text-xs text-muted">
@@ -340,7 +352,7 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
           </div>
 
           <div v-for="(result, resultIndex) in entry.results" :key="result.id" class="border-t border-default">
-            <div class="flex items-center justify-between gap-3 bg-[var(--app-surface-panel)] px-3 py-1.5 text-[11px]">
+            <div class="flex items-center justify-between gap-3 bg-[var(--app-surface-panel)] px-3 py-1.5 text-2xs">
               <span class="font-medium text-highlighted">
                 {{ t("Chen.ResultNumber", { number: resultIndex + 1 }) }}
               </span>
@@ -388,7 +400,6 @@ defineExpose({ focus: () => inputRef.value?.focus(), editorSnapshot });
         ref="inputRef"
         v-model="pendingSqlValue"
         class="h-full min-h-12 flex-1 resize-none rounded-sm border border-default bg-transparent px-2 py-2 text-[var(--app-fg)] outline-none transition-[border-color,box-shadow] placeholder:text-[var(--app-muted)] focus:border-primary focus:ring-1 focus:ring-[var(--app-focus-ring)]"
-        :disabled="busy || disabled"
         rows="1"
         :placeholder="t('Chen.ConsoleInputPlaceholder')"
         spellcheck="false"

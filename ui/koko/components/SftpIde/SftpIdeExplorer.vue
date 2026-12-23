@@ -13,7 +13,6 @@ defineProps<{
   };
   isNarrowScreen: boolean;
   responsiveExplorerWidth: string;
-  resizingExplorer: boolean;
   rootPath: string;
   explorerRootPath: string;
   selectedDirectory: string;
@@ -119,7 +118,7 @@ defineExpose({
           </button>
 
           <template #content>
-            <div class="w-90 overflow-hidden rounded-xl bg-default shadow-xl ring-1 ring-black/10 dark:ring-white/12">
+            <div class="w-90 overflow-hidden rounded-xl bg-default shadow-xl ring-1 ring-default">
               <div class="border-b border-default p-2">
                 <UInput
                   v-model="quickOpenQuery"
@@ -155,7 +154,7 @@ defineExpose({
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block truncate text-sm text-highlighted">{{ item.entry.name }}</span>
-                    <span class="block truncate font-ui-mono text-[11px] text-muted">
+                    <span class="block truncate font-ui-mono text-2xs text-muted">
                       {{ parentPath(item.path) }}
                     </span>
                   </span>
@@ -175,7 +174,7 @@ defineExpose({
                 </div>
               </div>
               <div
-                class="flex items-center justify-between gap-3 border-t border-default px-3 py-2 text-[10px] text-muted"
+                class="flex items-center justify-between gap-3 border-t border-default px-3 py-2 text-3xs text-muted"
               >
                 <span>{{ t("koko.sftpEditor.quickOpenLoadedHint") }}</span>
                 <span class="shrink-0 font-ui-mono">↑↓ · {{ t("koko.terminal.enter") }}</span>
@@ -199,13 +198,13 @@ defineExpose({
       v-if="manager.currentUploadName.value"
       class="shrink-0 border-b border-(--workspace-surface-sub-border) bg-(--workspace-surface-sub-tree) px-2 py-2"
     >
-      <div class="mb-1 flex items-center justify-between gap-2 text-[11px] text-(--app-muted)">
+      <div class="mb-1 flex items-center justify-between gap-2 text-2xs text-(--app-muted)">
         <span class="truncate">{{ manager.currentUploadName.value }}</span>
         <span>{{ manager.uploadProgress.value }}%</span>
       </div>
       <div class="flex items-center gap-2">
         <UProgress :value="manager.uploadProgress.value" size="xs" class="flex-1" />
-        <span v-if="manager.queuedUploadCount.value" class="shrink-0 text-[11px] text-(--app-muted)">
+        <span v-if="manager.queuedUploadCount.value" class="shrink-0 text-2xs text-(--app-muted)">
           +{{ manager.queuedUploadCount.value }}
         </span>
       </div>
@@ -314,7 +313,7 @@ defineExpose({
               @click="emit('cancelCreate')"
             />
           </div>
-          <div v-if="pendingError" class="pl-5 pt-1 text-[10px] text-error">
+          <div v-if="pendingError" class="pl-5 pt-1 text-3xs text-error">
             {{ pendingError }}
           </div>
         </div>
@@ -359,12 +358,7 @@ defineExpose({
       :title="t('koko.sftpEditor.resizeExplorer')"
       @pointerdown="emit('beginResize', $event)"
       @dblclick="explorerWidth = 280"
-    >
-      <div
-        class="mx-auto h-full w-px transition-colors"
-        :class="resizingExplorer ? 'bg-primary' : 'bg-transparent hover:bg-primary/60'"
-      />
-    </div>
+    />
     <input ref="uploadInput" type="file" multiple class="hidden" @change="emit('uploadChange', $event)" />
     <UDropdownMenu
       :open="contextMenuVisible"

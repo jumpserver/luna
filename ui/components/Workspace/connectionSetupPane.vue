@@ -120,9 +120,14 @@ async function loadAsset() {
 
   loading.value = true;
   try {
-    currentAsset.value = await loadAssetDetails(asset);
-    if (props.tab.setupDraft) restoreDraft(currentAsset.value, props.tab.setupDraft);
-    else initDraft(currentAsset.value, props.tab.protocol);
+    const loaded = await loadAssetDetails(asset, props.tab.protocol);
+    if (!loaded) {
+      closePane(props.tab.id);
+      return;
+    }
+    currentAsset.value = loaded.asset;
+    if (props.tab.setupDraft && !loaded.grantedProtocol) restoreDraft(loaded.asset, props.tab.setupDraft);
+    else initDraft(loaded.asset, loaded.grantedProtocol || props.tab.protocol);
   } catch (error) {
     addErrorToast({
       id: "asset-load-failed",
@@ -327,21 +332,18 @@ onMounted(loadAsset);
             >
               <div class="flex min-w-0 flex-1 items-center gap-2">
                 <div ref="headerActionTarget" class="contents" />
-                <span class="truncate font-semibold text-(--app-fg)" :class="modernIsland ? 'text-[13px]' : 'text-sm'">
+                <span class="min-w-0 truncate text-sm font-semibold text-highlighted">
                   <template v-if="!compactLayout || loading || launchSuccessVisible">
-                    {{ t("ContextMenu.Connect") }}
-                    {{ modernIsland ? " · " : " - " }}
+                    {{ t("ContextMenu.Connect") }}<template v-if="assetName || assetAddress"> · </template>
                   </template>
-                  <span class="font-ui-mono font-medium">{{ assetAddress }}</span>
+                  {{ assetName || assetAddress }}
                 </span>
-                <UBadge
-                  v-if="assetName && assetName !== assetAddress"
-                  :label="assetName"
-                  color="neutral"
-                  variant="soft"
-                  size="sm"
-                  class="max-w-48 shrink truncate"
-                />
+                <span
+                  v-if="assetName && assetAddress && assetName !== assetAddress"
+                  class="min-w-0 shrink truncate font-ui-mono text-xs text-muted"
+                >
+                  {{ assetAddress }}
+                </span>
               </div>
               <UButton
                 class="connection-setup-close shrink-0"
@@ -466,7 +468,7 @@ onMounted(loadAsset);
                 class="border-t border-(--app-border) bg-(--workspace-surface-footer) px-5 py-3"
               >
                 <div
-                  class="mt-2 flex items-start gap-2 rounded-md border border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
+                  class="flex items-start gap-2 rounded-md border border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
                 >
                   <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3.5 shrink-0" />
                   <span class="min-w-0 wrap-break-word">{{ connectionError }}</span>

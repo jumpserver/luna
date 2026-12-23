@@ -127,6 +127,47 @@ export function snapshotSessionPane(pane: WorkspacePane, remembered?: Connection
   });
 }
 
+export function normalizeSavedSessionTab(value: unknown, fallbackId: string): SavedSessionTab | null {
+  const tab = record(value);
+  if (!Array.isArray(tab.panes) || !tab.panes.length) return null;
+  const panes = tab.panes.map(normalizeSavedSessionPane);
+  if (panes.some((pane) => !pane)) return null;
+  const count = panes.length;
+  const layoutMode =
+    count === 1 ? "single" : count > 2 ? "grid-2x2" : tab.layoutMode === "rows-2" ? "rows-2" : "columns-2";
+  return {
+    id: string(tab.id) || fallbackId,
+    title: string(tab.title) || undefined,
+    layoutMode,
+    threePaneSpanAxis:
+      tab.threePaneSpanAxis === "columns" || tab.threePaneSpanAxis === "rows" ? tab.threePaneSpanAxis : undefined,
+    paneLayout: normalizeWorkspaceLayout(
+      tab.paneLayout,
+      panes.map((_, index) => index)
+    ),
+    panes: panes as SavedSessionPane[]
+  };
+}
+
+// The one serializer for groups, closed tabs and startup restore. Null means a pane cannot be reopened.
+export function snapshotSessionTab(tab: WorkspaceSessionTab): SavedSessionTab | null {
+  return normalizeSavedSessionTab(
+    {
+      id: tab.savedTabId || tab.id,
+      title: tab.title,
+      layoutMode: tab.layoutMode,
+      threePaneSpanAxis: tab.threePaneSpanAxis,
+      paneLayout: tab.paneLayout
+        ? mapWorkspaceLayout(tab.paneLayout, (id) => tab.panes.findIndex((pane) => pane.id === id))
+        : undefined,
+      panes: tab.panes.map((pane) =>
+        snapshotSessionPane(pane, useUserInfoStore().getConnectionInfoForAsset?.(pane.assetId) || undefined)
+      )
+    },
+    tab.id
+  );
+}
+
 export function normalizeSavedSessionGroups(value: unknown): SavedSessionGroup[] {
   if (!Array.isArray(value)) return [];
   const groups: SavedSessionGroup[] = [];
@@ -142,25 +183,9 @@ export function normalizeSavedSessionGroups(value: unknown): SavedSessionGroup[]
       continue;
     const tabs: SavedSessionTab[] = [];
     for (const rawTab of group.tabs) {
-      const tab = record(rawTab);
-      if (!Array.isArray(tab.panes) || !tab.panes.length) break;
-      const panes = tab.panes.map(normalizeSavedSessionPane);
-      if (panes.some((pane) => !pane)) break;
-      const count = panes.length;
-      const layoutMode =
-        count === 1 ? "single" : count > 2 ? "grid-2x2" : tab.layoutMode === "rows-2" ? "rows-2" : "columns-2";
-      tabs.push({
-        id: string(tab.id) || `${group.id}:${tabs.length}`,
-        title: string(tab.title) || undefined,
-        layoutMode,
-        threePaneSpanAxis:
-          tab.threePaneSpanAxis === "columns" || tab.threePaneSpanAxis === "rows" ? tab.threePaneSpanAxis : undefined,
-        paneLayout: normalizeWorkspaceLayout(
-          tab.paneLayout,
-          panes.map((_, index) => index)
-        ),
-        panes: panes as SavedSessionPane[]
-      });
+      const tab = normalizeSavedSessionTab(rawTab, `${group.id}:${tabs.length}`);
+      if (!tab) break;
+      tabs.push(tab);
     }
     if (tabs.length === group.tabs.length)
       groups.push({ id: string(group.id), title: string(group.title).trim(), tabs });
@@ -168,14 +193,17 @@ export function normalizeSavedSessionGroups(value: unknown): SavedSessionGroup[]
   return groups;
 }
 
-export function getSessionGroupStorageKey() {
+// Desktop can sign into several sites and users; every workspace store is scoped to one of them.
+export function getWorkspaceStorageKey(prefix: string) {
   if (typeof window === "undefined") return "";
   const user = useUserInfoStore();
   const id = user.currentUser?.userId;
   return user.loggedIn && user.currentSite && id
-    ? `workspace-session-groups:${encodeURIComponent(user.currentSite)}:${encodeURIComponent(id)}`
+    ? `${prefix}:${encodeURIComponent(user.currentSite)}:${encodeURIComponent(id)}`
     : "";
 }
+
+export const getSessionGroupStorageKey = () => getWorkspaceStorageKey("workspace-session-groups");
 
 function readGroups(key: string) {
   if (!key) return [];
@@ -216,18 +244,7 @@ export function persistSessionGroup(group: WorkspaceTabGroup, tabs: WorkspaceSes
     {
       id: group.id,
       title: group.title,
-      tabs: members.map((tab) => ({
-        id: tab.savedTabId || tab.id,
-        title: tab.title,
-        layoutMode: tab.layoutMode,
-        threePaneSpanAxis: tab.threePaneSpanAxis,
-        paneLayout: tab.paneLayout
-          ? mapWorkspaceLayout(tab.paneLayout, (id) => tab.panes.findIndex((pane) => pane.id === id))
-          : undefined,
-        panes: tab.panes.map((pane) =>
-          snapshotSessionPane(pane, useUserInfoStore().getConnectionInfoForAsset?.(pane.assetId) || undefined)
-        )
-      }))
+      tabs: members.map(snapshotSessionTab)
     }
   ])[0];
   if (!snapshot) {
@@ -261,6 +278,114 @@ export function useSavedSessionGroups() {
     if (group) group.saved = false;
   };
 
+  // Reconnects saved panes through the normal launch path: fresh asset detail, permissions, connect
+  // methods, connect tokens, ACL review and MFA. Nothing secret was saved, so nothing secret is reused.
+  const connectSavedPanes = async (
+    targets: { tab: WorkspaceSessionTab; pane: WorkspacePane; source: SavedSessionPane }[]
+  ) => {
+    const scope = getSessionGroupStorageKey();
+    const aclBatchId = crypto.randomUUID();
+    const failures: string[] = [];
+    await Promise.all(
+      targets.map(async ({ tab, pane, source }) => {
+        const releaseBatch =
+          source.kind === "asset" ? trackAclBatchConnection(aclBatchId, source.asset.id, pane.id) : () => {};
+        const attempt = workspace.getSessionConnectionAttempt(pane.id);
+        const assertCurrent = () => {
+          if (
+            getSessionGroupStorageKey() !== scope ||
+            !workspace.tabs.value.includes(tab) ||
+            !tab.panes.some((item) => item.id === pane.id) ||
+            workspace.getSessionConnectionAttempt(pane.id) !== attempt
+          )
+            throw new Error("Saved session changed");
+        };
+        try {
+          if (source.kind === "empty") return;
+          if (source.kind === "local-shell") {
+            if (!isDesktopRuntime()) throw new Error(t("SavedGroups.DesktopOnly"));
+            return;
+          }
+          if (source.kind === "script") {
+            const script = await apiRequest<Record<string, unknown>>({
+              method: "GET",
+              path: `/api/v1/ops/adhocs/${encodeURIComponent(source.id)}/`
+            });
+            assertCurrent();
+            pane.payload = {
+              scriptId: source.id,
+              name: string(script.name),
+              args: string(script.args),
+              comment: string(script.comment),
+              module: string(script.module) || string(record(script.module).value) || "shell",
+              scope: (string(script.scope) || string(record(script.scope).value)) === "public" ? "public" : "private",
+              variable: Array.isArray(script.variable) ? script.variable : []
+            };
+            pane.mode = "session";
+            pane.status = "ready";
+            return;
+          }
+          const detail = await getAssetDetailRequest(source.asset.id, source.asset.org_id);
+          assertCurrent();
+          const asset = {
+            ...transformAssetDetail(source.asset.id, detail),
+            org_id: detail.org_id || source.asset.org_id,
+            savedConnection: source.connection
+          };
+          if (!hasReusableSavedConnection(asset) || !isSavedConnectionAvailable(asset)) {
+            workspace.openSetupSession(asset, { paneId: pane.id, protocol: source.connection.protocol });
+            return;
+          }
+          const connection = source.connection;
+          const methods = await getMethodsForProtocol(connection.protocol, asset.id);
+          assertCurrent();
+          if (
+            !isConnectMethodAvailable(connection.connectMethod || "", methods, connection.protocol) ||
+            isExternalClientConnectMethod(connection.connectMethod || "", methods)
+          ) {
+            workspace.openSetupSession(asset, { paneId: pane.id, protocol: connection.protocol });
+            return;
+          }
+          const success = await launchWithInfo(
+            asset,
+            {
+              protocol: connection.protocol,
+              account: connection.username,
+              accountId: connection.accountId,
+              accountMode: connection.accountMode || "hosted",
+              connectMethod: connection.connectMethod || "",
+              manualUsername: connection.manualUsername || "",
+              manualPassword: "",
+              dynamicPassword: "",
+              personalCredentialId: connection.personalCredentialId,
+              personalCredentialSecretType: connection.personalCredentialSecretType,
+              rememberSecret: false,
+              rememberSelection: false,
+              preserveStoredSelection: true
+            },
+            { paneId: pane.id, aclBatchId, assertCurrent }
+          );
+          if (!success) throw new Error(t("SavedGroups.ConnectionFailed"));
+        } catch (error) {
+          try {
+            assertCurrent();
+          } catch {
+            return;
+          }
+          const reason = error instanceof Error ? error.message : String(error);
+          failures.push(`${pane.assetName || tab.title}: ${reason}`);
+          workspace.markSessionFailed(
+            { tabId: pane.id, assetId: pane.assetId, protocol: pane.protocol, account: pane.account },
+            reason
+          );
+        } finally {
+          releaseBatch();
+        }
+      })
+    );
+    return failures;
+  };
+
   const openSavedGroup = async (id: string) => {
     const scope = getSessionGroupStorageKey();
     const key = `${scope}:${id}`;
@@ -290,109 +415,12 @@ export function useSavedSessionGroups() {
       });
     group.restoring = true;
     const opened = workspace.restoreSessionGroup(saved, group);
-    const aclBatchId = crypto.randomUUID();
-    const failures: string[] = [];
     try {
-      await Promise.all(
-        opened.flatMap((tab) =>
-          tab.panes.map(async (pane, paneIndex) => {
-            const source = saved.tabs.find((item) => item.id === tab.savedTabId)!.panes[paneIndex]!;
-            const releaseBatch =
-              source.kind === "asset" ? trackAclBatchConnection(aclBatchId, source.asset.id, pane.id) : () => {};
-            const attempt = workspace.getSessionConnectionAttempt(pane.id);
-            const assertCurrent = () => {
-              if (
-                getSessionGroupStorageKey() !== scope ||
-                !workspace.tabs.value.includes(tab) ||
-                !tab.panes.some((item) => item.id === pane.id) ||
-                workspace.getSessionConnectionAttempt(pane.id) !== attempt
-              )
-                throw new Error("Session group changed");
-            };
-            try {
-              if (source.kind === "empty") return;
-              if (source.kind === "local-shell") {
-                if (!isDesktopRuntime()) throw new Error(t("SavedGroups.DesktopOnly"));
-                return;
-              }
-              if (source.kind === "script") {
-                const script = await apiRequest<Record<string, unknown>>({
-                  method: "GET",
-                  path: `/api/v1/ops/adhocs/${encodeURIComponent(source.id)}/`
-                });
-                assertCurrent();
-                pane.payload = {
-                  scriptId: source.id,
-                  name: string(script.name),
-                  args: string(script.args),
-                  comment: string(script.comment),
-                  module: string(script.module) || string(record(script.module).value) || "shell",
-                  scope:
-                    (string(script.scope) || string(record(script.scope).value)) === "public" ? "public" : "private",
-                  variable: Array.isArray(script.variable) ? script.variable : []
-                };
-                pane.mode = "session";
-                pane.status = "ready";
-                return;
-              }
-              const detail = await getAssetDetailRequest(source.asset.id, source.asset.org_id);
-              assertCurrent();
-              const asset = {
-                ...transformAssetDetail(source.asset.id, detail),
-                org_id: detail.org_id || source.asset.org_id,
-                savedConnection: source.connection
-              };
-              if (!hasReusableSavedConnection(asset) || !isSavedConnectionAvailable(asset)) {
-                workspace.openSetupSession(asset, { paneId: pane.id, protocol: source.connection.protocol });
-                return;
-              }
-              const connection = source.connection;
-              const methods = await getMethodsForProtocol(connection.protocol, asset.id);
-              assertCurrent();
-              if (
-                !isConnectMethodAvailable(connection.connectMethod || "", methods, connection.protocol) ||
-                isExternalClientConnectMethod(connection.connectMethod || "", methods)
-              ) {
-                workspace.openSetupSession(asset, { paneId: pane.id, protocol: connection.protocol });
-                return;
-              }
-              const success = await launchWithInfo(
-                asset,
-                {
-                  protocol: connection.protocol,
-                  account: connection.username,
-                  accountId: connection.accountId,
-                  accountMode: connection.accountMode || "hosted",
-                  connectMethod: connection.connectMethod || "",
-                  manualUsername: connection.manualUsername || "",
-                  manualPassword: "",
-                  dynamicPassword: "",
-                  personalCredentialId: connection.personalCredentialId,
-                  personalCredentialSecretType: connection.personalCredentialSecretType,
-                  rememberSecret: false,
-                  rememberSelection: false,
-                  preserveStoredSelection: true
-                },
-                { paneId: pane.id, aclBatchId, assertCurrent }
-              );
-              if (!success) throw new Error(t("SavedGroups.ConnectionFailed"));
-            } catch (error) {
-              try {
-                assertCurrent();
-              } catch {
-                return;
-              }
-              const reason = error instanceof Error ? error.message : String(error);
-              failures.push(`${pane.assetName || tab.title}: ${reason}`);
-              workspace.markSessionFailed(
-                { tabId: pane.id, assetId: pane.assetId, protocol: pane.protocol, account: pane.account },
-                reason
-              );
-            } finally {
-              releaseBatch();
-            }
-          })
-        )
+      return await connectSavedPanes(
+        opened.flatMap((tab) => {
+          const source = saved.tabs.find((item) => item.id === tab.savedTabId)!;
+          return tab.panes.map((pane, paneIndex) => ({ tab, pane, source: source.panes[paneIndex]! }));
+        })
       );
     } finally {
       group.restoring = false;
@@ -402,7 +430,6 @@ export function useSavedSessionGroups() {
       }
       openingIds.value = openingIds.value.filter((item) => item !== key);
     }
-    return failures;
   };
   return {
     savedGroups,
@@ -410,6 +437,7 @@ export function useSavedSessionGroups() {
     openingIds,
     isGroupOpening,
     openSavedGroup,
-    removeSavedGroup
+    removeSavedGroup,
+    connectSavedPanes
   };
 }

@@ -1,14 +1,18 @@
 import type { CompletionSources } from "~/shared/terminalCompletion";
 import type { ConnectorTerminalProfile } from "@jumpserver/connectors-core";
 import type { AiCommandSuggestion, KokoTerminalCommandProfile } from "#koko/host";
+import type { TerminalCommandSpec } from "./terminalCommandSpecs";
 import { isSafeTerminalCommandHistory } from "#koko/host";
+import { getTerminalCommandSpecSuggestions } from "./terminalCommandSpecs";
 
 export interface TerminalCommandSuggestion {
   command: string;
-  source: "history" | "snippet" | "catalog" | "ask" | "ai";
+  source: "history" | "snippet" | "spec" | "catalog" | "ask" | "ai";
   risk?: AiCommandSuggestion["risk"];
   /** Snippet name shown next to the command. */
   label?: string;
+  /** What a spec subcommand, option or value does, shown under the command. */
+  description?: string;
 }
 
 export interface TerminalCommandSnippet {
@@ -264,14 +268,20 @@ function candidateForTypedCase(command: string, prefix: string, profile: KokoTer
 }
 
 /**
- * Whole-line suggestions: history and snippets match the full typed line; catalog entries only complete the first
- * word. `manual` (opened by shortcut) lists recent history for an empty line.
+ * Whole-line suggestions: history and snippets match the full typed line; command specs (looked up by `spec`) complete
+ * the word under the cursor on Linux; catalog entries only complete the first word. `manual` (opened by shortcut) lists
+ * recent history for an empty line.
  */
 export function getTerminalCommandSuggestions(
   profile: KokoTerminalCommandProfile,
   prefix: string,
   history: string[],
-  options: { snippets?: TerminalCommandSnippet[]; manual?: boolean; sources?: CompletionSources } = {}
+  options: {
+    snippets?: TerminalCommandSnippet[];
+    manual?: boolean;
+    sources?: CompletionSources;
+    spec?: (name: string) => TerminalCommandSpec | undefined;
+  } = {}
 ): TerminalCommandSuggestion[] {
   const seen = new Set<string>();
   const result: TerminalCommandSuggestion[] = [];
@@ -309,6 +319,11 @@ export function getTerminalCommandSuggestions(
   for (const snippet of options.sources?.snippet === false ? [] : options.snippets || []) {
     if (isSafeTerminalCommandHistory(snippet.command)) {
       push({ command: snippet.command, source: "snippet", label: snippet.name });
+    }
+  }
+  if (options.spec && profile === "linux" && options.sources?.spec !== false) {
+    for (const { command, description } of getTerminalCommandSpecSuggestions(prefix, options.spec)) {
+      if (isSafeTerminalCommandHistory(command)) push({ command, source: "spec", description });
     }
   }
   if (options.sources?.catalog !== false && !/\s/.test(prefix)) {
@@ -353,7 +368,7 @@ export function terminalCommandSuggestionKeyAction(event: TerminalSuggestionKeyE
   return null;
 }
 
-type TerminalCommandEchoBuffer = {
+interface TerminalCommandEchoBuffer {
   baseY: number;
   cursorY: number;
   cursorX: number;
@@ -361,7 +376,7 @@ type TerminalCommandEchoBuffer = {
   getLine: (
     index: number
   ) => { translateToString: (trimRight?: boolean, start?: number, end?: number) => string } | undefined;
-};
+}
 
 export function getTerminalCommandLineBeforeCursor(buffer: TerminalCommandEchoBuffer, endColumn = buffer.cursorX) {
   return buffer.getLine(buffer.baseY + buffer.cursorY)?.translateToString(false, 0, endColumn) || "";
@@ -419,7 +434,7 @@ export class TerminalCommandInputTracker {
       this.reset();
       return { submitted, changed: true };
     }
-    if (data === "\x7f" || data === "\b") {
+    if (data === "\x7F" || data === "\b") {
       if (this.valid) this.line = this.line.slice(0, -1);
       return { changed: true };
     }

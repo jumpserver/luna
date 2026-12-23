@@ -1,7 +1,12 @@
 <script setup lang="ts">
+import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import { useSftpTransferUi } from "#koko/composables/sftp/useSftpTransferUi";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
+const props = defineProps<{
+  standalone?: boolean;
+  session?: Pick<WorkspacePane, "id" | "assetName" | "protocol" | "status">;
+}>();
 const { t } = useI18n();
 const { activeWorkspaceMode } = useWorkspaceMode();
 const { tabs, activeTab } = useWorkspaceTabs();
@@ -10,10 +15,16 @@ const userInfoStore = useUserInfoStore();
 const { loggedIn, currentUser } = storeToRefs(userInfoStore);
 const { authReady } = useAuthSession();
 const { openSettings } = useSettingsWindow();
-const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
+const canOpenSettings = computed(() => !props.standalone && loggedIn.value);
+const commandExecutionEnabled = computed(
+  () => !props.standalone && currentUser.value?.commandExecutionEnabled === true
+);
 const workspaceTabs = computed(() => tabs.value ?? []);
 
-const workspacePanes = computed(() => workspaceTabs.value.flatMap((tab) => tab.panes));
+const activeSession = computed(() => props.session ?? activeTab.value);
+const workspacePanes = computed(() =>
+  props.session ? [props.session] : workspaceTabs.value.flatMap((tab) => tab.panes)
+);
 const tabCount = computed(() => workspaceTabs.value.length);
 const connectedCount = computed(() => workspacePanes.value.filter((pane) => pane.status === "connected").length);
 const connectingCount = computed(
@@ -23,7 +34,7 @@ const failedCount = computed(() => workspacePanes.value.filter((pane) => pane.st
 const username = computed(() => currentUser.value?.name || "");
 const siteAddress = computed(() => currentUser.value?.site || "");
 const loginStatusText = computed(() => {
-  if (!authReady.value) return "";
+  if (!authReady.value || (props.standalone && !loggedIn.value)) return "";
   if (!loggedIn.value) return t("StatusFooter.LoggedOut");
 
   const user = username.value;
@@ -31,16 +42,16 @@ const loginStatusText = computed(() => {
   return t("StatusFooter.LoggedInUser", { user });
 });
 const activeProtocol = computed(() =>
-  activeWorkspaceMode.value === "assets" ? activeTab.value?.protocol?.toUpperCase() || "" : ""
+  activeWorkspaceMode.value === "assets" ? activeSession.value?.protocol?.toUpperCase() || "" : ""
 );
 const activeText = computed(() => {
   if (activeWorkspaceMode.value === "files") return t("Menu.FileManager");
   if (activeWorkspaceMode.value !== "assets") return t("Menu.Tool");
-  if (!activeTab.value) return t("StatusFooter.Disconnected");
-  return activeTab.value.assetName;
+  if (!activeSession.value || props.session?.status === "disconnected") return t("StatusFooter.Disconnected");
+  return activeSession.value.assetName;
 });
 const compactBadgeUi = {
-  base: "h-5 rounded px-1.5 font-ui-mono text-[10px] leading-none"
+  base: "h-5 rounded px-1.5 text-3xs leading-none tabular-nums"
 };
 const { open: transferOpen, hasActiveTasks, transferTone, taskCount, attentionSequence, toggle } = useSftpTransferUi();
 const transferAttracting = ref(false);
@@ -68,7 +79,7 @@ onBeforeUnmount(() => {
 
 <template>
   <footer
-    class="workspace-status-footer flex h-7 min-w-0 items-center justify-between px-3 text-[11px] backdrop-saturate-150"
+    class="workspace-status-footer flex h-7 min-w-0 shrink-0 items-center justify-between px-3 text-2xs backdrop-saturate-150"
     :style="{
       backgroundColor: 'var(--app-footer-bg)',
       color: 'var(--app-muted)',
@@ -78,21 +89,21 @@ onBeforeUnmount(() => {
     <div class="flex min-w-0 items-center gap-3">
       <UBadge
         v-if="loginStatusText"
-        :as="loggedIn ? 'button' : 'span'"
-        :type="loggedIn ? 'button' : undefined"
+        :as="canOpenSettings ? 'button' : 'span'"
+        :type="canOpenSettings ? 'button' : undefined"
         color="neutral"
         variant="soft"
         size="xs"
         :class="
-          loggedIn
+          canOpenSettings
             ? 'cursor-pointer hover:bg-(--app-hover-soft) focus-visible:outline-2 focus-visible:outline-(--app-focus-ring)'
             : undefined
         "
-        :ui="{ base: 'max-w-full h-5 px-1.5 text-[11px]' }"
-        @click="loggedIn && openSettings('/setting/user')"
+        :ui="{ base: 'max-w-full h-5 px-1.5 text-2xs' }"
+        @click="canOpenSettings && openSettings('/setting/user')"
       >
         <template #leading>
-          <span class="size-1.5 rounded-full" :class="loggedIn ? 'bg-emerald-500' : 'bg-(--app-muted)'" />
+          <span class="size-1.5 rounded-full" :class="loggedIn ? 'bg-success' : 'bg-(--app-muted)'" />
         </template>
         <span class="truncate" :title="isDesktopRuntime() ? siteAddress : undefined">{{ loginStatusText }}</span>
       </UBadge>
@@ -100,13 +111,14 @@ onBeforeUnmount(() => {
 
     <div class="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
       <span class="hidden min-w-0 items-center gap-1.5 truncate md:flex">
-        <span class="truncate font-ui-mono">{{ activeText }}</span>
+        <span class="truncate">{{ activeText }}</span>
         <UBadge v-if="activeProtocol" color="neutral" variant="soft" size="xs" :ui="compactBadgeUi">
           {{ activeProtocol }}
         </UBadge>
       </span>
       <template v-if="activeWorkspaceMode === 'assets'">
         <UBadge
+          v-if="!session"
           color="neutral"
           variant="soft"
           size="xs"
@@ -148,7 +160,7 @@ onBeforeUnmount(() => {
         data-sftp-transfer-trigger
         data-sftp-tour="transfer-center"
         size="xs"
-        class="sftp-transfer-trigger-anchor cursor-pointer font-ui-mono"
+        class="sftp-transfer-trigger-anchor cursor-pointer"
         :class="{
           'is-idle': transferTone === 'idle',
           'is-busy': transferTone === 'moving',
@@ -171,7 +183,7 @@ onBeforeUnmount(() => {
           <span class="sftp-transfer-trigger-dot" />
         </template>
       </UBadge>
-      <WorkspaceVirtualKeyboardPopover v-if="activeWorkspaceMode === 'assets'" />
+      <WorkspaceVirtualKeyboardPopover v-if="activeWorkspaceMode === 'assets'" :session="session" />
       <UButton
         v-if="activeWorkspaceMode === 'assets' && commandExecutionEnabled"
         icon="i-lucide-terminal"

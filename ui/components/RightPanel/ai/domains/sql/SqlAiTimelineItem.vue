@@ -87,12 +87,12 @@ function timingTotal(data: ChenSqlAiTiming) {
       class="min-h-9 cursor-pointer justify-start rounded-none px-2.5 py-2"
     >
       <UIcon name="i-lucide-brain" class="size-3.5 shrink-0 text-primary" />
-      <span class="shrink-0 text-[11px] font-medium text-highlighted">
+      <span class="shrink-0 text-2xs font-medium text-highlighted">
         {{ t("RightPanel.SQLAIThoughtSummary") }}
       </span>
       <span
         v-if="!isThoughtExpanded(item.key)"
-        class="min-w-0 flex-1 truncate text-left text-[10px] font-normal text-muted"
+        class="min-w-0 flex-1 truncate text-left text-3xs font-normal text-muted"
         :title="item.summaries.at(-1)"
       >
         {{ item.summaries.at(-1) }}
@@ -105,7 +105,7 @@ function timingTotal(data: ChenSqlAiTiming) {
     </UButton>
 
     <template #content>
-      <div class="space-y-1.5 border-t border-default px-2.5 py-2 text-[11px] leading-5 text-muted">
+      <div class="space-y-1.5 border-t border-default px-2.5 py-2 text-2xs leading-5 text-muted">
         <p v-for="summary in item.summaries" :key="summary" class="whitespace-pre-wrap [overflow-wrap:anywhere]">
           {{ summary }}
         </p>
@@ -136,20 +136,20 @@ function timingTotal(data: ChenSqlAiTiming) {
         {{ t("RightPanel.AIRisk", { level: item.data.riskLevel }) }}
       </UBadge>
     </header>
-    <p v-if="item.data.riskReason" class="text-[11px] text-muted">
+    <p v-if="item.data.riskReason" class="text-2xs text-muted">
       {{ item.data.riskReason }}
     </p>
-    <div v-if="analysisItems(item.data.tables).length" class="text-[11px]">
+    <div v-if="analysisItems(item.data.tables).length" class="text-2xs">
       <span class="text-muted">{{ t("RightPanel.SQLAITables") }}:</span>
       {{ analysisItems(item.data.tables).join(", ") }}
     </div>
-    <div v-if="analysisItems(item.data.columns).length" class="text-[11px]">
+    <div v-if="analysisItems(item.data.columns).length" class="text-2xs">
       <span class="text-muted">{{ t("RightPanel.SQLAIColumns") }}:</span>
       {{ analysisItems(item.data.columns).join(", ") }}
     </div>
     <ul
       v-if="analysisErrors.length && (validationStatus !== 'unverified' || !item.data.riskReason)"
-      class="space-y-1 text-[11px]"
+      class="space-y-1 text-2xs"
       :class="validationStatus === 'unverified' ? 'text-muted' : 'text-error'"
     >
       <li v-for="error in analysisErrors" :key="error" class="flex items-start gap-1.5">
@@ -182,19 +182,19 @@ function timingTotal(data: ChenSqlAiTiming) {
     />
     <div class="grid min-h-0 gap-px bg-[var(--app-border)] sm:grid-cols-2">
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-error/10 px-2 py-1 text-[10px] font-medium text-error">
+        <div class="border-b border-default bg-error/10 px-2 py-1 text-3xs font-medium text-error">
           {{ t("RightPanel.SQLAIBefore") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[11px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-2xs"
         ><code>{{ item.data.originalSql || t("RightPanel.SQLAINewQuery") }}</code></pre>
       </div>
       <div class="min-w-0 bg-default">
-        <div class="border-b border-default bg-success/10 px-2 py-1 text-[10px] font-medium text-success">
+        <div class="border-b border-default bg-success/10 px-2 py-1 text-3xs font-medium text-success">
           {{ t("RightPanel.SQLAIAfter") }}
         </div>
         <pre
-          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-[11px]"
+          class="max-h-72 overflow-auto whitespace-pre-wrap break-words p-2 font-mono text-2xs"
         ><code>{{ item.data.sql }}</code></pre>
       </div>
     </div>
@@ -216,7 +216,7 @@ function timingTotal(data: ChenSqlAiTiming) {
     </div>
   </section>
 
-  <section v-else class="rounded-xl border border-default bg-elevated/40 px-2.5 py-2 text-[11px] text-muted">
+  <section v-else class="rounded-xl border border-default bg-elevated/40 px-2.5 py-2 text-2xs text-muted">
     <div class="flex items-center gap-1.5">
       <UIcon name="i-lucide-clock-3" class="size-3.5 text-primary" />
       <span class="font-medium text-highlighted">{{ t("RightPanel.SQLAITiming") }}</span>
@@ -224,7 +224,7 @@ function timingTotal(data: ChenSqlAiTiming) {
         {{ formatAiDuration(timingTotal(item.data)) }}
       </span>
     </div>
-    <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[10px]">
+    <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-3xs">
       <span v-if="Number(item.data.modelDurationMs) > 0">
         {{ t("RightPanel.SQLAIModelDuration") }} · {{ formatAiDuration(item.data.modelDurationMs) }}
       </span>

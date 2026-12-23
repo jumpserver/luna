@@ -77,6 +77,9 @@ const identity = computed(() => diagramObjectId(props.sessionId, props.object));
 const columns = ref<GoCatalogColumn[]>([]);
 const cursor = ref<string>();
 const hasMore = ref(false);
+// Retry repeats the request that failed; the empty state needs at least one successful page.
+const failedMore = ref(false);
+const loaded = ref(false);
 const busy = ref(false);
 const error = ref("");
 const search = ref("");
@@ -103,6 +106,7 @@ async function load(more = false) {
   const current = controller;
   busy.value = true;
   error.value = "";
+  failedMore.value = more;
   try {
     const page = await props.api.catalogColumns(
       props.sessionId,
@@ -116,6 +120,7 @@ async function load(more = false) {
     columns.value = more ? [...columns.value, ...page.items] : page.items;
     cursor.value = page.next_cursor;
     hasMore.value = page.has_more;
+    loaded.value = true;
   } catch (cause) {
     if (!current.signal.aborted) error.value = chenErrorText(cause, t);
   } finally {
@@ -155,6 +160,7 @@ watch(
     columns.value = [];
     cursor.value = undefined;
     hasMore.value = false;
+    loaded.value = false;
     error.value = "";
     search.value = "";
     structureVisited.value = false;
@@ -206,7 +212,7 @@ function preventCopy(event: ClipboardEvent) {
           role="tab"
           size="xs"
           variant="ghost"
-          class="shrink-0 aria-selected:bg-(--app-selected-soft)"
+          class="shrink-0 aria-selected:bg-(--app-selected-soft) aria-selected:shadow-[inset_0_-2px_var(--ui-primary)]"
           :class="section === item.key ? undefined : workspaceButtonClass"
           :tabindex="section === item.key ? 0 : -1"
           :label="item.label"
@@ -433,7 +439,7 @@ function preventCopy(event: ClipboardEvent) {
         variant="ghost"
         :class="workspaceButtonClass"
         :disabled="!ready || busy"
-        @click="load()"
+        @click="load(failedMore)"
       />
     </div>
     <div
@@ -498,8 +504,10 @@ function preventCopy(event: ClipboardEvent) {
         <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
         {{ t("Chen.GoV1Loading") }}
       </div>
-      <p v-else-if="!columns.length && !error" class="p-4 text-xs text-muted">{{ t("Chen.GoV1EmptyCatalog") }}</p>
-      <p v-else-if="!filteredColumns.length && !error" class="p-4 text-xs text-muted">
+      <p v-else-if="loaded && !columns.length && !error" class="p-4 text-xs text-muted">
+        {{ t("Chen.GoV1EmptyCatalog") }}
+      </p>
+      <p v-else-if="loaded && !filteredColumns.length && !error" class="p-4 text-xs text-muted">
         {{ t("Chen.GoV1NoMatchingColumns") }}
       </p>
       <UButton

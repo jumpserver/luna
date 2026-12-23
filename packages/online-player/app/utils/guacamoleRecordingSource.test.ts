@@ -27,7 +27,7 @@ afterEach(async () => {
   await expect.poll(databases).toEqual([]);
 });
 
-describe.skipIf(typeof document === "undefined")("Guacamole recording sources", () => {
+describe.skipIf(typeof document === "undefined")("guacamole recording sources", () => {
   it("commits gzip chunks before publishing their byte ranges and deletes the temporary database", async () => {
     const text = `${"x".repeat(BLOCK_SIZE - 1)}中😀 tail`;
     const bytes = strToU8(text);

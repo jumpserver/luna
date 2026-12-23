@@ -1,6 +1,7 @@
 import type { ShortcutOverrides } from "~/shared/shortcuts";
 import { normalizeShortcutOverrides } from "~/shared/shortcuts";
 import type { CompletionSource } from "~/shared/terminalCompletion";
+import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import type { TerminalHighlightRule } from "~/shared/terminalHighlights";
 import type { UiRadius, UserSettingPersistedState } from "~/composables/useSettingStorage";
 import type {
@@ -383,10 +384,41 @@ export const useSettingManager = () => {
     persist({ terminalCommandSuggestionsEnabled: state.terminalCommandSuggestionsEnabled });
   };
 
+  const setTerminalUnreadOutput = (enabled: boolean) => {
+    state.terminalUnreadOutput = enabled === true;
+    persist({ terminalUnreadOutput: state.terminalUnreadOutput });
+  };
+
   const setTerminalHighlightRules = (rules: TerminalHighlightRule[]) => {
     const next = rules.map((rule) => ({ ...rule }));
     state.terminalHighlightRules = next;
     persist({ terminalHighlightRules: next });
+  };
+
+  const setTerminalAlarmRules = (rules: TerminalAlarmRule[]) => {
+    const next = rules.map((rule) => ({ ...rule }));
+    state.terminalAlarmRules = next;
+    persist({ terminalAlarmRules: next });
+  };
+
+  const setTerminalAlarmNotifications = (enabled: boolean) => {
+    state.terminalAlarmNotifications = enabled;
+    persist({ terminalAlarmNotifications: enabled });
+  };
+
+  const setTerminalOscNotifications = (enabled: boolean) => {
+    state.terminalOscNotifications = enabled;
+    persist({ terminalOscNotifications: enabled });
+  };
+
+  const setTerminalInputCompatibility = (enabled: boolean) => {
+    state.terminalInputCompatibility = enabled;
+    persist({ terminalInputCompatibility: enabled });
+  };
+
+  const setTerminalHibernateDelay = (seconds: number) => {
+    state.terminalHibernateDelay = seconds;
+    persist({ terminalHibernateDelay: seconds });
   };
 
   const setKeyboardLayoutPreference = (layout: string) => {
@@ -468,6 +500,10 @@ export const useSettingManager = () => {
       state.sessionDigitShortcuts = enabled;
       persist({ sessionDigitShortcuts: enabled });
     },
+    setRestoreWorkspaceOnStartup: (enabled: boolean) => {
+      state.restoreWorkspaceOnStartup = enabled;
+      persist({ restoreWorkspaceOnStartup: enabled });
+    },
     setLang,
     setSort,
     setTheme,
@@ -496,7 +532,13 @@ export const useSettingManager = () => {
     setTerminalCompletionSource,
     setTerminalCompletionMode,
     setTerminalCommandSuggestionsEnabled,
+    setTerminalUnreadOutput,
     setTerminalHighlightRules,
+    setTerminalAlarmRules,
+    setTerminalAlarmNotifications,
+    setTerminalOscNotifications,
+    setTerminalInputCompatibility,
+    setTerminalHibernateDelay,
     setKeyboardLayoutPreference,
     setRdpClientOptionPreference,
     setRdpColorQualityPreference,

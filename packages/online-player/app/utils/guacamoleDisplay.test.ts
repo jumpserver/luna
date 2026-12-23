@@ -10,7 +10,7 @@ function deferredBitmap() {
 }
 
 // JumpServer: exercise real canvas pixels and ImageBitmap disposal in the browser.
-describe.skipIf(typeof document === "undefined")("Guacamole.Display bitmap lifecycle", () => {
+describe.skipIf(typeof document === "undefined")("guacamole.Display bitmap lifecycle", () => {
   const bitmaps: ImageBitmap[] = [];
   const displays: Guacamole.Display[] = [];
 

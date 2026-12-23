@@ -244,7 +244,9 @@
     "LocalShell": "Shell cục bộ",
     "LocalShellHint": "Mở terminal cục bộ",
     "SearchResults": "Kết quả tìm kiếm",
-    "NoMatchingAssets": "Không có tài sản phù hợp"
+    "NoMatchingAssets": "Không có tài sản phù hợp",
+    "RecentlyClosed": "Đã đóng gần đây",
+    "PaneCount": "{count} khung"
   },
   "Auth": {
     "SignInTitle": "Đăng nhập từ trình duyệt để tiếp tục",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "Mỗi dòng một mục theo định dạng nhãn:giá trị",
     "VariableTips": "Văn bản trợ giúp",
     "VariableInvalid": "Biến script chưa đầy đủ",
-    "VariableInvalidHint": "Kiểm tra tên hiển thị, tên biến, trùng lặp và tùy chọn."
+    "VariableInvalidHint": "Kiểm tra tên hiển thị, tên biến, trùng lặp và tùy chọn.",
+    "TerminalVariablesTitle": "Điền biến: {name}",
+    "TerminalVariablesDescription": "Giá trị sẽ thay cho biến trước khi lệnh được gửi đến terminal.",
+    "TerminalUnavailable": "Terminal đang hoạt động hiện không nhận được dữ liệu nhập",
+    "InsertToTerminal": "Dán vào terminal đang hoạt động",
+    "RunInTerminal": "Chạy trong terminal đang hoạt động"
   },
   "RecentConnections": {
     "Empty": "Không có kết nối gần đây",
@@ -467,6 +474,7 @@
     "WorkspaceAssistantApprovalDescription": "Kiểm tra thao tác và mục tiêu. Quyền hiện có, ACL và kiểm tra nội dung chưa lưu vẫn được áp dụng.",
     "SFTP": "Tệp",
     "SFTPTooltip": "Tệp của phiên hiện tại (gọn nhẹ)",
+    "Alarms": "Cảnh báo",
     "Clipboard": "Bảng nhớ tạm",
     "PasteClipboard": "Đọc và gửi bảng nhớ tạm cục bộ",
     "ClipboardPlaceholder": "Nhập văn bản để gửi đến phiên từ xa",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "Dịch vụ mô hình đã từ chối yêu cầu này.",
     "AIModelRetrying": "Đang thử lại {attempt}/{total}",
     "AIModelRetryingHttp": "Đang thử lại {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "Câu trả lời đã đạt giới hạn độ dài và chưa hoàn chỉnh. Hãy chia nhỏ câu hỏi hoặc yêu cầu trợ lý tiếp tục."
+    "AIModelOutputLimitExceeded": "Câu trả lời đã đạt giới hạn độ dài và chưa hoàn chỉnh. Hãy chia nhỏ câu hỏi hoặc yêu cầu trợ lý tiếp tục.",
+    "Commands": "Lệnh",
+    "CommandsSnippets": "Tập lệnh",
+    "CommandsHistory": "Lịch sử",
+    "CommandsSearch": "Tìm lệnh",
+    "CommandsSnippetsEmpty": "Không có tập lệnh cho terminal này",
+    "CommandsHistoryEmpty": "Chưa có lệnh nào được ghi trên tài sản này",
+    "CommandsInsert": "Dán vào dòng lệnh",
+    "CommandsRun": "Chạy",
+    "CommandsBroadcast": "Lệnh này sẽ được gửi đến {count} thiết bị đầu cuối."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Kết nối SFTP từ xa",
@@ -1099,7 +1116,8 @@
     "ScrollLeft": "Cuộn thẻ sang trái",
     "ScrollRight": "Cuộn thẻ sang phải",
     "SelectTab": "Chọn thẻ",
-    "SwitchTab": "Chuyển thẻ"
+    "SwitchTab": "Chuyển thẻ",
+    "ReopenClosed": "Mở lại thẻ đã đóng"
   },
   "TerminalAi": {
     "Title": "AI Terminal",
@@ -1128,6 +1146,18 @@
     "AskSelection": "Hỏi AI",
     "ExplainOutput": "Kết quả đầu ra này có nghĩa là gì và tôi nên kiểm tra như thế nào?"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "Không có cảnh báo",
+    "EmptyDescription": "Các dòng khớp với quy tắc cảnh báo của bạn sẽ hiện ở đây, kể cả từ các tab chạy nền.",
+    "Clear": "Xóa",
+    "SessionClosed": "Phiên này đã đóng",
+    "ExplainWithAi": "Giải thích bằng AI",
+    "ExplainPrompt": "Dòng cuối của kết quả đầu ra terminal này đã kích hoạt cảnh báo theo quy tắc “{rule}”. Điều này có nghĩa là gì và tôi nên kiểm tra như thế nào?",
+    "Unread": "Cảnh báo chưa đọc",
+    "NotificationTitle": "Cảnh báo trong {session}",
+    "NotificationBody": "Quy tắc: {rule}",
+    "UnreadNotification": "Thông báo terminal chưa đọc"
+  },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
     "ApplyTargets": "Áp dụng thay đổi",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "Một phiên không khả dụng hoặc đầu vào bị chặn. Kiểm tra từng khung trước khi tiếp tục."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Đầu ra mới",
     "MovePane": "Di chuyển khung hiện tại",
     "MovePaneHint": "Kéo để di chuyển: thả ở cạnh để chia khung hoặc ở giữa để đổi chỗ. Cũng có thể dùng các phím mũi tên.",
     "EmptyTitle": "Chưa kết nối",
@@ -1496,18 +1527,26 @@
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
     "TerminalCommandHistoryCleared": "Đã xóa lịch sử lệnh terminal",
+    "TerminalUnreadOutput": "Đánh dấu tab có đầu ra mới",
+    "TerminalUnreadOutputDescription": "Hiển thị một chấm trên tab chạy nền khi một terminal SSH hoặc Telnet của tab đó in ra đầu ra. Chấm biến mất khi tab được hiển thị. Đầu ra trong vài giây đầu sau khi kết nối được bỏ qua và không có đầu ra nào được lưu.",
     "TerminalHighlightRules": "Quy tắc tô sáng",
     "TerminalHighlightRulesDescription": "Tô màu từ hoặc mẫu trong đầu ra terminal. Khi các kết quả khớp chồng lên nhau, quy tắc đứng trước được ưu tiên.",
-    "AddHighlightRule": "Thêm quy tắc",
+    "AddTerminalRule": "Thêm quy tắc",
     "NoHighlightRules": "Chưa có quy tắc nào. Thêm quy tắc để tô màu các từ như ERROR, WARN hoặc Exception.",
-    "EnableHighlightRule": "Bật quy tắc",
-    "HighlightPattern": "Từ hoặc mẫu",
+    "EnableTerminalRule": "Bật quy tắc",
+    "TerminalRulePattern": "Từ hoặc mẫu",
     "HighlightTextColor": "Màu chữ",
     "RemoveHighlightTextColor": "Xóa màu chữ",
     "HighlightBackgroundColor": "Màu nền",
     "RemoveHighlightBackgroundColor": "Xóa màu nền",
-    "DeleteHighlightRule": "Xóa quy tắc",
+    "DeleteTerminalRule": "Xóa quy tắc",
     "HighlightPreview": "Xem trước",
+    "TerminalAlarmRules": "Quy tắc cảnh báo",
+    "TerminalAlarmRulesDescription": "Theo dõi đầu ra terminal, kể cả ở các tab chạy nền, và phát cảnh báo khi có dòng khớp. Các lần khớp cùng một quy tắc trong vài giây được tính là một cảnh báo.",
+    "NoAlarmRules": "Chưa có quy tắc nào. Thêm quy tắc để được báo khi xuất hiện các từ như Exception, FAILED hoặc OutOfMemoryError.",
+    "TerminalAlarmNotifications": "Thông báo hệ thống",
+    "TerminalAlarmNotificationsDescription": "Thông báo khi có cảnh báo trong phiên bạn không đang xem. Thông báo chỉ hiển thị phiên và quy tắc, không bao giờ chứa đầu ra terminal.",
+    "TerminalAlarmNotificationsBlocked": "Trình duyệt đã chặn thông báo của trang này.",
     "Resolution": "Độ phân giải",
     "ResolutionDescription": "Các thay đổi được đồng bộ làm độ phân giải mặc định trong tùy chọn nâng cao cho các kết nối Windows sau này. Lựa chọn trong một kết nối riêng lẻ chỉ áp dụng cho kết nối đó và không thay đổi cài đặt này.",
     "ConnectionResolutionDescription": "Chỉ áp dụng cho kết nối này. Độ phân giải mặc định vẫn giữ nguyên.",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "Xóa cài đặt tự động kết nối, mật khẩu tài sản và tùy chọn kết nối lưu trên thiết bị này.",
     "ClearAssetConnections": "Xóa thông tin kết nối tài sản?",
     "ClearAssetConnectionsConfirm": "Các lựa chọn tài khoản, mật khẩu, giao thức và phương thức kết nối đã lưu cho tài khoản hiện tại trong mọi tổ chức sẽ bị xóa. Các kết nối gần đây, phiên đang mở và thông tin xác thực cá nhân trên máy chủ sẽ được giữ lại.",
-    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản"
+    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản",
+    "RestoreWorkspace": "Khôi phục các thẻ trước đó khi khởi động",
+    "RestoreWorkspaceDescription": "Khôi phục các thẻ và bố cục chia màn hình cho trang và người dùng này; trong trình duyệt, khi tải lại trang này. Thẻ đang hoạt động kết nối trước, các thẻ khác kết nối khi được mở. Mật khẩu và token không bao giờ được lưu.",
+    "TerminalInputCompatibility": "Tương thích nhập liệu: gửi từng ký tự",
+    "TerminalInputCompatibilityDescription": "Hãy thử nếu nhập tiếng Trung hoặc dán đoạn ngắn bị mất ký tự.",
+    "TerminalOscNotifications": "Thông báo từ chương trình terminal",
+    "TerminalOscNotificationsDescription": "Hiển thị thông báo hệ thống khi chương trình yêu cầu qua OSC 9, 99 hoặc 777 trong lúc phiên bị ẩn hoặc cửa sổ không được chọn.",
+    "TerminalHibernate": "Giải phóng đồ họa của terminal bị ẩn",
+    "TerminalHibernateDescription": "Giải phóng trình kết xuất GPU của terminal bị ẩn quá thời gian này. Phiên vẫn kết nối và giữ nguyên đầu ra."
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "Loại thông tin xác thực đã chọn không được giao thức này hỗ trợ.",
     "AclFailed": "Tài sản hiện tại bị giới hạn bởi chính sách ACL và không thể truy cập bằng máy khách. Hãy dùng bảng điều khiển web để kết nối.",
     "MethodDisabled": "Phương thức kết nối này đã bị tắt",
-    "ClientNotFound": "Không tìm thấy máy khách máy tính. Vui lòng cài đặt hoặc cấu hình đường dẫn.",
-    "ClientLaunchFailed": "Không thể khởi chạy máy khách máy tính. Hãy kiểm tra cài đặt hoặc quyền.",
-    "ClientExited": "Máy khách máy tính đã thoát bất ngờ.",
-    "RdpAppMissing": "Chưa cấu hình hoặc không tìm thấy ứng dụng RDP. Hãy đặt đường dẫn tệp thực thi trong Cài đặt.",
-    "VncAppMissing": "Chưa cấu hình hoặc không tìm thấy ứng dụng VNC. Hãy đặt đường dẫn tệp thực thi trong Cài đặt.",
-    "DbAppMissing": "Chưa cấu hình hoặc không tìm thấy ứng dụng cơ sở dữ liệu. Hãy đặt đường dẫn tệp thực thi trong Cài đặt.",
-    "RdpAppFailed": "Không thể khởi động ứng dụng RDP.",
-    "VncAppFailed": "Không thể khởi động ứng dụng VNC.",
-    "DbAppFailed": "Không thể khởi động ứng dụng cơ sở dữ liệu.",
-    "DownloadSvncFailed": "Không thể tải tệp SVNC"
+    "DownloadSvncFailed": "Không thể tải tệp SVNC",
+    "MissingConnectTicket": "Trình kết nối không trả về vé kết nối.",
+    "WebsiteAssetIncomplete": "Thông tin tài sản trang web không đầy đủ.",
+    "MissingSftpToken": "Máy chủ không trả về mã thông báo kết nối SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Gửi mã",
@@ -1861,6 +1902,7 @@
       "clipboardTextLimitExceeded": "Văn bản {action} vượt giới hạn {limit} ký tự",
       "splitVertically": "Chia dọc",
       "splitHorizontally": "Chia ngang",
+      "scrollToBottom": "Cuộn xuống cuối",
       "shareLink": "Liên kết",
       "verificationCode": "Mã",
       "shareLinkCopied": "Đã sao chép liên kết chia sẻ",
@@ -1879,7 +1921,10 @@
       "historySearch": "Tìm trong lịch sử lệnh",
       "historySearchPlaceholder": "Tìm trong lịch sử và tập lệnh",
       "historySearchEmpty": "Không có lệnh phù hợp",
-      "X11Display": "Màn hình X11"
+      "X11Display": "Màn hình X11",
+      "taskManager": "Trình quản lý tác vụ",
+      "processExited": "[Tiến trình đã thoát]",
+      "commandSuggestionSpec": "Cú pháp"
     },
     "drawer": {
       "general": "Chung",
@@ -2021,7 +2066,14 @@
       "distributeToTargets": "Phân phối đến {count} máy | Phân phối đến {count} máy",
       "activeTransferCloseTitle": "Đang tải lên",
       "activeTransferCloseDescription": "Đóng phiên này sẽ dừng các tác vụ truyền tệp đang dùng phiên.",
-      "activeTransferCloseConfirm": "Vẫn đóng"
+      "activeTransferCloseConfirm": "Vẫn đóng",
+      "archiveDownloadConfirm": "Tải phần đã chọn xuống thành một tệp zip?",
+      "archiveDestination": "Thư mục đích",
+      "archiveExtract": "Giải nén vào thư mục đích và khôi phục cấu trúc ban đầu",
+      "archiveConflict": "{names} đã tồn tại trong thư mục này. Hãy chọn thư mục khác hoặc hủy.",
+      "archiveDownloading": "Đang tải {name} xuống dạng zip",
+      "archiveReceived": "Đã nhận {size}",
+      "showInFolder": "Hiện trong thư mục"
     },
     "sftpTransferCenter": {
       "title": "Trung tâm truyền",
@@ -2044,38 +2096,17 @@
         "completed": "Đã hoàn tất",
         "canceled": "Đã hủy"
       },
-      "fileDistribution": "Phân phối tệp",
       "taskCount": "{count} tác vụ | {count} tác vụ",
       "targetCount": "{count} đích | {count} đích",
       "completedCount": "{count} đã hoàn tất",
       "failedCount": "{count} thất bại",
-      "cancelBatch": "Hủy phân phối",
-      "cancelTarget": "Hủy đích",
-      "pauseBatch": "Tạm dừng phân phối",
-      "resumeBatch": "Tiếp tục phân phối",
-      "pauseTarget": "Tạm dừng đích",
-      "resumeTarget": "Tiếp tục đích",
       "schedulingHint": "Số lượt truyền bị giới hạn theo điểm cuối; một kết nối SFTP không được đọc hoặc ghi đồng thời.",
-      "topology": "Cấu trúc truyền",
       "justNow": "Vừa xong",
-      "minutesAgo": "{0} phút trước | {0} phút trước",
-      "hoursAgo": "{0} giờ trước | {0} giờ trước",
-      "fileCount": "{count} tệp | {count} tệp",
-      "targetMachineCount": "{count} đích | {count} đích",
-      "completedTargets": "{count} đã hoàn tất",
-      "failedTargets": "{count} thất bại",
-      "failedTargetBanner": "{count} máy có mục thất bại | {count} máy có mục thất bại",
-      "retryFailedFiles": "Thử lại tệp thất bại",
       "overwrite": "Ghi đè",
       "skip": "Bỏ qua",
       "keepBoth": "Giữ cả hai",
-      "source": "Nguồn {source}",
-      "writingTo": "Đang ghi vào {path}",
-      "targetConflict": "Tệp tên {filename} đã tồn tại ở đích",
       "retryFile": "Thử lại tệp",
-      "retryTarget": "Thử lại các tệp thất bại cho đích này",
       "batchProgress": "Tiến độ phân phối",
-      "targetProgress": "Tiến độ truyền đến {target}",
       "fileProgress": "Tiến độ truyền {file}",
       "fileConflict": "Tệp đích đã tồn tại",
       "fileConflictDetail": "Đích đã có tệp {filename} ({size}, {date}), vui lòng chọn thao tác.",
@@ -3343,6 +3374,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "Đã chuẩn bị {changed} ô. Đã bỏ qua {skipped} giá trị chỉ đọc, không hợp lệ hoặc không rõ nghĩa.",
+    "GoPasteShape": "Các hàng được dán phải có cùng số cột và nằm trọn trong vùng đích.",
+    "GoPasteReview": "Kiểm tra các hàng mới trước khi lưu. Giá trị đã che sẽ được ghi đúng như hiển thị.",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -3943,7 +3977,16 @@
     "MongoSelectCollection": "Chọn một bộ sưu tập để duyệt tài liệu",
     "SqlSnippetLegacy": "Mục cũ · Liên tổ chức",
     "SqlSnippetLegacyHint": "SQL trong mục cũ chỉ có thể đọc. Hãy chèn vào trình soạn thảo để lưu bản sao trong tổ chức hiện tại.",
-    "FavoriteOrganizationRequired": "Chọn một tổ chức cụ thể để dùng mục yêu thích."
+    "FavoriteOrganizationRequired": "Chọn một tổ chức cụ thể để dùng mục yêu thích.",
+    "ObjectNavigator": "Trình điều hướng đối tượng",
+    "SearchScope": "Đang tìm trong {scope}",
+    "SqlEditor": "Trình soạn thảo SQL",
+    "GoV1ExportLoadedRowsHint": "Xuất {rows} hàng đã tải đến hiện tại, không chạy lại truy vấn.",
+    "GoV1ExportPageRowsHint": "Xuất {rows} hàng của trang cơ sở dữ liệu này, không chạy lại truy vấn.",
+    "ProgramObjectExists": "Đối tượng đã tồn tại.",
+    "ProgramFunctionExists": "Hàm {object} với cùng kiểu đối số đã tồn tại.",
+    "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại.",
+    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước."
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",
@@ -4217,7 +4260,8 @@
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
       "lockClient": "Khóa ứng dụng khách",
-      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh",
+      "reopenClosedTab": "Mở lại phiên đã đóng"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "Không thể lấy chứng chỉ",
     "CertificateExpired": "Chứng chỉ đã hết hạn hoặc chưa có hiệu lực",
     "CertificateDomainMismatch": "Chứng chỉ không khớp với tên miền của trang web"
+  },
+  "ConnectionRequest": {
+    "Title": "Yêu cầu quyền kết nối",
+    "SelectAccounts": "Chọn tài khoản",
+    "Duration": "Thời hạn",
+    "Days": "Ngày",
+    "Hours": "Giờ",
+    "Workflow": "Quy trình",
+    "Reason": "Lý do yêu cầu",
+    "Submit": "Gửi yêu cầu",
+    "ConnectNow": "Kết nối ngay",
+    "Reapply": "Yêu cầu lại",
+    "Activating": "Đã duyệt, đang chờ cấp quyền",
+    "NoWorkflow": "Tổ chức này không có quy trình yêu cầu tài sản khả dụng.",
+    "NoResources": "Không có tài khoản hoặc giao thức nào để yêu cầu cho tài sản này.",
+    "CopyAssetLink": "Sao chép liên kết tài sản",
+    "Unavailable": "Tài sản không tồn tại hoặc bạn không có quyền truy cập",
+    "Required": "Bạn cần quyền để kết nối với tài sản này",
+    "InvalidDuration": "Nhập số nguyên từ 1 đến {max}.",
+    "ReasonTooLong": "Lý do không được vượt quá {max} ký tự.",
+    "OptionsChanged": "Một số lựa chọn trước đây không còn khả dụng. Hãy kiểm tra lại trước khi gửi.",
+    "Reviewer": "Người phê duyệt",
+    "ValidUntil": "Có hiệu lực đến",
+    "Withdraw": "Rút yêu cầu",
+    "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?"
   }
 }

@@ -28,6 +28,11 @@ interface AssetTreePage {
   nextPage: AssetTreeNextPage | null;
 }
 
+export interface AssetTreeSearchResult {
+  query: string;
+  open?: () => void;
+}
+
 const AUTHORIZATION_NODE_PAGE_SIZE = 100;
 const AUTHORIZATION_ASSET_PAGE_SIZE = 100;
 const TYPE_TREE_ASSET_PAGE_SIZE = 100;

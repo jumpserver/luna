@@ -41,12 +41,23 @@ export function writeBufferToTerminal(
 
 export function preprocessInput(data: string, config: Partial<ITerminalSettings>) {
   if (config.backspaceAsCtrlH === "1" && data.charCodeAt(0) === AsciiDel) {
-    data = data.replace(/^\x7f+/, (chars) => String.fromCharCode(AsciiBackspace).repeat(chars.length));
+    data = data.replace(/^\x7F+/, (chars) => String.fromCharCode(AsciiBackspace).repeat(chars.length));
   }
   if (config.ctrlCAsCtrlZ === "1" && data.charCodeAt(0) === AsciiCtrlC) {
     data = String.fromCharCode(AsciiCtrlZ);
   }
   return data;
+}
+
+/**
+ * Input compatibility mode: some appliances drop characters when several arrive in one write. An IME commit
+ * (`composed`), or other input of at most 32 code points, becomes one write per code point in order. Input holding ESC
+ * (keys, terminal reports, bracketed paste) and longer pastes stay one write.
+ */
+export function splitCompatibleInput(data: string, composed = false): string[] {
+  if (data.includes("\x1B")) return [data];
+  const chars = Array.from(data);
+  return chars.length > 1 && (composed || chars.length <= 32) ? chars : [data];
 }
 
 export function getXTerminalLineContent(index: number, terminal: Terminal) {

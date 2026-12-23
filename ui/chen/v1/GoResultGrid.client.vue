@@ -5,6 +5,8 @@ import type {
   CellContextMenuEvent,
   CellDoubleClickedEvent,
   CellFocusedEvent,
+  CellEditingStartedEvent,
+  CellEditingStoppedEvent,
   CellMouseOverEvent,
   ColDef,
   GetRowIdParams,
@@ -14,6 +16,8 @@ import type {
 } from "ag-grid-community";
 import type { PropType } from "vue";
 import type { ChenGoApi, GoCopiedSQL, GoCopySelection, GoRows } from "./api";
+import type { EditCell } from "./dataEditing";
+import type { ResultFillCell } from "./resultFill";
 import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenGridCell } from "~/chen/utils/dataGridSelection";
 import { AllCommunityModule, isColumn, ModuleRegistry } from "ag-grid-community";
@@ -33,6 +37,8 @@ import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { writeClipboardText } from "~/utils/clipboard";
 import GoResultCellEditor from "./GoResultCellEditor.vue";
 import GoResultValue from "./GoResultValue.client.vue";
+import { GO_EDIT_MAX_BYTES } from "./dataEditing";
+import { isNumericResultType, parseResultClipboard, resultFillCells, resultNumericValue } from "./resultFill";
 import {
   compareResultValues,
   resultClipboardTsv,
@@ -55,9 +61,12 @@ const props = defineProps<{
   viewId?: string;
   initialView?: QueryWorkspaceTab["gridView"];
   canCopy: boolean;
+  canPaste?: boolean;
   readResultPage?: ChenGoApi["rows"];
   rowActions?: DropdownMenuItem[];
   cellActions?: (sourceRow: number, column: number) => DropdownMenuItem[];
+  /** Compare cells by their page-relative source rows, even when their display values are identical. */
+  compareCells?: (leftRow: number, rightRow: number, column: string) => number;
   displayMode?: "table" | "query";
   active?: boolean;
   loadingSettings?: GoResultLoadingSettings;
@@ -74,12 +83,15 @@ const props = defineProps<{
   changedCells?: string[];
   defaultCells?: string[];
   deletedRows?: number[];
+  /** Double-clicking a cell that cannot be edited inline opens its value viewer. */
+  viewOnOpen?: boolean;
 }>();
 const emit = defineEmits<{
   edit: [row: number, column: number];
   openCell: [row: number, column: number, cell?: HTMLElement];
   change: [row: number, column: number, value: string | null];
   selection: [rows: number[]];
+  fill: [cells: EditCell[], skipped: number, fromClipboard: boolean];
   loadingSettings: [settings: GoResultLoadingSettings];
   loadMore: [];
 }>();
@@ -88,6 +100,15 @@ const { t, locale } = useI18n();
 const toast = useToast();
 const gridApi = shallowRef<GridApi | null>(null);
 const selection = ref(emptyChenGridSelection());
+type PasteValue = string | null | undefined;
+interface FillTarget {
+  row: number;
+  column: number;
+  value: PasteValue;
+}
+let typedFill: { node: string; colId: string; cells: (FillTarget | null)[] } | undefined;
+let copied: { text: string; values: PasteValue[][]; wholeRow: boolean } | undefined;
+let pendingInsert: number | undefined;
 const filter = ref(props.initialView?.filter || "");
 const searchOpen = ref(false);
 const resultCopyBusy = ref(false);
@@ -309,7 +330,7 @@ const contextMenuItems = computed<DropdownMenuItem[][]>(() => {
         icon: "i-lucide-copy",
         disabled: !props.canCopy || !cell || !row,
         onSelect: () => {
-          if (cell && row) void copyText(resultValueText(row[cell.colId]));
+          if (cell && row) void copyCells([row], [{ id: cell.colId, name: cell.colId }], false, true);
         }
       },
       {
@@ -317,7 +338,7 @@ const contextMenuItems = computed<DropdownMenuItem[][]>(() => {
         icon: "i-lucide-rows-2",
         disabled: !props.canCopy || !row,
         onSelect: () => {
-          if (row) void copyText(resultSelectionTsv([row], allCopyColumns.value));
+          if (row) void copyCells([row], allCopyColumns.value, true);
         }
       },
       {
@@ -463,7 +484,8 @@ const columns = computed<ColDef[]>(() => [
       valueSetter: (params) => {
         const target = editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
-          emit("change", target.row, target.column, params.newValue);
+          if (!finishTypedFill(params.node?.id, params.column.getColId(), params.newValue))
+            emit("change", target.row, target.column, params.newValue);
         }
         // The application owns draft values. Never mutate AG Grid row data or
         // the cached query result; the staged draft supplies the next rowData.
@@ -482,7 +504,14 @@ const columns = computed<ColDef[]>(() => [
             ? t("Chen.GoV1GridEmptyString")
             : resultValuePreview(value, 1024);
       },
-      comparator: (a, b) => compareResultValues(a, b, resultTypeBadge(column.data_type) === "123"),
+      comparator: (a, b, left, right) =>
+        props.compareCells
+          ? props.compareCells(
+              left.data.__row - props.rows.offset - 1,
+              right.data.__row - props.rows.offset - 1,
+              column.name
+            )
+          : compareResultValues(a, b, resultTypeBadge(column.data_type) === "123"),
       getQuickFilterText: ({ value }) => resultValueText(value),
       cellClassRules: {
         "result-selected-cell": selectedClass,
@@ -534,6 +563,8 @@ function refreshSelection(refreshAll = false) {
   }
   paintedBounds = area;
   paintedColumns = columns;
+  // Row actions must keep the source rows captured before the editor stopped.
+  if (contextMenuOpen.value) return;
   const rows = (selectedData()?.rows || []).map((row) => Number(row.__row) - props.rows.offset - 1);
   if (rows.length !== selectedRows.length || rows.some((row, index) => row !== selectedRows[index])) {
     selectedRows = rows;
@@ -545,12 +576,25 @@ function finishSelection() {
   selection.value = finishChenGridSelection(selection.value);
 }
 function resetSelection() {
+  typedFill = undefined;
   expectedFocus.clear();
   contextMenuOpen.value = false;
   contextCell.value = null;
   contextRowNumber.value = null;
   selection.value = emptyChenGridSelection();
   refreshSelection(true);
+}
+function captureEditorRightClick(event: PointerEvent) {
+  // Keep the editor alive until the context menu has captured the source rows.
+  if (
+    event.button === 2 &&
+    gridApi.value?.getEditingCells().length &&
+    event.target instanceof Element &&
+    event.target.closest('.ag-cell:not([col-id="__row"])')
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
 }
 function captureCellMouseDown(event: MouseEvent) {
   if (!(event.target instanceof Element) || (event.button !== 0 && event.button !== 2)) return;
@@ -586,8 +630,8 @@ function preventGridContextMenu(event: MouseEvent) {
   const element = event.target.closest('.ag-cell:not([col-id="__row"])');
   if (!element) return;
   event.preventDefault();
-  // AG Grid does not emit cellContextMenu for an active text editor.
-  if (element.classList.contains("ag-cell-inline-editing")) {
+  // Handle right-clicks on both the editor and other cells before AG Grid moves focus.
+  if (gridApi.value?.getEditingCells().length) {
     const colId = element.getAttribute("col-id");
     const row = element.closest("[row-index]")?.getAttribute("row-index");
     if (colId && row != null && Number.isInteger(Number(row))) {
@@ -598,7 +642,6 @@ function preventGridContextMenu(event: MouseEvent) {
 }
 function openContextMenu(cell: ChenGridCell, mouse: Pick<MouseEvent, "clientX" | "clientY">) {
   const row = gridApi.value?.getDisplayedRowAtIndex(cell.rowIndex)?.data;
-  gridApi.value?.stopEditing();
   contextRowNumber.value = row?.__row ?? null;
   contextCell.value = cell;
   selection.value = resultContextSelection(selection.value, columnIds(), cell);
@@ -606,6 +649,7 @@ function openContextMenu(cell: ChenGridCell, mouse: Pick<MouseEvent, "clientX" |
   contextMenuPosition.x = mouse.clientX;
   contextMenuPosition.y = mouse.clientY;
   contextMenuOpen.value = true;
+  gridApi.value?.stopEditing();
 }
 function contextMenu(event: CellContextMenuEvent) {
   const mouse = event.event as MouseEvent | undefined;
@@ -627,10 +671,32 @@ function selectedData() {
   const selectedColumns = ids.map((id) => ({ id, name: gridApi.value?.getColumn(id)?.getColDef().headerName || id }));
   return selectedRows.length ? { rows: selectedRows, columns: selectedColumns } : null;
 }
-async function copyText(text: string) {
+// Plain TSV cannot distinguish NULL, literal "NULL", DEFAULT or a trailing empty cell.
+// Keep the typed values only for the last matching copy in this result.
+function copyCells(
+  rows: Record<string, unknown>[],
+  columns: { id: string; name: string }[],
+  wholeRow = false,
+  singleCell = false
+) {
+  const text = singleCell ? resultValueText(rows[0]![columns[0]!.id]) : resultSelectionTsv(rows, columns);
+  if (text.length > GO_EDIT_MAX_BYTES) return copyText(text);
+  const defaults = new Set(props.defaultCells);
+  const values = rows.map((row) =>
+    columns.map(({ id }) => {
+      const index = Number(row.__row) - props.rows.offset - 1;
+      if (defaults.has(`${index}:${id.slice(7)}`)) return undefined;
+      return row[id] == null ? null : resultValueText(row[id]);
+    })
+  );
+  return copyText(text, { text, values, wholeRow });
+}
+async function copyText(text: string, snapshot?: typeof copied) {
   if (!props.canCopy) return;
   try {
+    const resultId = props.rows.id;
     await writeClipboardText(text);
+    copied = props.canCopy && props.rows.id === resultId ? snapshot : undefined;
     toast.add({ title: t("Chen.SelectionCopied"), color: "success" });
   } catch {
     toast.add({ title: t("Common.CopyFailed"), color: "error" });
@@ -639,7 +705,9 @@ async function copyText(text: string) {
 function copySelection(headers = false) {
   if (!props.canCopy) return;
   const selected = selectedData();
-  if (selected) void copyText(resultSelectionTsv(selected.rows, selected.columns, headers));
+  if (!selected) return;
+  if (headers) void copyText(resultSelectionTsv(selected.rows, selected.columns, true));
+  else void copyCells(selected.rows, selected.columns);
 }
 let copyController: AbortController | undefined;
 watch([() => props.rows, () => props.canCopy, () => props.active], () => copyController?.abort(), { flush: "sync" });
@@ -678,6 +746,7 @@ async function copySqlSelection(operation: "insert" | "update") {
     if (!mounted || props.rows !== source || !props.canCopy || props.sqlCopyDisabled) return;
     if (!output.sql || output.row_count !== indices.rows.length) throw new Error("Invalid SQL copy response");
     await writeClipboardText(output.sql);
+    copied = undefined;
     toast.add({ title: t("Chen.SelectionCopied"), description: output.notes.join("\n"), color: "success" });
   } catch (cause) {
     if (mounted && props.rows === source)
@@ -700,8 +769,11 @@ function openCell(event: CellDoubleClickedEvent) {
   const col = props.rows.columns.findIndex((_, i) => resultColumnId(i) === event.column.getColId());
   const target = event.event?.target;
   const cell = target instanceof Element ? target.closest<HTMLElement>('[role="gridcell"]') : undefined;
-  if (event.data && col >= 0)
-    emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
+  if (!event.data || col < 0) return;
+  const colId = event.column.getColId();
+  if (props.viewOnOpen && event.rowIndex != null && !(props.active !== false && editableTarget(event.data, colId)))
+    openValue({ rowIndex: event.rowIndex, colId }, event.data);
+  emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
 }
 function mouseOver(event: CellMouseOverEvent) {
   if (!selection.value.dragging || event.node.rowIndex == null) return;
@@ -720,7 +792,7 @@ function focused(event: CellFocusedEvent) {
   if (event.rowIndex == null || !event.column || typeof event.column === "string" || !isColumn(event.column)) return;
   const colId = event.column.getColId();
   if (!columnIds().includes(colId)) return;
-  if (selection.value.dragging) {
+  if (selection.value.dragging || contextMenuOpen.value) {
     expectedFocus.delete(`${event.rowIndex}:${colId}`);
     return;
   }
@@ -766,6 +838,18 @@ function keydown(event: KeyboardEvent) {
     return;
   }
   const modifier = event.metaKey || event.ctrlKey;
+  if (
+    multiCellSelection() &&
+    !modifier &&
+    !event.altKey &&
+    !event.isComposing &&
+    (event.key === "Delete" || event.key === "Backspace")
+  ) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (props.active !== false) fillCells(selectionFillCells([[""]]));
+    return;
+  }
   if (modifier && event.key.toLowerCase() === "c") {
     event.preventDefault();
     event.stopPropagation();
@@ -867,7 +951,27 @@ function setCurrentCellNull() {
   const target = cell && editableTarget(row, cell.colId);
   if (target) emit("change", target.row, target.column, null);
 }
+function focusInsert(row: number) {
+  resetSelection();
+  pendingInsert = row;
+}
+function focusPendingInsert() {
+  if (pendingInsert == null) return;
+  const api = gridApi.value;
+  const index = pendingInsert;
+  pendingInsert = undefined;
+  if (!api || props.active === false) return;
+  const node = api.getRowNode(`${props.rows.id}:${props.rows.offset}:${props.rows.offset + index + 1}`);
+  const colId = columnIds().find((id) => editableTarget(node?.data, id));
+  if (!colId || node?.rowIndex == null) return;
+  api.ensureIndexVisible(node.rowIndex);
+  api.ensureColumnVisible(colId);
+  // A browser text selection can receive paste even after the grid cell takes focus.
+  if (typeof document !== "undefined") document.getSelection()?.removeAllRanges();
+  api.setFocusedCell(node.rowIndex, colId);
+}
 defineExpose({
+  focusInsert,
   stopEditing: (cancel = false) => gridApi.value?.stopEditing(cancel),
   snapshotView: () => ({ filter: filter.value, columns: gridApi.value?.getColumnState() || [] })
 });
@@ -876,8 +980,131 @@ function ready(event: GridReadyEvent) {
   if (props.initialView?.columns.length)
     event.api.applyColumnState({ state: props.initialView.columns, applyOrder: true });
 }
+function multiCellSelection() {
+  const area = bounds.value;
+  return !!area && (area.maxRow > area.minRow || area.maxCol > area.minCol);
+}
+function fillTarget(cell: ResultFillCell<PasteValue>): FillTarget | null {
+  const row = gridApi.value?.getDisplayedRowAtIndex(cell.rowIndex)?.data;
+  const target = editableTarget(row, cell.colId);
+  return target && { ...target, value: cell.value };
+}
+function selectionFillCells(values: PasteValue[][]) {
+  const area = bounds.value;
+  return area && gridApi.value
+    ? resultFillCells(area, gridApi.value.getDisplayedRowCount(), values).map(fillTarget)
+    : [];
+}
+function editingStarted(event: CellEditingStartedEvent) {
+  typedFill = undefined;
+  const key = event.event;
+  if (
+    !(key instanceof KeyboardEvent) ||
+    key.key.length !== 1 ||
+    key.metaKey ||
+    key.ctrlKey ||
+    key.altKey ||
+    key.isComposing ||
+    !event.node.id ||
+    !multiCellSelection()
+  )
+    return;
+  const colId = event.column.getColId();
+  const target = editableTarget(event.data, colId);
+  const cells = selectionFillCells([[""]]);
+  if (target && cells.some((cell) => cell?.row === target.row && cell.column === target.column))
+    typedFill = { node: event.node.id, colId, cells };
+}
+function finishTypedFill(node: string | undefined, colId: string, value: string | null | undefined) {
+  if (!typedFill || typedFill.node !== node || typedFill.colId !== colId) return false;
+  const { cells } = typedFill;
+  typedFill = undefined;
+  if (value !== undefined) fillCells(cells.map((cell) => cell && { ...cell, value }));
+  return true;
+}
+function editingStopped(event: CellEditingStoppedEvent) {
+  // AG Grid skips the setter if the active value is unchanged. Escape has no newValue.
+  finishTypedFill(event.node.id, event.column.getColId(), event.newValue);
+}
+function fillCells(cells: (FillTarget | null)[], fromClipboard = false) {
+  if (!props.editableColumns?.length && !props.insertableColumns?.length) return;
+  const edits: EditCell[] = [];
+  for (const cell of cells) {
+    if (!cell || cell.value === undefined) continue;
+    const { row, column } = cell;
+    const type = props.rows.columns[column]!.data_type;
+    let value = cell.value;
+    if (value === "" && ["123", "bool", "date", "{}"].includes(resultTypeBadge(type))) value = null;
+    if (value === null) {
+      if (!props.nullableColumns?.includes(column)) continue;
+    } else if (isNumericResultType(type)) {
+      const number = resultNumericValue(value, type);
+      if (number === null) continue;
+      value = number;
+    }
+    edits.push({ row, column, value });
+  }
+  emit("fill", edits, cells.length - edits.length, fromClipboard);
+}
+function paste(event: ClipboardEvent) {
+  if (!(event.target instanceof HTMLElement) || !event.target.closest(".ag-cell")) return;
+  if (event.target.closest(".ag-cell-inline-editing") || gridApi.value?.getEditingCells?.().length) return;
+  const area = bounds.value;
+  const api = gridApi.value;
+  if (!props.canPaste || props.active === false || !area || !api || event.defaultPrevented) return;
+  const text = event.clipboardData?.getData("text/plain");
+  if (text == null || (!text && (!event.clipboardData?.types.includes("text/plain") || copied?.text !== ""))) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (text.length > GO_EDIT_MAX_BYTES) {
+    toast.add({ title: t("Chen.GoWritePayloadLimit"), color: "warning" });
+    return;
+  }
+  if (!props.canCopy || copied?.text !== text) copied = undefined;
+  const single = !multiCellSelection();
+  let values = copied?.values ?? parseResultClipboard(text);
+  // "Copy current row" uses source order. Pinning and hiding change display order only.
+  if (copied?.wholeRow) {
+    const row = api.getDisplayedRowAtIndex(area.minRow)?.data;
+    const index = Number(row?.__row) - props.rows.offset - 1;
+    const visible = area.displayedColIds.map((id) => values[0]![Number(id.slice(7))]);
+    if (single && index >= (props.originalRowCount ?? props.rows.rows.length)) {
+      const cells = area.displayedColIds.map((colId, i) =>
+        fillTarget({ rowIndex: area.minRow, colId, value: visible[i] })
+      );
+      fillCells(cells, true);
+      return;
+    }
+    values = [visible];
+  }
+  const height = single ? api.getDisplayedRowCount() - area.minRow : area.maxRow - area.minRow + 1;
+  const width = single ? area.displayedColIds.length - area.minCol : area.maxCol - area.minCol + 1;
+  const cols = values[0]?.length || 0;
+  if (
+    !cols ||
+    values.some((row) => row.length !== cols) ||
+    values.length > height ||
+    cols > width ||
+    (!single && (height % values.length || width % cols))
+  ) {
+    toast.add({ title: t("Chen.GoPasteShape"), color: "warning" });
+    return;
+  }
+  fillCells(selectionFillCells(values), true);
+}
 function modelUpdated() {
   shownRows.value = gridApi.value?.getDisplayedRowCount() || 0;
+  // Sorting or filtering after a cell edit can replace the rows at the selected positions.
+  const start = bounds.value?.minRow;
+  if (
+    start != null &&
+    selectedRows.some(
+      (row, index) => gridApi.value?.getDisplayedRowAtIndex(start + index)?.data?.__row !== props.rows.offset + row + 1
+    )
+  ) {
+    gridApi.value?.clearFocusedCell();
+    resetSelection();
+  }
 }
 function pinChanged() {
   pinVersion.value++;
@@ -903,7 +1130,11 @@ watch(
     gridApi.value?.refreshCells({ force: true });
   }
 );
+watch([() => props.rows.id, () => props.canCopy, columnStructure], () => {
+  copied = undefined;
+});
 watch([() => props.rows.id, () => props.rows.offset], () => {
+  pendingInsert = undefined;
   gridApi.value?.stopEditing(true);
   gridApi.value?.clearFocusedCell();
   resetSelection();
@@ -1142,8 +1373,10 @@ onBeforeUnmount(() => {
       class="ag-theme-balham go-result-grid relative isolate min-h-0 min-w-0 flex-1"
       :class="{ 'result-striped': gridPreferences.stripedRows, 'result-borders': gridPreferences.showCellBorders }"
       @keydown.capture="keydown"
+      @pointerdown.capture="captureEditorRightClick"
       @mousedown.capture="captureCellMouseDown"
       @contextmenu.capture="preventGridContextMenu"
+      @paste.capture="paste"
     >
       <AgGridVue
         class="h-full w-full"
@@ -1171,13 +1404,17 @@ onBeforeUnmount(() => {
         @model-updated="modelUpdated"
         @column-pinned="pinChanged"
         @column-visible="visibilityChanged"
+        @cell-editing-started="editingStarted"
+        @cell-editing-stopped="editingStopped"
+        @row-data-updated="focusPendingInsert"
       />
       <div
         v-if="shownRows === 0"
         class="pointer-events-none absolute inset-x-0 top-[30px] bottom-0 flex flex-col items-center justify-center gap-2 px-4 text-xs text-muted"
         role="status"
       >
-        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Chen.GoV1EmptyRows") }}</span>
+        <UIcon :name="filter ? 'i-lucide-search-x' : 'i-lucide-table-2'" class="size-5" aria-hidden="true" />
+        <span>{{ t(filter ? "Chen.GoV1GridNoMatches" : "Common.NoData") }}</span>
         <UButton
           v-if="filter"
           class="pointer-events-auto"
@@ -1201,7 +1438,7 @@ onBeforeUnmount(() => {
     </UDropdownMenu>
     <div
       v-if="positionLabel || selectionLabel"
-      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-[11px] text-muted"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-default px-2 py-1 text-2xs text-muted"
     >
       <span class="truncate" :title="[positionLabel, selectionLabel].filter(Boolean).join(' · ')">
         <template v-if="positionLabel">{{ positionLabel }} ·</template>

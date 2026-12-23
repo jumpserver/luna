@@ -4,6 +4,7 @@ import type { AiCommandSuggestion, CommandSuggestionTurn } from "#koko/host";
 
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 import { isSafeTerminalCommandHistory, useKokoHostAdapter } from "#koko/host";
+import { terminalCommandSpec } from "./terminalCommandSpecs";
 import {
   getTerminalCommandSuggestions,
   nextTerminalSuggestionChunk,
@@ -129,6 +130,7 @@ export function useKokoTerminalCommandSuggestions(options: {
           item.command === next[index]?.command &&
           item.source === next[index]?.source &&
           item.label === next[index]?.label &&
+          item.description === next[index]?.description &&
           item.risk === next[index]?.risk
       )
     ) {
@@ -295,7 +297,8 @@ export function useKokoTerminalCommandSuggestions(options: {
     const next = getTerminalCommandSuggestions(profile.value, tracker.prefix, history.value, {
       sources: adapter?.sources?.(),
       snippets: snippets.value,
-      manual
+      manual,
+      spec: (name) => terminalCommandSpec(name, scheduleRefresh)
     });
     if (aiEnabled.value && isSafeTerminalCommandHistory(tracker.prefix)) {
       for (const answer of answers)
@@ -436,7 +439,7 @@ export function useKokoTerminalCommandSuggestions(options: {
     }
     if (suggestion?.source === "ai") {
       if (visibleEchoMatches() && isSafeTerminalCommandHistory(suggestion.command)) {
-        const erase = profile.value === "linux" ? "\x15" : "\x7f".repeat(Array.from(tracker.line).length);
+        const erase = profile.value === "linux" ? "\x15" : "\x7F".repeat(Array.from(tracker.line).length);
         close();
         if (options.send(erase + suggestion.command)) tracker.line = suggestion.command;
         else invalidate();

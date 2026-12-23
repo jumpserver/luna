@@ -169,13 +169,16 @@ function mountPanel() {
   });
   const app = renderer.createApp(component);
   for (const name of ["UButton", "UIcon", "UTooltip", "USelect", "UEmpty"]) app.component(name, emptyComponent);
-  app.component("UAlert", {
-    props: ["title", "description", "color"],
-    setup(props) {
-      alerts.push(props as (typeof alerts)[number]);
-      return () => null;
-    }
-  });
+  app.component(
+    "UAlert",
+    Vue.defineComponent({
+      props: ["title", "description", "color"],
+      setup(props) {
+        alerts.push(props as (typeof alerts)[number]);
+        return () => null;
+      }
+    })
+  );
   cleanups.push(() => app.unmount());
   app.mount({});
   return {

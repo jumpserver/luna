@@ -34,12 +34,11 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { executionActive, executionCanCancel } from "./api";
 import { editDirty } from "./dataEditing";
-import GoBrowseFooter from "./GoBrowseFooter.vue";
 import GoBrowsePanel from "./GoBrowsePanel.vue";
 import GoConsolePane from "./GoConsolePane.vue";
 import GoExportPanel from "./GoExportPanel.vue";
 import GoQueryContextMenu from "./GoQueryContextMenu.vue";
-import GoQueryPagePanel from "./GoQueryPagePanel.vue";
+import GoResultFooter from "./GoResultFooter.vue";
 import GoResultSql from "./GoResultSql.vue";
 import GoRunHistory from "./GoRunHistory.vue";
 import GoRunSnapshot from "./GoRunSnapshot.vue";
@@ -54,11 +53,12 @@ import {
   programResultTitle,
   programSideEffectsMessage,
   queryResultTitle,
+  runTime,
   transactionNoticeKey
 } from "./resultPresentation";
 import { reviewTicketUrl } from "./review";
 import { usePaneResize } from "./usePaneResize";
-import { hasMoreResultRows, loadQueryPlan, recoverableObjectDraft, resultLoadingLocked } from "./workspace";
+import { loadQueryPlan, recoverableObjectDraft } from "./workspace";
 
 const props = defineProps<{
   query: QueryWorkspaceTab;
@@ -297,6 +297,16 @@ const pinnedId = computed({
 });
 const pinnedResult = computed(() => pinned.value.find((item) => item.id === pinnedId.value));
 const showingPin = computed(() => !!pinnedResult.value && props.query.resultPane === "results");
+const awaitingRefresh = computed(() => {
+  const { edit, rows, browseObject } = props.query;
+  return (
+    edit.refreshRequired &&
+    !edit.refreshError &&
+    !edit.transactionStale &&
+    (edit.status === "committed" || edit.status === "staged") &&
+    (browseObject ? rows?.browse : rows?.query_page)?.requires_reexecution_confirmation
+  );
+});
 // The editor may already contain another statement. Only use the execution that owns these rows.
 const loadedResultSql = computed(
   () =>
@@ -433,6 +443,20 @@ const canPolicySubmit = computed(
 );
 const writeConfirmation = ref<{ sql: string; version: number; consoleId: string } | null>(null);
 const canRun = computed(() => !props.resultsOnly && canSubmit.value && !editDirty(props.query.edit));
+const runDisabled = computed(() => !canRun.value || !props.query.sql.trim());
+// Spec §3: Run keeps an adjacent menu for "Run all", which otherwise exists only as a hidden shortcut.
+const runAllAvailable = computed(
+  () => !active.value && !props.query.browseObject && !["console", "preview"].includes(props.query.kind)
+);
+const runItems = computed(() => [
+  { label: runLabel.value, icon: "i-lucide-play", kbds: ["meta", "enter"], onSelect: () => editor.value?.run() },
+  {
+    label: t("Chen.GoV1RunAll"),
+    icon: "i-lucide-list-video",
+    kbds: ["meta", "shift", "enter"],
+    onSelect: () => editor.value?.runAll()
+  }
+]);
 const completedWithoutRows = computed(
   () =>
     !props.dataOnly &&
@@ -615,15 +639,30 @@ const scalarHeading = computed(() =>
     ? t("Chen.ProgramResult.function_return")
     : undefined
 );
-const resultNames = computed(
-  () =>
-    new Map(
-      props.query.resultTabs.map((result) => [
-        result.id,
-        programResultTitle(result.execution, result.id, result.sql, t, props.mysqlProcedureEditor)
-      ])
-    )
-);
+const resultNames = computed(() => {
+  const names = props.query.resultTabs.map((result) =>
+    programResultTitle(result.execution, result.id, result.sql, t, props.mysqlProcedureEditor)
+  );
+  // Two statements on the same table both read "users"; number repeats so the tabs stay distinguishable.
+  const counts = new Map<string, number>();
+  for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+  const seen = new Map<string, number>();
+  return new Map(
+    props.query.resultTabs.map((result, index) => {
+      const name = names[index]!;
+      if (counts.get(name) === 1) return [result.id, name];
+      const repeat = (seen.get(name) ?? 0) + 1;
+      seen.set(name, repeat);
+      return [result.id, `${name} ${repeat}`];
+    })
+  );
+});
+function scrollResultTabs(event: WheelEvent) {
+  const strip = event.currentTarget as HTMLElement;
+  if (event.deltaX || strip.scrollWidth <= strip.clientWidth) return;
+  strip.scrollLeft += event.deltaY;
+  event.preventDefault();
+}
 function selectResult(id: string) {
   if (editDirty(props.query.edit) || props.query.edit.busy) return;
   selectedResultId.value = id;
@@ -872,6 +911,7 @@ defineExpose({
         :disabled="session.state !== 'ready' || query.busy"
         @click="emit('reconnect')"
       />
+      <span class="inline-flex shrink-0 items-center gap-px" :class="{ 'mr-1': query.console?.transaction?.supported }">
       <UTooltip
         :text="
           active
@@ -901,25 +941,24 @@ defineExpose({
               : runLabel
           "
           size="sm"
-          :color="active ? 'warning' : 'primary'"
+          :color="active ? 'warning' : runDisabled ? 'neutral' : 'primary'"
           variant="soft"
-          :class="{ 'mr-1': query.console?.transaction?.supported }"
-          :disabled="active ? !executionCanCancel(query.execution, session.can_cancel) : !canRun || !query.sql.trim()"
+          :disabled="active ? !executionCanCancel(query.execution, session.can_cancel) : runDisabled"
           @click="active ? emit('cancel') : editor?.run()"
         />
       </UTooltip>
-      <UTooltip v-if="!active" :text="`${t('Chen.GoV1RunAll')} (Ctrl/⌘ + Shift + Enter)`">
+      <UDropdownMenu v-if="runAllAvailable" :items="runItems" :content="{ align: 'start' }">
         <UButton
-          icon="i-lucide-fast-forward"
-          :aria-label="t('Chen.GoV1RunAll')"
+          icon="i-lucide-chevron-down"
           size="sm"
-          color="primary"
+          :color="runDisabled ? 'neutral' : 'primary'"
           variant="soft"
-          class="mr-1"
-          :disabled="!canRun || !query.sql.trim()"
-          @click="editor?.runAll()"
+          class="px-1"
+          :aria-label="t('Chen.GoV1RunAll')"
+          :disabled="runDisabled"
         />
-      </UTooltip>
+      </UDropdownMenu>
+      </span>
       <GoTransactionControls
         :transaction="query.console?.transaction"
         :disabled="!canRun"
@@ -1020,7 +1059,7 @@ defineExpose({
         />
         <template #content>
           <div
-            class="w-96 max-w-[90vw] p-3"
+            class="max-h-[80vh] w-96 max-w-[90vw] overflow-y-auto p-3"
             :class="{ 'select-none': !session.permissions.can_copy }"
             @copy.capture="preventCopy"
           >
@@ -1030,7 +1069,7 @@ defineExpose({
                 <UButton size="xs" variant="ghost" :label="t('Chen.GoV1RestoreQuery')" :disabled="!session.permissions.can_paste || session.state !== 'ready'" @click="restore(record.sql)" />
               </template>
             </GoRunHistory>
-            <div class="max-h-80 space-y-2 overflow-auto">
+            <div class="space-y-2">
               <div v-for="item in history" :key="item.execution.id" class="rounded border border-default p-2">
                 <span v-if="item.execution.plan" class="text-xs text-muted">
                   {{ t("ExecutionPlan.modeEstimated") }}
@@ -1047,7 +1086,7 @@ defineExpose({
                   </span>
                   <span>{{ duration(item.execution) }}</span>
                   <time v-if="item.execution.started_at" class="ml-auto">
-                    {{ new Date(item.execution.started_at).toLocaleTimeString() }}
+                    {{ runTime(item.execution.started_at) }}
                   </time>
                 </div>
                 <pre class="my-2 max-h-24 overflow-auto whitespace-pre-wrap text-xs">{{ item.sql }}</pre>
@@ -1385,12 +1424,7 @@ defineExpose({
       <template #body>
         <div class="space-y-3" @copy.capture="preventCopy">
           <p class="text-sm">{{ t("Chen.GoWriteSqlConfirmHint") }}</p>
-          <p
-            v-if="writeConfirmation && chenUnrestrictedMutations(writeConfirmation.sql).length"
-            class="text-sm text-error"
-          >
-            {{ t("Chen.ExecuteWithoutWhereDescription") }}
-          </p>
+          <p class="text-sm text-error">{{ t("Chen.ExecuteWithoutWhereDescription") }}</p>
           <pre class="max-h-[55vh] overflow-auto rounded bg-elevated p-3 font-ui-mono text-xs">{{
             writeConfirmation?.sql
           }}</pre>
@@ -1398,8 +1432,19 @@ defineExpose({
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="writeConfirmation = null" />
-          <UButton :label="t('Chen.ApplyChanges')" :disabled="!canRun" @click="confirmSql" />
+          <UButton
+            color="neutral"
+            variant="ghost"
+            :label="t('Common.Cancel')"
+            autofocus
+            @click="writeConfirmation = null"
+          />
+          <UButton
+            color="error"
+            :label="t('Chen.Transaction.ConfirmExecute')"
+            :disabled="!canRun"
+            @click="confirmSql"
+          />
         </div>
       </template>
     </UModal>
@@ -1469,13 +1514,7 @@ defineExpose({
         :title="`${t('Chen.ResizeSqlEditorResults')} · ${t('Chen.GoV1ResizeHint')}`"
         class="group relative z-10 cursor-row-resize touch-none bg-[var(--workspace-surface-border)] outline-none hover:bg-primary/40 focus-visible:bg-primary/60"
         :class="{ 'bg-primary/20': editorResize.dragging.value }"
-        @pointerdown="editorResize.begin"
-        @pointermove="editorResize.move"
-        @pointerup="editorResize.end"
-        @pointercancel="editorResize.end"
-        @lostpointercapture="editorResize.end"
-        @keydown="editorResize.keydown"
-        @dblclick="editorResize.reset"
+        v-on="editorResize.listeners"
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>
@@ -1504,11 +1543,18 @@ defineExpose({
             "
             @click="pinnedResult ? closePin(pinnedResult.id) : pinResult()"
           />
+          <span
+            v-if="visibleSnapshot && liveResults.length && visibleSnapshot.executionId !== query.resultExecution?.id"
+            class="shrink-0 text-xs text-muted"
+          >
+            {{ t("Chen.GoV1PreviousResult") }}
+          </span>
           <div
             ref="resultTabList"
             role="tablist"
             :aria-label="t('Chen.GoV1Result')"
             class="chen-result-tab-list flex h-full min-w-0 flex-1 items-center overflow-x-auto overflow-y-hidden"
+            @wheel="scrollResultTabs"
           >
             <div
               v-for="id in dataOnly ? [] : liveResults"
@@ -1869,6 +1915,9 @@ defineExpose({
             />
           </template>
           <div v-if="query.rows" v-show="!pinnedResult" class="flex min-h-0 flex-1 flex-col">
+            <p v-if="awaitingRefresh" role="status" class="px-3 py-2 text-xs text-warning">
+              {{ t(query.edit.status === "committed" ? "Chen.GoWriteOutcome_committed" : "Chen.RefreshBeforeSavingAgain") }}
+            </p>
             <GoWritePanel
               ref="writePanel"
               :key="`${query.resultViewId || query.rows.id}:${query.loadingSettings.mode}:${query.loadingSettings.batchSize}`"
@@ -1919,7 +1968,7 @@ defineExpose({
                       <p class="mb-2 text-muted" :title="query.resultExecution.id">
                         {{ t("Chen.GoV1ResultSource") }}
                         <time v-if="query.resultExecution.started_at">
-                          · {{ new Date(query.resultExecution.started_at).toLocaleTimeString() }}
+                          · {{ runTime(query.resultExecution.started_at) }}
                         </time>
                       </p>
                       <pre
@@ -1935,66 +1984,16 @@ defineExpose({
                 <ExportAction v-if="query.resultId || query.exportJobs.length" />
               </template>
             </GoWritePanel>
-            <GoBrowseFooter
-              v-if="query.browseObject"
+            <GoResultFooter
               :query="query"
               :session="session"
-              @submit="emit('browse', $event)"
-              @rows="(id, offset) => emit('rows', id, offset)"
-              @loading-settings="emit('loadingSettings', $event)"
-              @load-more="emit('loadMore', false)"
-            />
-            <div
-              v-if="!query.browseObject && query.loadingSettings.mode === 'continuous'"
-              role="status"
-              data-continuous-status
-              class="flex shrink-0 flex-wrap items-center gap-2 border-t border-default px-3 py-1.5 text-xs"
-            >
-              <span class="tabular-nums">{{ t("Chen.GoBrowseLoaded", { rows: query.rows.rows.length }) }}</span>
-              <span
-                v-if="
-                  query.loadingRows || (executionActive(query.execution) && query.executionBrowse?.action === 'append')
-                "
-                class="text-muted"
-              >
-                {{ t("Chen.GoBrowseLoadingMore") }}
-              </span>
-              <span v-else-if="editDirty(query.edit) || query.edit.refreshRequired" class="text-warning">
-                {{ t("Chen.GoBrowseScrollDirty") }}
-              </span>
-              <span v-else-if="query.loadMoreFailed || query.resultLoadError" class="text-warning">
-                {{ t("Chen.GoBrowseLoadMoreFailed") }}
-              </span>
-              <span v-else-if="query.rows.browse?.limit_reached === 'rows'" class="text-warning">
-                {{ t("Chen.GoBrowseCacheLimit", { rows: query.rows.browse.max_loaded_rows }) }}
-              </span>
-              <span v-else-if="query.rows.truncated && !hasMoreResultRows(query)" class="text-warning">
-                {{ t("Chen.GoBrowseCacheStopped") }}
-              </span>
-              <span v-else-if="!hasMoreResultRows(query)" class="text-muted">
-                {{ t(query.rows.browse?.supported ? "Chen.GoBrowseEnd" : "Chen.GoBrowseCacheEnd") }}
-              </span>
-              <UButton
-                v-if="hasMoreResultRows(query)"
-                size="xs"
-                color="neutral"
-                variant="ghost"
-                class="ml-auto"
-                :label="
-                  t(query.loadMoreFailed || query.resultLoadError ? 'Chen.GoBrowseRetryMore' : 'Chen.GoBrowseLoadMore')
-                "
-                :disabled="!ready || resultLoadingLocked(query)"
-                @click="emit('loadMore', false)"
-              />
-            </div>
-            <GoQueryPagePanel
-              v-if="!query.browseObject"
-              :query="query"
-              :session="session"
-              @submit="emit('queryPage', $event)"
+              :awaiting-refresh="awaitingRefresh"
+              @browse="emit('browse', $event)"
+              @query-page="emit('queryPage', $event)"
               @cached="emit('cachedResult')"
               @rows="(id, offset) => emit('rows', id, offset)"
               @loading-settings="emit('loadingSettings', $event)"
+              @load-more="emit('loadMore', false)"
             />
           </div>
           <div v-else-if="!pinnedResult" class="min-h-0 flex-1 overflow-auto p-3 text-xs text-muted">

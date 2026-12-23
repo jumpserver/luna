@@ -12,8 +12,12 @@
 @theme {
   --font-sans: system-ui, sans-serif;
   --font-mono: "SFMono-Regular", "JetBrains Mono", "Cascadia Code", "Fira Code", "Menlo", "Consolas", monospace;
+  /* Interface sizes follow the user's interface font setting (13px default). */
   --text-regular: var(--app-ui-font-size);
   --text-sm: var(--app-ui-font-size);
+  --text-xs: var(--app-ui-font-sm);
+  --text-2xs: var(--app-ui-font-xs);
+  --text-3xs: var(--app-ui-font-2xs);
   --color-secondary: var(--ui-color-secondary-500);
   --color-elevated: #1e1e20;
   --radius: var(--app-radius);

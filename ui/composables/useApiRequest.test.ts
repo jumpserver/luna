@@ -33,7 +33,7 @@ beforeEach(() => {
   });
 });
 
-describe("API request headers", () => {
+describe("aPI request headers", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it.each([false, true])("patches only the selected Luna preference (desktop=%s)", async (desktop) => {
@@ -324,7 +324,7 @@ describe("API request headers", () => {
   });
 });
 
-describe("API error summaries", () => {
+describe("aPI error summaries", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   const html = `<!doctype html><html><head><title>Server Error (500)</title></head><body>${"<pre>traceback and settings</pre>".repeat(

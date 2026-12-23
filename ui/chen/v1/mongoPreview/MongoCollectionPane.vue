@@ -23,10 +23,12 @@ import {
 import MongoCollectionSections from "../mongo/MongoCollectionSections.vue";
 import MongoDocumentEditor from "../mongo/MongoDocumentEditor.vue";
 import MongoDocumentResults from "../mongo/MongoDocumentResults.vue";
+import { fieldValue } from "../mongo/mongoDocumentTree";
 import MongoExplainPanel from "../mongo/MongoExplainPanel.vue";
 import MongoPipelineDraft from "../mongo/MongoPipelineDraft.vue";
 import { describeMongoQuery, emptyMongoQuery, mongoFieldLabels, mongoQueryInvalidField } from "../mongo/mongoQuery";
 import MongoQueryBar from "../mongo/MongoQueryBar.vue";
+import { createBsonComparator } from "../mongo/mongoSort";
 import { newChenRequestId } from "../requestId";
 import { resultColumnId } from "../resultGrid";
 import MongoCollectionDetails from "./MongoCollectionDetails.vue";
@@ -45,7 +47,7 @@ const props = withDefaults(
   }>(),
   { active: true }
 );
-const emit = defineEmits<{ reconnect: []; dirty: [value: boolean] }>();
+const emit = defineEmits<{ dirty: [value: boolean] }>();
 const { t } = useI18n();
 const toast = useToast();
 const empty = emptyMongoQuery;
@@ -66,6 +68,7 @@ const observed = ref<string[]>([]);
 const sampledFields = ref<string[]>([]);
 const fields = computed(() => [...new Set([...observed.value, ...sampledFields.value])].sort());
 const metadata = shallowRef<MongoCollectionMetadata>();
+const collectionTotal = ref<number>();
 const metadataError = ref("");
 let metadataRequest: AbortController | undefined;
 const planPanel = ref<InstanceType<typeof MongoExplainPanel>>();
@@ -99,6 +102,7 @@ const canUseField = computed(
 function clearDiscovery() {
   metadataRequest?.abort();
   metadata.value = undefined;
+  collectionTotal.value = undefined;
   metadataError.value = "";
   authorized.value = false;
   observed.value = [];
@@ -142,6 +146,7 @@ const editingExisting = computed(() => !!editing.value?.original);
 const editHint = computed(() => (editingExisting.value ? t("Chen.Mongo.EditHint") : undefined));
 const writing = ref(false);
 const editorDirty = ref(false);
+const pipelineDirty = ref(false);
 const pending = ref(false);
 const editorHost = shallowRef<HTMLElement | null>(null);
 const editNotice = ref("");
@@ -150,7 +155,7 @@ const deleting = ref(false);
 const deleteError = ref("");
 let nextEditor = 0;
 watch(
-  () => editorDirty.value || writing.value || pending.value || deleteOpen.value || dirty.value,
+  () => editorDirty.value || pipelineDirty.value || writing.value || pending.value || deleteOpen.value || dirty.value,
   (value) => emit("dirty", value),
   { flush: "sync" }
 );
@@ -386,6 +391,11 @@ async function load(remember = false, submitted = { ...applied.value }, afterWri
     // A new array resets the document tree. Track row replacements without proxying BSON values.
     page.value = { ...result, documents: shallowReactive(result.documents) };
     authorized.value = true;
+    // A filter or a sparse index hint can restrict matches. Skip and limit only affect total.
+    if (!hasFilter.value && !submitted.hint.trim()) {
+      const count = result.matchedTotal ?? (hasWindow.value ? undefined : result.total);
+      if (count != null) collectionTotal.value = count;
+    }
     if (!metadata.value && !metadataRequest) void loadMetadata();
     observed.value = [...new Set([...inferFields(result.documents), ...observed.value])].slice(0, 100);
     status = "succeeded";
@@ -556,6 +566,12 @@ const grid = computed<GoRows>(() => {
     truncated: false
   };
 });
+const compareBsonValues = createBsonComparator();
+function compareGridCells(left: number, right: number, key: string) {
+  // Read the documents so a missing field stays distinct from a literal "—".
+  const docs = page.value?.documents;
+  return compareBsonValues(fieldValue(docs?.[left], key), fieldValue(docs?.[right], key));
+}
 function gridCellActions(row: number, column: number) {
   const doc = page.value?.documents[row];
   const key = grid.value.columns[column]?.name;
@@ -612,7 +628,10 @@ const initialGridView = computed(() => ({
     @paste.capture="pasteGate"
     @drop.capture="pasteGate"
   >
-    <MongoCollectionSections :document-count="metadata?.documentCount" :index-count="metadata?.indexCount">
+    <MongoCollectionSections
+      :document-count="collectionTotal ?? metadata?.documentCount"
+      :index-count="metadata?.indexCount"
+    >
       <template #documents="{ active: selected }">
         <MongoQueryBar
           ref="queryBar"
@@ -872,16 +891,9 @@ const initialGridView = computed(() => ({
                     : failed?.message
             }}
           </p>
+          <!-- The session banner owns reconnecting; a disconnected pane only reports it. -->
           <UButton
-            v-if="!connected"
-            size="xs"
-            color="neutral"
-            variant="outline"
-            :label="t('Chen.Mongo.Reconnect')"
-            @click="emit('reconnect')"
-          />
-          <UButton
-            v-else-if="failed?.code === 'unavailable' || failed?.code === 'cancelled' || failed?.code === 'timeout'"
+            v-if="connected && (failed?.code === 'unavailable' || failed?.code === 'cancelled' || failed?.code === 'timeout')"
             size="xs"
             color="neutral"
             variant="outline"
@@ -951,6 +963,7 @@ const initialGridView = computed(() => ({
               :key="grid.id"
               :rows="grid"
               :cell-actions="gridCellActions"
+              :compare-cells="compareGridCells"
               :initial-view="initialGridView"
               :can-copy="canCopy && connected"
               :active="active && selected"
@@ -1053,6 +1066,7 @@ const initialGridView = computed(() => ({
           :active="selected && active"
           :execute="source.pipeline && ((request, signal) => source.pipeline!(database, collection, request, signal))"
           :explain="source.explain && ((request, signal) => source.explain!(database, collection, request, signal))"
+          @dirty="pipelineDirty = $event"
         />
       </template>
       <template v-for="section in detailSections" :key="section" #[section]="{ active: selected }">

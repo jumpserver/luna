@@ -244,7 +244,9 @@
     "LocalShell": "ローカルシェル",
     "LocalShellHint": "ローカルターミナルを開く",
     "SearchResults": "検索結果",
-    "NoMatchingAssets": "一致するアセットがありません"
+    "NoMatchingAssets": "一致するアセットがありません",
+    "RecentlyClosed": "最近閉じたタブ",
+    "PaneCount": "{count} 個のペイン"
   },
   "Auth": {
     "SignInTitle": "続行するにはブラウザーからログインしてください",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "1 行につき 1 つ、label:value 形式",
     "VariableTips": "ヘルプテキスト",
     "VariableInvalid": "スクリプト変数が不完全です",
-    "VariableInvalidHint": "表示名、変数名、重複、選択オプションを確認してください。"
+    "VariableInvalidHint": "表示名、変数名、重複、選択オプションを確認してください。",
+    "TerminalVariablesTitle": "変数を入力: {name}",
+    "TerminalVariablesDescription": "コマンドを端末に送る前に、変数が入力値に置き換えられます。",
+    "TerminalUnavailable": "アクティブな端末は現在入力を受け付けられません",
+    "InsertToTerminal": "アクティブな端末に貼り付け",
+    "RunInTerminal": "アクティブな端末で実行"
   },
   "RecentConnections": {
     "Empty": "最近の接続はありません",
@@ -467,6 +474,7 @@
     "WorkspaceAssistantApprovalDescription": "操作と対象を確認してください。既存の権限、ACL、未保存内容の確認は引き続き適用されます。",
     "SFTP": "ファイル",
     "SFTPTooltip": "現在のセッションファイル（簡易）",
+    "Alarms": "アラーム",
     "Clipboard": "クリップボード",
     "PasteClipboard": "ローカルのクリップボードを読み取って送信",
     "ClipboardPlaceholder": "リモートセッションに送信するテキストを入力",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "モデルサービスがリクエストを拒否しました。",
     "AIModelRetrying": "再試行中 {attempt}/{total}",
     "AIModelRetryingHttp": "再試行中 {attempt}/{total}（HTTP {status}）",
-    "AIModelOutputLimitExceeded": "回答が長さの上限に達し、途中で切れました。質問を分けるか、アシスタントに続きを依頼してください。"
+    "AIModelOutputLimitExceeded": "回答が長さの上限に達し、途中で切れました。質問を分けるか、アシスタントに続きを依頼してください。",
+    "Commands": "コマンド",
+    "CommandsSnippets": "スクリプト",
+    "CommandsHistory": "履歴",
+    "CommandsSearch": "コマンドを検索",
+    "CommandsSnippetsEmpty": "この端末で使えるスクリプトはありません",
+    "CommandsHistoryEmpty": "この資産で記録されたコマンドはまだありません",
+    "CommandsInsert": "コマンドラインに貼り付け",
+    "CommandsRun": "実行",
+    "CommandsBroadcast": "このコマンドは {count} 個の端末に送信されます。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "リモート SFTP に接続",
@@ -1099,7 +1116,8 @@
     "ScrollLeft": "タブを左にスクロール",
     "ScrollRight": "タブを右にスクロール",
     "SelectTab": "タブを選択",
-    "SwitchTab": "タブを切り替え"
+    "SwitchTab": "タブを切り替え",
+    "ReopenClosed": "閉じたタブを再度開く"
   },
   "TerminalAi": {
     "Title": "ターミナル AI",
@@ -1128,6 +1146,18 @@
     "AskSelection": "AI に質問",
     "ExplainOutput": "この端末出力は何を意味しますか？どのように調査すればよいですか？"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "アラームはありません",
+    "EmptyDescription": "アラームルールに一致した行がここに表示されます。バックグラウンドのタブの行も含まれます。",
+    "Clear": "クリア",
+    "SessionClosed": "このセッションは閉じられています",
+    "ExplainWithAi": "AI で説明",
+    "ExplainPrompt": "この端末出力の最終行がルール「{rule}」のアラームを発生させました。これは何を意味しますか？どのように調査すればよいですか？",
+    "Unread": "未読のアラーム",
+    "NotificationTitle": "{session} でアラーム",
+    "NotificationBody": "ルール: {rule}",
+    "UnreadNotification": "未読のターミナル通知"
+  },
   "TerminalBroadcast": {
     "EditTargets": "一斉送信先を管理",
     "ApplyTargets": "変更を適用",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "セッションが利用できないか、入力がブロックされました。各ペインを確認してから再開してください。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "新しい出力",
     "MovePane": "現在のペインを移動",
     "MovePaneHint": "ドラッグして移動します。端にドロップすると分割、中央では位置を交換します。矢印キーでも移動できます。",
     "EmptyTitle": "未接続",
@@ -1496,18 +1527,26 @@
     "ClearTerminalCommandHistory": "コマンド履歴を消去",
     "ClearTerminalCommandHistoryConfirm": "現在のサイトとアカウントに保存されたすべてのターミナルコマンド履歴を消去しますか？",
     "TerminalCommandHistoryCleared": "ターミナルのコマンド履歴を消去しました",
+    "TerminalUnreadOutput": "新しい出力があるタブに印を付ける",
+    "TerminalUnreadOutputDescription": "バックグラウンドのタブで SSH または Telnet ターミナルに出力があると、タブにドットを表示します。タブを表示するとドットは消えます。接続後の最初の数秒間の出力は無視され、出力内容は保存されません。",
     "TerminalHighlightRules": "ハイライトルール",
     "TerminalHighlightRulesDescription": "ターミナル出力内の語句やパターンに色を付けます。一致が重なる場合は、上にあるルールが優先されます。",
-    "AddHighlightRule": "ルールを追加",
+    "AddTerminalRule": "ルールを追加",
     "NoHighlightRules": "ルールはまだありません。ERROR、WARN、Exception などの語句に色を付けるには、ルールを追加してください。",
-    "EnableHighlightRule": "ルールを有効化",
-    "HighlightPattern": "語句またはパターン",
+    "EnableTerminalRule": "ルールを有効化",
+    "TerminalRulePattern": "語句またはパターン",
     "HighlightTextColor": "文字色",
     "RemoveHighlightTextColor": "文字色を削除",
     "HighlightBackgroundColor": "背景色",
     "RemoveHighlightBackgroundColor": "背景色を削除",
-    "DeleteHighlightRule": "ルールを削除",
+    "DeleteTerminalRule": "ルールを削除",
     "HighlightPreview": "プレビュー",
+    "TerminalAlarmRules": "アラームルール",
+    "TerminalAlarmRulesDescription": "バックグラウンドのタブを含むターミナル出力を監視し、一致する行があるとアラームを発生させます。数秒以内の同じルールの一致は 1 件のアラームとして数えます。",
+    "NoAlarmRules": "ルールはまだありません。Exception、FAILED、OutOfMemoryError などの語句を知らせるルールを追加してください。",
+    "TerminalAlarmNotifications": "システム通知",
+    "TerminalAlarmNotificationsDescription": "表示していないセッションでアラームが発生したときに通知します。通知にはセッションとルールだけが表示され、ターミナル出力は含まれません。",
+    "TerminalAlarmNotificationsBlocked": "ブラウザがこのサイトの通知をブロックしています。",
     "Resolution": "解像度",
     "ResolutionDescription": "変更内容は、以降の Windows 接続の詳細オプションにある既定の解像度として同期されます。個別の接続で選択した解像度はその接続にのみ適用され、この設定は変更されません。",
     "ConnectionResolutionDescription": "この接続にのみ適用されます。既定の解像度は変わりません。",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "この端末に保存した自動接続設定、資産のパスワード、接続設定を消去します。",
     "ClearAssetConnections": "資産の接続情報を消去しますか？",
     "ClearAssetConnectionsConfirm": "現在のアカウントで全組織に保存した資産のアカウント選択、パスワード、プロトコル、接続方法を消去します。最近の接続、開いているセッション、サーバー上の個人認証情報には影響しません。",
-    "AssetConnectionsCleared": "資産の接続情報を消去しました"
+    "AssetConnectionsCleared": "資産の接続情報を消去しました",
+    "RestoreWorkspace": "起動時に前回のタブを復元",
+    "RestoreWorkspaceDescription": "このサイトとユーザーのタブと分割レイアウトを復元します。ブラウザーではこのページの再読み込み時に復元します。アクティブなタブが先に接続され、他のタブは開いたときに接続されます。パスワードとトークンは保存されません。",
+    "TerminalInputCompatibility": "入力互換モード：1 文字ずつ送信",
+    "TerminalInputCompatibilityDescription": "中国語入力や短い貼り付けで文字が欠ける場合にお試しください。",
+    "TerminalOscNotifications": "ターミナルプログラムからの通知",
+    "TerminalOscNotificationsDescription": "セッションが非表示またはウィンドウが非アクティブのとき、プログラムが OSC 9、99、777 で要求した通知をシステム通知として表示します。",
+    "TerminalHibernate": "非表示ターミナルのグラフィックスを解放",
+    "TerminalHibernateDescription": "この時間非表示のままのターミナルの GPU レンダラーを解放します。セッションは接続されたままで、出力も保持されます。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内蔵",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "選択した認証情報の種類はこのプロトコルでサポートされていません。",
     "AclFailed": "現在のアセットは ACL ポリシーによって制限されているため、クライアントからアクセスできません。Web コンソールから接続してください。",
     "MethodDisabled": "この接続方法は無効になっています",
-    "ClientNotFound": "デスクトップクライアントが見つかりません。クライアントをインストールするか、パスを設定してください。",
-    "ClientLaunchFailed": "デスクトップクライアントを起動できませんでした。インストールまたは権限を確認してください。",
-    "ClientExited": "デスクトップクライアントが予期せず終了しました。",
-    "RdpAppMissing": "設定済みまたは利用可能な RDP アプリケーションがありません。設定で実行ファイルのパスを指定してください。",
-    "VncAppMissing": "設定済みまたは利用可能な VNC アプリケーションがありません。設定で実行ファイルのパスを指定してください。",
-    "DbAppMissing": "設定済みまたは利用可能なデータベースアプリケーションがありません。設定で実行ファイルのパスを指定してください。",
-    "RdpAppFailed": "RDP アプリケーションを起動できませんでした。",
-    "VncAppFailed": "VNC アプリケーションを起動できませんでした。",
-    "DbAppFailed": "データベースアプリケーションを起動できませんでした。",
-    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました"
+    "DownloadSvncFailed": "SVNC ファイルのダウンロードに失敗しました",
+    "MissingConnectTicket": "コネクタが接続チケットを返しませんでした。",
+    "WebsiteAssetIncomplete": "Web サイト資産の情報が不完全です。",
+    "MissingSftpToken": "サーバーが SFTP 接続トークンを返しませんでした。"
   },
   "AclDialog": {
     "SendMfaCode": "コードを送信",
@@ -1861,6 +1902,7 @@
       "clipboardTextLimitExceeded": "{action}するテキストが {limit} 文字の上限を超えています",
       "splitVertically": "左右に分割",
       "splitHorizontally": "上下に分割",
+      "scrollToBottom": "最下部へスクロール",
       "shareLink": "リンク",
       "verificationCode": "コード",
       "shareLinkCopied": "共有リンクをコピーしました",
@@ -1879,7 +1921,10 @@
       "historySearch": "コマンド履歴を検索",
       "historySearchPlaceholder": "履歴とスクリプトを検索",
       "historySearchEmpty": "一致するコマンドはありません",
-      "X11Display": "X11 画面"
+      "X11Display": "X11 画面",
+      "taskManager": "タスク マネージャー",
+      "processExited": "[プロセスが終了しました]",
+      "commandSuggestionSpec": "構文"
     },
     "drawer": {
       "general": "一般",
@@ -2021,7 +2066,14 @@
       "distributeToTargets": "{count} 台のマシンに配布 | {count} 台のマシンに配布",
       "activeTransferCloseTitle": "アップロード中です",
       "activeTransferCloseDescription": "このセッションを閉じると、使用中のファイル転送が停止します。",
-      "activeTransferCloseConfirm": "それでも閉じる"
+      "activeTransferCloseConfirm": "それでも閉じる",
+      "archiveDownloadConfirm": "選択項目を 1 つの zip アーカイブとしてダウンロードしますか？",
+      "archiveDestination": "保存先フォルダー",
+      "archiveExtract": "保存先フォルダーに展開して元の構成を復元",
+      "archiveConflict": "{names} はこのフォルダーに既に存在します。別のフォルダーを選択するか、キャンセルしてください。",
+      "archiveDownloading": "{name} を zip としてダウンロード中",
+      "archiveReceived": "{size} 受信済み",
+      "showInFolder": "フォルダーに表示"
     },
     "sftpTransferCenter": {
       "title": "転送センター",
@@ -2044,38 +2096,17 @@
         "completed": "完了",
         "canceled": "キャンセル済み"
       },
-      "fileDistribution": "ファイル配布",
       "taskCount": "{count} 件のタスク | {count} 件のタスク",
       "targetCount": "{count} 件の転送先 | {count} 件の転送先",
       "completedCount": "{count} 件完了",
       "failedCount": "{count} 件失敗",
-      "cancelBatch": "配布をキャンセル",
-      "cancelTarget": "転送先をキャンセル",
-      "pauseBatch": "配布を一時停止",
-      "resumeBatch": "配布を再開",
-      "pauseTarget": "転送先を一時停止",
-      "resumeTarget": "転送先を再開",
       "schedulingHint": "転送はエンドポイントごとに制限され、1 つの SFTP 接続に対して同時に読み書きしません。",
-      "topology": "転送トポロジー",
       "justNow": "たった今",
-      "minutesAgo": "{0} 分前 | {0} 分前",
-      "hoursAgo": "{0} 時間前 | {0} 時間前",
-      "fileCount": "{count} 個のファイル | {count} 個のファイル",
-      "targetMachineCount": "{count} 件の転送先 | {count} 件の転送先",
-      "completedTargets": "{count} 台完了",
-      "failedTargets": "{count} 台失敗",
-      "failedTargetBanner": "{count} 台のマシンに失敗項目があります | {count} 台のマシンに失敗項目があります",
-      "retryFailedFiles": "失敗したファイルを再試行",
       "overwrite": "上書き",
       "skip": "スキップ",
       "keepBoth": "両方を保持",
-      "source": "転送元 {source}",
-      "writingTo": "{path} に書き込み中",
-      "targetConflict": "転送先に {filename} というファイルがすでにあります",
       "retryFile": "ファイルを再試行",
-      "retryTarget": "この転送先で失敗したファイルを再試行",
       "batchProgress": "配布の進捗",
-      "targetProgress": "{target} の転送進捗",
       "fileProgress": "{file} の転送進捗",
       "fileConflict": "転送先にファイルがあります",
       "fileConflictDetail": "転送先にはすでにファイル {filename}（{size}、{date}）があります。操作を選択してください。",
@@ -3343,6 +3374,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "{changed} 個のセルを仮保存しました。読み取り専用、無効、または曖昧な値 {skipped} 件をスキップしました。",
+    "GoPasteShape": "貼り付ける各行の列数を揃え、対象範囲に収まるようにしてください。",
+    "GoPasteReview": "保存前に新しい行を確認してください。マスクされた値は表示どおりに保存されます。",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -3943,7 +3977,16 @@
     "MongoSelectCollection": "コレクションを選択してドキュメントを参照",
     "SqlSnippetLegacy": "旧お気に入り · 組織共通",
     "SqlSnippetLegacyHint": "旧お気に入りの SQL は読み取り専用です。エディターに挿入して、現在の組織にコピーを保存できます。",
-    "FavoriteOrganizationRequired": "お気に入りを使うには、特定の組織を選択してください。"
+    "FavoriteOrganizationRequired": "お気に入りを使うには、特定の組織を選択してください。",
+    "ObjectNavigator": "オブジェクトナビゲーター",
+    "SearchScope": "検索範囲：{scope}",
+    "SqlEditor": "SQL エディター",
+    "GoV1ExportLoadedRowsHint": "これまでに読み込んだ {rows} 行をエクスポートします。クエリは再実行しません。",
+    "GoV1ExportPageRowsHint": "このデータベースページの {rows} 行をエクスポートします。クエリは再実行しません。",
+    "ProgramObjectExists": "このオブジェクトは既に存在します。",
+    "ProgramFunctionExists": "同じ引数型の関数 {object} が既に存在します。",
+    "ProgramProcedureExists": "同じ引数型のプロシージャ {object} が既に存在します。",
+    "ProgramCommentImplicitCommit": "{dialect} でコメントを変更すると、現在のトランザクションが暗黙的にコミットされます。先にトランザクションを終了し、自動コミットモードに切り替えてください。"
   },
   "Face": {
     "Title": "顔認証センター",
@@ -4217,7 +4260,8 @@
       "localShell": "新しいローカルターミナル",
       "clipboardHistory": "クリップボード履歴",
       "lockClient": "クライアントをロック",
-      "terminalHistorySearch": "コマンド履歴を検索"
+      "terminalHistorySearch": "コマンド履歴を検索",
+      "reopenClosedTab": "閉じたセッションを再度開く"
     },
     "Scopes": {
       "workspace": "ワークスペース · セッションがアクティブなとき",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "証明書の取得に失敗しました",
     "CertificateExpired": "証明書の有効期限が切れているか、まだ有効ではありません",
     "CertificateDomainMismatch": "証明書がサイトのドメインと一致しません"
+  },
+  "ConnectionRequest": {
+    "Title": "接続権限の申請",
+    "SelectAccounts": "申請するアカウントを選択",
+    "Duration": "有効期間",
+    "Days": "日",
+    "Hours": "時間",
+    "Workflow": "ワークフロー",
+    "Reason": "申請理由",
+    "Submit": "申請する",
+    "ConnectNow": "今すぐ接続",
+    "Reapply": "再申請",
+    "Activating": "承認済み、権限の反映待ち",
+    "NoWorkflow": "この組織では資産申請のワークフローを利用できません。",
+    "NoResources": "この資産には申請可能なアカウントまたはプロトコルがありません。",
+    "CopyAssetLink": "資産リンクをコピー",
+    "Unavailable": "資産が存在しないか、アクセス権限がありません",
+    "Required": "この資産への接続には権限が必要です",
+    "InvalidDuration": "1 から {max} までの整数を入力してください。",
+    "ReasonTooLong": "申請理由は {max} 文字以内で入力してください。",
+    "OptionsChanged": "前回の選択肢の一部が無効です。内容を確認してから申請してください。",
+    "Reviewer": "承認者",
+    "ValidUntil": "有効期限",
+    "Withdraw": "申請を取り下げる",
+    "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？"
   }
 }

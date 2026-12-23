@@ -217,7 +217,7 @@ function keyEvent(partial: Partial<KeyboardEvent> = {}) {
 }
 
 function startContextMenuInput(overrides: {
-  getTerminalConfig: () => { quickPaste?: string; ctrlCAsCtrlZ?: string };
+  getTerminalConfig: () => { quickPaste?: string; ctrlCAsCtrlZ?: string; inputCompatibility?: string };
   socket?: { send: ReturnType<typeof vi.fn> } | null;
   isSocketOpen?: () => boolean;
   inputLocked?: (data?: string) => boolean;
@@ -307,23 +307,23 @@ it("routes only keyboard and committed text for broadcast while keeping terminal
     getTerminalConfig: () => ({}),
     routeUserInput
   });
-  onData("\x1b[?1;2c");
-  onData("\x1b[I");
-  onData("\x1b[<0;12;5M");
+  onData("\x1B[?1;2c");
+  onData("\x1B[I");
+  onData("\x1B[<0;12;5M");
   expect(routeUserInput).not.toHaveBeenCalled();
   expect(send).toHaveBeenCalledTimes(3);
-  for (const key of ["a", "\r", "\x04", "\x1a", "\x1b[A"]) {
+  for (const key of ["a", "\r", "\x04", "\x1A", "\x1B[A"]) {
     onKey(key);
     onData(key);
     expect(routeUserInput).toHaveBeenLastCalledWith(key, false);
   }
   container.dispatchEvent(new Event("compositionend"));
-  onData("\x1b[0n");
+  onData("\x1B[0n");
   onData("中文");
   expect(routeUserInput).toHaveBeenLastCalledWith("中文", false);
   container.dispatchEvent(new Event("input"));
-  onData("\x7f");
-  expect(routeUserInput).toHaveBeenLastCalledWith("\x7f", false);
+  onData("\x7F");
+  expect(routeUserInput).toHaveBeenLastCalledWith("\x7F", false);
   keyHandler(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, cancelable: true }));
   expect(routeUserInput).toHaveBeenLastCalledWith("\x03", false);
   expect(send).toHaveBeenCalledTimes(4);
@@ -519,7 +519,7 @@ it("copies and clears selection on Ctrl+C on non-macOS, then interrupts when no 
   const interruptEvent = keyEvent({ ctrlKey: true });
   expect(remapped.keyHandler(interruptEvent)).toBe(false);
   expect(interruptEvent.preventDefault).toHaveBeenCalled();
-  expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1a"));
+  expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1A"));
   expect(remapped.keyHandler(keyEvent({ ctrlKey: true, altKey: true }))).toBe(true);
   remapped.input.stop();
 
@@ -566,7 +566,7 @@ it("keeps Ctrl+C as an interrupt on macOS even when text is selected", () => {
   expect(remapped.keyHandler(event)).toBe(false);
   expect(event.preventDefault).toHaveBeenCalled();
   expect(remapped.keyHandler(keyEvent({ type: "keyup", ctrlKey: true }))).toBe(false);
-  expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1a"));
+  expect(remapped.send).toHaveBeenCalledExactlyOnceWith(buildTerminalInput(1, "\x1A"));
   expect(remapped.clearSelection).not.toHaveBeenCalled();
   expect(writeText).not.toHaveBeenCalled();
   remapped.input.stop();
@@ -981,4 +981,24 @@ it("aborts zmodem upload when the file exceeds the size cap", async () => {
 
   expect(onAbortSession).toHaveBeenCalledTimes(1);
   expect(addErrorToast).toHaveBeenCalledTimes(1);
+});
+
+it("sends short text and IME commits one code point per write in input compatibility mode", () => {
+  let compatibility = "1";
+  const { input, send, onData, container } = startContextMenuInput({
+    getTerminalConfig: () => ({ inputCompatibility: compatibility })
+  });
+  onData("ab");
+  expect(send).toHaveBeenCalledTimes(2);
+  container.dispatchEvent(new Event("compositionend"));
+  onData("\x1B[0n");
+  onData("中".repeat(40));
+  expect(send).toHaveBeenCalledTimes(43);
+  onData("x".repeat(40));
+  onData("\x1B[200~中文\x1B[201~");
+  expect(send).toHaveBeenCalledTimes(45);
+  compatibility = "0";
+  onData("中文");
+  expect(send).toHaveBeenCalledTimes(46);
+  input.stop();
 });

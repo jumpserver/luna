@@ -18,6 +18,7 @@ const props = defineProps<{
   protocol: string;
   assetId?: string;
   accounts: PermedAccount[];
+  accountHint?: string;
   protocols: PermedProtocol[];
   manualUsername?: string;
   manualPassword?: string;
@@ -240,6 +241,7 @@ watch(
           v-model:dynamic-password="localDynamicPassword"
           v-model:remember-secret="localRememberSecret"
           :accounts="accounts"
+          :account-hint="accountHint"
           :protocol="selectedProtocol"
           :asset-type="assetType"
           :personal-credentials="personalCredentials || []"

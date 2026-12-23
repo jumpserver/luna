@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import { useEventListener, useMediaQuery } from "@vueuse/core";
 import { sendKokoTerminalData } from "#koko";
 import { dispatchKokoBroadcastInput } from "#koko/composables/terminal/useTerminalBroadcast";
@@ -21,6 +22,7 @@ interface ShortcutKey {
   windowsKeys?: string[];
 }
 
+const props = defineProps<{ session?: Pick<WorkspacePane, "id" | "protocol" | "status"> }>();
 const { t } = useI18n();
 const toast = useToast();
 const { activeTab, activePaneId } = useWorkspaceTabs();
@@ -136,7 +138,9 @@ function movePanelWithKeyboard(event: KeyboardEvent) {
   event.stopPropagation();
 }
 
-const activePane = computed(() => activeTab.value?.panes.find((pane) => pane.id === activePaneId.value));
+const activePane = computed(
+  () => props.session ?? activeTab.value?.panes.find((pane) => pane.id === activePaneId.value)
+);
 const terminalProtocols = new Set(["ssh", "telnet", "kubernetes", "k8s", "local-shell"]);
 const windowsProtocols = new Set(["rdp", "vnc", "svnc"]);
 const isWindowsSession = computed(() => windowsProtocols.has(activePane.value?.protocol.toLowerCase() || ""));
@@ -146,8 +150,9 @@ const keyboardLayout = computed(() =>
 const characterRows = computed(() => (keyboardLayout.value ? getKeyboardCharacterRows(keyboardLayout.value) : null));
 const available = computed(() => {
   const pane = activePane.value;
-  const protocol = pane?.protocol.toLowerCase() || "";
-  return Boolean(pane?.status === "connected" && (terminalProtocols.has(protocol) || windowsProtocols.has(protocol)));
+  if (pane?.status !== "connected") return false;
+  if (isWindowsSession.value) return getLionWorkspaceSession(pane.id)?.canSendKeys.value === true;
+  return !props.session && terminalProtocols.has(pane.protocol.toLowerCase());
 });
 
 const terminalShortcuts: ShortcutKey[] = [
@@ -169,7 +174,7 @@ const terminalShortcuts: ShortcutKey[] = [
 ];
 const windowsShortcuts: ShortcutKey[] = [
   { label: "Ctrl+Alt+Del", windowsKeys: ["65507", "65513", "65535"] },
-  { label: "Task Manager", windowsKeys: ["65507", "65505", "65307"] },
+  { label: t("koko.terminal.taskManager"), windowsKeys: ["65507", "65505", "65307"] },
   { label: "Alt+Tab", windowsKeys: ["65513", "65289"] },
   { label: "Alt+F4", windowsKeys: ["65513", "65473"] },
   { label: "Win+R", windowsKeys: ["65515", "114"] },
@@ -553,7 +558,7 @@ onScopeDispose(stopPanelDrag);
             <p>{{ t("koko.terminal.keyboardLandscapeHint") }}</p>
           </div>
           <div v-else class="virtual-keyboard-layout">
-            <p class="virtual-keyboard-hint text-[11px] text-[var(--app-muted)]">
+            <p class="virtual-keyboard-hint text-2xs text-[var(--app-muted)]">
               {{ t("koko.terminal.keyboardModifiersHint") }}
             </p>
             <div class="virtual-keyboard-rows">
@@ -573,7 +578,7 @@ onScopeDispose(stopPanelDrag);
                   color="neutral"
                   variant="outline"
                   size="xs"
-                  class="virtual-key min-w-0 justify-center px-0 text-[11px]"
+                  class="virtual-key min-w-0 justify-center px-0 text-2xs"
                   :class="{ 'is-pressed': [...pressedKeys.values()].some((pressed) => pressed.value === key.value) }"
                   :style="{ gridColumn: `span ${key.width || 4}` }"
                   :disabled="key.disabled"

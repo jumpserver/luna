@@ -5,6 +5,7 @@ import {
   getConsoleAssetDetail,
   getPersonalAssetCredential
 } from "~/composables/useApiRequest";
+import { useConnectionAccess } from "~/composables/useConnectionAccess";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { transformAssetDetail } from "~/utils";
@@ -140,10 +141,6 @@ export function buildSessionPath(asset: AssetItem, connectionInfo?: SessionWindo
   return `/session/${encodeURIComponent(asset.id)}?${query.toString()}`;
 }
 
-async function fetchSessionAsset(assetId: string, orgId: string): Promise<AssetItem> {
-  return transformAssetDetail(assetId, await getAssetDetailRequest(assetId, orgId));
-}
-
 async function fetchAdminSessionAsset(assetId: string, accountId: string, orgId: string): Promise<AssetItem> {
   const [asset, account] = await Promise.all([
     getConsoleAssetDetail(assetId, orgId),
@@ -179,6 +176,7 @@ export function useSessionWindowConnect() {
   const { t } = useI18n();
   const { activeTab, openSession, openSetupSession } = useWorkspaceTabs();
   const { confirmConnection } = useAssetConnection();
+  const { loadConnectionAsset } = useConnectionAccess();
   const userInfoStore = useUserInfoStore();
   const loading = ref(false);
   const error = ref("");
@@ -214,7 +212,18 @@ export function useSessionWindowConnect() {
 
     try {
       const admin = String(route.query.admin || "") === "1";
-      const orgId = String(route.query.org || userInfoStore.currentUser?.org?.id || "");
+      const queryOrg = String(route.query.org || userInfoStore.currentUser?.org?.id || "");
+      // A link may be inaccessible to the recipient. Do not persist its
+      // organization before the recipient can actually use the asset.
+      const assetLink = !admin && !routeConnection && route.query.personalCredentialId === undefined;
+      const linked = assetLink
+        ? await loadConnectionAsset(assetId, queryOrg, queryValue(route.query.protocol), true)
+        : undefined;
+      if (linked === null) {
+        error.value = t("ConnectionRequest.Unavailable");
+        return;
+      }
+      const orgId = linked?.detail.org_id || queryOrg;
       if (orgId && !isDesktopRuntime()) setWebOrgId(orgId);
       await syncSessionWindowOrganization(orgId, {
         organizations: userInfoStore.currentOrganizations,
@@ -224,10 +233,15 @@ export function useSessionWindowConnect() {
       });
       const asset = admin
         ? await fetchAdminSessionAsset(assetId, String(route.query.accountId || route.query.account || ""), orgId)
-        : await fetchSessionAsset(assetId, orgId);
+        : transformAssetDetail(assetId, linked?.detail ?? (await getAssetDetailRequest(assetId, orgId)));
       asset.org_id = orgId || undefined;
       asset.savedConnection = saved || undefined;
       assetName.value = asset.name || "JumpServer";
+
+      if (linked?.grantedProtocol) {
+        openSetupSession(asset, { protocol: linked.grantedProtocol });
+        return;
+      }
 
       // An explicit credential must never fall back to a remembered account.
       if (route.query.personalCredentialId !== undefined) {

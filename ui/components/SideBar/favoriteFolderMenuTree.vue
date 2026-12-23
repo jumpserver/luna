@@ -342,7 +342,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
             <span class="whitespace-nowrap">{{ label }}</span>
             <span
               v-if="folder.assetCount != null"
-              class="ml-1 inline-flex shrink-0 items-center"
+              class="ml-1 inline-flex shrink-0 items-center font-normal text-muted tabular-nums"
               :aria-busy="updatingCounts.has(folder.id)"
             >
               <template v-if="updatingCounts.has(folder.id)">
@@ -362,7 +362,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
             size="xs"
             class="w-36"
             :maxlength="FAVORITE_FOLDER_NAME_MAX_LENGTH"
-            :ui="{ base: 'min-h-5 py-0 px-1 text-(length:--app-ui-font-sm) leading-tight' }"
+            :ui="{ base: 'min-h-5 py-0 px-1 text-xs leading-tight' }"
             @click.stop
             @pointerdown.stop
             @keydown.enter.prevent="finishRenameFolder(folder)"

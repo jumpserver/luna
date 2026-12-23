@@ -190,7 +190,7 @@ function onAdvancedFoldLeave(el: Element) {
       :class="
         modernIsland
           ? `${formFieldUi.label} border-[color-mix(in_srgb,var(--theme-fg)_14%,transparent)] px-0`
-          : 'border-gray-200 px-0 text-sm dark:border-white/10'
+          : 'border-default px-0 text-sm'
       "
       @click="advancedOptionOpen = !advancedOptionOpen"
     >

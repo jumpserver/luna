@@ -74,13 +74,13 @@ const areConnectionInfoValuesEqual = (left: unknown, right: unknown): boolean =>
 
 type ConnectionScope = Pick<UserData, "accountId" | "userId" | "site">;
 
-type ConnectionState = {
+interface ConnectionState {
   currentAccountId?: string;
   userMap?: Record<string, SiteUserData>;
   currentUser?: SiteUserData | null;
   currentConnectionInfoMap?: Record<string, ConnectionInfo>;
   currentConnectionPreferenceMap?: Record<string, ConnectionPreferenceInfo>;
-};
+}
 
 const hasSavedConnections = (state: ConnectionState) => {
   const hasEntries = (map?: object) => !!map && Object.keys(map).length > 0;
@@ -121,6 +121,7 @@ export const useUserInfoStore = defineStore(
     const currentAccountId = ref("");
     const currentSite = ref("");
     const loggedIn = ref(false);
+    const canRequestConnection = ref<boolean>();
 
     const currentUser = ref<UserData | null>(null);
     const currentOrganizations = ref<PermOrgItem[]>([]);
@@ -817,6 +818,7 @@ export const useUserInfoStore = defineStore(
       orgId,
       userMap,
       loggedIn,
+      canRequestConnection,
       isLoggingOut,
       currentAccountId,
       currentSite,

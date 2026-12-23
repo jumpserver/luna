@@ -58,24 +58,24 @@ export interface AiPanelDomainSummary {
 
 export interface AiPanelDomainAdapter {
   id: Exclude<AiTimelineDomain, "shared">;
-  matches(session: WorkspaceAiSession): boolean;
-  describe(
+  matches: (session: WorkspaceAiSession) => boolean;
+  describe: (
     session: WorkspaceAiSession,
     context: AiPanelDomainContext,
     items: readonly ViewItem[]
-  ): AiPanelDomainPresentation;
-  summarize(
+  ) => AiPanelDomainPresentation;
+  summarize: (
     session: WorkspaceAiSession,
     context: AiPanelDomainContext,
     items: readonly ViewItem[]
-  ): AiPanelDomainSummary;
-  submit(session: WorkspaceAiSession, text: string, context: AiPanelDomainContext): void;
-  interrupt(session: WorkspaceAiSession, context: AiPanelDomainContext): void;
-  clearError(session: WorkspaceAiSession): void;
-  clearLocalHistory?(session: WorkspaceAiSession): void;
-  updateApprovalThreshold?(session: WorkspaceAiSession, value: unknown, context: AiPanelDomainContext): void;
-  updateExecutionMode?(session: WorkspaceAiSession, value: unknown, context: AiPanelDomainContext): void;
-  handleTimelineAction(session: WorkspaceAiSession, action: AiTimelineAction, context: AiPanelDomainContext): void;
+  ) => AiPanelDomainSummary;
+  submit: (session: WorkspaceAiSession, text: string, context: AiPanelDomainContext) => void;
+  interrupt: (session: WorkspaceAiSession, context: AiPanelDomainContext) => void;
+  clearError: (session: WorkspaceAiSession) => void;
+  clearLocalHistory?: (session: WorkspaceAiSession) => void;
+  updateApprovalThreshold?: (session: WorkspaceAiSession, value: unknown, context: AiPanelDomainContext) => void;
+  updateExecutionMode?: (session: WorkspaceAiSession, value: unknown, context: AiPanelDomainContext) => void;
+  handleTimelineAction: (session: WorkspaceAiSession, action: AiTimelineAction, context: AiPanelDomainContext) => void;
 }
 
 export function workspaceAiMessages(session: WorkspaceAiSession): TerminalAiChatMessage[] {

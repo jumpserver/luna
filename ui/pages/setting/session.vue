@@ -3,6 +3,7 @@ import type { CharsetType } from "~/types";
 
 import { useRdpResolutionPreference } from "~/composables/useRdpResolutionPreference";
 import { useSettingManager } from "~/composables/useSettingManager";
+import { requestNotificationPermission } from "~/composables/useTerminalAlarms";
 import {
   clearTerminalCommandHistory,
   getAuthenticatedTerminalCommandHistoryScope
@@ -28,16 +29,44 @@ const {
   charset,
   backspaceAsCtrlH,
   rightClickQuickPaste,
+  terminalInputCompatibility,
+  terminalOscNotifications,
+  terminalHibernateDelay,
   terminalCommandSuggestionsEnabled,
   terminalCompletionMode,
   terminalCompletionSources,
+  terminalUnreadOutput,
   setTerminalCompletionSource,
   setTerminalCompletionMode,
+  setTerminalUnreadOutput,
   setCharsetPreference,
   setBackspacePreference,
   setRightClickQuickPaste,
+  setTerminalInputCompatibility,
+  setTerminalOscNotifications,
+  setTerminalHibernateDelay,
   setTerminalCommandSuggestionsEnabled
 } = useSettingManager();
+const oscNotificationsBlocked = ref(false);
+
+async function setOscNotifications(enabled: boolean) {
+  oscNotificationsBlocked.value = false;
+  if (enabled && !(await requestNotificationPermission())) {
+    oscNotificationsBlocked.value = true;
+    return;
+  }
+  setTerminalOscNotifications(enabled);
+}
+
+const hibernateDelayItems = computed(() => {
+  const seconds = new Intl.NumberFormat(locale.value.replace("_", "-"), { style: "unit", unit: "second" });
+  const minutes = new Intl.NumberFormat(locale.value.replace("_", "-"), { style: "unit", unit: "minute" });
+  return [
+    { value: 0, label: t("Setting.Disable") },
+    ...[5, 30].map((value) => ({ value, label: seconds.format(value) })),
+    ...[60, 300, 600].map((value) => ({ value, label: minutes.format(value / 60) }))
+  ];
+});
 
 const charsetItems = computed(() => {
   return [
@@ -196,6 +225,42 @@ async function clearCommandHistory() {
         >
           <USwitch v-model="selectedRightClickQuickPaste" :aria-label="t('Setting.TerminalRightClickPaste')" />
         </SettingsRow>
+
+        <SettingsRow
+          :title="t('Setting.TerminalInputCompatibility')"
+          :description="t('Setting.TerminalInputCompatibilityDescription')"
+        >
+          <USwitch
+            :model-value="terminalInputCompatibility"
+            :aria-label="t('Setting.TerminalInputCompatibility')"
+            @update:model-value="setTerminalInputCompatibility($event)"
+          />
+        </SettingsRow>
+
+        <SettingsRow
+          :title="t('Setting.TerminalOscNotifications')"
+          :description="t('Setting.TerminalOscNotificationsDescription')"
+        >
+          <USwitch
+            :model-value="terminalOscNotifications"
+            :aria-label="t('Setting.TerminalOscNotifications')"
+            @update:model-value="void setOscNotifications($event)"
+          />
+          <template v-if="oscNotificationsBlocked" #feedback>
+            <p class="text-xs text-error">{{ t("Setting.TerminalAlarmNotificationsBlocked") }}</p>
+          </template>
+        </SettingsRow>
+
+        <SettingsRow :title="t('Setting.TerminalHibernate')" :description="t('Setting.TerminalHibernateDescription')">
+          <USelect
+            :model-value="terminalHibernateDelay"
+            :items="hibernateDelayItems"
+            :aria-label="t('Setting.TerminalHibernate')"
+            size="sm"
+            class="w-48"
+            @update:model-value="setTerminalHibernateDelay(Number($event))"
+          />
+        </SettingsRow>
       </SettingsGroup>
 
       <SettingsGroup>
@@ -252,9 +317,24 @@ async function clearCommandHistory() {
           </UButton>
         </div>
       </SettingsGroup>
+
+      <SettingsGroup>
+        <SettingsRow
+          :title="t('Setting.TerminalUnreadOutput')"
+          :description="t('Setting.TerminalUnreadOutputDescription')"
+        >
+          <USwitch
+            :model-value="terminalUnreadOutput"
+            :aria-label="t('Setting.TerminalUnreadOutput')"
+            @update:model-value="setTerminalUnreadOutput($event)"
+          />
+        </SettingsRow>
+      </SettingsGroup>
     </SettingsSection>
 
     <SettingsTerminalHighlightRules />
+
+    <SettingsTerminalAlarmRules />
 
     <SettingsSection :title="t('Setting.RemoteDesktop')">
       <SettingsGroup>

@@ -3,6 +3,7 @@ import type { DropdownMenuItem } from "@nuxt/ui";
 import { connectorSessionKey } from "@jumpserver/connectors-core";
 
 import KokoSearchInput from "#koko/components/SearchInput/index.vue";
+import KokoTerminalScrollToBottom from "#koko/components/Terminal/ScrollToBottom.vue";
 import { TerminalMittEvent } from "#koko/composables/terminal/protocol";
 import { getKokoTerminalAiSession, isKokoTerminalAiAvailable } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useKokoTerminalEvents } from "#koko/composables/terminal/useTerminalEvents";
@@ -37,6 +38,7 @@ const {
   validateClipboardText,
   searchAddon,
   selectionText,
+  terminal,
   zmodem
 } = useKokoTerminalSocket((id, event) => !shortcuts.blocked(event) && shortcuts.matches(id, event));
 const { uploadOpen, fileInfo, confirmUpload, cancelUpload } = zmodem;
@@ -102,6 +104,7 @@ const suggestionSourceLabels = computed(() => ({
   ai: t("TerminalAi.Title"),
   history: t("koko.terminal.commandSuggestionHistory"),
   snippet: t("koko.terminal.commandSuggestionSnippet"),
+  spec: t("koko.terminal.commandSuggestionSpec"),
   catalog: t("koko.terminal.commandSuggestionCatalog")
 }));
 const riskLabels = computed(() => ({
@@ -333,7 +336,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         :groups="historySearchGroups"
         :placeholder="$t('koko.terminal.historySearchPlaceholder')"
         :fuse="{ resultLimit: 100, fuseOptions: { keys: ['label', 'suffix'], ignoreLocation: true, threshold: 0.3 } }"
-        :ui="{ itemLabelBase: 'font-ui-mono text-xs', itemLabelSuffix: 'text-[11px]' }"
+        :ui="{ itemLabelBase: 'font-ui-mono text-xs', itemLabelSuffix: 'text-2xs' }"
         class="h-96"
         close
         @update:open="(open: boolean) => !open && (historySearchOpen = false)"
@@ -424,11 +427,15 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
                 ? t("TerminalAi.AskCommand", { question: suggestion.command })
                 : suggestion.command
             }}
-            <small v-if="suggestion.source === 'ai'" class="block truncate" :title="suggestion.label">
-              {{ suggestion.label }}
+            <small
+              v-if="suggestion.source === 'ai' || suggestion.description"
+              class="block truncate"
+              :title="suggestion.description || suggestion.label"
+            >
+              {{ suggestion.description || suggestion.label }}
             </small>
           </span>
-          <span class="max-w-[40%] shrink-0 truncate font-sans text-[10px] text-muted">
+          <span class="max-w-[40%] shrink-0 truncate font-sans text-3xs text-muted">
             {{
               suggestion.risk
                 ? riskLabels[suggestion.risk]
@@ -438,7 +445,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         </button>
       </div>
       <div
-        class="terminal-command-suggestions-hint flex shrink-0 items-center justify-between gap-1 px-2.5 py-1 text-[10px] text-muted"
+        class="terminal-command-suggestions-hint flex shrink-0 items-center justify-between gap-1 px-2.5 py-1 text-3xs text-muted"
       >
         <span role="status" class="min-w-0 truncate">
           {{
@@ -463,6 +470,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
         </UDropdownMenu>
       </div>
     </div>
+    <KokoTerminalScrollToBottom v-if="!connectionError" :terminal="terminal" />
     <UDropdownMenu
       :open="contextMenuVisible"
       :items="contextMenuItems"

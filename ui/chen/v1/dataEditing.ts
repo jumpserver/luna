@@ -6,6 +6,11 @@ export const GO_EDIT_MAX_BYTES = 2 * 1024 * 1024;
 export function editPayloadBytes(changes: GoEditChange[], source: "grid" | "csv") {
   return new TextEncoder().encode(JSON.stringify({ changes, source })).length;
 }
+export interface EditCell {
+  row: number;
+  column: number;
+  value: string | null;
+}
 export interface GoEditDraft {
   metadata: GoEditMetadata | null;
   changes: Record<string, GoEditChange>;
@@ -59,12 +64,38 @@ export function editDraftRows(draft: GoEditDraft, rows: GoRows): GoRows {
     ]
   };
 }
+// Keep a fill atomic: a rejected cell or an oversized request must leave the previous draft intact.
+export function stageEditCells(draft: GoEditDraft, rows: GoRows, cells: EditCell[]) {
+  const next: GoEditDraft = {
+    ...draft,
+    changes: Object.fromEntries(
+      Object.entries(draft.changes).map(([ref, change]) => [
+        ref,
+        change.values ? { ...change, values: { ...change.values } } : change
+      ])
+    ),
+    inserts: draft.inserts.map((item) => ({ ...item, values: { ...item.values } }))
+  };
+  let length = 0;
+  for (const { row, column, value } of cells) {
+    length += value?.length || 0;
+    if (length > GO_EDIT_MAX_BYTES) return "size";
+    if (!stageEditCell(next, rows, row, column, value, false)) return false;
+  }
+  // The same fill can restore a previous edit and free up a row in the batch.
+  const changes = editChanges(next);
+  if (changes.length > GO_EDIT_LIMIT) return false;
+  if (editPayloadBytes(changes, next.source) > GO_EDIT_MAX_BYTES) return "size";
+  Object.assign(draft, next);
+  return true;
+}
 export function stageEditCell(
   draft: GoEditDraft,
   rows: GoRows,
   rowIndex: number,
   columnIndex: number,
-  value: string | null
+  value: string | null,
+  checkLimit = true
 ) {
   const column = draft.metadata?.columns.find((item) => item.index === columnIndex);
   const insertion = draft.inserts[rowIndex - rows.rows.length];
@@ -83,7 +114,7 @@ export function stageEditCell(
     else change.values![columnIndex] = value;
     if (!Object.keys(change.values!).length) delete draft.changes[ref];
     else {
-      if (!draft.changes[ref] && editChanges(draft).length >= GO_EDIT_LIMIT) return false;
+      if (checkLimit && !draft.changes[ref] && editChanges(draft).length >= GO_EDIT_LIMIT) return false;
       draft.changes[ref] = change;
     }
   }
@@ -93,7 +124,8 @@ export function stageEditCell(
   return true;
 }
 export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: number[]) {
-  if (draft.metadata?.mode !== "table" || draft.refreshRequired) return false;
+  // Query results whose source is a proven single table may delete rows too.
+  if (!draft.metadata || draft.refreshRequired) return false;
   if (draft.source === "csv" && indexes.some((index) => index < rows.rows.length)) return false;
   const next = { ...draft.changes };
   for (const index of indexes) {

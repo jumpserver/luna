@@ -2,6 +2,7 @@ import { useAccountSwitchPrompt } from "~/composables/useAccountSwitchPrompt";
 import { confirmAiTaskLeave } from "~/composables/useAiTaskLeave";
 import { useBatchCommandPanel } from "~/composables/useBatchCommandPanel";
 import { hasActiveAiTask } from "~/composables/useWorkspaceAssistantPanelSession";
+import { suspendWorkspacePersistence } from "~/composables/useWorkspaceRestore";
 import { useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -9,15 +10,15 @@ import { isDesktopRuntime } from "~/utils/runtime";
 
 export type LeaveCurrentSiteKind = "switch" | "logout" | "login";
 
-export type FileWorkspaceLeaveHandler = {
+export interface FileWorkspaceLeaveHandler {
   hasActive: () => boolean;
   close: () => void | Promise<void>;
-};
+}
 
-type LeaveConfirmRequest = {
+interface LeaveConfirmRequest {
   kind: LeaveCurrentSiteKind;
   resolve: (confirmed: boolean) => void;
-};
+}
 
 const leaveConfirm = ref<LeaveConfirmRequest | null>(null);
 const switchingAccountId = ref("");
@@ -55,6 +56,7 @@ export const hasActiveSiteSessions = async () =>
 
 export const closeCurrentSiteWorkspace = async () => {
   useBatchCommandPanel().setOpen(false);
+  suspendWorkspacePersistence();
   await useWorkspaceTabs().closeAllSessions({ force: true });
   await fileWorkspaceLeaveHandler?.close();
   if (isDesktopRuntime()) await desktopInvoke("close_asset_windows");

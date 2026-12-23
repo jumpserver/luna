@@ -42,7 +42,7 @@ function storageError(error: unknown): Error {
 
 /** Opens stored protocol bytes without materializing the complete input as a Blob. */
 export interface RecordingStreamInput {
-  stream(): ReadableStream<Uint8Array<ArrayBuffer>>;
+  stream: () => ReadableStream<Uint8Array<ArrayBuffer>>;
 }
 
 /**

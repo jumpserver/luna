@@ -444,7 +444,7 @@ onBeforeUnmount(() => {
         @input="seek"
       />
       <VideoPlayerSpeedControl v-model="speed" class="shrink-0" />
-      <div class="w-16 text-right text-[11px] uppercase tracking-[0.16em] text-(--ui-text-dimmed)">
+      <div class="w-16 text-right text-2xs uppercase tracking-[0.16em] text-(--ui-text-dimmed)">
         {{ Math.round(scale * 100) }}%
       </div>
     </div>

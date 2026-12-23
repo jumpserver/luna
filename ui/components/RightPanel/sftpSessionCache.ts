@@ -1,7 +1,7 @@
-export type CachedSftpPane = {
+export interface CachedSftpPane {
   paneId: string;
   identity: string;
-};
+}
 
 /**
  * Identity is the asset binding, not the SSH session instance. A transient

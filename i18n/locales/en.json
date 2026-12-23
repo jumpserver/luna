@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "Open a local terminal",
     "SearchResults": "Search results",
-    "NoMatchingAssets": "No matching assets"
+    "NoMatchingAssets": "No matching assets",
+    "RecentlyClosed": "Recently closed",
+    "PaneCount": "{count} panes"
   },
   "Auth": {
     "SignInTitle": "Sign in from your browser to continue",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "One per line in label:value format",
     "VariableTips": "Help text",
     "VariableInvalid": "Script variables are incomplete",
-    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options."
+    "VariableInvalidHint": "Check display names, variable names, duplicates, and select options.",
+    "TerminalVariablesTitle": "Fill in variables: {name}",
+    "TerminalVariablesDescription": "The values replace the variables before the command is sent to the terminal.",
+    "TerminalUnavailable": "The active terminal cannot take input right now",
+    "InsertToTerminal": "Paste to Active Terminal",
+    "RunInTerminal": "Run in Active Terminal"
   },
   "RecentConnections": {
     "Empty": "No recent connections",
@@ -468,6 +475,7 @@
     "AIApprovalModeUpdateFailed": "Failed to update approval mode",
     "SFTP": "Files",
     "SFTPTooltip": "Current session files (lightweight)",
+    "Alarms": "Alarms",
     "Clipboard": "Clipboard",
     "PasteClipboard": "Read and send the local clipboard",
     "ClipboardPlaceholder": "Enter text to send to the remote session",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "The model service rejected this request.",
     "AIModelRetrying": "Retrying {attempt}/{total}",
     "AIModelRetryingHttp": "Retrying {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "The answer reached the length limit and is incomplete. Ask in smaller parts or ask the assistant to continue."
+    "AIModelOutputLimitExceeded": "The answer reached the length limit and is incomplete. Ask in smaller parts or ask the assistant to continue.",
+    "Commands": "Commands",
+    "CommandsSnippets": "Scripts",
+    "CommandsHistory": "History",
+    "CommandsSearch": "Search commands",
+    "CommandsSnippetsEmpty": "No scripts for this terminal",
+    "CommandsHistoryEmpty": "No commands recorded on this asset yet",
+    "CommandsInsert": "Paste to Command Line",
+    "CommandsRun": "Run",
+    "CommandsBroadcast": "This command will be sent to {count} terminals."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connect remote SFTP",
@@ -1099,7 +1116,8 @@
     "CloseAll": "Close All Tabs",
     "CloseOther": "Close Other Tabs",
     "CloseLeft": "Close Left Tabs",
-    "CloseRight": "Close Right Tabs"
+    "CloseRight": "Close Right Tabs",
+    "ReopenClosed": "Reopen Closed Tab"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1128,6 +1146,18 @@
     "AskSelection": "Ask AI",
     "ExplainOutput": "What does this terminal output mean, and how can I troubleshoot it?"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "No alarms",
+    "EmptyDescription": "Lines that match your alarm rules appear here, including those from background tabs.",
+    "Clear": "Clear",
+    "SessionClosed": "This session is closed",
+    "ExplainWithAi": "Explain with AI",
+    "ExplainPrompt": "The last line of this terminal output raised an alarm for the rule “{rule}”. What does it mean, and how can I troubleshoot it?",
+    "Unread": "Unread alarms",
+    "NotificationTitle": "Alarm in {session}",
+    "NotificationBody": "Rule: {rule}",
+    "UnreadNotification": "Unread terminal notification"
+  },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
     "ApplyTargets": "Apply changes",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "A session is unavailable or input was blocked. Check each pane before resuming."
   },
   "WorkspacePane": {
+    "UnreadOutput": "New output",
     "MovePane": "Move current pane",
     "MovePaneHint": "Drag to move. Drop at an edge to split, or in the center to swap. Arrow keys also move this pane.",
     "EmptyTitle": "Not connected",
@@ -1497,18 +1528,26 @@
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
     "TerminalCommandHistoryCleared": "Terminal command history cleared",
+    "TerminalUnreadOutput": "Mark tabs with new output",
+    "TerminalUnreadOutputDescription": "Show a dot on a background tab when one of its SSH or Telnet terminals prints output. Showing the tab clears the dot. Output in the first few seconds after connecting is ignored, and no output is stored.",
     "TerminalHighlightRules": "Highlight rules",
     "TerminalHighlightRulesDescription": "Color words or patterns in terminal output. Where matches overlap, the rule listed first wins.",
-    "AddHighlightRule": "Add rule",
+    "AddTerminalRule": "Add rule",
     "NoHighlightRules": "No rules yet. Add one to color words such as ERROR, WARN or Exception.",
-    "EnableHighlightRule": "Enable rule",
-    "HighlightPattern": "Word or pattern",
+    "EnableTerminalRule": "Enable rule",
+    "TerminalRulePattern": "Word or pattern",
     "HighlightTextColor": "Text color",
     "RemoveHighlightTextColor": "Remove text color",
     "HighlightBackgroundColor": "Background color",
     "RemoveHighlightBackgroundColor": "Remove background color",
-    "DeleteHighlightRule": "Delete rule",
+    "DeleteTerminalRule": "Delete rule",
     "HighlightPreview": "Preview",
+    "TerminalAlarmRules": "Alarm rules",
+    "TerminalAlarmRulesDescription": "Watch terminal output, including background tabs, and raise an alarm when a line matches. Matches of the same rule within a few seconds count as one alarm.",
+    "NoAlarmRules": "No rules yet. Add one to be alerted about words such as Exception, FAILED or OutOfMemoryError.",
+    "TerminalAlarmNotifications": "System notifications",
+    "TerminalAlarmNotificationsDescription": "Notify when an alarm is raised in a session you are not looking at. Notifications show only the session and the rule, never terminal output.",
+    "TerminalAlarmNotificationsBlocked": "The browser blocked notifications for this site.",
     "Resolution": "Resolution",
     "ResolutionDescription": "Changes sync as the default resolution in Advanced options for future Windows connections. A selection in an individual connection applies only to that connection and does not change this setting.",
     "ConnectionResolutionDescription": "Applies only to this connection. Your default resolution stays the same.",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "Clear auto-connect settings, asset passwords and connection preferences saved on this device.",
     "ClearAssetConnections": "Clear saved asset connections?",
     "ClearAssetConnectionsConfirm": "This clears saved account choices, passwords, protocols and connection methods for your current account across all organizations. Recent connections, open sessions and personal credentials on the server are unaffected.",
-    "AssetConnectionsCleared": "Saved asset connections cleared"
+    "AssetConnectionsCleared": "Saved asset connections cleared",
+    "RestoreWorkspace": "Restore previous tabs on startup",
+    "RestoreWorkspaceDescription": "Reopens your tabs and split layouts for this site and user; in a browser, when this page reloads. The active tab connects first and other tabs connect when opened. Passwords and tokens are never saved.",
+    "TerminalInputCompatibility": "Input compatibility: send character by character",
+    "TerminalInputCompatibilityDescription": "Try this if Chinese input or short pastes lose characters.",
+    "TerminalOscNotifications": "Notifications from terminal programs",
+    "TerminalOscNotificationsDescription": "Show a system notification when a program requests one with OSC 9, 99 or 777 while its session is hidden or the window is not focused.",
+    "TerminalHibernate": "Release hidden terminal graphics",
+    "TerminalHibernateDescription": "Release the GPU renderer of a terminal that stays hidden this long. The session stays connected and keeps its output."
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "The selected credential type is not supported by this protocol.",
     "AclFailed": "The current asset is restricted by ACL policies and cannot be accessed via the client. Please use the Web console to connect.",
     "MethodDisabled": "This connection method is disabled",
-    "ClientNotFound": "Desktop client not found. Please install or configure the client path.",
-    "ClientLaunchFailed": "Failed to launch desktop client. Please check installation or permissions.",
-    "ClientExited": "Desktop client exited unexpectedly.",
-    "RdpAppMissing": "No RDP application configured or found. Please set the executable path in Settings.",
-    "VncAppMissing": "No VNC application configured or found. Please set the executable path in Settings.",
-    "DbAppMissing": "No database application configured or found. Please set the executable path in Settings.",
-    "RdpAppFailed": "Failed to start the RDP application.",
-    "VncAppFailed": "Failed to start the VNC application.",
-    "DbAppFailed": "Failed to start the database application.",
-    "DownloadSvncFailed": "Failed to download SVNC file"
+    "DownloadSvncFailed": "Failed to download SVNC file",
+    "MissingConnectTicket": "The connector did not return a connect ticket.",
+    "WebsiteAssetIncomplete": "The website asset information is incomplete.",
+    "MissingSftpToken": "The server did not return an SFTP connection token."
   },
   "AclDialog": {
     "ReviewPartialResult": "{approved} tickets approved, {declined} not approved. Assets in unapproved tickets will be skipped.",
@@ -2040,6 +2081,7 @@
       "clipboardTextLimitExceeded": "{action} text exceeds the {limit}-character limit",
       "splitVertically": "Split vertically",
       "splitHorizontally": "Split horizontally",
+      "scrollToBottom": "Scroll to bottom",
       "shareLink": "Link",
       "verificationCode": "Code",
       "shareLinkCopied": "Share link copied",
@@ -2056,7 +2098,10 @@
       "historySearch": "Search Command History",
       "historySearchPlaceholder": "Search history and scripts",
       "historySearchEmpty": "No matching commands",
-      "X11Display": "X11 display"
+      "X11Display": "X11 display",
+      "taskManager": "Task Manager",
+      "processExited": "[Process exited]",
+      "commandSuggestionSpec": "Syntax"
     },
     "drawer": {
       "general": "General",
@@ -2198,7 +2243,14 @@
       "distributeToTargets": "Distribute to {count} machine | Distribute to {count} machines",
       "activeTransferCloseTitle": "Uploads in progress",
       "activeTransferCloseDescription": "Closing this session will stop file transfers that use it.",
-      "activeTransferCloseConfirm": "Close anyway"
+      "activeTransferCloseConfirm": "Close anyway",
+      "archiveDownloadConfirm": "Download the selection as one zip archive?",
+      "archiveDestination": "Destination folder",
+      "archiveExtract": "Extract into the destination folder and restore the original layout",
+      "archiveConflict": "{names} already exists in this folder. Choose another folder or cancel.",
+      "archiveDownloading": "Downloading {name} as a zip",
+      "archiveReceived": "{size} received",
+      "showInFolder": "Show in folder"
     },
     "sftpTransferCenter": {
       "title": "Transfer center",
@@ -2221,38 +2273,17 @@
         "completed": "Completed",
         "canceled": "Canceled"
       },
-      "fileDistribution": "File distribution",
       "taskCount": "{count} task | {count} tasks",
       "targetCount": "{count} target | {count} targets",
       "completedCount": "{count} completed",
       "failedCount": "{count} failed",
-      "cancelBatch": "Cancel distribution",
-      "cancelTarget": "Cancel target",
-      "pauseBatch": "Pause distribution",
-      "resumeBatch": "Resume distribution",
-      "pauseTarget": "Pause target",
-      "resumeTarget": "Resume target",
       "schedulingHint": "Transfers are bounded per endpoint; one SFTP connection is not read or written concurrently.",
-      "topology": "Transfer topology",
       "justNow": "Just now",
-      "minutesAgo": "{0} minutes ago | {0} minute ago",
-      "hoursAgo": "{0} hours ago | {0} hour ago",
-      "fileCount": "{count} file | {count} files",
-      "targetMachineCount": "{count} target | {count} targets",
-      "completedTargets": "{count} completed",
-      "failedTargets": "{count} failed",
-      "failedTargetBanner": "{count} machine has failed items | {count} machines have failed items",
-      "retryFailedFiles": "Retry failed files",
       "overwrite": "Overwrite",
       "skip": "Skip",
       "keepBoth": "Keep both",
-      "source": "Source {source}",
-      "writingTo": "Writing to {path}",
-      "targetConflict": "A file named {filename} already exists at the target",
       "retryFile": "Retry file",
-      "retryTarget": "Retry failed files for this target",
       "batchProgress": "Distribution progress",
-      "targetProgress": "Transfer progress for {target}",
       "fileProgress": "Transfer progress for {file}",
       "fileConflict": "Target file exists",
       "fileConflictDetail": "Target already has file {filename} ({size}, {date}), please choose an action.",
@@ -3526,6 +3557,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "Staged {changed} cells. Skipped {skipped} read-only, invalid or ambiguous values.",
+    "GoPasteShape": "Each pasted row must have the same number of columns and the block must fit the target area.",
+    "GoPasteReview": "Check new rows before saving. Pasted masked values will be written as displayed.",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -4126,7 +4160,16 @@
     "MongoSelectCollection": "Select a collection to browse documents",
     "SqlSnippetLegacy": "Legacy · Cross-organization",
     "SqlSnippetLegacyHint": "Legacy SQL is read-only. Insert it into the editor to save a copy in this organization.",
-    "FavoriteOrganizationRequired": "Select a specific organization to use favorites."
+    "FavoriteOrganizationRequired": "Select a specific organization to use favorites.",
+    "ObjectNavigator": "Object navigator",
+    "SearchScope": "Searching in {scope}",
+    "SqlEditor": "SQL editor",
+    "GoV1ExportLoadedRowsHint": "Exports the {rows} rows loaded so far, without running the query again.",
+    "GoV1ExportPageRowsHint": "Exports the {rows} rows of this database page, without running the query again.",
+    "ProgramObjectExists": "The object already exists.",
+    "ProgramFunctionExists": "Function {object} already exists with the same argument types.",
+    "ProgramProcedureExists": "Procedure {object} already exists with the same argument types.",
+    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first."
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",
@@ -4217,7 +4260,8 @@
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
       "lockClient": "Lock client",
-      "terminalHistorySearch": "Search command history"
+      "terminalHistorySearch": "Search command history",
+      "reopenClosedTab": "Reopen closed session"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "Failed to retrieve certificate",
     "CertificateExpired": "Certificate has expired or is not yet valid",
     "CertificateDomainMismatch": "Certificate does not match the site domain"
+  },
+  "ConnectionRequest": {
+    "Title": "Request connection access",
+    "SelectAccounts": "Select accounts",
+    "Duration": "Duration",
+    "Days": "Days",
+    "Hours": "Hours",
+    "Workflow": "Workflow",
+    "Reason": "Reason for access",
+    "Submit": "Submit request",
+    "ConnectNow": "Connect now",
+    "Reapply": "Request again",
+    "Activating": "Approved, waiting for access",
+    "NoWorkflow": "No asset request workflow is available in this organization.",
+    "NoResources": "No accounts or protocols are available to request for this asset.",
+    "CopyAssetLink": "Copy asset link",
+    "Unavailable": "Asset unavailable or access denied",
+    "Required": "You need permission to connect to this asset",
+    "InvalidDuration": "Enter a whole number from 1 to {max}.",
+    "ReasonTooLong": "The reason cannot exceed {max} characters.",
+    "OptionsChanged": "Some previous selections are unavailable. Check the form before submitting.",
+    "Reviewer": "Approver",
+    "ValidUntil": "Valid until",
+    "Withdraw": "Withdraw request",
+    "ConfirmWithdraw": "Withdraw the connection request for ticket {number}?"
   }
 }

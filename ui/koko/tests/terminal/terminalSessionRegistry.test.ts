@@ -5,10 +5,13 @@ import {
   hasKokoTerminalDataSender,
   registerLocalShellTerminalSession,
   registerKokoTerminalDataSender,
+  registerKokoTerminalSession,
   sendLocalShellTerminalData,
   sendKokoTerminalData,
   unregisterLocalShellTerminalSession,
-  unregisterKokoTerminalDataSender
+  unregisterKokoTerminalDataSender,
+  unregisterKokoTerminalSession,
+  writeKokoTerminalCommand
 } from "#koko/composables/useTerminalSessionRegistry";
 
 it("routes global virtual keyboard data to a registered workspace terminal", () => {
@@ -54,4 +57,27 @@ it("exposes only a bounded text snapshot and input for a registered Local Shell"
   unregisterLocalShellTerminalSession("local-pane");
   expect(getLocalShellTerminalSnapshot("local-pane")).toBeNull();
   expect(sendLocalShellTerminalData("local-pane", "pwd\r")).toBe(false);
+});
+
+it("pastes without a trailing newline and only sends Enter after an allowed paste", () => {
+  const pasteCommand = vi.fn(() => true);
+  const send = vi.fn(() => true);
+  const id = "script-pane";
+  registerKokoTerminalSession(id, { socket: {} as WebSocket, terminalId: id, pasteCommand });
+  registerKokoTerminalDataSender(id, send);
+  try {
+    expect(writeKokoTerminalCommand(id, "pwd\r\n")).toBe(true);
+    expect(pasteCommand).toHaveBeenCalledWith("pwd");
+    expect(send).not.toHaveBeenCalled();
+    pasteCommand.mockReturnValueOnce(false);
+    expect(writeKokoTerminalCommand(id, "pwd", true)).toBe(false);
+    expect(writeKokoTerminalCommand(id, "  \n", true)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(writeKokoTerminalCommand(id, "pwd", true)).toBe(true);
+    expect(send).toHaveBeenCalledExactlyOnceWith("\r");
+  } finally {
+    unregisterKokoTerminalDataSender(id);
+    unregisterKokoTerminalSession(id);
+  }
+  expect(writeKokoTerminalCommand(id, "pwd", true)).toBe(false);
 });

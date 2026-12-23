@@ -147,13 +147,7 @@ const useRaw = computed(() => raw.value || (!summary.value.stages.length && !sum
       :aria-valuemin="15"
       :aria-valuemax="82"
       class="absolute -top-1 inset-x-0 z-10 h-2 cursor-row-resize touch-none focus-visible:ring-inset focus-visible:ring-primary"
-      @pointerdown="resize.begin"
-      @pointermove="resize.move"
-      @pointerup="resize.end"
-      @pointercancel="resize.end"
-      @lostpointercapture="resize.end"
-      @keydown="resize.keydown"
-      @dblclick="resize.reset"
+      v-on="resize.listeners"
     />
     <header
       class="flex h-(--workspace-sub-tab-height) shrink-0 items-center gap-2 border-b border-default px-2.5 text-xs"

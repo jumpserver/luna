@@ -17,7 +17,7 @@ import { ChenGoError, programParameterType } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
 import GoEventSchedule from "./GoEventSchedule.vue";
 import GoProgramHelp from "./GoProgramHelp.vue";
-import { definitionStatusMessage, needsRecordColumns } from "./programActions";
+import { definitionStatusMessage, isPostgresRoutine, needsRecordColumns } from "./programActions";
 import { mysqlRoutineTemplate, postgresRoutineTemplate, quoteIdentifier } from "./workspace";
 
 const props = defineProps<{
@@ -55,7 +55,7 @@ const conflictLabel = computed(() => {
     .filter((id): id is string => !!id)
     .map(quote)
     .join(".");
-  if (props.session.dialect !== "postgresql" || !["function", "procedure"].includes(found.kind)) return name;
+  if (!isPostgresRoutine(props.session.dialect, found.kind)) return name;
   const args = (found.input_types || []).map((type) => [quote(type.schema), quote(type.name)].join("."));
   return `${name}(${args.join(", ")})`;
 });
@@ -86,6 +86,7 @@ const currentRef = computed(() =>
     : target
 );
 const boundConsole = props.intent.consoleId || props.restored?.consoleId;
+const previewDrop = action === "drop" && !!boundConsole;
 const candidates = computed(() =>
   props.queries
     .filter(
@@ -114,6 +115,9 @@ const query = computed(() =>
 const busy = ref(false);
 const loading = ref(false);
 const error = ref("");
+const canLocateDraft = computed(
+  () => error.value && !props.commentOnly && (props.sourceCreate || (props.sourceBaseline && action === "edit"))
+);
 const preview = ref<GoProgramPlan & { renameTo?: string }>();
 const dirty = ref(
   props.restored?.comment !== undefined ||
@@ -198,6 +202,14 @@ const request = computed<GoProgramRequest>(() => ({
   ...(action === "setState" ? { state: state.value } : {}),
   ...(action === "rename" ? { new_name: name.value } : {})
 }));
+// Read the current state so the choice starts on a real change and a no-op cannot be previewed.
+const currentState = computed(() => {
+  const properties = detail.value?.properties;
+  if (action !== "setState" || !properties) return;
+  if (mysqlFamily)
+    return properties.status === "ENABLED" ? "ENABLE" : properties.status === "DISABLED" ? "DISABLE" : undefined;
+  return typeof properties.state === "string" ? properties.state : undefined;
+});
 const states = computed(() =>
   mysqlFamily
     ? ["ENABLE", "DISABLE"]
@@ -254,6 +266,7 @@ const valid = computed(
     !baselineChanged.value &&
     (props.sourceCreate || !!currentRef.value.name) &&
     (action !== "rename" || (!!name.value && name.value !== target.name)) &&
+    (action !== "setState" || state.value !== currentState.value) &&
     (action !== "invoke" || !!detail.value) &&
     (action !== "edit" || (original.value?.status === "complete" && !!original.value.version)) &&
     (props.commentOnly
@@ -287,17 +300,18 @@ watch(
     resolvedOid.value = identity.oid;
     error.value = "";
     loading.value = false;
-    if (props.sourceCreate && consoleId) {
+    if ((props.sourceCreate || previewDrop) && consoleId) {
       await prepare();
       return;
     }
-    if (!consoleId || !(["edit", "invoke"].includes(action) || (action === "setState" && mysqlFamily))) return;
+    if (!consoleId || !["edit", "invoke", "setState"].includes(action)) return;
     loading.value = true;
     try {
       if (
         props.commentOnly ||
         action === "invoke" ||
         (mysqlFamily && target.kind === "event") ||
+        (action === "setState" && !mysqlFamily && target.kind === "trigger") ||
         (action === "edit" && mysqlFamily && target.kind === "trigger")
       ) {
         const result = await props.api.consoleObjectDetail(consoleId, identity, cancel.signal);
@@ -331,7 +345,14 @@ watch(
         detail.value = result;
         if (props.commentOnly && props.restored?.comment === undefined && !dirty.value)
           comment.value = originalComment.value;
-        if (action === "setState") state.value = result.properties.status === "ENABLED" ? "DISABLE" : "ENABLE";
+        if (action === "setState")
+          state.value = mysqlFamily
+            ? result.properties.status === "ENABLED"
+              ? "DISABLE"
+              : "ENABLE"
+            : result.properties.state === "O"
+              ? "D"
+              : "O";
         if (action === "invoke")
           args.value = inputs.value.map((p) => ({
             mode: p.has_default ? "default" : "value",
@@ -428,7 +449,7 @@ async function prepare() {
   } catch (cause) {
     if (current === generation) {
       error.value = chenErrorText(cause, t);
-      if (cause instanceof ChenGoError && cause.code === "object_changed") {
+      if (cause instanceof ChenGoError && (cause.code === "object_changed" || cause.code === "object_already_exists")) {
         if (action === "edit") baselineChanged.value = true;
         const found = cause.conflictRef;
         const requested = currentRef.value;
@@ -453,10 +474,16 @@ async function prepare() {
           found?.kind === requested.kind &&
           found.database === requested.database &&
           found.schema === requested.schema &&
-          found.name === requested.name &&
+          found.name &&
+          (found.name === requested.name || (props.sourceCreate && !requested.name)) &&
           found.table === requested.table
         ) {
           conflict.value = found;
+          if (isPostgresRoutine(props.session.dialect, found.kind)) {
+            error.value = t(found.kind === "function" ? "Chen.ProgramFunctionExists" : "Chen.ProgramProcedureExists", {
+              object: conflictLabel.value
+            });
+          }
         }
       }
     }
@@ -468,7 +495,7 @@ function editConflict() {
   const found = conflict.value;
   const consoleId = query.value?.console?.id;
   if (!found || !consoleId) return;
-  const pgRoutine = props.session.dialect === "postgresql" && ["function", "procedure"].includes(found.kind);
+  const pgRoutine = isPostgresRoutine(props.session.dialect, found.kind);
   // The native parser verifies the complete qualified target and input signature before replacement.
   const sql = pgRoutine
     ? definition.value.replace(/^(\s*)CREATE(?=\s+(?:FUNCTION|PROCEDURE)\b)/i, "$1CREATE OR REPLACE")
@@ -737,14 +764,6 @@ defineExpose({ dirty: unsaved });
         <p v-if="loading">{{ t("Chen.GoV1Loading") }}</p>
         <p v-if="error" class="whitespace-pre-wrap text-error" role="alert">{{ error }}</p>
         <UButton
-          v-if="error && !commentOnly && (sourceCreate || (sourceBaseline && action === 'edit'))"
-          size="xs"
-          variant="soft"
-          :disabled="busy || loading"
-          :label="t('Chen.ProgramLocateDraft')"
-          @click="emit('locateDraft')"
-        />
-        <UButton
           v-if="baselineChanged && !sourceBaseline"
           size="xs"
           variant="soft"
@@ -796,7 +815,8 @@ defineExpose({ dirty: unsaved });
       <template v-else>
         <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
         <UButton
-          v-if="(!sourceBaseline && !sourceCreate) || !preview || endsAt"
+          v-if="(!sourceBaseline && !sourceCreate && !previewDrop) || !preview || endsAt"
+          :color="canLocateDraft ? 'neutral' : 'primary'"
           variant="soft"
           :label="t('Chen.SqlPreview')"
           :loading="busy"
@@ -804,6 +824,13 @@ defineExpose({ dirty: unsaved });
           @click="prepare"
         />
         <UButton
+          v-if="canLocateDraft"
+          :disabled="busy || loading"
+          :label="t('Chen.ProgramLocateDraft')"
+          @click="emit('locateDraft')"
+        />
+        <UButton
+          v-else
           :color="action === 'drop' ? 'error' : 'primary'"
           :label="
             action === 'drop'

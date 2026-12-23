@@ -59,6 +59,16 @@ function cancelSupported(job: GoExport) {
     props.session.can_cancel !== false
   );
 }
+// A database page is paged regardless of the loading setting (see GoResultFooter), so it is checked first.
+const cachedScope = computed(() =>
+  props.query.rows?.query_page?.mode === "database"
+    ? "page"
+    : props.query.loadingSettings.mode === "continuous"
+      ? "loaded"
+      : props.query.rows?.browse?.supported
+        ? "page"
+        : "cache"
+);
 function show() {
   if (!props.session.permissions.can_download || !props.ready) return;
   snapshot.value = {
@@ -66,9 +76,7 @@ function show() {
     resultId: props.query.resultId,
     version: props.query.resultExecution?.id === props.query.execution?.id ? props.query.executionVersion : 0,
     rows:
-      (props.query.loadingSettings.mode === "continuous"
-        ? props.query.rows?.rows.length
-        : props.query.rows?.total_rows) || 0,
+      (cachedScope.value === "loaded" ? props.query.rows?.rows.length : props.query.rows?.total_rows) || 0,
     truncated: !!props.query.rows?.truncated
   };
   mode.value = "cached";
@@ -128,10 +136,10 @@ function size(bytes: number) {
             <UButton
               :label="
                 t(
-                  query.loadingSettings.mode === 'continuous'
-                    ? 'Chen.GoBrowseExportLoaded'
-                    : query.rows?.browse?.supported || query.rows?.query_page?.mode === 'database'
-                      ? 'Chen.GoBrowseExportPage'
+                  cachedScope === 'page'
+                    ? 'Chen.GoBrowseExportPage'
+                    : cachedScope === 'loaded'
+                      ? 'Chen.GoBrowseExportLoaded'
                       : 'Chen.GoV1ExportCached'
                 )
               "
@@ -159,7 +167,16 @@ function size(bytes: number) {
             />
           </div>
           <p v-if="mode === 'cached'" class="text-muted">
-            {{ t("Chen.GoV1ExportCachedRows", { rows: snapshot.rows.toLocaleString() }) }}
+            {{
+              t(
+                cachedScope === "page"
+                  ? "Chen.GoV1ExportPageRowsHint"
+                  : cachedScope === "loaded"
+                    ? "Chen.GoV1ExportLoadedRowsHint"
+                    : "Chen.GoV1ExportCachedRows",
+                { rows: snapshot.rows.toLocaleString() }
+              )
+            }}
           </p>
           <p v-if="mode === 'cached' && snapshot.truncated" class="text-warning">
             {{ t("Chen.GoV1ExportIncomplete") }}

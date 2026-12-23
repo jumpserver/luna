@@ -276,7 +276,7 @@ defineExpose({ save, show });
           <thead class="sticky top-0 bg-elevated text-muted">
             <tr>
               <th class="w-2/5 px-3 py-2 font-medium">{{ t("Chen.Name") }}</th>
-              <th class="px-3 py-2 font-medium">Filter</th>
+              <th class="px-3 py-2 font-medium">{{ t("Chen.Filter") }}</th>
               <th class="w-32" />
             </tr>
           </thead>

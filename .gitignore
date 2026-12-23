@@ -48,3 +48,7 @@ PRODUCT.md
 applets/*/.nuxt-ui
 release/applets
 release/weblite
+
+# Vitest browser-mode failure artifacts
+.vitest-attachments/
+__screenshots__/

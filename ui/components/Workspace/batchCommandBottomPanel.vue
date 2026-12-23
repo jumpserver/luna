@@ -20,13 +20,13 @@ const { setOpen } = useBatchCommandPanel();
       class="flex h-8 shrink-0 items-center justify-between px-3"
       :style="{ borderBottom: '1px solid var(--app-border)' }"
     >
-      <div class="flex min-w-0 items-center gap-1.5 text-[11px] font-medium">
-        <UIcon name="i-lucide-terminal" class="size-3.5 shrink-0 text-gray-500 dark:text-gray-400" />
+      <div class="flex min-w-0 items-center gap-1.5 text-2xs font-medium">
+        <UIcon name="i-lucide-terminal" class="size-3.5 shrink-0 text-muted" />
         <span id="batch-command-panel-title" class="truncate">{{ t("RightPanel.BatchCommand") }}</span>
       </div>
       <button
         type="button"
-        class="grid size-6 place-items-center rounded-md text-gray-500 transition-colors hover:bg-black/5 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-white/8 dark:hover:text-gray-200"
+        class="grid size-6 place-items-center rounded-md text-muted transition-colors hover:bg-accented hover:text-highlighted"
         :aria-label="t('RightPanel.BatchPanelClose')"
         @click="setOpen(false)"
       >

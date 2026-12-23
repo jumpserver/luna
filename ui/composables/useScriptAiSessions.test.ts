@@ -37,7 +37,7 @@ const snapshot: ScriptAiSnapshot = {
   revision: 3
 };
 
-describe("Script AI proposals", () => {
+describe("script AI proposals", () => {
   it("marks the proposal tool result as final", () => {
     const proposalTool = scriptAiManifest("script-session", snapshot).tools.find(
       (tool) => tool.name === "propose_script"
@@ -92,7 +92,7 @@ describe("Script AI proposals", () => {
   });
 });
 
-describe("Script AI approvals", () => {
+describe("script AI approvals", () => {
   it("auto-approves only unresolved read-only script tools", () => {
     expect(scriptAiReadOnlyApprovalId({ approvalId: "approval-1", tool: "read_script" })).toBe("approval-1");
     expect(scriptAiReadOnlyApprovalId({ id: "approval-2", tool: "propose_script" })).toBe("approval-2");
@@ -101,7 +101,7 @@ describe("Script AI approvals", () => {
   });
 });
 
-describe("Script AI timeline", () => {
+describe("script AI timeline", () => {
   it("keeps visible conversation content and proposal cards only", () => {
     const message = {
       id: "script-events",

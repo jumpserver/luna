@@ -86,7 +86,7 @@ function parseClientLoginSession(payload: unknown): ClientLoginSession | undefin
     const timestamp = (date: unknown) =>
       typeof date === "string" && date.length <= 64 && /^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$/.test(date)
         ? Date.parse(date)
-        : NaN;
+        : Number.NaN;
     const start = timestamp(value.authenticated_at);
     const server = timestamp(value.server_time);
     const expires = value.expires_at === null ? null : timestamp(value.expires_at);
@@ -1302,7 +1302,7 @@ export class DesktopAuthService {
       if (binding) {
         const info = token.client_login_session;
         const deadline = info?.effective_expires_at ?? info?.expires_at;
-        const expires = deadline ? Date.parse(deadline) : NaN;
+        const expires = deadline ? Date.parse(deadline) : Number.NaN;
         const now = binding.serverClock
           ? binding.serverClock.serverTime + performance.now() - binding.serverClock.observedAt
           : Date.now();
@@ -1486,7 +1486,7 @@ export class DesktopAuthService {
     });
     validateAccess?.();
     if (typeof result?.has_password !== "boolean" || typeof result.settings_path !== "string") {
-      throw new Error("Invalid client credential response");
+      throw new TypeError("Invalid client credential response");
     }
     const url = new URL(result.settings_path, session.origin);
     if (url.origin !== new URL(session.origin).origin || url.pathname !== "/ui/") {

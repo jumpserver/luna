@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
+import type SearchInput from "./searchInput.vue";
+import type { AssetTreeSearchResult } from "~/composables/useAssetTree";
 import type { AssetDetailField, AssetTreeKind } from "~/types";
 import { useLocalStorage } from "@vueuse/core";
 
@@ -86,7 +88,10 @@ const searchLabel = computed(() =>
 );
 const assetSearchButton = useTemplateRef("assetSearchButton");
 const assetSearchFocusReturned = ref(false);
-const assetSearchInputRef = useTemplateRef("assetSearchInputRef");
+const assetSearchInputRef = useTemplateRef<InstanceType<typeof SearchInput>>("assetSearchInputRef");
+const assetSearchTreeRef = useTemplateRef<{ searchResult: AssetTreeSearchResult }>("assetSearchTreeRef");
+const bottomPanelsRef = useTemplateRef<{ getSearchResult: () => AssetTreeSearchResult | undefined }>("bottomPanelsRef");
+
 const workspaceUiAutomationHost = useWorkspaceUiAutomationHost();
 const {
   currentCommand: workspaceUiCommand,
@@ -118,6 +123,27 @@ const commandSearchOpen = ref(false);
 const showAssetSearch = computed(
   () => loggedIn.value && hasSearchableSection.value && (searchPreferredOpen.value || commandSearchOpen.value)
 );
+
+// Follow panel order even when favorites load first. An edit cancels Enter
+// immediately, before the debounced query reaches the trees.
+const firstSearchResult = computed(() => {
+  const query = sidebarSearch.value.trim();
+  if (!query) return;
+  const assets = showAssetSection.value && searchAssetsOpen.value;
+  const favorites = visibleShelfPanels.value.favorites && searchPanel.value === "favorites";
+  if (assets) {
+    const result = assetSearchTreeRef.value?.searchResult;
+    if (result?.query !== query || result.open || !favorites) return result;
+  }
+  if (favorites) return bottomPanelsRef.value?.getSearchResult();
+});
+const { onEnter: openFirstSearchResult } = useSearchEnter({
+  query: () => assetSearchInputRef.value?.draft ?? "",
+  completedQuery: () => firstSearchResult.value?.query ?? "",
+  results: () => (firstSearchResult.value?.open ? [firstSearchResult.value.open] : []),
+  open: (connect) => connect()
+});
+
 watch(showAssetSearch, (open) => {
   if (!open) sidebarSearch.value = "";
 });
@@ -269,18 +295,14 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
 <template>
   <div
     class="flex h-full w-full shrink-0 overflow-hidden flex-col"
-    :class="
-      visuallyCollapsed || modernIsland
-        ? 'border-r-0 shadow-none'
-        : 'border-r border-[color:var(--sidebar-divider-light)] dark:border-[color:var(--sidebar-divider-dark)]'
-    "
+    :class="visuallyCollapsed || modernIsland ? 'border-r-0 shadow-none' : 'border-r border-default'"
     :style="{
       backgroundColor: modernIsland ? 'transparent' : 'var(--app-sidebar-bg)'
     }"
   >
     <div
       v-show="!visuallyCollapsed && activeWorkspaceMode === 'assets' && loggedIn"
-      class="flex w-full shrink-0 flex-col border-b border-[color:var(--sidebar-divider-light)] px-2.5 dark:border-[color:var(--sidebar-divider-dark)]"
+      class="flex w-full shrink-0 flex-col border-b border-default px-2.5"
     >
       <div class="flex h-[var(--workspace-toolbar-height)] items-center gap-px">
         <div class="min-w-0 flex-1">
@@ -346,6 +368,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           :debounce="250"
           :placeholder="searchLabel"
           shortcut="T"
+          @submit="openFirstSearchResult"
         />
       </div>
     </div>
@@ -364,10 +387,9 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
         :collapsed="visuallyCollapsed"
         color="neutral"
         :ui="{
-          link: 'sidebar-row px-2.5 my-1 menu-item flex items-center light:text-gray-800 dark:text-gray-200',
+          link: 'sidebar-row px-2.5 my-1 menu-item flex items-center text-default',
           linkLeadingIcon: 'sidebar-icon',
-          label:
-            'light:text-gray-500 dark:text-gray-400 pb-0 text-(length:--app-ui-font-xs) font-medium uppercase tracking-[0.12em]'
+          label: 'text-muted pb-0 text-2xs font-medium uppercase tracking-[0.12em]'
         }"
       />
     </div>
@@ -386,6 +408,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       </div>
       <SideBarAssetTree
         v-if="showAssetSection && sidebarSearch.trim()"
+        ref="assetSearchTreeRef"
         :tree-kind="assetTreeKind"
         :search="sidebarSearch"
         :search-target="searchTarget"
@@ -396,6 +419,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       />
       <SideBarBottomPanels
         v-if="hasVisibleShelfPanel"
+        ref="bottomPanelsRef"
         v-model:search-panel="searchPanel"
         :search="sidebarSearch"
         :search-target="searchTarget"

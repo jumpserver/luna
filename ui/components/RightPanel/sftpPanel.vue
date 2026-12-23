@@ -214,7 +214,7 @@ onUnmounted(() => {
   <div class="flex h-full min-h-0 flex-col">
     <div
       v-if="!loggedIn && !activeCached && !searchTab"
-      class="grid min-h-0 flex-1 place-items-center px-4 text-xs text-gray-500 dark:text-gray-400"
+      class="grid min-h-0 flex-1 place-items-center px-4 text-xs text-muted"
     >
       {{ t("Common.LoginFirst") }}
     </div>
@@ -240,21 +240,21 @@ onUnmounted(() => {
       </div>
 
       <template v-else-if="loggedIn && showSearch">
-        <div class="shrink-0 space-y-2 border-b border-gray-200 p-3 dark:border-white/10">
+        <div class="shrink-0 space-y-2 border-b border-default p-3">
           <UInput
             v-model="search"
             size="sm"
             clearable
             icon="i-lucide-search"
             :placeholder="t('RightPanel.SFTPSearchPlaceholder')"
-            :ui="{ base: 'text-[12px]' }"
+            :ui="{ base: 'text-xs' }"
           />
 
           <div v-if="selectedAsset" class="rounded-lg border border-primary/20 bg-primary/5 px-2.5 py-2">
-            <div class="truncate text-[12px] font-medium text-gray-800 dark:text-gray-100">
+            <div class="truncate text-xs font-medium text-highlighted">
               {{ selectedAsset.name }}
             </div>
-            <div class="truncate font-ui-mono text-[10px] text-gray-500 dark:text-gray-400">
+            <div class="truncate font-ui-mono text-3xs text-muted">
               {{ selectedAsset.address }}
             </div>
           </div>
@@ -300,11 +300,11 @@ onUnmounted(() => {
             v-else
             :key="`sftp-search-${node.id}`"
             type="button"
-            class="flex h-8 w-full items-center gap-2 px-3 text-left text-[12px] transition-colors hover:bg-black/5 dark:hover:bg-white/8"
+            class="flex h-8 w-full items-center gap-2 px-3 text-left text-xs transition-colors hover:bg-accented"
             :class="selectedAsset?.id === treeNodeToAsset(node).id ? 'bg-primary/8' : ''"
             @click="selectAsset(node)"
           >
-            <UIcon name="i-lucide-server" class="size-3.5 shrink-0 text-gray-400" />
+            <UIcon name="i-lucide-server" class="size-3.5 shrink-0 text-muted" />
             <span class="min-w-0 flex-1 truncate">{{ node.name }}</span>
           </button>
         </div>

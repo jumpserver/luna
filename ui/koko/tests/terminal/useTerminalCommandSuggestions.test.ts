@@ -207,6 +207,26 @@ describe("useKokoTerminalCommandSuggestions", () => {
     app.unmount();
   });
 
+  it("suggests spec subcommands once the spec chunk loads, after history, and accepts them inline", async () => {
+    const line = { value: "$ ", cursorX: 2 };
+    const { terminal, fireWriteParsed } = createFakeTerminal(line);
+    const { api, app, sent } = mountSuggestions(terminal, { histories: { [USER_SCOPE]: ["systemctl status nginx"] } });
+    await flush();
+    typeEchoed(api, line, fireWriteParsed, "systemctl sta");
+    await vi.waitFor(() =>
+      expect(api.suggestions.value).toContainEqual(
+        expect.objectContaining({ command: "systemctl start", source: "spec", description: expect.any(String) })
+      )
+    );
+    expect(api.suggestions.value[0]).toEqual({ command: "systemctl status nginx", source: "history" });
+    expect(api.suggestions.value.filter((item) => item.command === "systemctl status")).toHaveLength(1);
+    api.select(api.suggestions.value.findIndex((item) => item.command === "systemctl start"));
+    expect(api.ghost.value?.text).toBe("rt");
+    api.handleKeyEvent(keydown("ArrowRight"));
+    expect(sent).toEqual(["rt"]);
+    app.unmount();
+  });
+
   it("keeps suggestions collapsed after typing and respects the master switch for manual opening", async () => {
     vi.useFakeTimers();
     const enabled = ref(true);

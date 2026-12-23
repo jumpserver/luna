@@ -2,12 +2,13 @@ import type { TerminalMessageHandlers } from "#koko/composables/terminal/useTerm
 import type { OnlineUser, SettingConfig, ShareUserOptions } from "#koko/types/session";
 import type { KokoZmodemSentry } from "./zmodemTypes";
 import { connectorSessionKey, FORMATTER_MESSAGE_TYPE, HOST_MESSAGE_TYPE } from "@jumpserver/connectors-core";
-import { useDebounceFn, useResizeObserver } from "@vueuse/core";
+import { useDebounceFn, useIntersectionObserver, useResizeObserver } from "@vueuse/core";
 import { FitAddon } from "@xterm/addon-fit";
 
 import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import { KOKO_MCP_FRAME_TYPES } from "#koko/composables/agent/types";
+import { registerKokoTerminalAlarmContext } from "#koko/composables/terminal/terminalAlarmContext";
 import {
   handleKokoLatencyPong,
   handleKokoLinuxMetricsStatus,
@@ -55,9 +56,18 @@ import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
 import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalActivity } from "#koko/utils/terminalActivity";
+import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
-import { watchTerminalRenderer } from "#koko/utils/terminalRenderer";
-import { applyXtermTheme, appTerminalTheme, syncXtermBackground, terminalTheme } from "#koko/utils/terminalTheme";
+import { watchTerminalNotifications } from "#koko/utils/terminalNotifications";
+import { suspendWhileHidden, watchTerminalRenderer } from "#koko/utils/terminalRenderer";
+import {
+  applyXtermTheme,
+  appTerminalTheme,
+  observeAppTerminalTheme,
+  syncXtermBackground,
+  terminalTheme
+} from "#koko/utils/terminalTheme";
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
@@ -79,8 +89,12 @@ export type KokoTerminalShortcut = "terminalSearch" | "terminalHistorySearch";
 export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut, event: KeyboardEvent) => boolean) => {
   const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
+  let stopAlarmContext: (() => void) | undefined;
   let stopRendererWatch: (() => void) | undefined;
+  let stopActivity: (() => void) | undefined;
   let stopHighlights: (() => void) | undefined;
+  let stopNotifications: (() => void) | undefined;
+  let alarms: ReturnType<typeof watchTerminalAlarms> | undefined;
   const toast = useToast();
   const zmodem = useKokoZmodem();
   const transport = useKokoTerminalTransport();
@@ -137,12 +151,14 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const hostAdapter = useKokoHostAdapter();
   const defaultTerminalCfg = getDefaultTerminalConfig();
   const terminalSettingsStore = useKokoTerminalSettingsStore();
-  const { rightClickQuickPaste, backspaceAsCtrlH } = useSettingManager();
+  const { rightClickQuickPaste, backspaceAsCtrlH, terminalInputCompatibility, terminalHibernateDelay } =
+    useSettingManager();
   const sessionBackspace = ref<boolean>();
   const inputConfig = computed(() => ({
     quickPaste: rightClickQuickPaste.value ? "1" : "0",
     backspaceAsCtrlH: (sessionBackspace.value ?? backspaceAsCtrlH.value) ? "1" : "0",
-    ctrlCAsCtrlZ: terminalSettingsStore.getConfig.ctrlCAsCtrlZ
+    ctrlCAsCtrlZ: terminalSettingsStore.getConfig.ctrlCAsCtrlZ,
+    inputCompatibility: terminalInputCompatibility.value ? "1" : "0"
   }));
   const sessionCtxRef = inject(connectorSessionKey, null);
   const clearPermissionWarning = () => {
@@ -152,7 +168,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   };
   const queryTerminalThemeName = computed(() => unref(sessionCtxRef)?.terminalThemeName || "");
   const followAppTheme = computed(() => !!unref(sessionCtxRef) && !queryTerminalThemeName.value);
-  let themeObserver: MutationObserver | null = null;
+  let stopThemeObserver: (() => void) | null = null;
   let fitAddon: FitAddon | null = null;
   let sessionReady = false;
   let socketOpened = false;
@@ -180,6 +196,12 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   };
 
   const debouncedFitToContainer = useDebounceFn(fitToContainer, 80);
+  // Hidden tabs and workspace modes use display: none, which the observer reports as not intersecting.
+  const containerVisible = ref(true);
+  useIntersectionObserver(containerRef, (entries) => {
+    containerVisible.value = entries.at(-1)?.isIntersecting ?? true;
+  });
+  const rendererSuspended = suspendWhileHidden(containerVisible, () => terminalHibernateDelay.value);
   const { stop: stopContainerResizeObserver } = useResizeObserver(containerRef, () => {
     if (import.meta.client && document.documentElement.dataset.rightPanelResizing === "true") {
       hasPendingContainerFit = true;
@@ -225,6 +247,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     if (!socket || !isSocketOpen(socket) || terminalInputLocked() || terminalAiBusy() || zmodem.isActiveSession())
       return false;
     lastSendTime.value = new Date();
+    alarms?.noteInput(data);
     socket.send(
       formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, preprocessInput(data, inputConfig.value))
     );
@@ -250,6 +273,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     const socket = socketRef.value;
     if (!socket || !isSocketOpen(socket) || terminalInputLocked(data) || zmodem.isActiveSession()) return false;
     lastSendTime.value = new Date();
+    alarms?.noteInput(data);
     socket.send(formatMessage(terminalId.value, FORMATTER_MESSAGE_TYPE.TERMINAL_DATA, data));
     return true;
   };
@@ -275,7 +299,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     sendMittEvent,
     validateClipboardText,
     matchesSearchShortcut,
-    onData: commandSuggestions.handleData,
+    onData: (data) => {
+      alarms?.noteInput(data);
+      commandSuggestions.handleData(data);
+    },
     onExternalData: commandSuggestions.invalidate,
     onKeyEvent: (event) => {
       if (!matchesShortcut("terminalHistorySearch", event)) return commandSuggestions.handleKeyEvent(event);
@@ -344,22 +371,28 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       if (tabId) {
         sessionReady = true;
         hostAdapter.markSessionConnected(tabId);
+        const canSend = (data: string, paste: boolean) =>
+          socketRef.value === socket &&
+          Boolean(terminalRef.value) &&
+          isSocketOpen(socket) &&
+          !terminalInputLocked() &&
+          !terminalAiBusy() &&
+          !zmodem.isActiveSession() &&
+          (!paste || validateClipboardText("paste", data));
         registerKokoTerminalSession(tabId, {
           socket,
           terminalId: id,
-          terminal: terminalRef.value || undefined
+          terminal: terminalRef.value || undefined,
+          pasteCommand: (text) => {
+            if (!canSend(text, true)) return false;
+            commandSuggestions.invalidate();
+            terminalRef.value!.paste(text);
+            return true;
+          }
         });
         registerKokoTerminalDataSender(tabId, sendExternalTerminalData);
         registerKokoBroadcastEndpoint(tabId, {
-          canSend: (data, paste) =>
-            unref(sessionCtxRef)?.terminalProfile?.protocol === "ssh" &&
-            socketRef.value === socket &&
-            Boolean(terminalRef.value) &&
-            isSocketOpen(socket) &&
-            !terminalInputLocked() &&
-            !terminalAiBusy() &&
-            !zmodem.isActiveSession() &&
-            (!paste || validateClipboardText("paste", data)),
+          canSend: (data, paste) => unref(sessionCtxRef)?.terminalProfile?.protocol === "ssh" && canSend(data, paste),
           send: (data, paste) => {
             commandSuggestions.invalidate();
             if (paste) terminalRef.value!.paste(data);
@@ -368,6 +401,15 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
         });
         registerKokoTerminalAiSession(tabId, socket, id);
         registerKokoLinuxMetricsSession(tabId, { socket, terminalId: id });
+        stopAlarmContext?.();
+        if (terminalRef.value) {
+          stopAlarmContext = registerKokoTerminalAlarmContext(tabId, {
+            terminal: terminalRef.value,
+            connectedAt: Date.now(),
+            canCopy: () => canUseClipboard("copy"),
+            validateCopy: (text) => validateClipboardText("copy", text)
+          });
+        }
       }
     }
   });
@@ -495,18 +537,9 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
 
   const createTerminal = () => {
     const terminal = new Terminal({
+      ...defaultTerminalCfg,
       fontSize: hostAdapter.theme.codeFontSize(),
-      fontFamily: defaultTerminalCfg.fontFamily,
-      lineHeight: defaultTerminalCfg.lineHeight,
-      cursorBlink: true,
-      cursorStyle: "block",
-      rightClickSelectsWord: true,
-      scrollback: 5000,
-      scrollOnUserInput: true,
-      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value),
-      minimumContrastRatio: 4.5,
-      allowProposedApi: true,
-      customGlyphs: true
+      theme: followAppTheme.value ? appTerminalTheme() : terminalTheme(queryTerminalThemeName.value)
     });
     const fit = new FitAddon();
     const search = new SearchAddon();
@@ -529,16 +562,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     listenSocketEvent();
   };
 
-  // dark/light 切 class、preset 切 data-theme-preset、Luna 预设写内联 style，三种路径都在 <html> 属性上
   const observeAppTheme = () => {
-    if (!followAppTheme.value || !import.meta.client) return;
-    themeObserver = new MutationObserver(() => {
-      if (!terminalRef.value) return;
-      applyXtermTheme(terminalRef.value, appTerminalTheme());
-    });
-    themeObserver.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: ["class", "data-theme-preset", "data-terminal-theme-preset", "style"]
+    if (!followAppTheme.value) return;
+    stopThemeObserver = observeAppTerminalTheme(() => {
+      if (terminalRef.value) applyXtermTheme(terminalRef.value, appTerminalTheme());
     });
   };
 
@@ -562,8 +589,26 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       terminalRef.value?.open(containerRef.value!);
       if (terminalRef.value) {
         syncXtermBackground(terminalRef.value);
-        stopRendererWatch = watchTerminalRenderer(terminalRef.value, isMobile, fitToContainer);
+        stopRendererWatch = watchTerminalRenderer(terminalRef.value, isMobile, fitToContainer, rendererSuspended);
         stopHighlights = watchTerminalHighlights(terminalRef.value, () => hostAdapter.terminalHighlightRules?.() ?? []);
+        stopNotifications = watchTerminalNotifications(terminalRef.value, (notification) => {
+          const paneId = unref(sessionCtxRef)?.tabId;
+          if (paneId) hostAdapter.notifyTerminal?.(paneId, notification);
+        });
+        const alarmHost = hostAdapter.terminalAlarms;
+        if (alarmHost) {
+          alarms = watchTerminalAlarms(terminalRef.value, alarmHost.rules, (rule, line) => {
+            const paneId = unref(sessionCtxRef)?.tabId;
+            if (paneId) alarmHost.report(paneId, rule, line);
+          });
+        }
+        const activityHost = hostAdapter.terminalActivity;
+        if (activityHost) {
+          stopActivity = watchTerminalActivity(terminalRef.value, () => {
+            const paneId = unref(sessionCtxRef)?.tabId;
+            if (paneId) activityHost.report(paneId);
+          });
+        }
       }
     });
   });
@@ -571,7 +616,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   onUnmounted(() => {
     window.removeEventListener("right-panel-resize-end", handleRightPanelResizeEnd);
     stopContainerResizeObserver();
-    themeObserver?.disconnect();
+    stopThemeObserver?.();
     input.stop();
     heartbeat.stop();
     clearPermissionWarning();
@@ -582,15 +627,20 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       unregisterKokoTerminalSession(tabId);
       unregisterKokoTerminalAiSession(tabId, socketRef.value);
       unregisterKokoLinuxMetricsSession(tabId, socketRef.value);
+      stopAlarmContext?.();
       hostAdapter.clearSessionDetails(tabId);
+      hostAdapter.terminalActivity?.clear(tabId);
       // Only this pane's runtime is dropped; other terminals stay connected.
       connectionStore.resetPane(tabId);
     }
     disposeSocketEvents?.();
     transport.close();
     sentryRef.value = null;
+    stopActivity?.();
     stopRendererWatch?.();
     stopHighlights?.();
+    stopNotifications?.();
+    alarms?.stop();
     try {
       terminalRef.value?.dispose();
     } catch (error) {
@@ -605,6 +655,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   return {
     x11,
     focusTerminal: () => terminalRef.value?.focus(),
+    terminal: terminalRef,
     searchAddon,
     commandSuggestions,
     connectionError,

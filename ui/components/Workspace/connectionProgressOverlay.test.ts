@@ -174,8 +174,7 @@ describe("workspace connection progress overlay", () => {
   it("allows post-connection failures to reveal the underlying connector output", () => {
     expect(overlay).toContain("dismissible?: boolean");
     expect(overlay).toContain('v-show="!dismissed"');
-    expect(overlay).toContain('v-if="failed && dismissible"');
-    expect(overlay).toContain('class="absolute top-6 right-6 z-10"');
+    expect(overlay).toContain('v-if="dismissible"');
     expect(overlay).toContain('@click="dismiss"');
   });
 

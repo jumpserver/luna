@@ -24,7 +24,7 @@ export function isGzipBuffer(buffer: ArrayBuffer) {
 }
 
 export interface OfflineMediaStream {
-  stream(): ReadableStream<Uint8Array<ArrayBuffer>>;
+  stream: () => ReadableStream<Uint8Array<ArrayBuffer>>;
 }
 
 /** Decode at most two historical gzip layers, preserving upstream backpressure. */

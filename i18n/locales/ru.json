@@ -244,7 +244,9 @@
     "LocalShell": "Локальная оболочка",
     "LocalShellHint": "Открыть локальный терминал",
     "SearchResults": "Результаты поиска",
-    "NoMatchingAssets": "Нет подходящих ресурсов"
+    "NoMatchingAssets": "Нет подходящих ресурсов",
+    "RecentlyClosed": "Недавно закрытые",
+    "PaneCount": "Панелей: {count}"
   },
   "Auth": {
     "SignInTitle": "Чтобы продолжить, выполните вход в браузере",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "По одному в строке в формате метка:значение",
     "VariableTips": "Подсказка",
     "VariableInvalid": "Переменные скрипта заполнены не полностью",
-    "VariableInvalidHint": "Проверьте отображаемые имена, имена переменных, дубликаты и варианты выбора."
+    "VariableInvalidHint": "Проверьте отображаемые имена, имена переменных, дубликаты и варианты выбора.",
+    "TerminalVariablesTitle": "Заполните переменные: {name}",
+    "TerminalVariablesDescription": "Значения подставляются вместо переменных перед отправкой команды в терминал.",
+    "TerminalUnavailable": "Активный терминал сейчас не принимает ввод",
+    "InsertToTerminal": "Вставить в активный терминал",
+    "RunInTerminal": "Выполнить в активном терминале"
   },
   "RecentConnections": {
     "Empty": "Нет недавних подключений",
@@ -467,6 +474,7 @@
     "WorkspaceAssistantApprovalDescription": "Проверьте действие и цели. Действующие разрешения, ACL и проверки несохранённых данных сохраняются.",
     "SFTP": "Файлы",
     "SFTPTooltip": "Файлы текущего сеанса (облегченный режим)",
+    "Alarms": "Оповещения",
     "Clipboard": "Буфер обмена",
     "PasteClipboard": "Считать и отправить локальный буфер обмена",
     "ClipboardPlaceholder": "Введите текст для отправки в удаленный сеанс",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "Сервис модели отклонил запрос.",
     "AIModelRetrying": "Повторная попытка {attempt}/{total}",
     "AIModelRetryingHttp": "Повторная попытка {attempt}/{total} (HTTP {status})",
-    "AIModelOutputLimitExceeded": "Ответ достиг предельной длины и не завершён. Разбейте вопрос на части или попросите помощника продолжить."
+    "AIModelOutputLimitExceeded": "Ответ достиг предельной длины и не завершён. Разбейте вопрос на части или попросите помощника продолжить.",
+    "Commands": "Команды",
+    "CommandsSnippets": "Скрипты",
+    "CommandsHistory": "История",
+    "CommandsSearch": "Поиск команд",
+    "CommandsSnippetsEmpty": "Нет скриптов для этого терминала",
+    "CommandsHistoryEmpty": "Для этого актива ещё нет записанных команд",
+    "CommandsInsert": "Вставить в командную строку",
+    "CommandsRun": "Выполнить",
+    "CommandsBroadcast": "Число терминалов, на которые будет отправлена команда: {count}."
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Подключить удаленный SFTP",
@@ -1099,7 +1116,8 @@
     "ScrollLeft": "Прокрутить вкладки влево",
     "ScrollRight": "Прокрутить вкладки вправо",
     "SelectTab": "Выбрать вкладку",
-    "SwitchTab": "Переключить вкладки"
+    "SwitchTab": "Переключить вкладки",
+    "ReopenClosed": "Открыть закрытую вкладку снова"
   },
   "TerminalAi": {
     "Title": "AI терминала",
@@ -1128,6 +1146,18 @@
     "AskSelection": "Спросить ИИ",
     "ExplainOutput": "Что означает этот вывод терминала и как разобраться в проблеме?"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "Оповещений нет",
+    "EmptyDescription": "Здесь появляются строки, совпавшие с правилами оповещений, в том числе из фоновых вкладок.",
+    "Clear": "Очистить",
+    "SessionClosed": "Этот сеанс закрыт",
+    "ExplainWithAi": "Объяснить с помощью ИИ",
+    "ExplainPrompt": "Последняя строка этого вывода терминала вызвала оповещение по правилу «{rule}». Что это означает и как разобраться в проблеме?",
+    "Unread": "Непрочитанные оповещения",
+    "NotificationTitle": "Оповещение в {session}",
+    "NotificationBody": "Правило: {rule}",
+    "UnreadNotification": "Непрочитанное уведомление терминала"
+  },
   "TerminalBroadcast": {
     "EditTargets": "Управление целями трансляции",
     "ApplyTargets": "Применить изменения",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "Сеанс недоступен или ввод заблокирован. Проверьте каждую панель перед возобновлением."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Новый вывод",
     "MovePane": "Переместить текущую панель",
     "MovePaneHint": "Перетащите к краю для разделения или в центр для обмена местами. Панель также можно перемещать стрелками.",
     "EmptyTitle": "Не подключено",
@@ -1496,18 +1527,26 @@
     "ClearTerminalCommandHistory": "Очистить историю команд",
     "ClearTerminalCommandHistoryConfirm": "Очистить всю историю команд терминала, сохраненную для текущего сайта и учетной записи?",
     "TerminalCommandHistoryCleared": "История команд терминала очищена",
+    "TerminalUnreadOutput": "Отмечать вкладки с новым выводом",
+    "TerminalUnreadOutputDescription": "Показывает точку на фоновой вкладке, когда в одном из её терминалов SSH или Telnet появляется вывод. Точка исчезает, когда вкладку открывают. Вывод в первые секунды после подключения не учитывается, а сам вывод не сохраняется.",
     "TerminalHighlightRules": "Правила подсветки",
     "TerminalHighlightRulesDescription": "Выделяет цветом слова или шаблоны в выводе терминала. При пересечении совпадений действует правило, стоящее выше в списке.",
-    "AddHighlightRule": "Добавить правило",
+    "AddTerminalRule": "Добавить правило",
     "NoHighlightRules": "Правил пока нет. Добавьте правило, чтобы выделять цветом такие слова, как ERROR, WARN или Exception.",
-    "EnableHighlightRule": "Включить правило",
-    "HighlightPattern": "Слово или шаблон",
+    "EnableTerminalRule": "Включить правило",
+    "TerminalRulePattern": "Слово или шаблон",
     "HighlightTextColor": "Цвет текста",
     "RemoveHighlightTextColor": "Убрать цвет текста",
     "HighlightBackgroundColor": "Цвет фона",
     "RemoveHighlightBackgroundColor": "Убрать цвет фона",
-    "DeleteHighlightRule": "Удалить правило",
+    "DeleteTerminalRule": "Удалить правило",
     "HighlightPreview": "Предпросмотр",
+    "TerminalAlarmRules": "Правила оповещений",
+    "TerminalAlarmRulesDescription": "Следит за выводом терминала, в том числе в фоновых вкладках, и создаёт оповещение, когда строка совпадает с правилом. Совпадения одного правила в течение нескольких секунд считаются одним оповещением.",
+    "NoAlarmRules": "Правил пока нет. Добавьте правило, чтобы получать оповещения о словах вроде Exception, FAILED или OutOfMemoryError.",
+    "TerminalAlarmNotifications": "Системные уведомления",
+    "TerminalAlarmNotificationsDescription": "Уведомлять, когда оповещение возникает в сеансе, который вы сейчас не видите. В уведомлении показываются только сеанс и правило, но не вывод терминала.",
+    "TerminalAlarmNotificationsBlocked": "Браузер заблокировал уведомления для этого сайта.",
     "Resolution": "Разрешение",
     "ResolutionDescription": "Изменения синхронизируются как разрешение по умолчанию в расширенных параметрах будущих подключений Windows. Выбор в отдельном подключении действует только для него и не изменяет эту настройку.",
     "ConnectionResolutionDescription": "Применяется только к этому подключению. Разрешение по умолчанию останется прежним.",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "Очистить сохранённые на этом устройстве настройки автоматического подключения, пароли активов и параметры подключения.",
     "ClearAssetConnections": "Очистить данные подключений к активам?",
     "ClearAssetConnectionsConfirm": "Для текущей учётной записи во всех организациях будут удалены сохранённые варианты выбора учётных записей, пароли, протоколы и способы подключения. Недавние подключения, открытые сеансы и личные учётные данные на сервере сохранятся.",
-    "AssetConnectionsCleared": "Данные подключений к активам очищены"
+    "AssetConnectionsCleared": "Данные подключений к активам очищены",
+    "RestoreWorkspace": "Восстанавливать вкладки при запуске",
+    "RestoreWorkspaceDescription": "Восстанавливает вкладки и разделение экрана для этого сайта и пользователя; в браузере — при перезагрузке этой страницы. Активная вкладка подключается сразу, остальные — при открытии. Пароли и токены не сохраняются.",
+    "TerminalInputCompatibility": "Совместимость ввода: посимвольная отправка",
+    "TerminalInputCompatibilityDescription": "Попробуйте, если при вводе на китайском или коротких вставках теряются символы.",
+    "TerminalOscNotifications": "Уведомления от программ терминала",
+    "TerminalOscNotificationsDescription": "Показывать системное уведомление, когда программа запрашивает его через OSC 9, 99 или 777, а её сеанс скрыт или окно не в фокусе.",
+    "TerminalHibernate": "Освобождать графику скрытых терминалов",
+    "TerminalHibernateDescription": "Освобождать GPU-рендерер терминала, скрытого дольше этого времени. Сеанс остаётся подключённым, вывод сохраняется."
   },
   "ConnectMethodType": {
     "BuiltIn": "Встроенный",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "Выбранный тип учетных данных не поддерживается этим протоколом.",
     "AclFailed": "Доступ к текущему ресурсу ограничен политиками ACL, поэтому подключение через клиент недоступно. Используйте веб-консоль.",
     "MethodDisabled": "Этот способ подключения отключён",
-    "ClientNotFound": "Настольный клиент не найден. Установите его или настройте путь к приложению.",
-    "ClientLaunchFailed": "Не удалось запустить настольный клиент. Проверьте установку или права доступа.",
-    "ClientExited": "Настольный клиент завершился неожиданно.",
-    "RdpAppMissing": "Приложение RDP не настроено или не найдено. Укажите путь к исполняемому файлу в настройках.",
-    "VncAppMissing": "Приложение VNC не настроено или не найдено. Укажите путь к исполняемому файлу в настройках.",
-    "DbAppMissing": "Приложение для базы данных не настроено или не найдено. Укажите путь к исполняемому файлу в настройках.",
-    "RdpAppFailed": "Не удалось запустить приложение RDP.",
-    "VncAppFailed": "Не удалось запустить приложение VNC.",
-    "DbAppFailed": "Не удалось запустить приложение базы данных.",
-    "DownloadSvncFailed": "Не удалось скачать файл SVNC"
+    "DownloadSvncFailed": "Не удалось скачать файл SVNC",
+    "MissingConnectTicket": "Коннектор не вернул билет подключения.",
+    "WebsiteAssetIncomplete": "Сведения о веб-активе неполные.",
+    "MissingSftpToken": "Сервер не вернул токен подключения SFTP."
   },
   "AclDialog": {
     "SendMfaCode": "Отправить код",
@@ -1861,6 +1902,7 @@
       "clipboardTextLimitExceeded": "Текст для действия {action} превышает лимит в {limit} символов",
       "splitVertically": "Разделить по вертикали",
       "splitHorizontally": "Разделить по горизонтали",
+      "scrollToBottom": "Прокрутить вниз",
       "shareLink": "Ссылка",
       "verificationCode": "Код",
       "shareLinkCopied": "Ссылка общего доступа скопирована",
@@ -1879,7 +1921,10 @@
       "historySearch": "Поиск по истории команд",
       "historySearchPlaceholder": "Поиск по истории и скриптам",
       "historySearchEmpty": "Нет подходящих команд",
-      "X11Display": "Экран X11"
+      "X11Display": "Экран X11",
+      "taskManager": "Диспетчер задач",
+      "processExited": "[Процесс завершён]",
+      "commandSuggestionSpec": "Синтаксис"
     },
     "drawer": {
       "general": "Общие",
@@ -2021,7 +2066,14 @@
       "distributeToTargets": "Распределить на {count} машину | Распределить на {count} машин",
       "activeTransferCloseTitle": "Идет загрузка",
       "activeTransferCloseDescription": "Закрытие этой сессии остановит связанные с ней передачи файлов.",
-      "activeTransferCloseConfirm": "Все равно закрыть"
+      "activeTransferCloseConfirm": "Все равно закрыть",
+      "archiveDownloadConfirm": "Скачать выбранное одним zip-архивом?",
+      "archiveDestination": "Папка назначения",
+      "archiveExtract": "Распаковать в папку назначения с исходной структурой",
+      "archiveConflict": "{names} уже есть в этой папке. Выберите другую папку или отмените.",
+      "archiveDownloading": "Скачивание {name} в zip",
+      "archiveReceived": "Получено {size}",
+      "showInFolder": "Показать в папке"
     },
     "sftpTransferCenter": {
       "title": "Центр передачи",
@@ -2044,38 +2096,17 @@
         "completed": "Завершено",
         "canceled": "Отменено"
       },
-      "fileDistribution": "Распределение файлов",
       "taskCount": "{count} задача | {count} задач",
       "targetCount": "{count} цель | {count} целей",
       "completedCount": "{count} завершено",
       "failedCount": "{count} с ошибкой",
-      "cancelBatch": "Отменить распределение",
-      "cancelTarget": "Отменить цель",
-      "pauseBatch": "Приостановить распределение",
-      "resumeBatch": "Возобновить распределение",
-      "pauseTarget": "Приостановить цель",
-      "resumeTarget": "Возобновить цель",
       "schedulingHint": "Передачи ограничиваются по конечным точкам; одно соединение SFTP не читает и не пишет одновременно.",
-      "topology": "Топология передачи",
       "justNow": "Только что",
-      "minutesAgo": "{0} минут назад | {0} минуту назад",
-      "hoursAgo": "{0} часов назад | {0} час назад",
-      "fileCount": "{count} файл | {count} файлов",
-      "targetMachineCount": "{count} цель | {count} целей",
-      "completedTargets": "{count} завершено",
-      "failedTargets": "{count} с ошибкой",
-      "failedTargetBanner": "На {count} машине есть ошибки | На {count} машинах есть ошибки",
-      "retryFailedFiles": "Повторить ошибочные файлы",
       "overwrite": "Перезаписать",
       "skip": "Пропустить",
       "keepBoth": "Сохранить оба",
-      "source": "Источник {source}",
-      "writingTo": "Запись в {path}",
-      "targetConflict": "В цели уже существует файл с именем {filename}",
       "retryFile": "Повторить файл",
-      "retryTarget": "Повторить ошибочные файлы для этой цели",
       "batchProgress": "Прогресс распределения",
-      "targetProgress": "Прогресс передачи для {target}",
       "fileProgress": "Прогресс передачи для {file}",
       "fileConflict": "Целевой файл уже существует",
       "fileConflictDetail": "В цели уже есть файл {filename} ({size}, {date}), выберите действие.",
@@ -3343,6 +3374,9 @@
     "GoWriteSqlConfirm": "Confirm SQL changes",
     "GoWriteSqlConfirmHint": "This SQL may change data, schema or transaction state. Verify the target and scope before running; cancel sends no SQL.",
     "GoWriteBack": "Back to editing",
+    "GoFillSkipped": "Подготовлено ячеек: {changed}. Пропущено значений только для чтения, некорректных или неоднозначных: {skipped}.",
+    "GoPasteShape": "Во всех вставляемых строках должно быть одинаковое число столбцов. Данные должны помещаться в целевой диапазон.",
+    "GoPasteReview": "Проверьте новые строки перед сохранением. Значения с маской будут записаны так, как они отображаются.",
     "GoWritePayloadLimit": "This encoded save exceeds 2 MiB. Reduce rows or large values and submit separate batches; changes are never automatically split or partially saved.",
     "GoWriteCsvBatchHint": "CSV import is a separate insert batch. Save or discard existing updates first; during import only new rows can be edited or removed. Encoded save data is limited to 2 MiB per batch.",
     "GoWriteOriginalType": "Current database type",
@@ -3943,7 +3977,16 @@
     "MongoSelectCollection": "Выберите коллекцию для просмотра документов",
     "SqlSnippetLegacy": "Прежнее · Для разных организаций",
     "SqlSnippetLegacyHint": "Прежние SQL-запросы доступны только для чтения. Вставьте запрос в редактор, чтобы сохранить копию в текущей организации.",
-    "FavoriteOrganizationRequired": "Выберите конкретную организацию для работы с избранным."
+    "FavoriteOrganizationRequired": "Выберите конкретную организацию для работы с избранным.",
+    "ObjectNavigator": "Навигатор объектов",
+    "SearchScope": "Поиск в {scope}",
+    "SqlEditor": "Редактор SQL",
+    "GoV1ExportLoadedRowsHint": "Экспортирует уже загруженные строки ({rows}) без повторного выполнения запроса.",
+    "GoV1ExportPageRowsHint": "Экспортирует строки этой страницы базы данных ({rows}) без повторного выполнения запроса.",
+    "ProgramObjectExists": "Объект уже существует.",
+    "ProgramFunctionExists": "Функция {object} с такими же типами аргументов уже существует.",
+    "ProgramProcedureExists": "Процедура {object} с такими же типами аргументов уже существует.",
+    "ProgramCommentImplicitCommit": "При изменении комментария {dialect} неявно фиксирует текущую транзакцию. Сначала завершите транзакцию и включите режим автоматической фиксации."
   },
   "Face": {
     "Title": "Центр распознавания лиц",
@@ -4217,7 +4260,8 @@
       "localShell": "Новый локальный терминал",
       "clipboardHistory": "История буфера обмена",
       "lockClient": "Заблокировать клиент",
-      "terminalHistorySearch": "Поиск по истории команд"
+      "terminalHistorySearch": "Поиск по истории команд",
+      "reopenClosedTab": "Открыть закрытый сеанс снова"
     },
     "Scopes": {
       "workspace": "Рабочая область · при активном сеансе",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "Не удалось получить сертификат",
     "CertificateExpired": "Срок действия сертификата истёк или ещё не наступил",
     "CertificateDomainMismatch": "Сертификат не соответствует домену сайта"
+  },
+  "ConnectionRequest": {
+    "Title": "Запрос доступа к подключению",
+    "SelectAccounts": "Выберите учётные записи",
+    "Duration": "Срок действия",
+    "Days": "Дни",
+    "Hours": "Часы",
+    "Workflow": "Процесс согласования",
+    "Reason": "Причина запроса",
+    "Submit": "Отправить запрос",
+    "ConnectNow": "Подключиться",
+    "Reapply": "Запросить снова",
+    "Activating": "Одобрено, ожидается выдача доступа",
+    "NoWorkflow": "В этой организации нет доступного процесса согласования доступа к активам.",
+    "NoResources": "Для этого актива нет доступных для запроса учётных записей или протоколов.",
+    "CopyAssetLink": "Копировать ссылку на актив",
+    "Unavailable": "Актив недоступен или доступ запрещён",
+    "Required": "Для подключения к этому активу требуется разрешение",
+    "InvalidDuration": "Введите целое число от 1 до {max}.",
+    "ReasonTooLong": "Причина не должна превышать {max} символов.",
+    "OptionsChanged": "Некоторые выбранные ранее параметры недоступны. Проверьте форму перед отправкой.",
+    "Reviewer": "Согласующий",
+    "ValidUntil": "Действует до",
+    "Withdraw": "Отозвать заявку",
+    "ConfirmWithdraw": "Отозвать заявку на подключение по тикету {number}?"
   }
 }

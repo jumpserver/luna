@@ -45,7 +45,7 @@ import type {
 } from "~/chen/composables/useChenSqlAiSessions";
 import type { ChenLogConsoleEntry } from "~/chen/types";
 import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
-import { createReusableTemplate, useElementSize, useIntervalFn, useLocalStorage } from "@vueuse/core";
+import { createReusableTemplate, useElementSize, useIntervalFn } from "@vueuse/core";
 import {
   computed,
   nextTick,
@@ -101,7 +101,7 @@ import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } f
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 
-import { usePaneResize } from "./usePaneResize";
+import { useChenSidebarWidth } from "./usePaneResize";
 import {
   acceptQueryExecution,
   appendResultRows,
@@ -129,6 +129,7 @@ import {
   postgresTriggerTemplate,
   programDirty,
   programEditorLocked,
+  queryDirty,
   reconcileExport,
   recoverableObjectDraft,
   resultLoadingLocked,
@@ -204,9 +205,14 @@ function objectTitle(tab: ChenWorkspaceTab) {
     return `${scope} · ${tab.sessionId}`;
   }
   if (tab.kind !== "object" || tab.title !== tab.object.name) return tab.title;
-  return workspacePreferences.value.tabTitleFormat === "table-schema" && tab.object.schema
-    ? `${tab.object.name}.${tab.object.schema}`
-    : tab.title;
+  const { name, schema, database } = tab.object;
+  if (workspacePreferences.value.tabTitleFormat === "table-schema" && schema) return `${name}.${schema}`;
+  // public.users and auth.users must not render as two identical "users" tabs.
+  const peers = tabs.value.filter(
+    (item): item is ObjectWorkspaceTab => item !== tab && item.kind === "object" && item.object.name === name
+  );
+  if (peers.some((item) => item.object.schema !== schema)) return `${schema || database}.${name}`;
+  return peers.some((item) => item.object.database !== database) ? `${database}.${name}` : tab.title;
 }
 function queryTarget(query: QueryWorkspaceTab, owner?: ProgramWorkspaceTab) {
   const { database, schema } = query.context;
@@ -262,36 +268,20 @@ const error = ref("");
 const busy = ref(true);
 const authenticationUnknown = ref(false);
 const sessionCapacityReached = ref(false);
+const canRetryAuthentication = computed(() => authenticationUnknown.value || sessionCapacityReached.value);
 const eventConnected = ref(false);
 const drawer = ref(false);
 const workspaceBody = useTemplateRef<HTMLElement>("workspaceBody");
 const { width: workspaceWidth } = useElementSize(workspaceBody);
 const sidebarId = useId();
-// Only presentation preferences are persisted; connection details and SQL stay in memory.
-const sidebarPreference = useLocalStorage("jumpserver-client:chen-v1-sidebar-width", 280, {
-  writeDefaults: false,
-  initOnMounted: true
-});
-const desktopTree = computed(() => workspaceWidth.value >= 720);
-const sidebarMax = computed(() => Math.max(220, Math.min(800, workspaceWidth.value - 426)));
-// Keep the user's preferred width while a smaller window temporarily clamps it.
-const sidebarWidth = computed({
-  get: () =>
-    Math.max(220, Math.min(sidebarMax.value, Number.isFinite(sidebarPreference.value) ? sidebarPreference.value : 280)),
-  set: (value: number) => {
-    sidebarPreference.value = value;
-  }
-});
-const sidebarResize = usePaneResize({
-  axis: "x",
-  value: sidebarWidth,
-  min: 220,
+const {
+  desktop: desktopTree,
+  width: sidebarWidth,
   max: sidebarMax,
-  defaultValue: 280,
-  step: 16,
-  pixelsPerUnit: () => 1,
-  enabled: desktopTree
-});
+  resize: sidebarResize
+} = useChenSidebarWidth(workspaceWidth);
+// The drawer is a narrow-layout overlay; widening must not leave it armed to pop open on the next resize.
+watch(desktopTree, (desktop) => desktop && (drawer.value = false));
 let eventController = new AbortController();
 interface QueryPaneHandle {
   focus: () => void;
@@ -324,22 +314,30 @@ function nextQueryTitle(prefix = t("Chen.Query")) {
   return `${prefix} ${number}`;
 }
 const tabDefinitions = computed(() =>
-  tabs.value.map((tab) => ({
-    id: tab.id,
-    label: objectTitle(tab),
-    dirty: tab.kind === "program" && programDirty(tab),
-    icon:
-      tab.kind === "overview"
-        ? "i-lucide-list-tree"
-        : tab.kind === "program"
-          ? "i-lucide-braces"
-          : tab.kind === "object"
-            ? "i-lucide-table-properties"
-            : tab.kind === "console"
-              ? "i-lucide-square-terminal"
-              : "i-lucide-terminal-square",
-    title: objectTitle(tab)
-  }))
+  tabs.value.map((tab) => {
+    const query = workspaceQuery(tab);
+    const busy = !!query && executionActive(query.execution);
+    const lost = query?.console?.state === "lost";
+    const label = objectTitle(tab);
+    return {
+      id: tab.id,
+      label,
+      dirty: tab.kind === "program" ? programDirty(tab) : !!query && queryDirty(query),
+      busy,
+      icon: lost
+        ? "i-lucide-unplug"
+        : tab.kind === "overview"
+          ? "i-lucide-list-tree"
+          : tab.kind === "program"
+            ? "i-lucide-braces"
+            : tab.kind === "object"
+              ? "i-lucide-table-properties"
+              : tab.kind === "console"
+                ? "i-lucide-square-terminal"
+                : "i-lucide-terminal-square",
+      title: [label, busy ? t("Chen.Running") : lost ? t("Chen.GoV1ConnectionLost") : ""].filter(Boolean).join(" · ")
+    };
+  })
 );
 const createTabItems = computed(() => [
   {
@@ -522,7 +520,7 @@ function requestSqlAi(operation: ChenSqlAiOperation) {
 }
 function markDisconnected(reason: string) {
   appendLog("session", session.value?.asset || "Chen", "warning", reason);
-  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason);
+  if (props.tab) workspace?.markSessionDisconnected(props.tab.id, reason, { inline: canRetryAuthentication.value });
 }
 function setQueryPane(id: string, value: unknown) {
   if (value) queryPanes.set(id, value as QueryPaneHandle);
@@ -555,8 +553,9 @@ async function tabKeydown(event: KeyboardEvent) {
 }
 const renameTarget = ref<ChenWorkspaceTab | null>(null);
 const renameTitle = ref("");
+const renamable = (tab: ChenWorkspaceTab) => tab.kind === "query" || tab.kind === "console";
 function renameTab(tab: ChenWorkspaceTab) {
-  if (tab.kind !== "query") return;
+  if (!renamable(tab)) return;
   renameTitle.value = tab.title;
   renameTarget.value = tab;
 }
@@ -570,9 +569,13 @@ function tabMenu(tab: ChenWorkspaceTab) {
   const index = tabs.value.indexOf(tab);
   const others = tabs.value.filter((item) => item.id !== tab.id);
   const right = tabs.value.slice(index + 1);
-  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some((item) => workspaceQuery(item)?.busy);
+  const blocked = (item: ChenWorkspaceTab) => {
+    const query = workspaceQuery(item);
+    return !!query && closeBlocked(query);
+  };
+  const cannotClose = (list: ChenWorkspaceTab[]) => !list.length || list.some(blocked);
   return [
-    ...(tab.kind === "query"
+    ...(renamable(tab)
       ? [{ label: t("Chen.GoV1RenameTab"), icon: "i-lucide-pencil", onSelect: () => renameTab(tab) }]
       : []),
     ...(isQueryWorkspaceTab(tab)
@@ -588,7 +591,7 @@ function tabMenu(tab: ChenWorkspaceTab) {
     {
       label: t("Chen.GoV1CloseTab"),
       icon: "i-lucide-x",
-      disabled: !!workspaceQuery(tab)?.busy,
+      disabled: blocked(tab),
       onSelect: () => closeTab(tab)
     },
     {
@@ -1240,7 +1243,8 @@ async function newQuery(
   else if (preview && query.console) await submit(query, sql, 1);
   return query;
 }
-async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, refresh = false): Promise<void> {
+type RefreshSource = "manual" | "automatic" | "confirmed";
+async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, refresh?: RefreshSource): Promise<void> {
   if (
     !query.browseObject ||
     !sessionReady.value ||
@@ -1262,9 +1266,7 @@ async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, 
           table: query.browseObject.name,
           page_size: query.loadingSettings.batchSize
         });
-  // The user already requested this read, just as in the Java console.
-  // Source/context validation, ACL review and transaction guards remain server-side.
-  appliedRequest.confirm_reexecution = true;
+  appliedRequest.confirm_reexecution = refresh !== "automatic";
   query.loadGeneration++;
   query.resultLoadError = null;
   query.pending = {
@@ -1272,19 +1274,19 @@ async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, 
     version: 1,
     id: newChenRequestId(),
     browse: appliedRequest,
-    refresh
+    refresh: !!refresh
   };
   await recoverSubmission(query);
 }
-async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, refresh = false): Promise<void> {
+async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, refresh?: RefreshSource): Promise<void> {
   if (
     !isCurrent(query) ||
     !sessionReady.value ||
-    resultLoadingLocked(query, refresh) ||
+    resultLoadingLocked(query, !!refresh) ||
     request.source_result_id !== query.rows?.id
   )
     return;
-  request = { ...request, confirm_reexecution: true };
+  request = { ...request, confirm_reexecution: refresh !== "automatic" };
   if (request.action === "page" && query.rows?.query_page?.mode !== "database" && query.resultExecution) {
     query.cachedResult = {
       id: query.rows!.id,
@@ -1301,7 +1303,7 @@ async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, 
     version: query.executionVersion,
     id: newChenRequestId(),
     queryPage: request,
-    refresh
+    refresh: !!refresh
   };
   await recoverSubmission(query);
 }
@@ -1382,15 +1384,43 @@ async function applyEdits(query: QueryWorkspaceTab, plan: GoEditPlan) {
   query.pending = { sql: plan.sql, version: 1, id: newChenRequestId(), editPlanId: plan.plan_id };
   await recoverSubmission(query);
 }
-async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afterSave = false) {
+const refreshPrompt = shallowRef<{ query: QueryWorkspaceTab; resultId: string; consoleId: string; sql: string }>();
+function confirmRefresh() {
+  const prompt = refreshPrompt.value;
+  refreshPrompt.value = undefined;
+  if (!prompt || prompt.query.rows?.id !== prompt.resultId || prompt.query.console?.id !== prompt.consoleId) return;
+  void refreshData(prompt.query, "confirmed");
+}
+async function refreshData(query: QueryWorkspaceTab, source: RefreshSource = "manual", targetOffset?: number) {
+  const automatic = source === "automatic";
+  const afterSave = automatic || !!query.edit.refreshError;
   if (query.edit.refreshError) {
     if (query.pending?.refresh) return recoverSubmission(query);
     if (query.resultLoadError) return retryRows(query);
-    afterSave = true;
   }
   if (!isCurrent(query) || !sessionReady.value || resultLoadingLocked(query, true) || !query.rows) return;
   if (query.resultExecution?.object_plan) {
     await loadRows(query, query.rows.id, targetOffset ?? query.rows.offset, query.resultExecution, query.resultSql);
+    return;
+  }
+  // Saving a draft does not authorize replaying the source SQL, even for an empty last page.
+  const page = query.browseObject ? query.rows.browse : query.rows.query_page;
+  if (page?.requires_reexecution_confirmation && source !== "confirmed") {
+    if (automatic && query.edit.refreshRequired) {
+      // Pinned views share the same stale result until a confirmed refresh replaces it.
+      for (const peer of queries.value) {
+        if (peer === query || peer.console?.id !== query.console?.id || peer.rows?.id !== query.rows.id) continue;
+        peer.edit.refreshRequired = true;
+        if (!peer.edit.busy && !editDirty(peer.edit) && !peer.edit.transactionStale) peer.edit.status = query.edit.status;
+      }
+    } else if (!automatic && query.console) {
+      refreshPrompt.value = {
+        query,
+        resultId: query.rows.id,
+        consoleId: query.console.id,
+        sql: query.rows.browse?.full_sql || query.rows.source_sql || query.resultSql
+      };
+    }
     return;
   }
   if (query.browseObject)
@@ -1403,7 +1433,7 @@ async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afte
             offset: targetOffset ?? query.rows.browse.offset
           }
         : undefined,
-      true
+      source
     );
   else if (!afterSave && !query.rows.query_page?.supported && !query.edit.metadata?.supported)
     await submit(query, query.resultSql, query.executionVersion, false, true);
@@ -1419,7 +1449,7 @@ async function refreshData(query: QueryWorkspaceTab, targetOffset?: number, afte
         page_size:
           query.rows.query_page?.mode === "database" ? query.rows.query_page.page_size : query.loadingSettings.batchSize
       },
-      true
+      source
     );
 }
 // Refresh from the session lifecycle, including background tabs and manual transactions.
@@ -1449,7 +1479,7 @@ watch(
       ) {
         const offset = query.executionRefresh.retryOffset;
         query.executionRefresh.retryOffset = undefined;
-        void refreshData(query, offset, true);
+        void refreshData(query, "automatic", offset);
         continue;
       }
       if (
@@ -1463,7 +1493,7 @@ watch(
       )
         continue;
       refreshedEdits.set(query, execution.id);
-      void refreshData(query, undefined, true);
+      void refreshData(query, "automatic");
     }
   }
 );
@@ -3150,6 +3180,8 @@ const closeWarningText = {
   transactionUnknown: "Chen.GoV1CloseDescription"
 } as const;
 const closeDialog = ref<{ title: string; messages: string[]; confirm: string } | null>(null);
+// Discard / rollback loses work; disconnect, reconnect and unpin keep the page content.
+const closeDestructive = computed(() => /Discard|Rollback/.test(closeDialog.value?.confirm ?? ""));
 let closeFocus: HTMLElement | null = null;
 function restoreCloseFocus(event: Event) {
   if (closeFocus?.isConnected) {
@@ -3253,7 +3285,8 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     const identity = [session.value?.asset, session.value?.account].filter(Boolean).join(" · ");
     if (identity) messages.push(identity);
   }
-  if (options.target === "reconnect" && !mongo) messages.unshift(t(preserving
+  // Only replacing the whole workspace can clear it; a per-query reconnect keeps everything on the page.
+  if (options.target === "reconnect" && options.includeSchema && !mongo) messages.unshift(t(preserving
     ? "Chen.CloseLifecycle.ReconnectKeep" : "Chen.CloseLifecycle.ReconnectDiscard"));
   if (preserving || targetPrograms.length === 1 && list.every(q => q === targetPrograms[0]!.data || q.pinnedSource))
     warnings.sql = false;
@@ -3522,6 +3555,11 @@ function pinResult(source: QueryWorkspaceTab, sql: string, title: string, view?:
   query.resultTransactionRevision = source.resultTransactionRevision;
   query.gridView = view;
   query.edit.metadata = source.edit.metadata;
+  if (source.edit.refreshRequired) {
+    query.edit.refreshRequired = true;
+    query.edit.status = source.edit.status;
+    query.edit.transactionStale = source.edit.transactionStale;
+  }
   query.resultExecution = source.resultExecution;
   query.resultTabs = source.resultExecution ? [{ id: source.rows.id, execution: source.resultExecution, sql }] : [];
   query.pinnedSource = true;
@@ -3563,9 +3601,15 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
     if (id && !retained.has(id)) void api.releaseResult(id).catch(() => {});
   }
 }
+// A tab still waiting for its console may close: connectQuery releases a console that arrives for a closed owner.
+function closeBlocked(query: QueryWorkspaceTab) {
+  const connecting = query.busy && !query.console && !executionActive(query.execution);
+  return (connecting ? !!query.exportBusy : query.busy || !!query.exportBusy) ||
+    query.pinnedResults.some((item) => item.busy || item.exportBusy);
+}
 async function closeTabs(list: ChenWorkspaceTab[]) {
   const queries = workspaceQueries(list);
-  if (queries.some((query) => query.busy) || !(await confirmClose(queries, { target: "tabs" }))) return;
+  if (queries.some(closeBlocked) || !(await confirmClose(queries, { target: "tabs" }))) return;
   // Another tab can change while a preceding console is being released.
   const targets = list.map(tab => ({ tab, unchanged: tabDraftGuard(tab) }));
   for (const { tab, unchanged } of targets) {
@@ -3586,7 +3630,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
   if (query) {
     if (
-      [query, ...query.pinnedResults].some((item) => item.busy || item.exportBusy) ||
+      closeBlocked(query) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
           target:
@@ -3637,7 +3681,11 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const index = tabs.value.indexOf(tab);
   if (index < 0) return;
   tabs.value.splice(index, 1);
-  if (activeId.value === tab.id) activeId.value = tabs.value[Math.max(0, index - 1)]?.id || "";
+  if (activeId.value !== tab.id) return;
+  // Activate through selectTab so a neighbouring data or program tab loads exactly as if clicked.
+  const next = tabs.value[Math.max(0, index - 1)];
+  if (next) selectTab(next);
+  else activeId.value = "";
 }
 // Allocate a fresh local owner as well as a fresh pinned console. Old async handlers retain only the retired owner.
 function retireQueryOwner(query: QueryWorkspaceTab, sessionId: string): QueryWorkspaceTab {
@@ -3891,7 +3939,11 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
     @copy.capture="preventCopy"
     @cut.capture="preventCopy"
   >
-    <div v-if="error" role="alert" class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error">
+    <div
+      v-if="error && session"
+      role="alert"
+      class="shrink-0 border-b border-error/25 bg-error/10 px-3 py-2 text-xs text-error"
+    >
       {{ error }}
     </div>
     <div
@@ -3913,18 +3965,42 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         )
       }}
     </div>
-    <div v-if="!session" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted">
-      <UIcon v-if="busy" name="i-lucide-loader-circle" class="size-4 animate-spin" />
-      {{ busy ? t("Chen.GoV1Connecting") : t("Chen.GoV1ConnectionFailed") }}
-      <UButton
-        v-if="(authenticationUnknown || sessionCapacityReached) && !busy"
-        :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
-        :title="authenticationUnknown ? t('Chen.GoV1RecoverAuthenticationHint') : undefined"
-        color="warning"
-        variant="soft"
-        size="xs"
-        @click="startSession"
-      />
+    <div
+      v-if="!session"
+      v-show="!tab?.connectionProgress"
+      class="grid min-h-0 flex-1 place-items-center overflow-auto p-6"
+    >
+      <span v-if="busy" role="status" class="inline-flex items-center gap-2 text-sm text-muted">
+        <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" />
+        {{ t("Chen.GoV1Connecting") }}
+      </span>
+      <div
+        v-else
+        class="w-full min-w-0 max-w-lg space-y-3 rounded-xl border border-default bg-default p-5 shadow-[var(--theme-shadow-soft)]"
+      >
+        <h2 class="flex items-center gap-2.5 text-base font-semibold text-highlighted">
+          <UIcon name="i-lucide-circle-alert" class="size-5 shrink-0 text-error" />
+          {{ t("Chen.GoV1ConnectionFailed") }}
+        </h2>
+        <p
+          v-if="error"
+          role="alert"
+          class="max-h-40 overflow-y-auto rounded-lg bg-elevated px-3.5 py-3 font-ui-mono text-xs leading-5 whitespace-pre-wrap wrap-anywhere"
+        >
+          {{ error }}
+        </p>
+        <div v-if="canRetryAuthentication" class="flex flex-wrap items-center justify-end gap-3">
+          <span v-if="authenticationUnknown" class="min-w-40 flex-1 text-xs text-muted">
+            {{ t("Chen.GoV1RecoverAuthenticationHint") }}
+          </span>
+          <UButton
+            :label="t(authenticationUnknown ? 'Chen.GoV1RecoverAuthentication' : 'Chen.GoV1Retry')"
+            color="primary"
+            icon="i-lucide-rotate-cw"
+            @click="startSession"
+          />
+        </div>
+      </div>
     </div>
     <MongoSessionWorkspace
       v-else-if="session.data_model === 'document'"
@@ -3955,6 +4031,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               : 'hidden'
         "
         :style="{ width: `${desktopTree ? sidebarWidth : 360}px` }"
+        @keydown.esc="!desktopTree && (drawer = false)"
       >
         <GoCatalogTree
           :api="api"
@@ -4001,15 +4078,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
         :aria-valuemax="Math.round(sidebarMax)"
         :aria-valuetext="`${Math.round(sidebarWidth)} px`"
         :title="`${t('Chen.ResizeDatabaseSidebar')} · ${t('Chen.GoV1ResizeHint')}`"
-        class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] outline-none hover:bg-primary focus-visible:bg-primary data-[resizing=true]:bg-primary"
-        :data-resizing="sidebarResize.dragging.value"
-        @pointerdown="sidebarResize.begin"
-        @pointermove="sidebarResize.move"
-        @pointerup="sidebarResize.end"
-        @pointercancel="sidebarResize.end"
-        @lostpointercapture="sidebarResize.end"
-        @keydown="sidebarResize.keydown"
-        @dblclick="sidebarResize.reset"
+        class="relative z-10 w-px shrink-0 cursor-col-resize touch-none bg-[var(--workspace-surface-border)] outline-none focus-visible:bg-primary"
+        v-on="sidebarResize.listeners"
       >
         <span class="absolute inset-y-0 -left-1.5 -right-1.5" />
       </div>
@@ -4052,8 +4122,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               <UButton
                 v-if="!desktopTree"
                 :icon="drawer ? 'i-lucide-panel-left-close' : 'i-lucide-panel-left-open'"
-                :aria-label="t('Chen.GoV1Objects')"
-                :title="t('Chen.GoV1Objects')"
+                :aria-label="t('Chen.ObjectNavigator')"
+                :title="t('Chen.ObjectNavigator')"
                 :aria-expanded="drawer"
                 :aria-controls="sidebarId"
                 size="xs"
@@ -4438,11 +4508,35 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton :label="t('Chen.GoV1KeepEditing')" color="neutral" variant="soft" @click="renameTarget = null" />
+          <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="renameTarget = null" />
           <UButton :label="t('Chen.GoV1RenameTab')" :disabled="!renameTitle.trim()" @click="finishRename" />
         </div>
       </template>
     </UModal>
+    <ChenWorkspaceModal
+      :open="!!refreshPrompt"
+      :title="t('Chen.GoQueryReexecuteTitle')"
+      :description="t('Chen.GoQueryReexecuteHint')"
+      @update:open="!$event && (refreshPrompt = undefined)"
+    >
+      <template #body>
+        <div v-if="refreshPrompt" class="space-y-2 text-sm">
+          <p>{{ queryTarget(refreshPrompt.query) }}</p>
+          <pre
+            class="max-h-64 overflow-auto whitespace-pre-wrap wrap-anywhere font-ui-mono text-xs"
+            :class="{ 'select-none': !session?.permissions.can_copy }"
+            @copy="preventCopy"
+            @cut="preventCopy"
+            >{{ refreshPrompt.sql }}</pre>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="refreshPrompt = undefined" />
+          <UButton :label="t('Chen.GoQueryReexecuteConfirm')" :disabled="!sessionReady" @click="confirmRefresh" />
+        </div>
+      </template>
+    </ChenWorkspaceModal>
     <ChenWorkspaceModal
       :open="!!programPrompt"
       :portal="!!programPrompt?.portal || portalCloseDialog"
@@ -4489,8 +4583,8 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
           <UButton :label="t('Common.Cancel')" color="neutral" variant="soft" @click="finishClose(false)" />
           <UButton
             :label="closeDialog ? t(closeDialog.confirm) : ''"
-            color="error"
-            icon="i-lucide-trash-2"
+            :color="closeDestructive ? 'error' : 'primary'"
+            :icon="closeDestructive ? 'i-lucide-trash-2' : undefined"
             @click="finishClose(true)"
           />
         </div>

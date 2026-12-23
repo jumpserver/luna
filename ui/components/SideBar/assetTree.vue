@@ -532,12 +532,16 @@ const findAssetNode = (nodes: AssetTreeNode[], assetId: string): AssetTreeNode |
   return null;
 };
 
+/** An asset node that can be connected: not a folder, not disabled and not a workspace tour placeholder. */
+const isConnectableAssetNode = (node: AssetTreeNode) =>
+  !isBranchNode(node) && !node.chkDisabled && !isWorkspaceTourDemoNode(node.id);
+
 const collectAssetCandidates = (nodes: AssetTreeNode[]) => {
   const candidates = new Map<string, WorkspaceUiAssetCandidate>();
 
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
-      if (!isBranchNode(node) && !node.chkDisabled && !isWorkspaceTourDemoNode(node.id)) {
+      if (isConnectableAssetNode(node)) {
         if (candidates.has(assetTreeAssetId(node))) continue;
         const candidate = toWorkspaceUiAssetCandidate(treeNodeToAsset(node));
         if (candidate.id) candidates.set(candidate.id, candidate);
@@ -878,6 +882,12 @@ watch(
   { flush: "post" }
 );
 
+const searchResult = computed(() => {
+  const query = completedSearchQuery.value;
+  const first = query && searchTree.value.rows.find(({ node }) => isConnectableAssetNode(node));
+  return { query, open: first ? () => selectNode(first.node) : undefined };
+});
+
 function respondToWorkspaceUiCommand() {
   if (props.searchFavorites || (!props.search.trim() && workspaceSearchQuery.value)) return;
   const command = workspaceUiCommand.value;
@@ -952,6 +962,7 @@ useEventBus().on("assetRenamed", ({ assetId, name }) => {
 defineExpose({
   refresh,
   loading,
+  searchResult,
   switchTreeKind,
   activeTreeKind,
   treeSwitchLabel,
@@ -967,10 +978,7 @@ defineExpose({
     :aria-label="t('Menu.Resource')"
     :data-workspace-tour="search.trim() ? undefined : 'assets'"
   >
-    <div
-      v-if="!loggedIn"
-      class="grid min-h-0 flex-1 place-items-center px-2.5 text-(length:--app-ui-font-sm) text-gray-500 dark:text-gray-400"
-    >
+    <div v-if="!loggedIn" class="grid min-h-0 flex-1 place-items-center px-2.5 text-xs text-muted">
       {{ t("Common.LoginFirst") }}
     </div>
 
@@ -997,10 +1005,7 @@ defineExpose({
             </span>
           </button>
           <div v-else class="min-w-0 flex-1" />
-          <div
-            v-if="batchMode"
-            class="flex items-center gap-1 text-(length:--app-ui-font-xs) text-gray-500 dark:text-gray-400"
-          >
+          <div v-if="batchMode" class="flex items-center gap-1 text-2xs text-muted">
             <TreeNodeLoadingIcon
               v-if="batchCheckPending"
               class="sidebar-icon-muted size-[calc(1em-1px)] shrink-0 sm:hidden"

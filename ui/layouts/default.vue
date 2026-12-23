@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import type { AssetItem } from "~/types";
-import { connectorUrl } from "@jumpserver/connectors-core/useConnectorEndpoint";
 import KokoSftpTransferCenter from "#koko/components/FileManagement/SftpTransferCenter.vue";
 import WorkspaceShell from "~/components/Workspace/shell.vue";
 import WorkspaceStatusFooter from "~/components/Workspace/statusFooter.vue";
@@ -16,7 +15,10 @@ import {
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
 import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
-import { desktopInvoke, desktopListen, desktopWindow } from "~/shared/desktop/bridge";
+import { attentionCount } from "~/composables/useTerminalAlarms";
+import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
+import { useWorkspaceRestore, useWorkspaceStartupRestore } from "~/composables/useWorkspaceRestore";
+import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPanel/AiOverlayPanel.vue"));
@@ -28,7 +30,12 @@ const { hasSearchableSection } = useSidebarSectionControls();
 const { activeWorkspaceMode, uiWorkspaceMode, isUtilityRoute, isVideoPlayerRoute } = useWorkspaceMode();
 const { exitFocusMode, focusMode, openLocalShell, registerSessionDisposer } = useWorkspaceTabs();
 useWorkspaceFullscreenShortcuts();
-useWorkspaceSessionShortcuts(() => activeWorkspaceMode.value === "assets", openNewSession);
+const { reopenClosedTab } = useWorkspaceRestore();
+useWorkspaceSessionShortcuts(
+  () => activeWorkspaceMode.value === "assets",
+  openNewSession,
+  () => void reopenClosedTab()
+);
 const { registerKokoTicketProvider } = useWorkspaceConnectors();
 const userInfoStore = useUserInfoStore();
 const { loggedIn, currentUser } = storeToRefs(userInfoStore);
@@ -70,6 +77,7 @@ const activeSettingsPage = computed(() => settingsSectionPages[activeSettingsSec
 const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
+useWorkspaceStartupRestore(() => authReady.value);
 const workspaceTour = useWorkspaceTour();
 const canStartWorkspaceTour = computed(
   () =>
@@ -117,28 +125,6 @@ const cardUi = computed(() => {
     root: base.join(" ")
   };
 });
-
-let escapeHoldTimer: ReturnType<typeof setTimeout> | null = null;
-
-const clearEscapeHold = () => {
-  if (!escapeHoldTimer) return;
-  clearTimeout(escapeHoldTimer);
-  escapeHoldTimer = null;
-};
-
-const startEscapeHold = (event: KeyboardEvent) => {
-  if (isWorkspaceTourActive() || event.key !== "Escape" || event.repeat) return;
-  if (event.defaultPrevented || !focusMode.value || escapeHoldTimer) return;
-
-  escapeHoldTimer = setTimeout(() => {
-    escapeHoldTimer = null;
-    void exitFocusMode();
-  }, 800);
-};
-
-const stopEscapeHold = (event: KeyboardEvent) => {
-  if (event.key === "Escape") clearEscapeHold();
-};
 
 async function openNewSession() {
   if (focusMode.value) await exitFocusMode();
@@ -194,6 +180,11 @@ const handleDesktopMenuCommand = (command: string) => {
     return;
   }
 
+  if (command === "reopen-closed-tab") {
+    void openAssetWorkspace(() => void reopenClosedTab());
+    return;
+  }
+
   if (command === "toggle-left-panel") {
     setSidebarCollapsed(!sidebarCollapsed.value);
     return;
@@ -225,15 +216,20 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 };
 
-let unlistenDesktopMenuCommand: (() => void) | null = null;
-let unlistenDesktopTrayConnect: (() => void) | null = null;
-
 async function openAssetWorkspace(ready: () => void) {
   await closeSettings();
   if (activeWorkspaceMode.value !== "assets") await navigateTo("/");
   setSidebarCollapsed(false);
   await nextTick();
   ready();
+}
+
+// Terminal notifications that arrived while the window was in the background: a count in the browser tab title,
+// or on the desktop app badge.
+if (isDesktopRuntime()) {
+  watch(attentionCount, (count) => void desktopInvoke("set_attention_count", { count }).catch(() => {}));
+} else {
+  useHead(() => ({ titleTemplate: attentionCount.value ? `(${attentionCount.value}) %s` : "%s" }));
 }
 
 const syncTrayRecentConnections = () => {
@@ -254,15 +250,8 @@ const syncTrayRecentConnections = () => {
   }).catch((error) => console.debug("sync tray recent connections failed", error));
 };
 
-useEventListener(window, "keydown", startEscapeHold, { capture: true });
 useEventListener(window, "keydown", handleChromeShortcut, { capture: true });
 useEventListener(window, "keydown", handleSidebarSearchShortcut);
-useEventListener(window, "keyup", stopEscapeHold, { capture: true });
-useEventListener(window, "blur", clearEscapeHold);
-
-watch(focusMode, (active) => {
-  if (!active) clearEscapeHold();
-});
 
 watch([loggedIn, recentConnections], syncTrayRecentConnections, { immediate: true });
 
@@ -288,46 +277,21 @@ onMounted(() => {
   listenOSThemeChange();
   // ponytail: koko WS sessions close on component unmount; no desktop builtin bridge
   registerSessionDisposer(() => {});
-  registerKokoTicketProvider(async (request) => {
-    if (isDesktopRuntime()) {
-      return desktopInvoke("create_koko_connect_ticket", { ...request });
-    }
+  registerKokoTicketProvider(workspaceKokoTicketProvider);
 
-    const url = connectorUrl(request.baseUrl, "/koko/api/connect-ticket/");
-    const response = await fetch(url, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json", ...getWebApiMutationHeaders() },
-      body: JSON.stringify({ token_id: request.tokenId })
-    });
-
-    if (!response.ok) {
-      throw new Error(`create koko connect ticket failed: ${response.status}`);
-    }
-
-    return response.json() as Promise<{ ticket?: string }>;
-  });
-
-  if (isDesktopRuntime()) {
-    void desktopListen<string>("desktop-menu-command", ({ payload }) => {
-      handleDesktopMenuCommand(payload);
-    }).then((unlisten) => {
-      unlistenDesktopMenuCommand = unlisten;
-    });
-    void desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
+  useDesktopSubscription(() =>
+    desktopListen<string>("desktop-menu-command", ({ payload }) => handleDesktopMenuCommand(payload))
+  );
+  useDesktopSubscription(() =>
+    desktopListen<AssetItem>("desktop-tray-connect-asset", ({ payload }) => {
       void openAssetWorkspace(() => useEventBus().emit("workspaceQuickConnectAsset", payload));
-    }).then((unlisten) => {
-      unlistenDesktopTrayConnect = unlisten;
-    });
-  }
+    })
+  );
 });
 
 onBeforeUnmount(() => {
   stopScheduledWorkspaceTour();
   workspaceTour.destroy();
-  unlistenDesktopMenuCommand?.();
-  unlistenDesktopTrayConnect?.();
-  clearEscapeHold();
   registerSessionDisposer(null);
   registerKokoTicketProvider(null);
 });
@@ -391,12 +355,14 @@ onBeforeUnmount(() => {
       </template>
 
       <template #footer>
-        <div
-          v-if="!standaloneAssetWindow"
-          v-show="loggedIn && (activeWorkspaceMode === 'assets' || activeWorkspaceMode === 'files') && statusBarVisible"
-        >
-          <WorkspaceStatusFooter />
-        </div>
+        <WorkspaceStatusFooter
+          v-if="
+            !standaloneAssetWindow &&
+            loggedIn &&
+            (activeWorkspaceMode === 'assets' || activeWorkspaceMode === 'files') &&
+            statusBarVisible
+          "
+        />
       </template>
     </WorkspaceShell>
 

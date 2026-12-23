@@ -1,6 +1,10 @@
 import type { GoExecution, GoProgramRef, GoRows, GoSession } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
 
+export function runTime(timestamp: string) {
+  return new Date(timestamp).toLocaleTimeString([], { hourCycle: "h23" });
+}
+
 export function runStatusKey(status: GoExecution["status"], errorCode?: string) {
   if (status === "canceled" && errorCode === "query_timeout") return "RightPanel.AIStatusTimeout";
   return `Chen.GoV1Status_${status}`;

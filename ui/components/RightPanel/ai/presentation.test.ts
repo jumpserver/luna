@@ -30,7 +30,7 @@ it("accepts only web links to the command approval", () => {
   }
 });
 
-describe("Terminal AI detail visibility", () => {
+describe("terminal AI detail visibility", () => {
   it("does not let an older request suppress the next request's activity indicator", () => {
     expect(
       aiTimelineHasPendingOperation([

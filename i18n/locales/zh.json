@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "打开本机终端",
     "SearchResults": "搜索结果",
-    "NoMatchingAssets": "未找到匹配资产"
+    "NoMatchingAssets": "未找到匹配资产",
+    "RecentlyClosed": "最近关闭",
+    "PaneCount": "{count} 个分屏"
   },
   "Auth": {
     "SignInTitle": "请在浏览器中完成登录",
@@ -340,7 +342,12 @@
     "VariableOptionsHint": "每行一项，格式为显示内容:值",
     "VariableTips": "提示",
     "VariableInvalid": "脚本变量不完整",
-    "VariableInvalidHint": "请检查显示名称、变量名、重复项和选择项配置。"
+    "VariableInvalidHint": "请检查显示名称、变量名、重复项和选择项配置。",
+    "TerminalVariablesTitle": "填写变量：{name}",
+    "TerminalVariablesDescription": "发送到终端前，变量会替换为填写的值。",
+    "TerminalUnavailable": "当前终端暂时无法输入",
+    "InsertToTerminal": "粘贴到当前终端",
+    "RunInTerminal": "在当前终端执行"
   },
   "RecentConnections": {
     "Empty": "暂无最近连接",
@@ -467,6 +474,7 @@
     "WorkspaceAssistantApprovalDescription": "请核对操作与目标。现有权限、ACL 和未保存内容检查仍然有效。",
     "SFTP": "文件",
     "SFTPTooltip": "当前会话文件（轻量）",
+    "Alarms": "告警",
     "Clipboard": "剪贴板",
     "PasteClipboard": "读取并发送本机剪贴板",
     "ClipboardPlaceholder": "输入要发送到远程会话的文本",
@@ -865,7 +873,16 @@
     "AIModelRequestRejected": "模型服务拒绝了本次请求。",
     "AIModelRetrying": "正在重试 {attempt}/{total}",
     "AIModelRetryingHttp": "正在重试 {attempt}/{total}（HTTP {status}）",
-    "AIModelOutputLimitExceeded": "回答已达到长度限制，部分内容未完整生成。请分段提问或要求助手继续生成。"
+    "AIModelOutputLimitExceeded": "回答已达到长度限制，部分内容未完整生成。请分段提问或要求助手继续生成。",
+    "Commands": "命令",
+    "CommandsSnippets": "脚本库",
+    "CommandsHistory": "历史",
+    "CommandsSearch": "搜索命令",
+    "CommandsSnippetsEmpty": "没有适用于此终端的脚本",
+    "CommandsHistoryEmpty": "此资产还没有记录的命令",
+    "CommandsInsert": "粘贴到命令行",
+    "CommandsRun": "执行",
+    "CommandsBroadcast": "此命令将发送到 {count} 个终端。"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "连接远程 SFTP",
@@ -1099,7 +1116,8 @@
     "ScrollLeft": "向左滚动标签",
     "ScrollRight": "向右滚动标签",
     "SelectTab": "选择标签",
-    "SwitchTab": "切换标签"
+    "SwitchTab": "切换标签",
+    "ReopenClosed": "重新打开已关闭的标签"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1128,6 +1146,18 @@
     "AskSelection": "询问 AI",
     "ExplainOutput": "这段终端输出是什么意思？我该怎么排查？"
   },
+  "TerminalAlarm": {
+    "EmptyTitle": "暂无告警",
+    "EmptyDescription": "匹配告警规则的行会显示在这里，包括后台标签页中的行。",
+    "Clear": "清空",
+    "SessionClosed": "此会话已关闭",
+    "ExplainWithAi": "用 AI 解释",
+    "ExplainPrompt": "这段终端输出的最后一行触发了规则“{rule}”的告警。这是什么意思？我该怎么排查？",
+    "Unread": "未读告警",
+    "NotificationTitle": "{session} 中的告警",
+    "NotificationBody": "规则：{rule}",
+    "UnreadNotification": "未读终端通知"
+  },
   "TerminalBroadcast": {
     "EditTargets": "管理广播目标",
     "ApplyTargets": "应用更改",
@@ -1144,6 +1174,7 @@
     "StoppedHint": "某个会话不可用或输入被阻止，请检查各窗口状态后重新开启。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "有新输出",
     "MovePane": "移动当前窗口",
     "MovePaneHint": "拖动调整位置：放到边缘可分屏，放到中央可交换；也可用方向键移动。",
     "EmptyTitle": "未连接",
@@ -1496,18 +1527,26 @@
     "ClearTerminalCommandHistory": "清空命令历史",
     "ClearTerminalCommandHistoryConfirm": "确定清空当前站点和账号保存的全部终端命令历史吗？",
     "TerminalCommandHistoryCleared": "终端命令历史已清空",
+    "TerminalUnreadOutput": "标记有新输出的标签页",
+    "TerminalUnreadOutputDescription": "后台标签页中的 SSH 或 Telnet 终端有输出时，在标签页上显示圆点。切换到该标签页后圆点消失。连接后最初几秒的输出不计入，也不会保存任何输出内容。",
     "TerminalHighlightRules": "高亮规则",
     "TerminalHighlightRulesDescription": "为终端输出中的词语或模式着色。匹配重叠时，排在前面的规则优先。",
-    "AddHighlightRule": "添加规则",
+    "AddTerminalRule": "添加规则",
     "NoHighlightRules": "暂无规则。添加规则即可为 ERROR、WARN、Exception 等词语着色。",
-    "EnableHighlightRule": "启用规则",
-    "HighlightPattern": "词语或模式",
+    "EnableTerminalRule": "启用规则",
+    "TerminalRulePattern": "词语或模式",
     "HighlightTextColor": "文字颜色",
     "RemoveHighlightTextColor": "移除文字颜色",
     "HighlightBackgroundColor": "背景颜色",
     "RemoveHighlightBackgroundColor": "移除背景颜色",
-    "DeleteHighlightRule": "删除规则",
+    "DeleteTerminalRule": "删除规则",
     "HighlightPreview": "预览",
+    "TerminalAlarmRules": "告警规则",
+    "TerminalAlarmRulesDescription": "监视终端输出（包括后台标签页），有行匹配时触发告警。几秒内同一规则的多次匹配计为一条告警。",
+    "NoAlarmRules": "暂无规则。添加规则后，出现 Exception、FAILED、OutOfMemoryError 等词语时会提醒你。",
+    "TerminalAlarmNotifications": "系统通知",
+    "TerminalAlarmNotificationsDescription": "当你未查看的会话触发告警时发送通知。通知只显示会话和规则，从不包含终端输出。",
+    "TerminalAlarmNotificationsBlocked": "浏览器已阻止此站点的通知。",
     "Resolution": "分辨率",
     "ResolutionDescription": "修改后会同步为后续 Windows 单次连接高级选项的默认分辨率；单次连接中的选择仅对本次生效，不会修改此设置。",
     "ConnectionResolutionDescription": "仅对本次连接生效，默认分辨率保持不变。",
@@ -1631,7 +1670,15 @@
     "AssetConnectionRecordsDescription": "清空本机保存的「下次自动连接」、资产密码和连接偏好。",
     "ClearAssetConnections": "清空资产连接信息？",
     "ClearAssetConnectionsConfirm": "将清空当前账号在所有组织中保存的资产账号选择、密码、协议和连接方式。最近连接、已打开的会话和服务端个人凭据不受影响。",
-    "AssetConnectionsCleared": "资产连接信息已清空"
+    "AssetConnectionsCleared": "资产连接信息已清空",
+    "RestoreWorkspace": "启动时恢复上次的标签",
+    "RestoreWorkspaceDescription": "按站点和用户恢复标签与分屏布局；在浏览器中，于本页面刷新后恢复。当前标签会先连接，其他标签在打开时再连接。不会保存密码和令牌。",
+    "TerminalInputCompatibility": "输入兼容模式：逐字发送",
+    "TerminalInputCompatibilityDescription": "中文输入或短粘贴出现丢字时尝试开启。",
+    "TerminalOscNotifications": "终端程序通知",
+    "TerminalOscNotificationsDescription": "会话不可见或窗口未聚焦时，将程序通过 OSC 9、99 或 777 请求的通知显示为系统通知。",
+    "TerminalHibernate": "释放隐藏终端的图形资源",
+    "TerminalHibernateDescription": "终端隐藏达到该时长后释放其 GPU 渲染器。会话保持连接，输出不会丢失。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内置",
@@ -1679,16 +1726,10 @@
     "SecretTypeUnsupported": "所选凭据类型不支持当前协议。",
     "AclFailed": "当前资产受到 ACL 访问限制，无法通过客户端连接，请前往 Web 端进行访问",
     "MethodDisabled": "该连接方式已被管理员禁用",
-    "ClientNotFound": "未找到桌面客户端，请安装或在设置中配置路径",
-    "ClientLaunchFailed": "启动桌面客户端失败，请检查安装或权限",
-    "ClientExited": "桌面客户端异常退出",
-    "RdpAppMissing": "未配置或未找到 RDP 客户端，请在设置中选择路径",
-    "VncAppMissing": "未配置或未找到 VNC 客户端，请在设置中选择路径",
-    "DbAppMissing": "未配置或未找到数据库客户端，请在设置中选择路径",
-    "RdpAppFailed": "启动 RDP 客户端失败",
-    "VncAppFailed": "启动 VNC 客户端失败",
-    "DbAppFailed": "启动数据库客户端失败",
-    "DownloadSvncFailed": "下载 SVNC 文件失败"
+    "DownloadSvncFailed": "下载 SVNC 文件失败",
+    "MissingConnectTicket": "连接器未返回连接票据。",
+    "WebsiteAssetIncomplete": "网站资产信息不完整。",
+    "MissingSftpToken": "服务端未返回 SFTP 连接令牌。"
   },
   "AclDialog": {
     "ReviewPartialResult": "通过 {approved} 张工单，未通过 {declined} 张。未通过工单中的资产将跳过。",
@@ -2038,6 +2079,7 @@
       "clipboardTextLimitExceeded": "{action}内容超过 {limit} 个字符的限制",
       "splitVertically": "垂直分屏",
       "splitHorizontally": "水平分屏",
+      "scrollToBottom": "滚动到底部",
       "shareLink": "链接",
       "verificationCode": "验证码",
       "shareLinkCopied": "分享链接已复制",
@@ -2056,7 +2098,10 @@
       "historySearch": "搜索命令历史",
       "historySearchPlaceholder": "搜索历史命令和脚本",
       "historySearchEmpty": "没有匹配的命令",
-      "X11Display": "X11 窗口"
+      "X11Display": "X11 窗口",
+      "taskManager": "任务管理器",
+      "processExited": "[进程已退出]",
+      "commandSuggestionSpec": "语法"
     },
     "drawer": {
       "general": "通用",
@@ -2198,7 +2243,14 @@
       "distributeToTargets": "开始分发到 {count} 台机器",
       "activeTransferCloseTitle": "文件正在传输",
       "activeTransferCloseDescription": "关闭此会话会中断正在进行的文件传输。",
-      "activeTransferCloseConfirm": "仍然关闭"
+      "activeTransferCloseConfirm": "仍然关闭",
+      "archiveDownloadConfirm": "确定将所选内容打包为一个 zip 下载？",
+      "archiveDestination": "目标文件夹",
+      "archiveExtract": "解压到目标文件夹并还原原始结构",
+      "archiveConflict": "此文件夹中已存在 {names}。请选择其他文件夹或取消。",
+      "archiveDownloading": "正在将 {name} 打包下载",
+      "archiveReceived": "已接收 {size}",
+      "showInFolder": "在文件夹中显示"
     },
     "sftpTransferCenter": {
       "title": "传输中心",
@@ -2221,38 +2273,17 @@
         "completed": "已完成",
         "canceled": "已取消"
       },
-      "fileDistribution": "文件分发",
       "taskCount": "{count} 个任务",
       "targetCount": "{count} 台目标",
       "completedCount": "{count} 个已完成",
       "failedCount": "{count} 个失败",
-      "cancelBatch": "取消整个分发",
-      "cancelTarget": "取消该目标",
-      "pauseBatch": "暂停整个分发",
-      "resumeBatch": "继续整个分发",
-      "pauseTarget": "暂停该目标",
-      "resumeTarget": "继续该目标",
       "schedulingHint": "传输按端点有界调度，同一 SFTP 连接不会并发读写。",
-      "topology": "传输拓扑",
       "justNow": "刚刚",
-      "minutesAgo": "{0} 分钟前",
-      "hoursAgo": "{0} 小时前",
-      "fileCount": "{count} 个文件",
-      "targetMachineCount": "{count} 台目标",
-      "completedTargets": "{count} 台完成",
-      "failedTargets": "{count} 台失败",
-      "failedTargetBanner": "{count} 台机器有失败项",
-      "retryFailedFiles": "重试失败文件",
       "overwrite": "覆盖",
       "skip": "跳过",
       "keepBoth": "保留两者",
-      "source": "源 {source}",
-      "writingTo": "写入 {path}",
-      "targetConflict": "目标已存在同名文件 {filename}",
       "retryFile": "重试文件",
-      "retryTarget": "重试该目标的失败文件",
       "batchProgress": "分发总进度",
-      "targetProgress": "{target} 的传输进度",
       "fileProgress": "{file} 的传输进度",
       "fileConflict": "目标存在同名文件",
       "fileConflictDetail": "目标已存在于同名文件 {filename} ({size}, {date})，请选择处理方式。",
@@ -3520,6 +3551,9 @@
     "GoWriteSqlConfirm": "确认执行 SQL 更改",
     "GoWriteSqlConfirmHint": "以下 SQL 可能修改数据、结构或事务状态。请核对目标和范围后执行；取消不会发送 SQL。",
     "GoWriteBack": "返回编辑",
+    "GoFillSkipped": "已暂存 {changed} 个单元格，跳过 {skipped} 个只读、无效或有歧义的值。",
+    "GoPasteShape": "粘贴内容每行的列数须相同，且须能完整填入目标区域。",
+    "GoPasteReview": "请在保存前核对新行。粘贴的脱敏值会按显示内容写入。",
     "GoWritePayloadLimit": "本批编码后的保存数据超过 2 MiB。请减少行数或大字段后分批提交；不会自动拆分或部分保存。",
     "GoWriteCsvBatchHint": "CSV 导入作为独立新增批次。请先保存或取消现有更改；导入暂存期间只能编辑或移除新增行。每批编码后的保存数据最大 2 MiB。",
     "GoWriteOriginalType": "当前数据库类型",
@@ -4120,7 +4154,16 @@
     "MongoSelectCollection": "选择集合以浏览文档",
     "SqlSnippetLegacy": "旧收藏 · 跨组织",
     "SqlSnippetLegacyHint": "旧收藏的 SQL 内容只读。可插入编辑器后另存到当前组织。",
-    "FavoriteOrganizationRequired": "请选择具体组织后再使用收藏。"
+    "FavoriteOrganizationRequired": "请选择具体组织后再使用收藏。",
+    "ObjectNavigator": "对象导航",
+    "SearchScope": "搜索范围：{scope}",
+    "SqlEditor": "SQL 编辑器",
+    "GoV1ExportLoadedRowsHint": "导出目前已加载的 {rows} 行，不会重新执行查询。",
+    "GoV1ExportPageRowsHint": "导出本次数据库页的 {rows} 行，不会重新执行查询。",
+    "ProgramObjectExists": "该对象已存在。",
+    "ProgramFunctionExists": "函数 {object} 已存在，名称和参数类型均相同。",
+    "ProgramProcedureExists": "存储过程 {object} 已存在，名称和参数类型均相同。",
+    "ProgramCommentImplicitCommit": "{dialect} 修改注释时会隐式提交当前事务，请先结束当前事务并切换到自动提交模式。"
   },
   "NotFound": {
     "Title": "页面未找到",
@@ -4217,7 +4260,8 @@
       "localShell": "新建本地终端",
       "clipboardHistory": "剪贴板历史",
       "lockClient": "锁屏",
-      "terminalHistorySearch": "搜索命令历史"
+      "terminalHistorySearch": "搜索命令历史",
+      "reopenClosedTab": "重新打开已关闭的会话"
     },
     "Scopes": {
       "workspace": "工作区 · 有活动会话时",
@@ -4367,5 +4411,30 @@
     "CertificateUnavailable": "获取证书失败",
     "CertificateExpired": "证书已过期或尚未生效",
     "CertificateDomainMismatch": "证书与站点域名不匹配"
+  },
+  "ConnectionRequest": {
+    "Title": "申请连接权限",
+    "SelectAccounts": "请选择申请账号",
+    "Duration": "有效期",
+    "Days": "天",
+    "Hours": "小时",
+    "Workflow": "工单流",
+    "Reason": "申请原因",
+    "Submit": "提交申请",
+    "ConnectNow": "立即连接",
+    "Reapply": "重新申请",
+    "Activating": "已通过，等待授权生效",
+    "NoWorkflow": "当前组织没有可用的申请资产工单流",
+    "NoResources": "此资产没有可申请的账号或协议",
+    "CopyAssetLink": "复制资产链接",
+    "Unavailable": "资产不存在或无访问权限",
+    "Required": "连接此资产需要授权",
+    "InvalidDuration": "请输入 1 到 {max} 之间的整数",
+    "ReasonTooLong": "申请原因不能超过 {max} 个字符",
+    "OptionsChanged": "部分选项已失效，请核对后再提交",
+    "Reviewer": "审批人",
+    "ValidUntil": "有效至",
+    "Withdraw": "撤回申请",
+    "ConfirmWithdraw": "确认撤回工单 {number} 的连接申请吗？"
   }
 }

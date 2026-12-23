@@ -248,7 +248,7 @@ const windowControls = computed(() => [
             <template #item-trailing="{ item }">
               <span
                 v-if="item.kbds?.length"
-                class="ml-auto text-[11px] leading-4 tracking-widest text-[var(--app-muted)]"
+                class="ml-auto text-2xs leading-4 tracking-widest text-[var(--app-muted)]"
               >
                 {{ shortcutLabel(item.kbds) }}
               </span>
@@ -281,7 +281,7 @@ const windowControls = computed(() => [
         class="h-[34px] w-[46px] justify-center rounded-none p-0 text-[color:color-mix(in_srgb,var(--app-fg)_70%,transparent)] hover:bg-[color:color-mix(in_srgb,var(--app-fg)_10%,transparent)] hover:text-[var(--app-fg)]"
         :class="
           button.key === 'close'
-            ? 'hover:bg-red-600 hover:text-white active:bg-red-700 dark:hover:bg-red-600 dark:hover:text-white'
+            ? 'hover:bg-red-600 hover:text-white active:bg-red-700'
             : ''
         "
         @click="button.action"

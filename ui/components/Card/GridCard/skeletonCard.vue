@@ -31,7 +31,7 @@ withDefaults(
               <USkeleton class="h-4 w-20" />
             </div>
 
-            <div class="text-[13px] text-neutral-500 dark:text-neutral-400">
+            <div class="text-sm text-muted">
               <USkeleton class="h-3 w-24 mt-2" />
             </div>
           </div>

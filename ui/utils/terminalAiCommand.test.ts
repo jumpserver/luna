@@ -18,7 +18,7 @@ const shortcutEvent = (overrides: Partial<Parameters<typeof isTerminalAiCommandS
   ...overrides
 });
 
-describe("Terminal AI command shortcut", () => {
+describe("terminal AI command shortcut", () => {
   it("only opens with a cursor in the normal terminal buffer", () => {
     expect(canOpenTerminalAiCommand({ bufferType: "normal" })).toBe(true);
     expect(canOpenTerminalAiCommand({ bufferType: "alternate" })).toBe(false);

@@ -6,7 +6,7 @@ const sizeUnits = ["B", "KB", "MB", "GB", "TB"];
 const entryNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 function fileModifiedTimestamp(value: string): number {
-  if (!value.trim()) return NaN;
+  if (!value.trim()) return Number.NaN;
   const timestamp = Number(value);
   return Number.isFinite(timestamp)
     ? timestamp < 1_000_000_000_000
@@ -34,9 +34,9 @@ export function sortFileEntries(
       return entryNameCollator.compare(leftType, rightType) * direction || nameOrder;
     }
     const leftValue =
-      column === "size" ? (left.size.trim() ? Number(left.size) : NaN) : fileModifiedTimestamp(left.mod_time);
+      column === "size" ? (left.size.trim() ? Number(left.size) : Number.NaN) : fileModifiedTimestamp(left.mod_time);
     const rightValue =
-      column === "size" ? (right.size.trim() ? Number(right.size) : NaN) : fileModifiedTimestamp(right.mod_time);
+      column === "size" ? (right.size.trim() ? Number(right.size) : Number.NaN) : fileModifiedTimestamp(right.mod_time);
     const leftMissing = !Number.isFinite(leftValue);
     const rightMissing = !Number.isFinite(rightValue);
     if (leftMissing !== rightMissing) return leftMissing ? 1 : -1;
