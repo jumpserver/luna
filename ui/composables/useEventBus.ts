@@ -24,6 +24,7 @@ type BusEvents = {
     favorite: boolean;
   };
   favoriteFoldersChanged: undefined;
+  favoritesReconciled: undefined;
   assetDetailUpdated: {
     assetId: string;
     permedAccounts: PermedAccount[];

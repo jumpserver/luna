@@ -67,7 +67,7 @@ function clear() {
   update("");
   focus();
 }
-defineExpose({ focus, flush, sync, draft });
+defineExpose({ focus, flush, sync, draft, focused });
 </script>
 
 <template>

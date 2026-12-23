@@ -1,5 +1,7 @@
 import type { PermOrgItem } from "~/types";
 
+export const ROOT_ORGANIZATION_ID = "00000000-0000-0000-0000-000000000000";
+
 const DEFAULT_ORGANIZATION: PermOrgItem = {
   id: "00000000-0000-0000-0000-000000000002",
   name: "Default",
@@ -14,7 +16,7 @@ export const getDefaultOrganization = (orgs: PermOrgItem[]) =>
 const orgNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 export const getOrganizationType = (org: PermOrgItem) => {
-  if (org.is_root || org.id === "00000000-0000-0000-0000-000000000000") return "global";
+  if (org.is_root || org.id === ROOT_ORGANIZATION_ID) return "global";
   if (org.is_system || org.id === "00000000-0000-0000-0000-000000000004") return "system";
   if (org.is_default || org.id === DEFAULT_ORGANIZATION.id) return "default";
   return "regular";

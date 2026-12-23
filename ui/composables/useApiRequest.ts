@@ -17,6 +17,7 @@ import type {
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { compactApiErrorBody } from "~/utils/apiError";
+import { ROOT_ORGANIZATION_ID } from "~/utils/organization";
 import { pageLocation } from "~/utils/runtime";
 import { isWebSessionLoggingOut } from "~/utils/webSessionLock";
 
@@ -578,13 +579,11 @@ interface FavoriteTreeResult {
 }
 
 // Normal favorites span organizations. Search follows the active organization.
-const favoriteTreeOrg = "00000000-0000-0000-0000-000000000000";
-
 export function getFavoriteTreeChildren(folderId?: string, offset = 0, search = false): Promise<FavoriteTreeResult> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/perms/users/self/favorite-tree/",
-    orgId: search ? undefined : favoriteTreeOrg,
+    orgId: search ? undefined : ROOT_ORGANIZATION_ID,
     query: {
       ...(folderId ? { parent_id: folderId } : {}),
       include_assets: true,
@@ -594,11 +593,19 @@ export function getFavoriteTreeChildren(folderId?: string, offset = 0, search = 
   });
 }
 
+export function reconcileFavoriteAssets(): Promise<{ removed: number; restored: number; deleted: number }> {
+  return apiRequest({
+    method: "POST",
+    path: "/api/v1/assets/favorite-assets/reconcile/",
+    orgId: ROOT_ORGANIZATION_ID
+  });
+}
+
 export function getFavoriteFolderChoices(assetId?: string): Promise<FavoriteTreeResult> {
   return apiRequest({
     method: "GET",
     path: "/api/v1/perms/users/self/favorite-tree/",
-    orgId: favoriteTreeOrg,
+    orgId: ROOT_ORGANIZATION_ID,
     query: {
       recursive: true,
       include_assets: false,

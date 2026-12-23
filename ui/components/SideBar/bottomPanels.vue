@@ -6,6 +6,7 @@ import type { Snippet } from "~/composables/useSnippets";
 import type { AssetItem, AssetTreeSearchTarget } from "~/types";
 import { useTemplateRef } from "vue";
 import { resolveTerminalCommandProfile } from "#koko/composables/terminal/terminalCommandSuggestions";
+import { reconcileFavoriteAssets } from "~/composables/useApiRequest";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
   isFavoriteFolderDuplicateNameError,
@@ -294,10 +295,27 @@ const loadPanel = async (kind: PanelKind, refresh = false) => {
   }
 };
 
+// Only the favorites refresh button can change saved memberships.
+const reconcileFavorites = async () => {
+  const context = favoriteContext.value;
+  if (!context) return;
+  try {
+    const { removed } = await reconcileFavoriteAssets();
+    if (context !== favoriteContext.value) return;
+    if (removed) useEventBus().emit("favoritesReconciled", undefined);
+    if (searching.value) favoriteSearchRevision.value++;
+    // Keep hidden branches lazy, but supersede a read started before the write.
+    if (favoriteTreeVisible.value || favoriteRoot.value.loading) await loadFavorites(true);
+    else favoriteRoot.value.loaded = false;
+  } catch (error) {
+    if (context === favoriteContext.value) addErrorToast({ title: t("Common.OperationFailed"), error });
+  }
+};
+
 const refreshPanel = async (kind: PanelKind) => {
   const pending = kind === "favorites" ? favoriteRefresh : snippetRefresh;
   if (pending.value) return pending.value;
-  const request = loadPanel(kind, true);
+  const request = kind === "favorites" ? reconcileFavorites() : loadPanel(kind, true);
   pending.value = request;
   try {
     await request;
@@ -504,7 +522,6 @@ function updateSnippetDeleteModal(open: boolean) {
 
 const onFavoritesChanged = () => {
   if (!favoritesOpen.value) return;
-  favoriteRefresh.value = undefined;
   if (searching.value) favoriteSearchRevision.value++;
   else void loadPanel("favorites", true);
 };
@@ -533,7 +550,7 @@ watch(
 defineExpose({
   getSearchResult: () => favoriteSearchTreeRef.value?.searchResult,
   openCreateFolder: () => createAndRenameFolder(),
-  refreshFavorites: () => refreshPanel("favorites"),
+  refreshFavorites: () => loadPanel("favorites", true),
   favoriteLoading,
   snippetCreateItems,
   refreshSnippets: () => refreshPanel("snippets"),

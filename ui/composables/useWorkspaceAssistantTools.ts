@@ -21,6 +21,7 @@ import { useSettingsWindow } from "~/composables/useSettingsWindow";
 import { useWorkspaceTabMenu } from "~/composables/useWorkspaceTabMenu";
 import { useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
 import { useWorkspacePaneSurfaceRegistry } from "~/composables/useWorkspacePaneSurfaceRegistry";
+import { ROOT_ORGANIZATION_ID } from "~/utils/organization";
 import { isDesktopRuntime } from "~/utils/runtime";
 
 export class WorkspaceOperationError extends Error {}
@@ -744,7 +745,9 @@ export async function executeWorkspaceOperation(
   const unique = new Map(
     assets
       .filter(
-        (asset) => (!asset.org_id || asset.org_id === organizationId) && queryMatches(`${asset.name} ${asset.address}`)
+        (asset) =>
+          (organizationId === ROOT_ORGANIZATION_ID || asset.org_id === organizationId) &&
+          queryMatches(`${asset.name} ${asset.address}`)
       )
       .map((asset) => [asset.id, asset])
   );

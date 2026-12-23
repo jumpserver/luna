@@ -138,7 +138,8 @@ const firstSearchResult = computed(() => {
   if (favorites) return bottomPanelsRef.value?.getSearchResult();
 });
 const { onEnter: openFirstSearchResult } = useSearchEnter({
-  query: () => assetSearchInputRef.value?.draft ?? "",
+  // Clicking a different result or panel supersedes an Enter still waiting for a response.
+  query: () => (assetSearchInputRef.value?.focused ? assetSearchInputRef.value.draft : ""),
   completedQuery: () => firstSearchResult.value?.query ?? "",
   results: () => (firstSearchResult.value?.open ? [firstSearchResult.value.open] : []),
   open: (connect) => connect()

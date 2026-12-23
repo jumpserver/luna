@@ -206,9 +206,11 @@ export function useBatchFavorites(checkedAssets: Ref<Map<string, AssetItem>>) {
   // undefined means no confirmed destination for this selection. null is the root.
   const savedFolderId = ref<string | null>();
   const pendingFolderId = ref<string | null>();
-  watch(checkedAssets, () => {
+  const resetDestination = () => {
     savedFolderId.value = undefined;
-  });
+  };
+  watch(checkedAssets, resetDestination);
+  events.on("favoritesReconciled", resetDestination);
 
   const toggle = async (folderId: string | null) => {
     const selection = checkedAssets.value;

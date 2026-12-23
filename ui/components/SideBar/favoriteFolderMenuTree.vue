@@ -83,7 +83,7 @@ watch(
 );
 
 const toggleFavorite = async (id: string | null) => {
-  if (pendingId.value !== undefined) return;
+  if (!root.value.loaded || pendingId.value !== undefined) return;
   if (!props.assetId) {
     emit("select", id);
     return;
@@ -122,9 +122,9 @@ const visibleFolders = computed(() => {
 });
 
 const activateRow = (folder: FavoriteFolder) => {
-  if (editingFolderId.value === folder.id) return;
+  if (!root.value.loaded || editingFolderId.value === folder.id) return;
   if (!folder.children.length) {
-    if (root.value.loaded) void toggleFavorite(folder === root.value ? null : folder.id);
+    void toggleFavorite(folder === root.value ? null : folder.id);
     return;
   }
   if (folder === root.value) {
@@ -293,6 +293,7 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
         :class="[selectedFolderId === id && selectedClass, root.loaded && 'cursor-pointer']"
         :style="{ paddingLeft: `${10 + depth * 14}px` }"
         role="treeitem"
+        :aria-disabled="!root.loaded"
         :aria-selected="selectedFolderId === id"
         :aria-checked="savedId === id"
         :aria-expanded="folder.children.length ? open : undefined"
@@ -303,9 +304,10 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
         <button
           v-if="folder.children.length || (!depth && loading && !root.loaded)"
           type="button"
-          class="app-tree-icon-slot grid shrink-0 cursor-pointer place-items-center"
+          class="app-tree-icon-slot grid shrink-0 place-items-center enabled:cursor-pointer"
           :aria-label="label"
           :aria-expanded="open"
+          :disabled="!root.loaded"
           @click.stop="activateRow(folder)"
         >
           <SideBarTreeToggleIcon :open="open" :loading="!depth && loading && !root.loaded" />
@@ -313,13 +315,20 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
         <span v-else class="app-tree-icon-slot shrink-0" />
 
         <template v-if="!id || editingFolderId !== id">
+          <span v-if="!root.loaded" class="app-tree-icon-slot grid shrink-0 place-items-center">
+            <AppTreeFolderIcon
+              :open="open"
+              class="app-tree-icon sidebar-icon tree-folder-icon [--theme-folder-icon-filled:0]"
+            />
+          </span>
           <button
+            v-else
             type="button"
             class="favorite-star-button app-tree-icon-slot relative grid shrink-0 cursor-pointer place-items-center text-primary"
             :aria-label="`${t(savedId === id ? 'ContextMenu.Unfavorite' : 'ContextMenu.Favorite')} ${label}`"
             :aria-pressed="savedId === id"
             :aria-busy="pendingId === id"
-            :disabled="pendingId !== undefined || (!!assetId && !root.loaded)"
+            :disabled="pendingId !== undefined"
             @click.stop="toggleFavorite(id)"
           >
             <AppTreeFolderIcon
