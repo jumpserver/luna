@@ -250,7 +250,7 @@ export async function resultClipboardTsv(
 
 // Database drivers preserve large numeric values as strings. Compare decimal digits
 // without converting through Number, which could silently collapse distinct values.
-function decimal(value: unknown) {
+export function decimal(value: unknown) {
   const match = /^([+-]?)(\d*)(?:\.(\d*))?(?:e([+-]?\d+))?$/i.exec(String(value));
   if (!match || !(match[2] || match[3])) return null;
   const exponent = Number(match[4] || 0);

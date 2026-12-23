@@ -23,10 +23,12 @@ import {
 import MongoCollectionSections from "../mongo/MongoCollectionSections.vue";
 import MongoDocumentEditor from "../mongo/MongoDocumentEditor.vue";
 import MongoDocumentResults from "../mongo/MongoDocumentResults.vue";
+import { fieldValue } from "../mongo/mongoDocumentTree";
 import MongoExplainPanel from "../mongo/MongoExplainPanel.vue";
 import MongoPipelineDraft from "../mongo/MongoPipelineDraft.vue";
 import { describeMongoQuery, emptyMongoQuery, mongoFieldLabels, mongoQueryInvalidField } from "../mongo/mongoQuery";
 import MongoQueryBar from "../mongo/MongoQueryBar.vue";
+import { createBsonComparator } from "../mongo/mongoSort";
 import { newChenRequestId } from "../requestId";
 import { resultColumnId } from "../resultGrid";
 import MongoCollectionDetails from "./MongoCollectionDetails.vue";
@@ -564,6 +566,12 @@ const grid = computed<GoRows>(() => {
     truncated: false
   };
 });
+const compareBsonValues = createBsonComparator();
+function compareGridCells(left: number, right: number, key: string) {
+  // Read the documents so a missing field stays distinct from a literal "—".
+  const docs = page.value?.documents;
+  return compareBsonValues(fieldValue(docs?.[left], key), fieldValue(docs?.[right], key));
+}
 function gridCellActions(row: number, column: number) {
   const doc = page.value?.documents[row];
   const key = grid.value.columns[column]?.name;
@@ -955,6 +963,7 @@ const initialGridView = computed(() => ({
               :key="grid.id"
               :rows="grid"
               :cell-actions="gridCellActions"
+              :compare-cells="compareGridCells"
               :initial-view="initialGridView"
               :can-copy="canCopy && connected"
               :active="active && selected"

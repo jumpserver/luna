@@ -65,6 +65,8 @@ const props = defineProps<{
   readResultPage?: ChenGoApi["rows"];
   rowActions?: DropdownMenuItem[];
   cellActions?: (sourceRow: number, column: number) => DropdownMenuItem[];
+  /** Compare cells by their page-relative source rows, even when their display values are identical. */
+  compareCells?: (leftRow: number, rightRow: number, column: string) => number;
   displayMode?: "table" | "query";
   active?: boolean;
   loadingSettings?: GoResultLoadingSettings;
@@ -502,7 +504,14 @@ const columns = computed<ColDef[]>(() => [
             ? t("Chen.GoV1GridEmptyString")
             : resultValuePreview(value, 1024);
       },
-      comparator: (a, b) => compareResultValues(a, b, resultTypeBadge(column.data_type) === "123"),
+      comparator: (a, b, left, right) =>
+        props.compareCells
+          ? props.compareCells(
+              left.data.__row - props.rows.offset - 1,
+              right.data.__row - props.rows.offset - 1,
+              column.name
+            )
+          : compareResultValues(a, b, resultTypeBadge(column.data_type) === "123"),
       getQuickFilterText: ({ value }) => resultValueText(value),
       cellClassRules: {
         "result-selected-cell": selectedClass,

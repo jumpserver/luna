@@ -235,8 +235,15 @@ function readValue(r: Row): MongoValue {
     }
     case "Date": {
       if (/^-?\d{1,19}$/.test(v)) return { $date: { $numberLong: v } };
-      if (!v || !Number.isFinite(Date.parse(v))) return invalid();
-      return { $date: new Date(v).toISOString() };
+      const parts = /^(\d{4}|[+-]\d{6})[-/](\d{1,2})[-/](\d{1,2})(?=$|[Tt ])/.exec(v);
+      const date = new Date(v);
+      if (!parts || Number.isNaN(date.getTime())) return invalid();
+      // Check the entered day before applying the time zone. Date silently rolls February 30 into March.
+      const month = Number(parts[2]) - 1;
+      const calendar = new Date(0);
+      calendar.setUTCFullYear(Number(parts[1]), month, Number(parts[3]));
+      if (calendar.getUTCMonth() !== month) return invalid();
+      return { $date: date.toISOString() };
     }
     case "Double":
     case "Decimal128":
