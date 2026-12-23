@@ -1112,26 +1112,23 @@ test("decodes local client URLs and preserves quoted application arguments", () 
   assert.deepEqual(localAppLauncherInternals.splitArguments(""), []);
 });
 
-test("Windows MobaXterm keeps the -newtab command intact as a single argument", async () => {
+async function windowsTerminalLauncher(client: string) {
+  const id = `windows.${client}`;
   const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
   const application = await service.buildItem(
-    {
-      id: "windows.mobaxterm",
-      category: "terminal",
-      builtin: true,
-      pluginDir: path.join(projectRoot, "plugins/windows/windows.mobaxterm")
-    },
-    {
-      selections: { "terminal:ssh": "windows.mobaxterm" },
-      plugins: { "windows.mobaxterm": { path: process.execPath } }
-    }
+    { id, category: "terminal", builtin: true, pluginDir: path.join(projectRoot, "plugins/windows", id) },
+    { selections: { "terminal:ssh": id }, plugins: { [id]: { path: process.execPath } } }
   );
-  const launcher = new LocalApplicationLauncher(
+  return new LocalApplicationLauncher(
     { isPackaged: false },
     projectRoot,
     { getConfig: async () => ({ terminal: [application] }) },
     null
   );
+}
+
+test("Windows MobaXterm keeps the -newtab command intact as a single argument", async () => {
+  const launcher = await windowsTerminalLauncher("mobaxterm");
   let capturedArgs;
   launcher.launchExecutable = async (selected, args) => {
     assert.equal(selected.name, "mobaxterm");
@@ -1183,25 +1180,7 @@ test("custom star-delimited args templates remove grouping quotes around argumen
 });
 
 test("non-star args templates preserve literal asterisks in rendered credentials", async () => {
-  const service = new ApplicationConfigService({ getPath: () => projectRoot }, projectRoot);
-  const application = await service.buildItem(
-    {
-      id: "windows.putty",
-      category: "terminal",
-      builtin: true,
-      pluginDir: path.join(projectRoot, "plugins/windows/windows.putty")
-    },
-    {
-      selections: { "terminal:ssh": "windows.putty" },
-      plugins: { "windows.putty": { path: process.execPath } }
-    }
-  );
-  const launcher = new LocalApplicationLauncher(
-    { isPackaged: false },
-    projectRoot,
-    { getConfig: async () => ({ terminal: [application] }) },
-    null
-  );
+  const launcher = await windowsTerminalLauncher("putty");
   let capturedArgs;
   launcher.launchExecutable = async (_selected, argumentString, _values, options) => {
     capturedArgs = Array.isArray(argumentString)
