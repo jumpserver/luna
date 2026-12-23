@@ -530,12 +530,16 @@ const findAssetNode = (nodes: AssetTreeNode[], assetId: string): AssetTreeNode |
   return null;
 };
 
+/** An asset node that can be connected: not a folder, not disabled and not a workspace tour placeholder. */
+const isConnectableAssetNode = (node: AssetTreeNode) =>
+  !isBranchNode(node) && !node.chkDisabled && !isWorkspaceTourDemoNode(node.id);
+
 const collectAssetCandidates = (nodes: AssetTreeNode[]) => {
   const candidates = new Map<string, WorkspaceUiAssetCandidate>();
 
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
-      if (!isBranchNode(node) && !node.chkDisabled && !isWorkspaceTourDemoNode(node.id)) {
+      if (isConnectableAssetNode(node)) {
         const candidate = toWorkspaceUiAssetCandidate(treeNodeToAsset(node));
         if (candidate.id) candidates.set(candidate.id, candidate);
       }
@@ -769,7 +773,7 @@ const {
 const { onEnter: openFirstSearchResult } = useSearchEnter({
   query: () => props.search,
   completedQuery: () => completedSearchQuery.value,
-  results: () => searchNodes.value.filter((node) => !node.chkDisabled),
+  results: () => searchNodes.value.filter(isConnectableAssetNode),
   open: selectNode
 });
 

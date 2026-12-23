@@ -71,6 +71,13 @@ const sidebarSearch = ref("");
 const showAssetSearch = ref(false);
 const assetSearchInputRef = useTemplateRef("assetSearchInputRef");
 const assetSearchTreeRef = useTemplateRef("assetSearchTreeRef");
+
+// The search results mount once the box has text, so Enter right after pasting into an empty box waits for them.
+async function openFirstSearchResult(event: KeyboardEvent) {
+  if (!assetSearchTreeRef.value) await nextTick();
+  assetSearchTreeRef.value?.openFirstSearchResult(event);
+}
+
 const workspaceUiAutomationHost = useWorkspaceUiAutomationHost();
 const {
   currentCommand: workspaceUiCommand,
@@ -296,7 +303,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
             ref="assetSearchInputRef"
             v-model="sidebarSearch"
             :placeholder="t('Operation.Search')"
-            @keydown.enter="assetSearchTreeRef?.openFirstSearchResult($event)"
+            @keydown.enter="openFirstSearchResult"
           />
         </div>
 
