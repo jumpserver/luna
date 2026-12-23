@@ -256,14 +256,17 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   const fetchAuthorizationTreePage = async (
     parent?: AssetTreeNode,
     nextPage?: AssetTreeNextPage,
-    options?: { orgId?: string; isCurrent?: () => boolean }
+    options?: { orgId?: string; isCurrent?: () => boolean; deferAssets?: boolean }
   ): Promise<AssetTreePage> => {
     const nodePage = await requestAuthorizationPage(parent, nextPage || { phase: "nodes" }, options);
     if (nodePage.nextPage || !parent || nextPage?.phase === "assets" || options?.isCurrent?.() === false)
       return nodePage;
 
-    // A branch exposes all direct child nodes before the first direct asset
-    // page, matching the regular Lina node/asset tree contract.
+    // The sidebar can page into assets as the last child nodes approach the
+    // viewport. Leaves and single-page consumers still need the first assets now.
+    if (options?.deferAssets && nodePage.nodes.length) {
+      return { nodes: nodePage.nodes, nextPage: { phase: "assets", assetOffset: 0 } };
+    }
     const assetPage = await requestAuthorizationPage(parent, { phase: "assets" }, options);
     return {
       nodes: [...nodePage.nodes, ...assetPage.nodes],

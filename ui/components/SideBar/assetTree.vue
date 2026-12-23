@@ -2,6 +2,7 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { WorkspaceUiAssetCandidate } from "~/composables/useWorkspaceUiAutomation";
 import type { AssetItem, AssetTreeKind, AssetTreeNode } from "~/types";
+import { useResizeObserver } from "@vueuse/core";
 import {
   applyAssetRename,
   assetTreeAssetId,
@@ -82,8 +83,12 @@ registerAssetNameLookup(
   (name, excludeId) =>
     hasAssetName(authorizationNodes.value, name, excludeId) || hasAssetName(typeNodes.value, name, excludeId)
 );
-const loading = ref(false);
-const authorizationLoaded = ref(false);
+const rootState = reactive<Record<PanelKind, "idle" | "loading" | "loaded" | "failed">>({
+  authorization: "idle",
+  type: "idle"
+});
+const loading = computed(() => rootState[activeTreeKind.value] === "loading");
+const authorizationLoaded = computed(() => rootState.authorization === "loaded");
 const tourDemoNodes = ref<AssetTreeNode[]>([]);
 const batchMode = ref(false);
 const batchAction = ref<BatchAction>("open");
@@ -98,7 +103,7 @@ const nodeMenuTarget = ref<{ node: AssetTreeNode; kind: PanelKind } | null>(null
 const treeScrollRef = useTemplateRef<HTMLElement>("treeScroll");
 let treeRequestEpoch = 0;
 let loadedTreeContext = "";
-const rootsToLoad = new Set<PanelKind>(["authorization", "type"]);
+let countQueue: Set<AssetTreeNode> | undefined;
 const isTreeRequestCurrent = (epoch: number) =>
   epoch === treeRequestEpoch && assetAccessReady.value && loadedTreeContext === treeContext.value;
 let lastErrorSignature = "";
@@ -129,7 +134,7 @@ const activeTree = computed(() => {
 // Default and other first-level nodes are still in flight. Keep the spinner
 // until that first paint can include them.
 const showTreeLoading = computed(() => {
-  if (activeTreeKind.value === "authorization") return !authorizationLoaded.value;
+  if (activeTreeKind.value === "authorization") return loading.value;
   return loading.value && typeNodes.value.length === 0;
 });
 
@@ -277,45 +282,44 @@ const reportError = (error: unknown) => {
 const loadAuthorizationNodeCounts = async (nodes: AssetTreeNode[]) => {
   if (!assetAccessReady.value) return;
   const requestEpoch = treeRequestEpoch;
-  const pendingNodes: AssetTreeNode[] = [];
+  const batch = countQueue ?? new Set<AssetTreeNode>();
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
-      if ((node.meta?.type === "node" || node.isParent) && node.assetCount == null && !node.assetCountLoading) {
-        pendingNodes.push(node);
-      }
+      if ((node.meta?.type === "node" || node.isParent) && node.assetCount == null) batch.add(node);
       if (node.children?.length) visit(node.children);
     }
   };
   visit(nodes);
-  if (!pendingNodes.length) return;
+  if (!batch.size || countQueue === batch) return;
 
-  pendingNodes.forEach((node) => {
-    node.assetCountLoading = true;
-  });
-  try {
-    const counts = await fetchAuthorizationTreeMetrics(pendingNodes);
-    if (!isTreeRequestCurrent(requestEpoch)) return;
-    pendingNodes.forEach((node) => {
-      const id = authorizationTreeMetricId(node);
-      if (counts.has(id)) node.assetCount = counts.get(id)!;
-    });
-  } catch (error) {
-    if (isTreeRequestCurrent(requestEpoch)) console.warn("Failed to load authorization tree metrics", error);
-  } finally {
-    pendingNodes.forEach((node) => {
-      node.assetCountLoading = false;
-    });
+  // The parent roll-up also caches its descendants. Combine clicks received
+  // during that scan without holding up any node or asset page.
+  countQueue = batch;
+  while (batch.size && isTreeRequestCurrent(requestEpoch)) {
+    const pending = [...batch];
+    try {
+      const counts = await fetchAuthorizationTreeMetrics(pending);
+      if (isTreeRequestCurrent(requestEpoch)) {
+        for (const node of pending) node.assetCount = counts.get(authorizationTreeMetricId(node)) ?? null;
+      }
+    } catch (error) {
+      if (isTreeRequestCurrent(requestEpoch)) console.warn("Failed to load authorization tree metrics", error);
+    } finally {
+      for (const node of pending) batch.delete(node);
+    }
   }
+  if (countQueue === batch) countQueue = undefined;
 };
 
 const loadRoot = async (kind: PanelKind, requestEpoch: number) => {
-  if (!isTreeRequestCurrent(requestEpoch)) return;
-  rootsToLoad.add(kind);
-  if (kind === "authorization") {
-    loadRecentConnections();
-    authorizationLoaded.value = false;
+  if (!isTreeRequestCurrent(requestEpoch) || rootState[kind] === "loading") return;
+  if (rootState[kind] === "loaded") {
+    // A lock can interrupt counts after the tree has already been displayed.
+    if (kind === "authorization") void loadAuthorizationNodeCounts(authorizationNodes.value);
+    return;
   }
-  loading.value = true;
+  rootState[kind] = "loading";
+  if (kind === "authorization") loadRecentConnections();
   try {
     const rootPage = kind === "authorization" ? await fetchAuthorizationTreePage() : null;
     const nodes = rootPage?.nodes || (await fetchTree(kind));
@@ -323,7 +327,6 @@ const loadRoot = async (kind: PanelKind, requestEpoch: number) => {
     if (kind === "authorization") {
       authorizationNodes.value = removeFavoriteNodes(nodes);
       const roots = authorizationNodes.value;
-      void loadAuthorizationNodeCounts(roots);
 
       // A concrete organization opens only its organization root. Global
       // organization and special branches such as Ungrouped stay collapsed.
@@ -332,45 +335,55 @@ const loadRoot = async (kind: PanelKind, requestEpoch: number) => {
           roots
             .filter((node) => node.meta?.data?.is_root === true)
             .map(async (node) => {
-              if (!node.open) await toggleNode(node, kind);
+              if (!node.open) await toggleNode(node, kind, { deferCounts: true });
             })
         );
       }
+      // Count the root and its first page together so both requests don't
+      // scan the same subtree concurrently on a cold cache.
+      if (isTreeRequestCurrent(requestEpoch)) void loadAuthorizationNodeCounts(roots);
     } else {
       typeNodes.value = unwrapTypeTreeRoot(nodes);
     }
+    if (isTreeRequestCurrent(requestEpoch)) rootState[kind] = "loaded";
   } catch (error) {
-    if (isTreeRequestCurrent(requestEpoch)) reportError(error);
-  } finally {
     if (isTreeRequestCurrent(requestEpoch)) {
-      rootsToLoad.delete(kind);
-      loading.value = false;
-      if (kind === "authorization") authorizationLoaded.value = true;
+      rootState[kind] = "failed";
+      reportError(error);
     }
   }
 };
 
+function resetRootRequests(resetAll: boolean) {
+  treeRequestEpoch += 1;
+  countQueue = undefined;
+  for (const kind of ["authorization", "type"] as const) {
+    if (resetAll || rootState[kind] === "loading") rootState[kind] = "idle";
+  }
+}
+
 const refresh = async () => {
   if (!assetAccessReady.value) return;
-  treeRequestEpoch += 1;
-  const requestEpoch = treeRequestEpoch;
+  resetRootRequests(true);
   resetBatchSelection();
-  loadRecentConnections();
-  await Promise.all([loadRoot("authorization", requestEpoch), loadRoot("type", requestEpoch)]);
+  await loadRoot(activeTreeKind.value, treeRequestEpoch);
 };
 
 const reloadRoot = (kind: PanelKind) => {
   if (!assetAccessReady.value) return;
-  treeRequestEpoch += 1;
+  resetRootRequests(false);
+  rootState[kind] = "idle";
   void loadRoot(kind, treeRequestEpoch);
 };
 
 const switchTreeKind = () => {
   activeTreeKind.value = activeTreeKind.value === "authorization" ? "type" : "authorization";
   closeBatchMode();
+  if (!props.search.trim()) void loadRoot(activeTreeKind.value, treeRequestEpoch);
+  scheduleAutoPageLoad();
 };
 
-async function toggleNode(node: AssetTreeNode, kind: PanelKind) {
+async function toggleNode(node: AssetTreeNode, kind: PanelKind, options?: { deferCounts?: boolean }) {
   if (!assetAccessReady.value) return;
   const requestEpoch = treeRequestEpoch;
   if (isWorkspaceTourDemoNode(node.id)) {
@@ -386,6 +399,7 @@ async function toggleNode(node: AssetTreeNode, kind: PanelKind) {
 
   if (node.open) {
     node.open = false;
+    scheduleAutoPageLoad();
     return;
   }
 
@@ -400,7 +414,7 @@ async function toggleNode(node: AssetTreeNode, kind: PanelKind) {
 
   if (!isTreeRequestCurrent(requestEpoch)) return;
   node.open = true;
-  if (kind === "authorization") void loadAuthorizationNodeCounts(node.children || []);
+  if (kind === "authorization" && !options?.deferCounts) void loadAuthorizationNodeCounts(node.children || []);
   await nextTick();
   scheduleAutoPageLoad();
 }
@@ -428,9 +442,10 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
   node.loadingMore = Boolean(nextPage);
   const request = (async () => {
     try {
-      const page = await (kind === "authorization" ? fetchAuthorizationTreePage : fetchTypeTreePage)(node, nextPage, {
-        isCurrent
-      });
+      const page =
+        kind === "authorization"
+          ? await fetchAuthorizationTreePage(node, nextPage, { isCurrent, deferAssets: true })
+          : await fetchTypeTreePage(node, nextPage, { isCurrent });
       if (!isCurrent()) return;
       if (
         nextPage &&
@@ -487,7 +502,7 @@ const collectExpandedTreeRows = (nodes: AssetTreeNode[]) => {
 };
 
 const maybeLoadNextTreePage = (scrollElement: HTMLElement) => {
-  if (!assetAccessReady.value) return;
+  if (!assetAccessReady.value || !scrollElement.clientHeight) return;
   const rows = collectExpandedTreeRows(activeTree.value.nodes);
   if (!rows.length) return;
 
@@ -509,17 +524,15 @@ const maybeLoadNextTreePage = (scrollElement: HTMLElement) => {
   if (candidate) void loadMoreNode(candidate.node, activeTreeKind.value);
 };
 
-function scheduleAutoPageLoad(scrollElement = treeScrollRef.value) {
-  if (!scrollElement || typeof window === "undefined" || autoPageLoadFrame != null) return;
+function scheduleAutoPageLoad() {
+  if (!treeScrollRef.value || typeof window === "undefined" || autoPageLoadFrame != null) return;
   autoPageLoadFrame = window.requestAnimationFrame(() => {
     autoPageLoadFrame = null;
-    maybeLoadNextTreePage(scrollElement);
+    if (treeScrollRef.value) maybeLoadNextTreePage(treeScrollRef.value);
   });
 }
 
-const handleTreeScroll = (event: Event) => {
-  scheduleAutoPageLoad(event.currentTarget as HTMLElement);
-};
+useResizeObserver(treeScrollRef, scheduleAutoPageLoad);
 
 const findAssetNode = (nodes: AssetTreeNode[], assetId: string): AssetTreeNode | null => {
   for (const node of nodes) {
@@ -554,6 +567,7 @@ const collapseNode = (node: AssetTreeNode) => {
   }
 
   node.open = false;
+  scheduleAutoPageLoad();
 };
 
 const collapseNodeRecursive = (node: AssetTreeNode) => {
@@ -737,6 +751,7 @@ const nodeMenuItems = computed<DropdownMenuItem[]>(() => {
             onSelect: () => {
               closeNodeMenu();
               collapseNodeRecursive(node);
+              scheduleAutoPageLoad();
             }
           } satisfies DropdownMenuItem
         ]
@@ -806,18 +821,14 @@ watch(
   [loggedIn, treeContext, () => Boolean(props.search.trim()), assetAccessReady],
   ([isLoggedIn, context, searching, ready], previous) => {
     const contextChanged = previous?.[0] !== isLoggedIn || previous?.[1] !== context || previous?.[2] !== searching;
-    treeRequestEpoch += 1;
+    resetRootRequests(contextChanged);
     loadedTreeContext = context;
-    loading.value = false;
     if (contextChanged) {
       closeBatchMode();
       closeNodeMenu();
       authorizationNodes.value = [];
       typeNodes.value = [];
-      authorizationLoaded.value = false;
       tourDemoNodes.value = [];
-      rootsToLoad.add("authorization");
-      rootsToLoad.add("type");
     } else if (!ready) {
       batchSelectionEpoch += 1;
       batchCheckPending.value = false;
@@ -825,7 +836,8 @@ watch(
     // Keep loaded trees and expansion state through a lock. Only unfinished
     // roots (including a newly selected locked account) load after unlocking.
     if (ready && !searching) {
-      for (const kind of rootsToLoad) void loadRoot(kind, treeRequestEpoch);
+      void loadRoot(activeTreeKind.value, treeRequestEpoch);
+      scheduleAutoPageLoad();
     }
   },
   { immediate: true }
@@ -1031,7 +1043,7 @@ defineExpose({
           <div
             ref="treeScroll"
             class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto py-0"
-            @scroll.passive="handleTreeScroll"
+            @scroll.passive="scheduleAutoPageLoad"
           >
             <Transition appear name="tree-appear" mode="out-in">
               <div v-if="showTreeLoading" key="tree-loading" class="grid h-20 place-items-center">

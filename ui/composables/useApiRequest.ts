@@ -569,7 +569,8 @@ export function createFavoriteFolder(payload: FavoriteFolderPayload): Promise<un
 export function getFavoriteAssets(): Promise<unknown> {
   return apiRequest<unknown>({
     method: "GET",
-    path: "/api/v1/assets/favorite-assets/"
+    path: "/api/v1/assets/favorite-assets/",
+    query: { compact: 1 }
   });
 }
 
