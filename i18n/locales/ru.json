@@ -380,18 +380,19 @@
     "FavoriteMultiple": "Пакетное добавление в избранное",
     "FavoriteSelected": "Добавить выбранные в избранное",
     "SelectedCount": "Выбрано: {count}",
-    "BatchConnectionLimit": "За один раз можно подключиться максимум к {limit} ресурсам. Снимите отметку как минимум с {excess} и повторите попытку.",
+    "BatchConnectionLimit": "Для пакетного подключения можно выбрать до {limit} ресурсов.",
     "MultiOpenNoConnectable": "У выбранных ресурсов нет доступных протоколов подключения",
     "MultiOpenSkipped": "Пропущено ресурсов без доступного протокола подключения или с ошибкой загрузки: {count}",
     "MultiFavoriteSuccess": "В избранное добавлено {count} ресурсов",
     "MultiFavoritePartial": "В избранное добавлено {success} ресурсов; ошибок: {failed}",
-    "MultiFavoriteFailed": "Не удалось добавить выбранные ресурсы в избранное"
+    "MultiFavoriteFailed": "Не удалось добавить выбранные ресурсы в избранное",
+    "AllTypes": "Все типы"
   },
   "Operation": {
     "Search": "Поиск"
   },
   "Sidebar": {
-    "ManageSections": "Управление разделами",
+    "ManageSections": "Показать разделы",
     "ShowSection": "Показать {section}",
     "AtLeastOneSection": "Оставьте видимым хотя бы один раздел",
     "Collapse": "Свернуть боковую панель",
@@ -400,14 +401,11 @@
     "SearchTargetAssets": "Ресурсы",
     "SearchTargetNodes": "Узлы",
     "SearchAssets": "Поиск ресурсов",
-    "SearchNodes": "Поиск узлов",
-    "SearchAssetsAndNodes": "Поиск ресурсов или узлов",
+    "SearchAssetsAndNodes": "Поиск узлов и ресурсов",
     "AssetSearchFields": "Поиск по имени, адресу или комментарию актива, включая ваши собственные имена и комментарии.",
-    "NodeSearchFields": "Поиск по имени узла или папки избранного.",
+    "NodeSearchFields": "Поиск по имени узла или папки избранного. Установите флажок, чтобы видеть результаты в иерархии узлов, или снимите его, чтобы видеть ресурсы списком.",
     "AssetSearchLimit": "До {limit} активов",
     "NodeSearchLimit": "До {limit} узлов",
-    "MixedSearchLimit": "До {limit} результатов каждого типа (активы и узлы)",
-    "MixedSearchFields": "Поиск по имени, адресу или комментарию актива (включая ваши имена и комментарии), имени узла или папки избранного.",
     "SearchOrganizations": "Поиск организаций по названию",
     "NoMatchingOrganizations": "Подходящие организации не найдены"
   },

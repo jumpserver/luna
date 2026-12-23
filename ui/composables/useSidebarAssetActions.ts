@@ -3,7 +3,7 @@ import type { ConnectionFormInfo } from "~/composables/useAssetConnection";
 import type { ConnectMethod } from "~/composables/useConnectMethods";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { AssetDetail, AssetItem, ConnectionInfo, RdpGraphics } from "~/types";
-import { favoriteAssetsToFolder, getAssetDetailRequest } from "~/composables/useApiRequest";
+import { getAssetDetailRequest } from "~/composables/useApiRequest";
 import { isAssetNameTaken } from "~/composables/useAssetTree";
 import {
   isConnectMethodAvailable,
@@ -11,7 +11,6 @@ import {
   pickConnectMethod,
   useConnectMethods
 } from "~/composables/useConnectMethods";
-import { findFavoriteAssetFolderId, getFavoriteRootAssetCount } from "~/composables/useFavoriteFolders";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { writeClipboardText } from "~/utils/clipboard";
 import {
@@ -67,12 +66,7 @@ export function useSidebarAssetActions() {
   const { activeTab, canSplitWorkspace, openSession, openSetupSession, splitWorkspace } = useWorkspaceTabs();
   const { dispatchAssetWindow } = useAssetWindowLauncher();
   const { handleAssetFavorite, handleAssetRename, handleAssetUnfavorite } = useAssetAction();
-  const {
-    folders: favoriteFolders,
-    rootAssets: favoriteRootAssets,
-    load: loadFavoriteFolders,
-    favoriteToFolder
-  } = useFavoriteFolders();
+  const { folders: favoriteFolders, rootAssets: favoriteRootAssets, favoriteToFolder } = useFavoriteFolders();
   const { recentConnections } = useRecentConnections();
   const userInfoStore = useUserInfoStore();
   const { currentUser, loggedIn } = storeToRefs(userInfoStore);
@@ -221,31 +215,6 @@ export function useSidebarAssetActions() {
         color: "warning",
         icon: "i-lucide-circle-alert",
         duration: 3500
-      });
-    }
-  };
-
-  const handleFavoriteMultipleAssets = async (assets: AssetItem[], folderId: string | null) => {
-    const assetIds = [...new Set(assets.map((asset) => asset.id).filter(Boolean))];
-    if (assetIds.length === 0) return;
-
-    try {
-      await favoriteAssetsToFolder(assetIds, folderId);
-      const reload = loadFavoriteFolders();
-      useEventBus().emit("favoriteChanged", { assetId: assetIds[0]!, favorite: true });
-      await reload;
-      toast.add({
-        title: t("Tree.MultiFavoriteSuccess", { count: assetIds.length }),
-        color: "success",
-        icon: "i-lucide-star",
-        duration: 2500
-      });
-    } catch (error) {
-      addErrorToast({
-        title: t("Tree.MultiFavoriteFailed"),
-        error,
-        icon: "i-lucide-circle-alert",
-        duration: 4000
       });
     }
   };
@@ -452,21 +421,29 @@ export function useSidebarAssetActions() {
 
   const toggleAssetFavorite = async (asset: AssetItem, favorite: boolean) => {
     const succeeded = favorite ? await handleAssetFavorite(asset.id) : await handleAssetUnfavorite(asset.id);
-    if (!succeeded) return;
-    useEventBus().emit("favoriteChanged", { assetId: asset.id, favorite });
+    if (succeeded) useEventBus().emit("favoriteChanged", { assetId: asset.id, favorite });
+    return succeeded;
   };
 
-  const addAssetToFavoriteFolder = async (asset: AssetItem, folderId: string | null) => {
-    contextMenuVisible.value = false;
+  const toggleContextMenuFavorite = async (folderId: string | null, remove: boolean) => {
+    const asset = contextMenuAsset.value;
+    if (!asset) return false;
     try {
-      await favoriteToFolder(asset.id, folderId);
-      toast.add({ title: t("Favorite.AddSuccess"), color: "success", icon: "i-lucide-star" });
+      if (remove) {
+        if (!(await toggleAssetFavorite(asset, false))) return false;
+      } else {
+        await favoriteToFolder(asset.id, folderId);
+        toast.add({ title: t("Favorite.AddSuccess"), color: "success", icon: "i-lucide-star" });
+      }
+      if (contextMenuAsset.value === asset) contextMenuAsset.value = { ...asset, isFavorite: !remove };
+      return true;
     } catch (error) {
       addErrorToast({
-        title: t("Favorite.AddFailed"),
+        title: t(remove ? "ContextMenu.UnfavoriteFailed" : "Favorite.AddFailed"),
         error,
         icon: "i-lucide-circle-alert"
       });
+      return false;
     }
   };
 
@@ -479,26 +456,17 @@ export function useSidebarAssetActions() {
     contextMenuVisible.value = true;
   };
 
-  const addContextMenuAssetToFavoriteFolder = (folderId: string | null) => {
-    const asset = contextMenuAsset.value;
-    if (asset) void addAssetToFavoriteFolder(asset, folderId);
-  };
-
   const assetContextMenuItems = computed<DropdownMenuItem[]>(() => {
     if (!contextMenuAsset.value) return [];
     const asset = withCurrentConnection(contextMenuAsset.value);
 
     const isFavorited = !!asset.isFavorite;
-    const currentFolderId = findFavoriteAssetFolderId(asset.id, favoriteFolders.value, favoriteRootAssets.value);
-    const favoriteRootAssetCount = getFavoriteRootAssetCount(favoriteFolders.value, favoriteRootAssets.value);
     const folderItems: DropdownMenuItem[] = [
       {
         label: t("Favorite.All"),
         type: "label",
         favoriteFolderTree: true,
-        favoriteFolders: favoriteFolders.value,
-        favoriteRootAssetCount,
-        currentFavoriteFolderId: currentFolderId,
+        favoriteAssetId: asset.id,
         class: "w-max min-w-full p-0",
         ui: {
           itemWrapper: "w-full min-w-max overflow-visible",
@@ -579,20 +547,12 @@ export function useSidebarAssetActions() {
   watch([() => userInfoStore.currentAccountId, () => currentUser.value?.org?.id, loggedIn], () => {
     updateAssetDetailsModal(false);
   });
-  watch(
-    loggedIn,
-    (value) => {
-      if (value) loadFavoriteFolders();
-    },
-    { immediate: true }
-  );
 
   return {
     handleAssetConnect,
     handleOpenMultipleAssets,
-    handleFavoriteMultipleAssets,
     handleAssetContextMenu,
-    addContextMenuAssetToFavoriteFolder,
+    toggleContextMenuFavorite,
     assetContextMenuItems,
     contextMenuVisible,
     contextMenuPosition,

@@ -1,26 +1,30 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
+import type { AssetTreeBatchMode } from "~/composables/useAssetTree";
 import type { WorkspaceUiAssetCandidate } from "~/composables/useWorkspaceUiAutomation";
 import type { AssetItem, AssetTreeKind, AssetTreeNode, AssetTreeSearchTarget } from "~/types";
 import { useElementSize, useResizeObserver } from "@vueuse/core";
+import { Translation as I18nT } from "vue-i18n";
 import {
   applyAssetRename,
   assetTreeAssetId,
   assetTreeCheckStates,
   authorizationTreeMetricId,
+  BATCH_CONNECTION_LIMIT,
+  buildTypeTreeRoot,
   canCheckAssetTreeNode,
   collectAssetTreeBranch,
   fetchFavoriteTreeChildren,
   hasAssetName,
   isAssetTreeBranch as isBranchNode,
   registerAssetNameLookup,
-  TREE_SEARCH_LIMIT,
-  unwrapTypeTreeRoot,
   useAssetTree,
   useAssetTreeSearch
 } from "~/composables/useAssetTree";
+import { useBatchFavorites } from "~/composables/useFavoriteFolders";
 import { workspaceTourArmed, workspaceTourCompleted } from "~/composables/useWorkspaceTour";
 import { toWorkspaceUiAssetCandidate } from "~/composables/useWorkspaceUiAutomation";
+import TreeNodeLoadingIcon from "~/icons/TreeNodeLoadingIcon.vue";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import {
   authorizationTreeHasLoadedNodes,
@@ -42,14 +46,11 @@ const emit = defineEmits<{
   contextmenu: [asset: AssetItem, event: MouseEvent];
   toggle: [];
   openMultiple: [assets: AssetItem[]];
-  favoriteMultiple: [assets: AssetItem[], folderId: string | null];
 }>();
 
 type PanelKind = Exclude<AssetTreeKind, "search">;
-type BatchAction = "open" | "favorite";
 
 const RECENT_NODE_ID = "__recent_connections__";
-const BATCH_CONNECTION_LIMIT = 20;
 
 const { t } = useI18n();
 const toast = useToast();
@@ -79,7 +80,7 @@ const {
   reportSearchResults: reportWorkspaceSearchResults,
   searchQuery: workspaceSearchQuery
 } = workspaceUiAutomationHost;
-const activeTreeKind = ref<PanelKind>("authorization");
+const activeTreeKind = defineModel<PanelKind>("treeKind", { default: "authorization" });
 const recentNodeOpen = ref(false);
 const authorizationNodes = ref<AssetTreeNode[]>([]);
 const typeNodes = ref<AssetTreeNode[]>([]);
@@ -94,13 +95,14 @@ const rootState = reactive<Record<PanelKind, "idle" | "loading" | "loaded" | "fa
 const loading = computed(() => rootState[activeTreeKind.value] === "loading");
 const authorizationLoaded = computed(() => rootState.authorization === "loaded");
 const tourDemoNodes = ref<AssetTreeNode[]>([]);
-const batchMode = ref(false);
-const batchAction = ref<BatchAction>("open");
+const batchMode = ref<AssetTreeBatchMode>();
 const batchFavoriteMenuOpen = ref(false);
 const checkedAssets = shallowRef(new Map<string, AssetItem>());
+const { savedFolderId, pendingFolderId, toggle: toggleFavorites } = useBatchFavorites(checkedAssets);
 const batchCheckPending = ref(false);
 let batchSelectionEpoch = 0;
 const pendingNodePages = new WeakMap<AssetTreeNode, { epoch: number; promise: Promise<void> }>();
+const completedNodePages = new Set<AssetTreeNode>();
 const nodeMenuVisible = ref(false);
 const nodeMenuPosition = ref({ x: 0, y: 0 });
 const nodeMenuTarget = ref<{ node: AssetTreeNode; kind: PanelKind } | null>(null);
@@ -132,14 +134,6 @@ const activeTree = computed(() => {
   }
 
   return { label: t("Menu.TypeTree"), nodes: typeNodes.value };
-});
-
-// Recent connections is always prepended, so the tree is never "empty" while
-// Default and other first-level nodes are still in flight. Keep the spinner
-// until that first paint can include them.
-const showTreeLoading = computed(() => {
-  if (activeTreeKind.value === "authorization") return loading.value;
-  return loading.value && typeNodes.value.length === 0;
 });
 
 watch(
@@ -182,6 +176,7 @@ const assetItemToTreeNode = (asset: AssetItem, level: number): AssetTreeNode => 
 });
 
 function buildRecentConnectionsNode(): AssetTreeNode {
+  const children = recentConnections.value.map((asset) => assetItemToTreeNode(asset, 1));
   return {
     id: RECENT_NODE_ID,
     key: RECENT_NODE_ID,
@@ -190,7 +185,8 @@ function buildRecentConnectionsNode(): AssetTreeNode {
     open: recentNodeOpen.value,
     loaded: true,
     level: 0,
-    children: recentConnections.value.map((asset) => assetItemToTreeNode(asset, 1)),
+    children,
+    assetCount: children.length,
     meta: { type: "recent-connections" }
   };
 }
@@ -199,20 +195,18 @@ const treeSwitchLabel = computed(() =>
   activeTreeKind.value === "authorization" ? t("Tree.SwitchToType") : t("Tree.SwitchToAuthorization")
 );
 const checkedCount = computed(() => checkedAssets.value.size);
+const batchActionUi = computed(() => ({
+  base: "h-6 rounded-sm px-2 enabled:hover:[&_svg_path]:fill-current aria-expanded:[&_svg_path]:fill-current",
+  leadingIcon: checkedCount.value ? "size-(--sidebar-icon-size)" : "sidebar-icon"
+}));
 const branchCheckStates = computed(() =>
   batchMode.value ? assetTreeCheckStates(activeTree.value.nodes, checkedAssets.value) : undefined
-);
-const { folders: favoriteFolders, rootAssets: favoriteRootAssets, load: loadFavoriteFolders } = useFavoriteFolders();
-const favoriteRootAssetCount = computed(() =>
-  getFavoriteRootAssetCount(favoriteFolders.value, favoriteRootAssets.value)
 );
 const batchFavoriteFolderMenuItems = computed<DropdownMenuItem[]>(() => [
   {
     label: t("Favorite.All"),
     type: "label",
     favoriteFolderTree: true,
-    favoriteFolders: favoriteFolders.value,
-    favoriteRootAssetCount: favoriteRootAssetCount.value,
     class: "w-max min-w-full p-0",
     ui: {
       itemWrapper: "w-full min-w-max overflow-visible",
@@ -220,9 +214,8 @@ const batchFavoriteFolderMenuItems = computed<DropdownMenuItem[]>(() => [
     }
   }
 ]);
-const startBatchMode = (action: BatchAction) => {
-  batchAction.value = action;
-  batchMode.value = true;
+const startBatchMode = (action: AssetTreeBatchMode) => {
+  batchMode.value = action;
   batchFavoriteMenuOpen.value = false;
   resetBatchSelection();
 };
@@ -234,7 +227,7 @@ function resetBatchSelection() {
 }
 
 function closeBatchMode() {
-  batchMode.value = false;
+  batchMode.value = undefined;
   batchFavoriteMenuOpen.value = false;
   resetBatchSelection();
 }
@@ -242,7 +235,7 @@ const batchMenuItems = computed(() => [
   [
     {
       label: t("Tree.OpenMultiple"),
-      icon: "i-lucide-list-checks",
+      icon: "i-lucide-play",
       onSelect: () => startBatchMode("open")
     },
     {
@@ -283,13 +276,16 @@ const reportError = (error: unknown) => {
   });
 };
 
-const loadAuthorizationNodeCounts = async (nodes: AssetTreeNode[]) => {
+const loadNodeCounts = async (nodes: AssetTreeNode[]) => {
   if (!assetAccessReady.value) return;
   const requestEpoch = treeRequestEpoch;
   const batch = countQueue ?? new Set<AssetTreeNode>();
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
-      if ((node.meta?.type === "node" || node.isParent) && node.assetCount == null) batch.add(node);
+      if ((node.meta?.type === "node" || node.isParent) && node.assetCount == null) {
+        node.assetCountLoading = true;
+        batch.add(node);
+      }
       if (node.children?.length) visit(node.children);
     }
   };
@@ -302,14 +298,17 @@ const loadAuthorizationNodeCounts = async (nodes: AssetTreeNode[]) => {
   while (batch.size && isTreeRequestCurrent(requestEpoch)) {
     const pending = [...batch];
     try {
-      const counts = await fetchAuthorizationTreeMetrics(pending);
+      const counts = await fetchAuthorizationTreeMetrics(pending, { favorites: props.searchFavorites });
       if (isTreeRequestCurrent(requestEpoch)) {
         for (const node of pending) node.assetCount = counts.get(authorizationTreeMetricId(node)) ?? null;
       }
     } catch (error) {
-      if (isTreeRequestCurrent(requestEpoch)) console.warn("Failed to load authorization tree metrics", error);
+      if (isTreeRequestCurrent(requestEpoch)) console.warn("Failed to load tree metrics", error);
     } finally {
-      for (const node of pending) batch.delete(node);
+      for (const node of pending) {
+        if (countQueue === batch) node.assetCountLoading = false;
+        batch.delete(node);
+      }
     }
   }
   if (countQueue === batch) countQueue = undefined;
@@ -319,7 +318,7 @@ const loadRoot = async (kind: PanelKind, requestEpoch: number) => {
   if (!isTreeRequestCurrent(requestEpoch) || rootState[kind] === "loading") return;
   if (rootState[kind] === "loaded") {
     // A lock can interrupt counts after the tree has already been displayed.
-    if (kind === "authorization") void loadAuthorizationNodeCounts(authorizationNodes.value);
+    if (kind === "authorization") void loadNodeCounts(authorizationNodes.value);
     return;
   }
   rootState[kind] = "loading";
@@ -345,9 +344,9 @@ const loadRoot = async (kind: PanelKind, requestEpoch: number) => {
       }
       // Count the root and its first page together so both requests don't
       // scan the same subtree concurrently on a cold cache.
-      if (isTreeRequestCurrent(requestEpoch)) void loadAuthorizationNodeCounts(roots);
+      if (isTreeRequestCurrent(requestEpoch)) void loadNodeCounts(roots);
     } else {
-      typeNodes.value = unwrapTypeTreeRoot(nodes);
+      typeNodes.value = [buildTypeTreeRoot(nodes, t("Tree.AllTypes"))];
     }
     if (isTreeRequestCurrent(requestEpoch)) rootState[kind] = "loaded";
   } catch (error) {
@@ -381,9 +380,10 @@ const reloadRoot = (kind: PanelKind) => {
 };
 
 const switchTreeKind = () => {
-  activeTreeKind.value = activeTreeKind.value === "authorization" ? "type" : "authorization";
+  const kind = activeTreeKind.value === "authorization" ? "type" : "authorization";
+  activeTreeKind.value = kind;
   closeBatchMode();
-  if (!props.search.trim()) void loadRoot(activeTreeKind.value, treeRequestEpoch);
+  if (!props.search.trim()) void loadRoot(kind, treeRequestEpoch);
   scheduleAutoPageLoad();
 };
 
@@ -409,7 +409,7 @@ async function toggleNode(node: AssetTreeNode, kind: PanelKind, options?: { defe
 
   if (!node.loaded) {
     try {
-      await loadNodePage(node, kind);
+      await loadNodePage(node, kind, { expanding: true });
     } catch (error) {
       if (isTreeRequestCurrent(requestEpoch)) reportError(error);
       return;
@@ -418,8 +418,7 @@ async function toggleNode(node: AssetTreeNode, kind: PanelKind, options?: { defe
 
   if (!isTreeRequestCurrent(requestEpoch)) return;
   node.open = true;
-  if (kind === "authorization" && !options?.deferCounts && !props.search.trim())
-    void loadAuthorizationNodeCounts(node.children || []);
+  if (kind === "authorization" && !options?.deferCounts) void loadNodeCounts(node.children || []);
   await nextTick();
   scheduleAutoPageLoad();
 }
@@ -435,7 +434,7 @@ function updateNodePagination(node: AssetTreeNode, nextPage: AssetTreeNode["next
   node.nextPageTriggerIndex = Math.max(1, total - Math.floor(appendedCount / 2));
 }
 
-function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
+function loadNodePage(node: AssetTreeNode, kind: PanelKind, options?: { expanding?: boolean }): Promise<void> {
   if (!assetAccessReady.value) return Promise.resolve();
   const requestEpoch = treeRequestEpoch;
   const pending = pendingNodePages.get(node);
@@ -443,14 +442,18 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
   const isCurrent = () => isTreeRequestCurrent(requestEpoch);
 
   const nextPage = node.nextPage || undefined;
-  node.loading = !node.loaded;
-  node.loadingMore = Boolean(nextPage);
+  node.loading = true;
+  // Batch selection also fetches closed branches. Only show a row for a visible expansion.
+  const onLoadAssets = () => {
+    if (node.open || options?.expanding) node.loadingAssets = true;
+  };
   const request = (async () => {
     try {
+      if (kind === "type" && !props.searchFavorites) onLoadAssets();
       const page = props.searchFavorites
-        ? { nodes: await fetchFavoriteTreeChildren(node), nextPage: null }
+        ? await fetchFavoriteTreeChildren(node, nextPage)
         : kind === "authorization"
-          ? await fetchAuthorizationTreePage(node, nextPage, { isCurrent, deferAssets: true })
+          ? await fetchAuthorizationTreePage(node, nextPage, { isCurrent, deferAssets: true, onLoadAssets })
           : await fetchTypeTreePage(node, nextPage, { isCurrent });
       if (!isCurrent()) return;
       if (
@@ -468,13 +471,19 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
       node.children = [...existing, ...appended];
       node.loaded = true;
       updateNodePagination(node, page.nextPage, appended.length);
-      if (kind === "authorization" && node.open && !props.search.trim()) {
-        void loadAuthorizationNodeCounts(node.children.slice(existing.length));
+      // The next visible page can contain more children or the first assets.
+      // Finish both updates in the same frame so the chevron never flashes between them.
+      if (page.nextPage && treeScrollRef.value) {
+        completedNodePages.add(node);
+        scheduleAutoPageLoad();
+      }
+      if (kind === "authorization" && node.open) {
+        void loadNodeCounts(node.children.slice(existing.length));
       }
     } finally {
       if (pendingNodePages.get(node)?.epoch === requestEpoch) {
-        node.loading = false;
-        node.loadingMore = false;
+        node.loadingAssets = false;
+        if (!completedNodePages.has(node)) node.loading = false;
         pendingNodePages.delete(node);
       }
     }
@@ -484,7 +493,7 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
 }
 
 async function loadMoreNode(node: AssetTreeNode, kind: PanelKind) {
-  if (!assetAccessReady.value || !node.nextPage || node.loadingMore) return;
+  if (!assetAccessReady.value || !node.nextPage || node.loading) return;
   const requestEpoch = treeRequestEpoch;
   try {
     await loadNodePage(node, kind);
@@ -495,16 +504,23 @@ async function loadMoreNode(node: AssetTreeNode, kind: PanelKind) {
   }
 }
 
-const collectExpandedTreeRows = (nodes: AssetTreeNode[]) => {
-  const rows: AssetTreeNode[] = [];
+const collectExpandedTreeRows = (nodes: AssetTreeNode[], flat = false) => {
+  // Loading rows occupy scroll space but are not selectable or counted as tree items.
+  const rows: { node: AssetTreeNode; position: number | null }[] = [];
+  const rowIndexes = new Map<AssetTreeNode, number>();
+  const pagedNodes: AssetTreeNode[] = [];
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
-      rows.push(node);
+      rowIndexes.set(node, rows.length);
+      rows.push({ node, position: rowIndexes.size });
+      if (flat) continue;
+      if (node.open && node.nextPage) pagedNodes.push(node);
       if (node.open && node.children?.length) visit(node.children);
+      if (node.loadingAssets && (node.open || !node.loaded)) rows.push({ node, position: null });
     }
   };
   visit(nodes);
-  return rows;
+  return { rows, rowIndexes, pagedNodes };
 };
 
 const findAssetNode = (nodes: AssetTreeNode[], assetId: string): AssetTreeNode | null => {
@@ -577,11 +593,14 @@ const expandNodeRecursive = async (node: AssetTreeNode, kind: PanelKind) => {
 
   if (!isBranchNode(node)) return;
 
+  const requestEpoch = treeRequestEpoch;
   if (!node.open || !node.loaded) {
     await toggleNode(node, kind);
   }
 
   for (const child of node.children || []) {
+    // An awaited expansion may outlive the organization or tree it started in.
+    if (!node.open || kind !== activeTreeKind.value || !isTreeRequestCurrent(requestEpoch)) return;
     await expandNodeRecursive(child, kind);
   }
 };
@@ -593,26 +612,43 @@ const selectNode = (node: AssetTreeNode) => {
   if (!selectionOnly) emit("select", asset);
 };
 
+const warnBatchConnectionLimit = () => {
+  toast.add({
+    title: t("Tree.BatchConnectionLimit", { limit: BATCH_CONNECTION_LIMIT }),
+    color: "warning",
+    icon: "i-lucide-circle-alert"
+  });
+};
+
 const toggleCheckedNode = async (node: AssetTreeNode) => {
   if (!batchMode.value || batchCheckPending.value || !canCheckAssetTreeNode(node)) return;
+  const connecting = batchMode.value === "open";
+  if (connecting && node.assetCountLoading) return;
   const kind = activeTreeKind.value;
   const epoch = batchSelectionEpoch;
   const isCurrent = () => epoch === batchSelectionEpoch && assetAccessReady.value;
   const isBranch = isBranchNode(node);
   batchCheckPending.value = isBranch;
   try {
-    const assets = isBranch
-      ? await collectAssetTreeBranch(node, (branch) => loadNodePage(branch, kind), isCurrent)
-      : new Map([[assetTreeAssetId(node), node]]);
-    if (!assets || !isCurrent()) return;
-
     const selected = checkedAssets.value;
+    const assets = isBranch
+      ? await collectAssetTreeBranch(
+          node,
+          (branch) => loadNodePage(branch, kind),
+          isCurrent,
+          connecting ? selected : undefined
+        )
+      : new Map([[assetTreeAssetId(node), node]]);
+    if (!isCurrent()) return;
+    if (!assets) return warnBatchConnectionLimit();
+
     const uncheck = [...assets.keys()].every((id) => selected.has(id));
     const next = new Map(selected);
     for (const [id, assetNode] of assets) {
       if (uncheck) next.delete(id);
       else if (!next.has(id)) next.set(id, treeNodeToAsset(assetNode));
     }
+    if (connecting && next.size > BATCH_CONNECTION_LIMIT) return warnBatchConnectionLimit();
     checkedAssets.value = next;
   } catch (error) {
     if (isCurrent()) reportError(error);
@@ -622,31 +658,10 @@ const toggleCheckedNode = async (node: AssetTreeNode) => {
 };
 
 const submitCheckedAssets = () => {
-  if (batchCheckPending.value || checkedCount.value === 0 || batchAction.value === "favorite") return;
-  const excess = checkedCount.value - BATCH_CONNECTION_LIMIT;
-  if (excess > 0) {
-    toast.add({
-      title: t("Tree.BatchConnectionLimit", { limit: BATCH_CONNECTION_LIMIT, excess }),
-      color: "warning",
-      icon: "i-lucide-circle-alert"
-    });
-    return;
-  }
+  if (batchCheckPending.value || checkedCount.value === 0 || batchMode.value !== "open") return;
+  if (checkedCount.value > BATCH_CONNECTION_LIMIT) return warnBatchConnectionLimit();
 
   emit("openMultiple", [...checkedAssets.value.values()]);
-  closeBatchMode();
-};
-
-const updateBatchFavoriteMenuOpen = (open: boolean) => {
-  batchFavoriteMenuOpen.value = open;
-  if (open) void loadFavoriteFolders();
-};
-
-const submitCheckedFavoriteAssets = (folderId: string | null) => {
-  if (batchCheckPending.value || checkedCount.value === 0) return;
-  const assets = [...checkedAssets.value.values()];
-
-  emit("favoriteMultiple", assets, folderId);
   closeBatchMode();
 };
 
@@ -758,14 +773,25 @@ const {
   {
     orderBy: assetTreeOrder,
     target: () => props.searchTarget,
-    favorites: props.searchFavorites,
+    view: () => (props.searchFavorites ? "favorites" : activeTreeKind.value === "type" ? "types" : "authorization"),
     enabled: () => props.open !== false
   }
 );
 
+// Show matches immediately and reuse the regular tree's cached totals.
+watch(
+  [searchNodes, assetAccessReady, () => props.open],
+  ([nodes, ready, open]) => {
+    if (activeTreeKind.value === "type") return; // Type labels already include their totals.
+    if (!props.searchTarget || props.searchTarget === "asset") return;
+    if (ready && open !== false && nodes.length) void loadNodeCounts(nodes);
+  },
+  { flush: "post" }
+);
+
 // Keep all search candidates available to workspace commands, but mount only
 // the visible rows and a small buffer. Match --app-tree-row-height in tokens.css.
-const searchRows = computed(() => collectExpandedTreeRows(searchNodes.value));
+const searchTree = computed(() => collectExpandedTreeRows(searchNodes.value, props.searchTarget === "asset"));
 const searchPatterns = computed(() => {
   const keyword = props.search.trim();
   // Node names match the full phrase. Asset search also supports multiple terms.
@@ -785,24 +811,23 @@ const searchOverscan = 5;
 const searchStart = computed(() =>
   Math.max(0, Math.floor(searchScrollTop.value / searchRowHeight.value) - searchOverscan)
 );
-const visibleSearchNodes = computed(() => {
+const visibleSearchRows = computed(() => {
   const count = Math.ceil(searchHeight.value / searchRowHeight.value) + 2 * searchOverscan + 1;
-  return searchRows.value.slice(searchStart.value, searchStart.value + count);
+  return searchTree.value.rows.slice(searchStart.value, searchStart.value + count);
 });
-
-const hasSearchPages = computed(() => searchRows.value.some((node) => node.open && node.nextPage));
 
 const maybeLoadNextTreePage = (scrollElement: HTMLElement) => {
   if (!assetAccessReady.value || !scrollElement.clientHeight) return;
-  const rows = props.search.trim() ? searchRows.value : collectExpandedTreeRows(activeTree.value.nodes);
-  if (!rows.length) return;
+  const { rowIndexes, pagedNodes } = props.search.trim()
+    ? searchTree.value
+    : collectExpandedTreeRows(activeTree.value.nodes);
+  if (!pagedNodes.length) return;
 
-  const rowIndexes = new Map(rows.map((node, index) => [node, index]));
   const measuredRow = scrollElement.querySelector<HTMLElement>(".app-tree-row");
   const rowHeight = measuredRow?.getBoundingClientRect().height || 26;
   const lastVisibleIndex = Math.ceil((scrollElement.scrollTop + scrollElement.clientHeight) / rowHeight);
-  const candidate = rows
-    .filter((node) => node.open && node.nextPage && !node.loadingMore)
+  const candidate = pagedNodes
+    .filter((node) => !node.loading)
     .map((node) => {
       const children = node.children || [];
       const triggerIndex = Math.min(node.nextPageTriggerIndex || children.length, children.length);
@@ -819,6 +844,10 @@ function scheduleAutoPageLoad() {
   if (!treeScrollRef.value || typeof window === "undefined" || autoPageLoadFrame != null) return;
   autoPageLoadFrame = window.requestAnimationFrame(() => {
     autoPageLoadFrame = null;
+    for (const node of completedNodePages) {
+      if (!pendingNodePages.has(node)) node.loading = false;
+    }
+    completedNodePages.clear();
     if (treeScrollRef.value) maybeLoadNextTreePage(treeScrollRef.value);
   });
 }
@@ -827,7 +856,7 @@ useResizeObserver(treeScrollRef, scheduleAutoPageLoad);
 
 function onSearchScroll() {
   searchScrollTop.value = treeScrollRef.value?.scrollTop ?? 0;
-  if (hasSearchPages.value) scheduleAutoPageLoad();
+  if (searchTree.value.pagedNodes.length) scheduleAutoPageLoad();
 }
 
 watch(
@@ -838,7 +867,7 @@ watch(
     if (nodes !== previousNodes) viewport.scrollTop = searchScrollTop.value = 0;
     // User selections can have multiple visible mounts in either panel.
     if (!id || props.searchFavorites || workspaceUiAutomationHost.focusedAssetSource.value !== "automation") return;
-    const index = searchRows.value.findIndex((node) => !isBranchNode(node) && assetTreeAssetId(node) === id);
+    const index = searchTree.value.rows.findIndex(({ node }) => !isBranchNode(node) && assetTreeAssetId(node) === id);
     if (index < 0) return;
     const top = index * searchRowHeight.value;
     const bottom = top + searchRowHeight.value;
@@ -921,9 +950,6 @@ useEventBus().on("assetRenamed", ({ assetId, name }) => {
 });
 
 defineExpose({
-  exceedsSearchLimit: computed(() =>
-    authorizationNodes.value.some((node) => (node.assetCount ?? 0) > TREE_SEARCH_LIMIT)
-  ),
   refresh,
   loading,
   switchTreeKind,
@@ -975,18 +1001,33 @@ defineExpose({
             v-if="batchMode"
             class="flex items-center gap-1 text-(length:--app-ui-font-xs) text-gray-500 dark:text-gray-400"
           >
-            <UIcon v-if="batchCheckPending" name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-            <span class="hidden sm:inline" aria-live="polite">
-              {{ t("Tree.SelectedCount", { count: checkedCount }) }}
-            </span>
+            <TreeNodeLoadingIcon
+              v-if="batchCheckPending"
+              class="sidebar-icon-muted size-[calc(1em-1px)] shrink-0 sm:hidden"
+            />
+            <I18nT
+              keypath="Tree.SelectedCount"
+              tag="span"
+              scope="global"
+              class="hidden items-center whitespace-nowrap sm:inline-flex"
+              aria-live="polite"
+              :aria-busy="batchCheckPending"
+            >
+              <template #count>
+                <TreeNodeLoadingIcon
+                  v-if="batchCheckPending"
+                  class="sidebar-icon-muted mx-0.5 size-[calc(1em-1px)] shrink-0"
+                />
+                <template v-else>{{ checkedCount }}</template>
+              </template>
+            </I18nT>
             <UDropdownMenu
-              v-if="batchAction === 'favorite'"
-              :open="batchFavoriteMenuOpen"
+              v-if="batchMode === 'favorite'"
+              v-model:open="batchFavoriteMenuOpen"
               :items="batchFavoriteFolderMenuItems"
               size="sm"
               :content="{ align: 'start', side: 'right', sideOffset: 6 }"
               :ui="{ content: 'favorite-folder-submenu w-72 max-h-[70vh] p-0' }"
-              @update:open="updateBatchFavoriteMenuOpen"
             >
               <UButton
                 color="primary"
@@ -994,16 +1035,15 @@ defineExpose({
                 size="xs"
                 icon="i-lucide-star"
                 :disabled="checkedCount === 0 || batchCheckPending"
-                class="h-6 rounded-sm px-2"
-                :ui="{ leadingIcon: 'sidebar-icon' }"
+                :ui="batchActionUi"
                 :label="t('Tree.FavoriteSelected')"
               />
               <template #item-label="{ item }">
                 <SideBarFavoriteFolderMenuTree
                   v-if="item.favoriteFolderTree"
-                  :folders="item.favoriteFolders"
-                  :root-asset-count="item.favoriteRootAssetCount"
-                  @select="submitCheckedFavoriteAssets"
+                  :saved-folder-id="savedFolderId"
+                  :pending-folder-id="pendingFolderId"
+                  @select="toggleFavorites"
                 />
                 <template v-else>{{ item.label }}</template>
               </template>
@@ -1015,8 +1055,7 @@ defineExpose({
               size="xs"
               icon="i-lucide-play"
               :disabled="checkedCount === 0 || batchCheckPending"
-              class="h-6 rounded-sm px-2"
-              :ui="{ leadingIcon: 'sidebar-icon' }"
+              :ui="batchActionUi"
               :label="t('Tree.OpenSelected')"
               @click="submitCheckedAssets"
             />
@@ -1033,50 +1072,42 @@ defineExpose({
           </div>
           <div
             v-else-if="!search.trim()"
-            class="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
+            class="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100 has-aria-expanded:opacity-100"
           >
             <UTooltip :text="treeSwitchLabel" :delay-duration="150">
               <UButton
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                :icon="activeTreeKind === 'authorization' ? 'i-lucide-shapes' : 'i-lucide-folder-tree'"
+                :icon="activeTreeKind === 'authorization' ? 'i-lucide-shapes' : 'assettype:nav-monitors'"
                 class="sidebar-icon-button size-6 justify-center p-0"
                 :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
                 :aria-label="treeSwitchLabel"
                 @click="switchTreeKind"
               />
             </UTooltip>
-            <UButton
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              icon="i-lucide-refresh-cw"
-              :loading="loading"
-              class="sidebar-icon-button size-6 justify-center p-0"
-              :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-              :aria-label="t('ToolTips.Refresh')"
-              @click="reloadRoot(activeTreeKind)"
-            />
+            <SideBarPanelRefreshButton :loading="loading" @click="reloadRoot(activeTreeKind)" />
             <UDropdownMenu
+              v-slot="{ open: menuOpen }"
               :items="batchMenuItems"
+              :modal="false"
               :content="{ align: 'end', side: 'bottom', sideOffset: 6 }"
-              :ui="{ content: 'w-36 p-1' }"
+              :ui="{ content: 'w-36 p-1', item: 'cursor-pointer' }"
             >
               <UButton
                 color="neutral"
                 variant="ghost"
                 size="xs"
-                icon="i-lucide-ellipsis"
+                :icon="menuOpen ? 'i-lucide-x' : 'i-lucide-ellipsis'"
                 class="sidebar-icon-button size-6 justify-center p-0"
                 :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-                :aria-label="t('Tree.BatchActions')"
+                :aria-label="menuOpen ? t('Common.Close') : t('Tree.BatchActions')"
               />
             </UDropdownMenu>
           </div>
         </div>
 
-        <div class="app-tree-panel__body">
+        <div class="app-tree-panel__body" :aria-busy="search.trim() ? searchLoading : loading">
           <div
             ref="treeScroll"
             class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto py-0"
@@ -1084,11 +1115,9 @@ defineExpose({
             @scroll.passive="search.trim() ? onSearchScroll() : scheduleAutoPageLoad()"
           >
             <template v-if="search.trim()">
-              <div v-if="searchLoading" class="grid h-20 place-items-center">
-                <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-              </div>
+              <SideBarPanelLoading v-if="searchLoading" />
               <UEmpty
-                v-else-if="!searchRows.length"
+                v-else-if="!searchTree.rows.length"
                 icon="mingcute:inbox-line"
                 size="sm"
                 variant="naked"
@@ -1097,30 +1126,33 @@ defineExpose({
               <div
                 v-else
                 :style="{
-                  height: `${searchRows.length * searchRowHeight}px`,
+                  height: `${searchTree.rows.length * searchRowHeight}px`,
                   paddingTop: `${searchStart * searchRowHeight}px`
                 }"
               >
-                <SideBarAssetTreeNode
-                  v-for="(node, index) in visibleSearchNodes"
-                  :key="`${node.pId}-${node.id}`"
-                  :node="node"
-                  :aria-posinset="searchStart + index + 1"
-                  :aria-setsize="searchRows.length"
-                  tree-kind="authorization"
-                  :focused-asset-id="workspaceFocusedAsset?.id"
-                  :search-pattern="isBranchNode(node) ? searchPatterns.node : searchPatterns.asset"
-                  search-mode
-                  @select="selectNode"
-                  @toggle="toggleNode"
-                  @contextmenu="openContextMenu"
-                />
+                <template
+                  v-for="{ node, position } in visibleSearchRows"
+                  :key="`${node.pId}-${node.id}-${position === null ? 'loading' : 'item'}`"
+                >
+                  <SideBarTreeLoadingDots v-if="position === null" :parent-level="node.level" />
+                  <SideBarAssetTreeNode
+                    v-else
+                    :node="node"
+                    :aria-posinset="position"
+                    :aria-setsize="searchTree.rowIndexes.size"
+                    :tree-kind="activeTreeKind"
+                    :focused-asset-id="workspaceFocusedAsset?.id"
+                    :search-pattern="isBranchNode(node) ? searchPatterns.node : searchPatterns.asset"
+                    search-mode
+                    @select="selectNode"
+                    @toggle="toggleNode"
+                    @contextmenu="openContextMenu"
+                  />
+                </template>
               </div>
             </template>
             <Transition v-else appear name="tree-appear" mode="out-in">
-              <div v-if="showTreeLoading" key="tree-loading" class="grid h-20 place-items-center">
-                <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-              </div>
+              <SideBarPanelLoading v-if="loading" key="tree-loading" />
               <div v-else-if="activeTree.nodes.length === 0" key="tree-empty">
                 <UEmpty icon="mingcute:inbox-line" size="sm" variant="naked" :title="t('Common.NoData')" />
               </div>

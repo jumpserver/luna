@@ -1,11 +1,9 @@
 <script setup lang="ts">
 import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
-import type { AssetDetailField, AssetTreeSearchTarget } from "~/types";
+import type { AssetDetailField, AssetTreeKind } from "~/types";
 import { useLocalStorage } from "@vueuse/core";
 
-import { getAuthorizedAssets } from "~/composables/useApiRequest";
 import { TREE_SEARCH_LIMIT } from "~/composables/useAssetTree";
-import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { ITEM_NAME_MAX_LENGTH } from "~/utils/itemName";
@@ -17,6 +15,8 @@ const {
   sidebarAssetsOpen: assetTreeOpen,
   sidebarOpenPanel,
   setSidebarAssetsOpen,
+  showAssetNodesInSearch: includeNodesInSearch,
+  setShowAssetNodesInSearch: setIncludeNodesInSearch,
   modernIsland
 } = useSettingManager();
 const { hoverPreviewOpen } = useSidebarLayout();
@@ -26,9 +26,8 @@ const showTools = computed(() => isDesktopRuntime());
 const {
   handleAssetConnect,
   handleOpenMultipleAssets,
-  handleFavoriteMultipleAssets,
   handleAssetContextMenu,
-  addContextMenuAssetToFavoriteFolder,
+  toggleContextMenuFavorite,
   assetContextMenuItems,
   contextMenuVisible,
   contextMenuPosition,
@@ -78,34 +77,16 @@ const assetDetailsRows = computed(() => {
 
 const isLoading = ref(false);
 const sidebarSearch = ref("");
+const assetTreeKind = ref<Exclude<AssetTreeKind, "search">>("authorization");
 const searchAssetsOpen = ref(false);
 const searchPanel = ref<typeof sidebarOpenPanel.value>(null);
-const searchTarget = ref<AssetTreeSearchTarget>("all");
-const searchLabel = computed(() => {
-  if (searchTarget.value === "asset") return t("Sidebar.SearchAssets");
-  if (searchTarget.value === "node") return t("Sidebar.SearchNodes");
-  return t("Sidebar.SearchAssetsAndNodes");
-});
-const showSearchLimit = ref(false);
-const searchFields = (target: AssetTreeSearchTarget) => {
-  if (target === "asset") return t("Sidebar.AssetSearchFields");
-  if (target === "node") return t("Sidebar.NodeSearchFields");
-  return t("Sidebar.MixedSearchFields");
-};
-const searchPlaceholder = computed(() => {
-  const fields = searchFields(searchTarget.value);
-  if (!showSearchLimit.value) return fields;
-  const params = { limit: TREE_SEARCH_LIMIT };
-  const limit = {
-    asset: t("Sidebar.AssetSearchLimit", params),
-    node: t("Sidebar.NodeSearchLimit", params),
-    all: t("Sidebar.MixedSearchLimit", params)
-  };
-  return `${fields} ${limit[searchTarget.value]}`;
-});
+const searchTarget = computed(() => (includeNodesInSearch.value ? "all" : "asset"));
+const searchLabel = computed(() =>
+  includeNodesInSearch.value ? t("Sidebar.SearchAssetsAndNodes") : t("Sidebar.SearchAssets")
+);
 const assetSearchButton = useTemplateRef("assetSearchButton");
+const assetSearchFocusReturned = ref(false);
 const assetSearchInputRef = useTemplateRef("assetSearchInputRef");
-const mainAssetTree = useTemplateRef("mainAssetTree");
 const workspaceUiAutomationHost = useWorkspaceUiAutomationHost();
 const {
   currentCommand: workspaceUiCommand,
@@ -137,32 +118,9 @@ const commandSearchOpen = ref(false);
 const showAssetSearch = computed(
   () => loggedIn.value && hasSearchableSection.value && (searchPreferredOpen.value || commandSearchOpen.value)
 );
-const sessionReady = useClientSessionReady(() => currentAccountId.value);
-watch(
-  [showAssetSearch, sessionReady, orgId, currentAccountId],
-  async ([open, ready, org, account], previous, onCleanup) => {
-    if (!open) sidebarSearch.value = "";
-    showSearchLimit.value = false;
-    if (!open || !ready || !loggedIn.value) return;
-
-    // One large branch proves the threshold. Never add overlapping branch counts.
-    if (org === previous[2] && account === previous[3] && mainAssetTree.value?.exceedsSearchLimit) {
-      showSearchLimit.value = true;
-      return;
-    }
-    let current = true;
-    onCleanup(() => {
-      current = false;
-    });
-    try {
-      const { count } = await getAuthorizedAssets({ fields: "id", limit: 1, offset: 0, order: undefined }, org);
-      if (current) showSearchLimit.value = count > TREE_SEARCH_LIMIT;
-    } catch {
-      // A missing count should never block search.
-    }
-  },
-  { immediate: true }
-);
+watch(showAssetSearch, (open) => {
+  if (!open) sidebarSearch.value = "";
+});
 
 watch(sidebarSearch, (query, previous) => {
   reportWorkspaceSearchQuery(query);
@@ -190,7 +148,6 @@ watch(
 
     if (query) searchAssetsOpen.value = true;
     else setSidebarAssetsOpen(true);
-    if (query && searchTarget.value === "node") searchTarget.value = "asset";
     commandSearchOpen.value = Boolean(query);
     assetSearchInputRef.value?.sync(query);
     if (sidebarSearch.value !== query) sidebarSearch.value = query;
@@ -215,7 +172,6 @@ watch(
       return;
     }
     sidebarSearch.value = "";
-    searchTarget.value = "all";
     assetSearchInputRef.value?.sync("");
     commandSearchOpen.value = false;
     resetWorkspaceUiContext({ clearSearch: true });
@@ -228,24 +184,32 @@ const shouldShowOrganizationSelector = computed(() => {
   return currentUser.value?.xpackLicenseValid !== false;
 });
 
-const searchTargetItem = (target: "asset" | "node"): DropdownMenuItem => ({
-  label: target === "asset" ? t("Sidebar.SearchTargetAssets") : t("Sidebar.SearchTargetNodes"),
-  hint: searchFields(target),
-  icon: target === "asset" ? "i-lucide-monitor" : "i-lucide-folder-tree",
-  type: "checkbox",
-  checked: searchTarget.value === "all" || searchTarget.value === target,
-  disabled: searchTarget.value === target,
-  onSelect: (event) => event.preventDefault(),
-  onUpdateChecked(checked) {
-    assetSearchInputRef.value?.flush();
-    if (checked) searchTarget.value = "all";
-    else if (searchTarget.value === "all") searchTarget.value = target === "asset" ? "node" : "asset";
-  }
-});
-
+const searchLimit = { limit: TREE_SEARCH_LIMIT };
 const organizationMenuItems = computed<DropdownMenuItem[][]>(() => [
   [{ label: t("Sidebar.ManageSections"), type: "label" }, ...sectionItems.value],
-  [{ label: t("Sidebar.SearchTarget"), type: "label" }, searchTargetItem("asset"), searchTargetItem("node")]
+  [
+    { label: t("Sidebar.SearchTarget"), type: "label" },
+    {
+      label: t("Sidebar.SearchTargetAssets"),
+      hint: `${t("Sidebar.AssetSearchFields")} ${t("Sidebar.AssetSearchLimit", searchLimit)}`,
+      icon: "i-lucide-monitor",
+      type: "checkbox",
+      checked: true,
+      disabled: true
+    },
+    {
+      label: t("Sidebar.SearchTargetNodes"),
+      hint: `${t("Sidebar.NodeSearchFields")} ${t("Sidebar.NodeSearchLimit", searchLimit)}`,
+      icon: "i-lucide-folder-tree",
+      type: "checkbox",
+      checked: includeNodesInSearch.value,
+      onSelect: (event) => event.preventDefault(),
+      onUpdateChecked(checked) {
+        assetSearchInputRef.value?.flush();
+        setIncludeNodesInSearch(checked);
+      }
+    }
+  ]
 ]);
 
 watch(hasSearchableSection, (visible) => {
@@ -290,6 +254,7 @@ const closeAssetSearch = (event: KeyboardEvent) => {
   event.stopPropagation();
   searchPreferredOpen.value = false;
   commandSearchOpen.value = false;
+  assetSearchFocusReturned.value = true;
   assetSearchButton.value?.$el.focus({ preventScroll: true });
 };
 
@@ -334,8 +299,13 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
             :aria-expanded="showAssetSearch"
             :aria-label="t('Operation.Search')"
             class="sidebar-icon-button size-6 shrink-0 justify-center p-0"
-            :class="showAssetSearch ? 'sidebar-icon-button-active' : ''"
+            :class="{
+              'sidebar-icon-button-active': showAssetSearch,
+              'focus-visible:bg-transparent! focus-visible:outline-0!': assetSearchFocusReturned
+            }"
             :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
+            @mousedown.prevent
+            @blur="assetSearchFocusReturned = false"
             @click="toggleAssetSearch"
           />
 
@@ -369,13 +339,12 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           </UDropdownMenu>
         </div>
       </div>
-      <div v-if="showAssetSearch" class="pt-1 pb-2" data-asset-search @keydown.esc="closeAssetSearch">
+      <div v-if="showAssetSearch" class="pt-1 pb-3" data-asset-search @keydown.esc="closeAssetSearch">
         <SideBarSearchInput
           ref="assetSearchInputRef"
           v-model="sidebarSearch"
           :debounce="250"
-          :label="searchLabel"
-          :placeholder="searchPlaceholder"
+          :placeholder="searchLabel"
           shortcut="T"
         />
       </div>
@@ -406,18 +375,18 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
     <div v-else-if="loggedIn" class="flex min-h-0 flex-1 flex-col">
       <div v-if="showAssetSection" v-show="!sidebarSearch.trim()" class="contents">
         <SideBarAssetTree
-          ref="mainAssetTree"
+          v-model:tree-kind="assetTreeKind"
           search=""
           :open="assetTreeOpen"
           @select="handleAssetConnect"
           @contextmenu="handleAssetContextMenu"
           @toggle="setSidebarAssetsOpen(!assetTreeOpen)"
           @open-multiple="handleOpenMultipleAssets"
-          @favorite-multiple="handleFavoriteMultipleAssets"
         />
       </div>
       <SideBarAssetTree
         v-if="showAssetSection && sidebarSearch.trim()"
+        :tree-kind="assetTreeKind"
         :search="sidebarSearch"
         :search-target="searchTarget"
         :open="searchAssetsOpen"
@@ -528,10 +497,8 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       <template #item-label="{ item }">
         <SideBarFavoriteFolderMenuTree
           v-if="item.favoriteFolderTree"
-          :folders="item.favoriteFolders"
-          :root-asset-count="item.favoriteRootAssetCount"
-          :current-folder-id="item.currentFavoriteFolderId"
-          @select="addContextMenuAssetToFavoriteFolder"
+          :asset-id="item.favoriteAssetId"
+          :toggle-asset="toggleContextMenuFavorite"
         />
         <template v-else>{{ item.label }}</template>
       </template>

@@ -380,18 +380,19 @@
     "FavoriteMultiple": "Batch favorite",
     "FavoriteSelected": "Favorite selected",
     "SelectedCount": "{count} selected",
-    "BatchConnectionLimit": "You can connect to up to {limit} assets at once. Deselect at least {excess} and try again.",
+    "BatchConnectionLimit": "Select up to {limit} assets for a batch connection.",
     "MultiOpenNoConnectable": "None of the selected assets have an available connection protocol",
     "MultiOpenSkipped": "Skipped {count} assets with no available connection protocol or that failed to load",
     "MultiFavoriteSuccess": "Added {count} assets to favorites",
     "MultiFavoritePartial": "Favorited {success} assets; {failed} failed",
-    "MultiFavoriteFailed": "Failed to favorite selected assets"
+    "MultiFavoriteFailed": "Failed to favorite selected assets",
+    "AllTypes": "All types"
   },
   "Operation": {
     "Search": "Search"
   },
   "Sidebar": {
-    "ManageSections": "Manage sections",
+    "ManageSections": "Show sections",
     "ShowSection": "Show {section}",
     "AtLeastOneSection": "Keep at least one section visible",
     "Collapse": "Collapse sidebar",
@@ -400,14 +401,11 @@
     "SearchTargetAssets": "Assets",
     "SearchTargetNodes": "Nodes",
     "SearchAssets": "Search assets",
-    "SearchNodes": "Search nodes",
-    "SearchAssetsAndNodes": "Search assets or nodes",
+    "SearchAssetsAndNodes": "Search nodes and assets",
     "AssetSearchFields": "Search by asset name, address or comment, including your custom names and comments.",
-    "NodeSearchFields": "Search by node or favorite folder name.",
+    "NodeSearchFields": "Search by node or favorite folder name. Check to show results in the node hierarchy. Uncheck to list assets without grouping.",
     "AssetSearchLimit": "Up to {limit} assets",
     "NodeSearchLimit": "Up to {limit} nodes",
-    "MixedSearchLimit": "Up to {limit} results each for assets and nodes",
-    "MixedSearchFields": "Search asset names, addresses and comments (including your custom names and comments), node names and favorite folder names.",
     "SearchOrganizations": "Search organizations by name",
     "NoMatchingOrganizations": "No matching organizations"
   },

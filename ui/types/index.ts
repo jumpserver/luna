@@ -4,6 +4,7 @@ import type { LangType } from "../../i18n/language";
 export type ActionType = "action" | "select";
 export type AssetTreeOrder = "name" | "address";
 export type AssetTreeSearchTarget = "node" | "asset" | "all";
+export type AssetTreeSearchView = "authorization" | "types" | "favorites";
 export type SortType = "name" | "-name" | "-date_updated" | "date_updated";
 export type ThemeType = "light" | "dark" | "withSystem" | "";
 export type ThemePresetId =
@@ -323,6 +324,8 @@ export interface AssetTreeNextPage {
 
 export interface AssetTreeNodeMeta {
   type?: string;
+  category?: string;
+  _type?: string;
   data?: AssetTreeNodeData;
 }
 
@@ -343,7 +346,7 @@ export interface AssetTreeNode {
   level?: number;
   loaded?: boolean;
   loading?: boolean;
-  loadingMore?: boolean;
+  loadingAssets?: boolean;
   nextPage?: AssetTreeNextPage | null;
   nextPageTriggerIndex?: number;
   assetCount?: number | null;

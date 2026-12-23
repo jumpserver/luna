@@ -380,18 +380,19 @@
     "FavoriteMultiple": "批次收藏",
     "FavoriteSelected": "收藏已選",
     "SelectedCount": "已選 {count} 個",
-    "BatchConnectionLimit": "每次最多連線至 {limit} 個資產，請至少取消勾選 {excess} 個後再試。",
+    "BatchConnectionLimit": "批次連線最多可選取 {limit} 個資產。",
     "MultiOpenNoConnectable": "所選資產沒有可用的連線協定",
     "MultiOpenSkipped": "已略過 {count} 個無可用連線協定或載入失敗的資產",
     "MultiFavoriteSuccess": "已收藏 {count} 個資產",
     "MultiFavoritePartial": "收藏成功 {success} 個，失敗 {failed} 個",
-    "MultiFavoriteFailed": "批次收藏失敗"
+    "MultiFavoriteFailed": "批次收藏失敗",
+    "AllTypes": "全部類型"
   },
   "Operation": {
     "Search": "搜尋"
   },
   "Sidebar": {
-    "ManageSections": "管理欄目",
+    "ManageSections": "顯示分欄",
     "ShowSection": "顯示{section}",
     "AtLeastOneSection": "至少保留一個欄目",
     "Collapse": "摺疊側邊欄",
@@ -400,14 +401,11 @@
     "SearchTargetAssets": "資產",
     "SearchTargetNodes": "節點",
     "SearchAssets": "搜尋資產",
-    "SearchNodes": "搜尋節點",
-    "SearchAssetsAndNodes": "搜尋資產或節點",
+    "SearchAssetsAndNodes": "搜尋節點和資產",
     "AssetSearchFields": "支援以資產名稱、位址、備註搜尋，包含個人自訂名稱和備註。",
-    "NodeSearchFields": "支援以節點名稱、收藏夾名稱搜尋。",
+    "NodeSearchFields": "支援以節點名稱、收藏夾名稱搜尋。勾選後依節點層級顯示結果，取消勾選後以平面清單顯示資產。",
     "AssetSearchLimit": "最多顯示 {limit} 個資產",
     "NodeSearchLimit": "最多顯示 {limit} 個節點",
-    "MixedSearchLimit": "資產和節點各最多顯示 {limit} 個",
-    "MixedSearchFields": "支援搜尋資產名稱、位址、備註（含自訂名稱和備註），以及節點和收藏夾名稱。",
     "SearchOrganizations": "搜尋組織名稱",
     "NoMatchingOrganizations": "沒有符合的組織"
   },

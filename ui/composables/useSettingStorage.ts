@@ -99,6 +99,7 @@ export interface UserSettingPersistedState {
   sidebarSections: SidebarSectionVisibility;
   assetTreeOrder: AssetTreeOrder;
   showAssetAddress: boolean;
+  showAssetNodesInSearch: boolean;
   sidebarAssetsOpen: boolean;
   sidebarOpenPanel: "favorites" | "snippets" | null;
   modernIsland: boolean;
@@ -150,6 +151,7 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   sidebarSections: DEFAULT_SIDEBAR_SECTIONS,
   assetTreeOrder: "name",
   showAssetAddress: false,
+  showAssetNodesInSearch: true,
   sidebarAssetsOpen: true,
   sidebarOpenPanel: null,
   modernIsland: false,

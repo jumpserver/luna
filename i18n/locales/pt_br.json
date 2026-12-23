@@ -380,18 +380,19 @@
     "FavoriteMultiple": "Adicionar aos favoritos em lote",
     "FavoriteSelected": "Adicionar selecionados aos favoritos",
     "SelectedCount": "{count} selecionados",
-    "BatchConnectionLimit": "Você pode se conectar a até {limit} ativos por vez. Desmarque pelo menos {excess} e tente novamente.",
+    "BatchConnectionLimit": "Você pode selecionar até {limit} ativos para uma conexão em lote.",
     "MultiOpenNoConnectable": "Nenhum dos ativos selecionados tem um protocolo de conexão disponível",
     "MultiOpenSkipped": "Foram ignorados {count} ativos sem protocolo de conexão disponível ou que não puderam ser carregados",
     "MultiFavoriteSuccess": "{count} ativos adicionados aos favoritos",
     "MultiFavoritePartial": "{success} ativos adicionados aos favoritos; {failed} falharam",
-    "MultiFavoriteFailed": "Falha ao adicionar os ativos selecionados aos favoritos"
+    "MultiFavoriteFailed": "Falha ao adicionar os ativos selecionados aos favoritos",
+    "AllTypes": "Todos os tipos"
   },
   "Operation": {
     "Search": "Pesquisar"
   },
   "Sidebar": {
-    "ManageSections": "Gerenciar seções",
+    "ManageSections": "Mostrar seções",
     "ShowSection": "Mostrar {section}",
     "AtLeastOneSection": "Mantenha pelo menos uma seção visível",
     "Collapse": "Recolher barra lateral",
@@ -400,14 +401,11 @@
     "SearchTargetAssets": "Ativos",
     "SearchTargetNodes": "Nós",
     "SearchAssets": "Buscar ativos",
-    "SearchNodes": "Buscar nós",
-    "SearchAssetsAndNodes": "Buscar ativos ou nós",
+    "SearchAssetsAndNodes": "Buscar nós e ativos",
     "AssetSearchFields": "Pesquise por nome, endereço ou comentário do ativo, incluindo seus nomes e comentários personalizados.",
-    "NodeSearchFields": "Pesquise pelo nome do nó ou da pasta de favoritos.",
+    "NodeSearchFields": "Pesquise pelo nome do nó ou da pasta de favoritos. Marque para exibir os resultados na hierarquia de nós ou desmarque para listar os ativos sem agrupamento.",
     "AssetSearchLimit": "Até {limit} ativos",
     "NodeSearchLimit": "Até {limit} nós",
-    "MixedSearchLimit": "Até {limit} resultados por tipo (ativos e nós)",
-    "MixedSearchFields": "Pesquise por nome, endereço ou comentário do ativo, incluindo seus nomes e comentários personalizados, ou pelo nome do nó ou da pasta de favoritos.",
     "SearchOrganizations": "Buscar organizações por nome",
     "NoMatchingOrganizations": "Nenhuma organização correspondente"
   },

@@ -334,7 +334,7 @@ export function useWorkspaceAssistantTools() {
   const tabs = useWorkspaceTabs();
   const menu = useWorkspaceTabMenu();
   const details = useWorkspaceSessionDetails();
-  const favorites = useFavoriteFolders();
+  const favorites = useFavoriteFolders("all");
   const recent = useRecentConnections();
   const settings = useSettingsWindow();
   const preferences = useSettingManager();

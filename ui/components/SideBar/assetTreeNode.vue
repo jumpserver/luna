@@ -1,9 +1,16 @@
 <script setup lang="ts">
-import type { AssetTreeCheckState } from "~/composables/useAssetTree";
+import type { AssetTreeBatchMode, AssetTreeCheckState } from "~/composables/useAssetTree";
 import type { AssetItem, AssetTreeKind, AssetTreeNode } from "~/types";
 import { useAssetIcon } from "~/composables/useAssetIcon";
-import { assetTreeAssetId, canCheckAssetTreeNode, isAssetTreeBranch } from "~/composables/useAssetTree";
+import {
+  assetTreeAssetId,
+  BATCH_CONNECTION_LIMIT,
+  canCheckAssetTreeNode,
+  exceedsBatchConnectionLimit,
+  isAssetTreeBranch
+} from "~/composables/useAssetTree";
 import { sidebarAssetLabel } from "~/composables/useSettingManager";
+import { assetTypeTreeIcon } from "~/utils/assetTypeIcon";
 
 defineOptions({ name: "AssetTreeNode" });
 
@@ -12,7 +19,7 @@ const props = defineProps<{
   treeKind: Exclude<AssetTreeKind, "search">;
   searchMode?: boolean;
   searchPattern?: RegExp;
-  batchMode?: boolean;
+  batchMode?: AssetTreeBatchMode;
   checkedAssets?: ReadonlyMap<string, AssetItem>;
   branchCheckStates?: ReadonlyMap<AssetTreeNode, AssetTreeCheckState>;
   batchCheckPending?: boolean;
@@ -53,8 +60,25 @@ const matchedParts = computed(() => {
   }
 });
 const isOpen = computed(() => Boolean(props.node.open));
+const isLoading = computed(() => props.node.loading && (!props.node.loaded || isOpen.value));
 const nodeAssetId = computed(() => assetTreeAssetId(props.node));
-const isChecked = computed(() => props.checkedAssets?.has(nodeAssetId.value) || false);
+const checkState = computed(() =>
+  isParent.value
+    ? (props.branchCheckStates?.get(props.node) ?? false)
+    : Boolean(props.checkedAssets?.has(nodeAssetId.value))
+);
+const connectionLimitReached = computed(
+  () =>
+    props.batchMode === "open" &&
+    ((isParent.value && exceedsBatchConnectionLimit(props.node)) ||
+      (checkState.value !== true && (props.checkedAssets?.size ?? 0) >= BATCH_CONNECTION_LIMIT))
+);
+const checkDisabled = computed(
+  () =>
+    props.batchCheckPending ||
+    connectionLimitReached.value ||
+    (props.batchMode === "open" && props.node.assetCountLoading)
+);
 const canCheck = computed(() => canCheckAssetTreeNode(props.node));
 const batchLeaf = computed(() => props.batchMode && !isParent.value);
 const rowPadding = computed(() => `${10 + (props.node.level || 0) * 14}px`);
@@ -85,29 +109,6 @@ const iconCandidates = computed(() => {
     .filter(Boolean);
 });
 
-const typeGroupIcon = computed(() => {
-  if (props.treeKind !== "type" || !isParent.value || (props.node.level || 0) !== 0) return "";
-
-  const has = (...keywords: string[]) =>
-    iconCandidates.value.some((value) => keywords.some((keyword) => value.includes(keyword)));
-  const hasExact = (...keywords: string[]) => iconCandidates.value.some((value) => keywords.includes(value));
-
-  if (has("k8s", "kubernetes", "container")) return "i-lucide-container";
-  if (has("database", "mysql", "mariadb", "oracle", "dameng", "postgres", "sqlserver", "redis", "mongodb", "db2")) {
-    return "i-lucide-database";
-  }
-  if (has("directory service", "directory_service", "directory-service", "windows_ad")) return "i-lucide-network";
-  if (has("device", "network")) return "i-lucide-router";
-  if (has("website", "web")) return "i-lucide-globe";
-  if (has("cloud")) return "i-tabler-cloud-lock";
-  if (has("windows")) return "i-lucide-monitor";
-  if (has("host", "linux", "unix")) return "i-lucide-server";
-  if (has("gpt") || hasExact("ai")) return "i-lucide-bot";
-  if (has("custom", "other")) return "i-lucide-box";
-
-  return "";
-});
-
 const assetIcon = computed(() => {
   const data = props.node.meta?.data;
   const type = data?.platform_type || (typeof data?.type === "string" ? data.type : data?.type?.value);
@@ -119,7 +120,7 @@ const assetIcon = computed(() => {
 
 const icon = computed(() => {
   if (props.node.meta?.type === "recent-connections") return "i-lucide-history";
-  if (typeGroupIcon.value) return typeGroupIcon.value;
+  if (props.treeKind === "type") return assetTypeTreeIcon(props.node);
   if (isParent.value) return isOpen.value ? "i-tabler-folder-open" : "i-tabler-folder";
   return "";
 });
@@ -158,44 +159,6 @@ const activate = () => {
   }
 };
 
-const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const animateBranchHeight = (el: Element, from: number, to: number, done: () => void) => {
-  const node = el as HTMLElement;
-  if (reducedMotion()) {
-    done();
-    return;
-  }
-
-  node.style.overflow = "hidden";
-  node.style.height = `${from}px`;
-  void node.offsetHeight;
-
-  let timer = 0;
-  const finish = (event?: Event) => {
-    if (event && (event.target !== node || (event as TransitionEvent).propertyName !== "height")) return;
-    node.removeEventListener("transitionend", finish);
-    clearTimeout(timer);
-    node.style.height = "";
-    node.style.overflow = "";
-    node.style.transition = "";
-    done();
-  };
-
-  node.addEventListener("transitionend", finish);
-  timer = window.setTimeout(finish, 280);
-  node.style.transition = "height 220ms cubic-bezier(0.22, 1, 0.36, 1)";
-  node.style.height = `${to}px`;
-};
-
-const enterBranch = (el: Element, done: () => void) => {
-  animateBranchHeight(el, 0, (el as HTMLElement).scrollHeight, done);
-};
-
-const leaveBranch = (el: Element, done: () => void) => {
-  animateBranchHeight(el, (el as HTMLElement).scrollHeight, 0, done);
-};
-
 watch(
   isAutomationFocused,
   async (focused) => {
@@ -209,7 +172,7 @@ watch(
 </script>
 
 <template>
-  <div role="treeitem" :aria-expanded="isParent ? isOpen : undefined">
+  <div role="treeitem" :aria-expanded="isParent ? isOpen : undefined" :aria-busy="isLoading || undefined">
     <div
       ref="row"
       class="app-tree-row sidebar-row group relative flex w-full items-center gap-1 pr-1"
@@ -231,11 +194,7 @@ watch(
         :aria-expanded="isOpen"
         @click="activate"
       >
-        <UIcon
-          name="i-lucide-chevron-right"
-          class="app-tree-toggle-icon sidebar-icon-sm transition-transform duration-200 ease-out motion-reduce:transition-none"
-          :class="isOpen ? 'rotate-90' : ''"
-        />
+        <SideBarTreeToggleIcon :open="isOpen" :loading="isLoading" />
       </button>
       <span v-else class="app-tree-icon-slot shrink-0" aria-hidden="true" />
       <UCheckbox
@@ -243,8 +202,10 @@ watch(
         :id="checkboxId"
         size="xs"
         class="app-tree-icon-slot grid shrink-0 place-items-center"
-        :model-value="isParent ? (branchCheckStates?.get(node) ?? false) : isChecked"
-        :disabled="batchCheckPending"
+        :ui="{ base: 'rounded-[2px]' }"
+        :model-value="checkState"
+        :disabled="checkDisabled"
+        :title="connectionLimitReached ? t('Tree.BatchConnectionLimit', { limit: BATCH_CONNECTION_LIMIT }) : undefined"
         :aria-label="isParent ? node.name : undefined"
         @update:model-value="emit('check', node)"
       />
@@ -258,12 +219,12 @@ watch(
       >
         <component
           :is="batchLeaf ? 'label' : 'button'"
-          :for="batchLeaf && canCheck ? checkboxId : undefined"
+          :for="batchLeaf && canCheck && !checkDisabled ? checkboxId : undefined"
           :type="batchLeaf ? undefined : 'button'"
           class="flex h-full flex-1 items-center gap-1 rounded-(--app-radius) text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--app-focus-ring)"
           :class="[
             searchMode ? 'min-w-0' : 'min-w-min',
-            { 'cursor-pointer': !batchLeaf || (canCheck && !batchCheckPending) }
+            { 'cursor-pointer': !batchLeaf || (canCheck && !checkDisabled) }
           ]"
           :title="isParent ? node.meta?.data?.full_value || node.title || node.name : undefined"
           :aria-current="isAutomationFocused ? 'true' : undefined"
@@ -271,13 +232,8 @@ watch(
           :data-workspace-tour="workspaceTourTarget"
           @click="!batchLeaf && activate()"
         >
-          <UIcon v-if="node.loading" name="i-lucide-loader-circle" class="app-tree-icon sidebar-icon animate-spin" />
-          <AppTreeFolderIcon
-            v-else-if="isFolderIcon"
-            :open="isOpen"
-            class="app-tree-icon sidebar-icon tree-folder-icon"
-          />
-          <UIcon v-else-if="icon" :name="icon" class="app-tree-icon sidebar-icon" />
+          <AppTreeFolderIcon v-if="isFolderIcon" :open="isOpen" class="app-tree-icon sidebar-icon tree-folder-icon" />
+          <UIcon v-else-if="icon" :name="icon" class="app-tree-icon shrink-0 text-(--theme-accent)" />
           <AppAssetIcon v-else :src="assetIcon.src" :fallback="assetIcon.fallback" />
           <span
             class="inline-flex flex-1 items-center font-medium"
@@ -285,13 +241,10 @@ watch(
           >
             <span v-if="matchedParts" class="sidebar-tree-label flex min-w-0 items-center overflow-hidden">
               <template v-for="(part, index) in matchedParts" :key="index">
-                <mark
-                  v-if="index % 2"
-                  class="shrink-0 rounded-sm bg-(--editor-find-match-active) font-semibold text-(--app-fg)"
-                >
+                <mark v-if="index % 2" class="shrink-0 bg-transparent text-(--theme-accent)">
                   {{ part }}
                 </mark>
-                <span v-else class="truncate">{{ part }}</span>
+                <span v-else class="truncate" :class="isParent && 'whitespace-pre!'">{{ part }}</span>
               </template>
             </span>
             <span v-else class="sidebar-tree-label truncate">{{ label }}</span>
@@ -323,30 +276,29 @@ watch(
       </button>
     </div>
 
-    <Transition :css="false" @enter="enterBranch" @leave="leaveBranch">
-      <div v-if="isParent && isOpen && !searchMode" role="group">
-        <AssetTreeNode
-          v-for="child in node.children || []"
-          :key="`${treeKind}-${child.id}`"
-          :node="child"
-          :tree-kind="treeKind"
-          :search-mode="searchMode"
-          :batch-mode="batchMode"
-          :checked-assets="checkedAssets"
-          :branch-check-states="branchCheckStates"
-          :batch-check-pending="batchCheckPending"
-          :focused-asset-id="focusedAssetId"
-          @select="emit('select', $event)"
-          @toggle="(target, kind) => emit('toggle', target, kind)"
-          @contextmenu="(target, event) => emit('contextmenu', target, event)"
-          @check="(target) => emit('check', target)"
-          @clear-recent="emit('clearRecent')"
-        />
-        <div v-if="node.loadingMore" class="app-tree-row grid place-items-center" aria-hidden="true">
-          <UIcon name="i-lucide-loader-circle" class="app-tree-icon sidebar-icon animate-spin" />
-        </div>
-        <div v-if="node.loading" class="app-tree-row" />
-      </div>
-    </Transition>
+    <div v-if="isParent && isOpen && !searchMode" role="group">
+      <AssetTreeNode
+        v-for="child in node.children || []"
+        :key="`${treeKind}-${child.id}`"
+        :node="child"
+        :tree-kind="treeKind"
+        :search-mode="searchMode"
+        :batch-mode="batchMode"
+        :checked-assets="checkedAssets"
+        :branch-check-states="branchCheckStates"
+        :batch-check-pending="batchCheckPending"
+        :focused-asset-id="focusedAssetId"
+        @select="emit('select', $event)"
+        @toggle="(target, kind) => emit('toggle', target, kind)"
+        @contextmenu="(target, event) => emit('contextmenu', target, event)"
+        @check="(target) => emit('check', target)"
+        @clear-recent="emit('clearRecent')"
+      />
+    </div>
+    <SideBarTreeLoadingDots
+      v-if="!searchMode && isLoading && node.loadingAssets"
+      :parent-level="node.level"
+      :batch-mode="!!batchMode"
+    />
   </div>
 </template>

@@ -5,7 +5,6 @@ import type { Snippet } from "~/composables/useSnippets";
 import type { AssetItem, AssetTreeSearchTarget } from "~/types";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
-  getFavoriteRootAssetCount,
   isFavoriteFolderDuplicateNameError,
   isFavoriteFolderNameTooLong
 } from "~/composables/useFavoriteFolders";
@@ -32,7 +31,6 @@ const emit = defineEmits<{
 type PanelKind = "favorites" | "snippets";
 type SnippetGroupKey = "shell" | "win_shell" | "python" | "raw" | "database" | "other";
 
-const FAVORITE_ROOT_ID = "__favorite_root__";
 const DATABASE_SNIPPET_MODULES = new Set(["mysql", "mariadb", "postgresql", "sqlserver", "oracle", "dameng"]);
 
 const { t } = useI18n();
@@ -41,8 +39,9 @@ const { addErrorToast } = useErrorToast();
 const { sidebarOpenPanel, setSidebarOpenPanel } = useSettingManager();
 const {
   folders: favoriteFolders,
-  rootAssets: favoriteRootAssets,
-  loading: favoriteLoading,
+  root: favoriteRoot,
+  loadFolder,
+  readyContext: favoriteContext,
   load: loadFavorites,
   createFolder,
   renameFolder,
@@ -74,16 +73,12 @@ const snippetGroupOpen = useState<Record<SnippetGroupKey, boolean>>("sidebar-sni
   database: true,
   other: true
 }));
-const favoriteRootOpen = ref(true);
-const favoriteRoot = computed<FavoriteFolder>(() => ({
-  id: FAVORITE_ROOT_ID,
-  name: t("Favorite.All"),
-  parent: null,
-  children: favoriteFolders.value,
-  assets: favoriteRootAssets.value,
-  assetCount: getFavoriteRootAssetCount(favoriteFolders.value, favoriteRootAssets.value),
-  open: favoriteRootOpen.value
-}));
+const favoriteRefresh = ref<Promise<void>>();
+const snippetRefresh = ref<Promise<void>>();
+const favoriteLoading = computed(() => !!favoriteRefresh.value);
+const showFavoriteLoader = computed(
+  () => favoriteLoading.value || (!favoriteRoot.value.loaded && favoriteRoot.value.loading)
+);
 
 const snippetCreateItems = computed<DropdownMenuItem[]>(() =>
   [
@@ -104,15 +99,32 @@ const snippetCreateItems = computed<DropdownMenuItem[]>(() =>
   }))
 );
 
+const searching = computed(() => Boolean(props.search?.trim()));
+const favoriteSearchRevision = ref(0);
+const isOpen = (kind: PanelKind) => (searching.value ? props.searchPanel : sidebarOpenPanel.value) === kind;
+const favoritesOpen = computed(() => props.visiblePanels.favorites && (props.hideChrome || isOpen("favorites")));
+const favoriteTreeVisible = computed(() => favoritesOpen.value && !searching.value);
+
 const folderHasClosedBranch = (folder: FavoriteFolder): boolean => {
   if (!folder.open) return true;
   return folder.children.some((child) => folderHasClosedBranch(child));
 };
 
-const expandFolderRecursive = (folder: FavoriteFolder) => {
+const loadFavoriteBranch = async (folder: FavoriteFolder, offset = 0) => {
+  try {
+    await loadFolder(folder, offset);
+  } catch (error) {
+    if (!offset) folder.open = false;
+    addErrorToast({ title: t("Common.OperationFailed"), error });
+  }
+};
+
+const expandFolderRecursive = async (folder: FavoriteFolder) => {
   folder.open = true;
+  if (!folder.loaded) await loadFavoriteBranch(folder);
   for (const child of folder.children) {
-    expandFolderRecursive(child);
+    if (!folder.open || !favoriteTreeVisible.value) break;
+    await expandFolderRecursive(child);
   }
 };
 
@@ -124,11 +136,8 @@ const collapseFolderRecursive = (folder: FavoriteFolder) => {
 };
 
 const toggleFolder = (folder: FavoriteFolder) => {
-  if (folder.id === FAVORITE_ROOT_ID) {
-    favoriteRootOpen.value = !favoriteRootOpen.value;
-    return;
-  }
   folder.open = !folder.open;
+  if (folder.open && !folder.loaded) void loadFavoriteBranch(folder);
 };
 
 const startRenameFolder = (folder: FavoriteFolder) => {
@@ -157,7 +166,7 @@ const createAndRenameFolder = async (parentId: string | null = null) => {
       const parent = findFavoriteFolder(favoriteFolders.value, parentId);
       if (parent) parent.open = true;
     } else {
-      favoriteRootOpen.value = true;
+      favoriteRoot.value.open = true;
     }
     startRenameFolder(folder);
   } catch (error) {
@@ -256,10 +265,6 @@ const panelConfig = {
 
 const panelMaxHeight = (kind: PanelKind) => (props.mainPanelOpen ? panelConfig[kind].maxHeight : "100%");
 
-const searching = computed(() => Boolean(props.search?.trim()));
-const favoriteSearchRevision = ref(0);
-const isOpen = (kind: PanelKind) => (searching.value ? props.searchPanel : sidebarOpenPanel.value) === kind;
-
 const togglePanel = (kind: PanelKind) => {
   if (searching.value) {
     emit("update:searchPanel", isOpen(kind) ? null : kind);
@@ -268,9 +273,25 @@ const togglePanel = (kind: PanelKind) => {
   setSidebarOpenPanel(isOpen(kind) ? null : kind);
 };
 
-const refreshPanel = (kind: PanelKind) => {
-  if (kind === "favorites") return loadFavorites();
-  return loadSnippets();
+const loadPanel = async (kind: PanelKind, refresh = false) => {
+  try {
+    if (kind === "favorites") await loadFavorites(refresh);
+    else await loadSnippets();
+  } catch (error) {
+    addErrorToast({ title: t("Common.OperationFailed"), error });
+  }
+};
+
+const refreshPanel = async (kind: PanelKind) => {
+  const pending = kind === "favorites" ? favoriteRefresh : snippetRefresh;
+  if (pending.value) return pending.value;
+  const request = loadPanel(kind, true);
+  pending.value = request;
+  try {
+    await request;
+  } finally {
+    if (pending.value === request) pending.value = undefined;
+  }
 };
 
 const normalizedSnippetSearch = computed(() => snippetSearch.value.trim().toLocaleLowerCase());
@@ -434,25 +455,30 @@ function updateSnippetDeleteModal(open: boolean) {
   if (!open) snippetDeleteTarget.value = null;
 }
 
-useEventBus().on("favoriteChanged", () => {
-  if (searching.value && isOpen("favorites")) favoriteSearchRevision.value++;
-  void loadFavorites();
-});
+const onFavoritesChanged = () => {
+  if (!favoritesOpen.value) return;
+  favoriteRefresh.value = undefined;
+  if (searching.value) favoriteSearchRevision.value++;
+  else void loadPanel("favorites", true);
+};
+useEventBus().on("favoriteChanged", onFavoritesChanged);
+useEventBus().on("favoriteFoldersChanged", onFavoritesChanged);
 useEventBus().on("assetRenamed", ({ assetId, name }) => {
   renameFavoriteAsset(assetId, name);
 });
 
 watch(
-  () => props.visiblePanels.favorites && (props.hideChrome || sidebarOpenPanel.value === "favorites"),
-  (open) => {
-    if (open) void loadFavorites();
+  [favoriteTreeVisible, () => favoriteContext?.value],
+  ([open, context], [, previousContext]) => {
+    if (context !== previousContext) favoriteRefresh.value = undefined;
+    if (open) void loadPanel("favorites");
   },
   { immediate: true }
 );
 watch(
   () => props.visiblePanels.snippets && (props.hideChrome || isOpen("snippets")),
   (open) => {
-    if (open) void loadSnippets();
+    if (open) void loadPanel("snippets");
   },
   { immediate: true }
 );
@@ -481,7 +507,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             icon: "i-lucide-chevron-right",
             onSelect: () => {
               folderMenuVisible.value = false;
-              if (folder) folder.open = true;
+              if (folder) toggleFolder(folder);
             }
           } satisfies DropdownMenuItem
         ]
@@ -505,7 +531,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             icon: "i-lucide-chevrons-down",
             onSelect: () => {
               folderMenuVisible.value = false;
-              if (folder) expandFolderRecursive(folder);
+              if (folder) void expandFolderRecursive(folder);
             }
           } satisfies DropdownMenuItem
         ]
@@ -552,7 +578,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
   <div class="contents">
     <SideBarCollapsiblePanel
       v-if="visiblePanels.favorites"
-      :open="hideChrome || isOpen('favorites')"
+      :open="favoritesOpen"
       :title="t('Menu.Favorite')"
       workspace-tour="favorites"
       v-bind="panelConfig.favorites"
@@ -573,19 +599,9 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
           :aria-label="t('Favorite.CreateFolder')"
           @click.stop="createAndRenameFolder()"
         />
-        <UButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          icon="i-lucide-refresh-cw"
-          :loading="favoriteLoading"
-          class="sidebar-icon-button size-6 justify-center p-0"
-          :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-          :aria-label="t('ToolTips.Refresh')"
-          @click.stop="refreshPanel('favorites')"
-        />
+        <SideBarPanelRefreshButton :loading="favoriteLoading" @click.stop="refreshPanel('favorites')" />
       </template>
-      <div v-if="search?.trim() && isOpen('favorites')" class="flex h-full min-h-0 flex-col">
+      <div v-if="search?.trim() && favoritesOpen" class="flex h-full min-h-0 flex-col">
         <SideBarAssetTree
           :key="favoriteSearchRevision"
           :search="search"
@@ -598,26 +614,29 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
         />
       </div>
       <div
-        v-if="favoriteLoading && favoriteFolders.length === 0"
-        v-show="!searching"
-        class="grid h-20 place-items-center"
+        v-else-if="favoriteTreeVisible"
+        class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto"
+        :aria-busy="showFavoriteLoader"
       >
-        <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-      </div>
-      <div v-else v-show="!searching" class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto pb-1">
-        <SideBarFavoriteTreeNode
-          :folder="favoriteRoot"
-          :level="0"
-          :editing-folder-id="editingFolderId"
-          :editing-value="editingValue"
-          @select="emit('select', $event)"
-          @contextmenu="(asset, event) => emit('contextmenu', asset, event)"
-          @folder-contextmenu="(folder, event) => openFolderMenu(event, folder.id === FAVORITE_ROOT_ID ? null : folder)"
-          @toggle-folder="toggleFolder"
-          @update-editing-value="editingValue = $event"
-          @finish-folder-rename="finishRenameFolder"
-          @cancel-folder-rename="cancelRenameFolder"
-        />
+        <Transition name="tree-appear" mode="out-in">
+          <SideBarPanelLoading v-if="showFavoriteLoader" />
+          <SideBarFavoriteTreeNode
+            v-else
+            class="pb-1"
+            :folder="favoriteRoot"
+            :level="0"
+            :editing-folder-id="editingFolderId"
+            :editing-value="editingValue"
+            @select="emit('select', $event)"
+            @contextmenu="(asset, event) => emit('contextmenu', asset, event)"
+            @folder-contextmenu="(folder, event) => openFolderMenu(event, folder === favoriteRoot ? null : folder)"
+            @toggle-folder="toggleFolder"
+            @load-folder="loadFavoriteBranch"
+            @update-editing-value="editingValue = $event"
+            @finish-folder-rename="finishRenameFolder"
+            @cancel-folder-rename="cancelRenameFolder"
+          />
+        </Transition>
       </div>
     </SideBarCollapsiblePanel>
 
@@ -644,26 +663,18 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
             @click.stop
           />
         </UDropdownMenu>
-        <UButton
-          color="neutral"
-          variant="ghost"
-          size="xs"
-          icon="i-lucide-refresh-cw"
-          :loading="snippetLoading"
-          class="sidebar-icon-button size-6 justify-center p-0"
-          :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-          :aria-label="t('ToolTips.Refresh')"
-          @click.stop="refreshPanel('snippets')"
-        />
+        <SideBarPanelRefreshButton :loading="snippetLoading" @click.stop="refreshPanel('snippets')" />
       </template>
-      <div class="flex min-h-0 flex-1 flex-col">
+      <div class="flex min-h-full flex-col">
         <div class="px-2 py-1.5">
           <SideBarSearchInput v-model="snippetSearch" :placeholder="t('Operation.Search')" />
         </div>
 
-        <div v-if="snippetLoading && snippets.length === 0" class="grid h-20 place-items-center">
-          <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-        </div>
+        <SideBarPanelLoading
+          v-if="snippetRefresh || (snippetLoading && snippets.length === 0)"
+          class="flex-1"
+          :spinner="!snippetRefresh"
+        />
         <UEmpty
           v-else-if="snippetGroups.length === 0"
           icon="i-lucide-braces"

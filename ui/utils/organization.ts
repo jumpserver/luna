@@ -11,11 +11,30 @@ const DEFAULT_ORGANIZATION: PermOrgItem = {
 export const getDefaultOrganization = (orgs: PermOrgItem[]) =>
   orgs.find((org) => org.id === DEFAULT_ORGANIZATION.id) || { ...DEFAULT_ORGANIZATION };
 
-export const getOrganizationIcon = (org: PermOrgItem) => {
-  if (org.is_root || org.id === "00000000-0000-0000-0000-000000000000") return "i-lucide-globe";
-  if (org.is_default || org.id === DEFAULT_ORGANIZATION.id) return "i-lucide-layers";
-  if (org.is_system || org.id === "00000000-0000-0000-0000-000000000004") return "i-lucide-settings";
-  return "i-lucide-building-2";
+const orgNameCollator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+export const getOrganizationType = (org: PermOrgItem) => {
+  if (org.is_root || org.id === "00000000-0000-0000-0000-000000000000") return "global";
+  if (org.is_system || org.id === "00000000-0000-0000-0000-000000000004") return "system";
+  if (org.is_default || org.id === DEFAULT_ORGANIZATION.id) return "default";
+  return "regular";
+};
+
+export const sortOrganizationsForMenu = (orgs: readonly PermOrgItem[], currentId?: string) => {
+  const groups: Record<ReturnType<typeof getOrganizationType> | "selected", PermOrgItem[]> = {
+    global: [],
+    system: [],
+    default: [],
+    selected: [],
+    regular: []
+  };
+  for (const org of orgs) {
+    const type = getOrganizationType(org);
+    const group = type === "regular" && org.id === currentId ? "selected" : type;
+    groups[group].push(org);
+  }
+  groups.regular.sort((a, b) => orgNameCollator.compare(a.name, b.name));
+  return [...groups.global, ...groups.system, ...groups.default, ...groups.selected, ...groups.regular];
 };
 
 export const getOrganizationAvatarText = (name: string) => {

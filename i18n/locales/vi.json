@@ -380,18 +380,19 @@
     "FavoriteMultiple": "Thêm vào mục yêu thích hàng loạt",
     "FavoriteSelected": "Yêu thích mục đã chọn",
     "SelectedCount": "Đã chọn {count}",
-    "BatchConnectionLimit": "Bạn có thể kết nối tối đa {limit} tài sản cùng lúc. Hãy bỏ chọn ít nhất {excess} tài sản rồi thử lại.",
+    "BatchConnectionLimit": "Bạn có thể chọn tối đa {limit} tài sản để kết nối hàng loạt.",
     "MultiOpenNoConnectable": "Không có tài sản nào đã chọn có giao thức kết nối khả dụng",
     "MultiOpenSkipped": "Đã bỏ qua {count} tài sản không có giao thức kết nối khả dụng hoặc không tải được",
     "MultiFavoriteSuccess": "Đã thêm {count} tài sản vào mục yêu thích",
     "MultiFavoritePartial": "Đã yêu thích {success} tài sản; {failed} thất bại",
-    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích"
+    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích",
+    "AllTypes": "Tất cả các loại"
   },
   "Operation": {
     "Search": "Tìm kiếm"
   },
   "Sidebar": {
-    "ManageSections": "Quản lý phần",
+    "ManageSections": "Hiển thị các phần",
     "ShowSection": "Hiện {section}",
     "AtLeastOneSection": "Giữ ít nhất một phần hiển thị",
     "Collapse": "Thu gọn thanh bên",
@@ -400,14 +401,11 @@
     "SearchTargetAssets": "Tài sản",
     "SearchTargetNodes": "Nút",
     "SearchAssets": "Tìm tài sản",
-    "SearchNodes": "Tìm nút",
-    "SearchAssetsAndNodes": "Tìm tài sản hoặc nút",
+    "SearchAssetsAndNodes": "Tìm nút và tài sản",
     "AssetSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản, bao gồm cả tên và ghi chú bạn đã tùy chỉnh.",
-    "NodeSearchFields": "Tìm theo tên nút hoặc tên thư mục yêu thích.",
+    "NodeSearchFields": "Tìm theo tên nút hoặc tên thư mục yêu thích. Chọn để xem kết quả theo phân cấp nút, bỏ chọn để xem danh sách tài sản không phân cấp.",
     "AssetSearchLimit": "Hiển thị tối đa {limit} tài sản",
     "NodeSearchLimit": "Hiển thị tối đa {limit} nút",
-    "MixedSearchLimit": "Hiển thị tối đa {limit} kết quả cho mỗi loại (tài sản và nút)",
-    "MixedSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản (kể cả tên và ghi chú tùy chỉnh), tên nút hoặc tên thư mục yêu thích.",
     "SearchOrganizations": "Tìm tổ chức theo tên",
     "NoMatchingOrganizations": "Không có tổ chức phù hợp"
   },
