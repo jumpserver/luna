@@ -90,6 +90,8 @@ export interface UserSettingPersistedState {
   terminalCompletionSources: CompletionSources;
   terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
+  /** Marks background tabs whose terminals print output; off by default. */
+  terminalUnreadOutput: boolean;
   terminalHighlightRules: TerminalHighlightRule[];
   terminalAlarmRules: TerminalAlarmRule[];
   terminalAlarmNotifications: boolean;
@@ -148,6 +150,7 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   terminalCompletionSources: {},
   terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
+  terminalUnreadOutput: false,
   terminalHighlightRules: [],
   terminalAlarmRules: [],
   terminalAlarmNotifications: false,
@@ -196,7 +199,8 @@ const loadWebState = () => {
       sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules),
       terminalAlarmRules: normalizeTerminalAlarmRules(parsed.terminalAlarmRules),
-      terminalAlarmNotifications: parsed.terminalAlarmNotifications === true
+      terminalAlarmNotifications: parsed.terminalAlarmNotifications === true,
+      terminalUnreadOutput: parsed.terminalUnreadOutput === true
     };
   } catch {
     return DEFAULT_STATE;
@@ -242,7 +246,8 @@ export const useSettingStorage = () => {
       sessionDigitShortcuts: saved.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules),
       terminalAlarmRules: normalizeTerminalAlarmRules(saved.terminalAlarmRules),
-      terminalAlarmNotifications: saved.terminalAlarmNotifications === true
+      terminalAlarmNotifications: saved.terminalAlarmNotifications === true,
+      terminalUnreadOutput: saved.terminalUnreadOutput === true
     };
   };
 
@@ -290,7 +295,8 @@ export const useSettingStorage = () => {
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
           terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
-          terminalAlarmNotifications: next.terminalAlarmNotifications === true
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true,
+          terminalUnreadOutput: next.terminalUnreadOutput === true
         });
       };
 
@@ -323,7 +329,8 @@ export const useSettingStorage = () => {
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
           terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
-          terminalAlarmNotifications: next.terminalAlarmNotifications === true
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true,
+          terminalUnreadOutput: next.terminalUnreadOutput === true
         });
       }
     });

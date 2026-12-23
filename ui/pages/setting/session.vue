@@ -35,8 +35,10 @@ const {
   terminalCommandSuggestionsEnabled,
   terminalCompletionMode,
   terminalCompletionSources,
+  terminalUnreadOutput,
   setTerminalCompletionSource,
   setTerminalCompletionMode,
+  setTerminalUnreadOutput,
   setCharsetPreference,
   setBackspacePreference,
   setRightClickQuickPaste,
@@ -314,6 +316,19 @@ async function clearCommandHistory() {
             </Transition>
           </UButton>
         </div>
+      </SettingsGroup>
+
+      <SettingsGroup>
+        <SettingsRow
+          :title="t('Setting.TerminalUnreadOutput')"
+          :description="t('Setting.TerminalUnreadOutputDescription')"
+        >
+          <USwitch
+            :model-value="terminalUnreadOutput"
+            :aria-label="t('Setting.TerminalUnreadOutput')"
+            @update:model-value="setTerminalUnreadOutput($event)"
+          />
+        </SettingsRow>
       </SettingsGroup>
     </SettingsSection>
 

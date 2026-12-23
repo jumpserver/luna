@@ -1163,6 +1163,7 @@
     "StoppedHint": "Una sesión no está disponible o se bloqueó la entrada. Revise cada panel antes de reanudar."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Salida nueva",
     "MovePane": "Mover el panel actual",
     "MovePaneHint": "Arrastre para mover: a un borde para dividir o al centro para intercambiar. También puede usar las flechas.",
     "EmptyTitle": "Sin conexión",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "Borrar historial de comandos",
     "ClearTerminalCommandHistoryConfirm": "¿Borrar todo el historial de comandos del terminal guardado para el sitio y la cuenta actuales?",
     "TerminalCommandHistoryCleared": "Historial de comandos del terminal borrado",
+    "TerminalUnreadOutput": "Marcar pestañas con salida nueva",
+    "TerminalUnreadOutputDescription": "Muestra un punto en una pestaña en segundo plano cuando uno de sus terminales SSH o Telnet imprime salida. El punto desaparece al mostrar la pestaña. Se ignora la salida de los primeros segundos tras conectar y no se guarda ninguna salida.",
     "TerminalHighlightRules": "Reglas de resaltado",
     "TerminalHighlightRulesDescription": "Colorea palabras o patrones en la salida del terminal. Si las coincidencias se solapan, gana la regla que aparece primero.",
     "AddTerminalRule": "Añadir regla",

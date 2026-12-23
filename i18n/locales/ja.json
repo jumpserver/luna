@@ -1163,6 +1163,7 @@
     "StoppedHint": "セッションが利用できないか、入力がブロックされました。各ペインを確認してから再開してください。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "新しい出力",
     "MovePane": "現在のペインを移動",
     "MovePaneHint": "ドラッグして移動します。端にドロップすると分割、中央では位置を交換します。矢印キーでも移動できます。",
     "EmptyTitle": "未接続",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "コマンド履歴を消去",
     "ClearTerminalCommandHistoryConfirm": "現在のサイトとアカウントに保存されたすべてのターミナルコマンド履歴を消去しますか？",
     "TerminalCommandHistoryCleared": "ターミナルのコマンド履歴を消去しました",
+    "TerminalUnreadOutput": "新しい出力があるタブに印を付ける",
+    "TerminalUnreadOutputDescription": "バックグラウンドのタブで SSH または Telnet ターミナルに出力があると、タブにドットを表示します。タブを表示するとドットは消えます。接続後の最初の数秒間の出力は無視され、出力内容は保存されません。",
     "TerminalHighlightRules": "ハイライトルール",
     "TerminalHighlightRulesDescription": "ターミナル出力内の語句やパターンに色を付けます。一致が重なる場合は、上にあるルールが優先されます。",
     "AddTerminalRule": "ルールを追加",

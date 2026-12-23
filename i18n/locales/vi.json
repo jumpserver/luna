@@ -1163,6 +1163,7 @@
     "StoppedHint": "Một phiên không khả dụng hoặc đầu vào bị chặn. Kiểm tra từng khung trước khi tiếp tục."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Đầu ra mới",
     "MovePane": "Di chuyển khung hiện tại",
     "MovePaneHint": "Kéo để di chuyển: thả ở cạnh để chia khung hoặc ở giữa để đổi chỗ. Cũng có thể dùng các phím mũi tên.",
     "EmptyTitle": "Chưa kết nối",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
     "TerminalCommandHistoryCleared": "Đã xóa lịch sử lệnh terminal",
+    "TerminalUnreadOutput": "Đánh dấu tab có đầu ra mới",
+    "TerminalUnreadOutputDescription": "Hiển thị một chấm trên tab chạy nền khi một terminal SSH hoặc Telnet của tab đó in ra đầu ra. Chấm biến mất khi tab được hiển thị. Đầu ra trong vài giây đầu sau khi kết nối được bỏ qua và không có đầu ra nào được lưu.",
     "TerminalHighlightRules": "Quy tắc tô sáng",
     "TerminalHighlightRulesDescription": "Tô màu từ hoặc mẫu trong đầu ra terminal. Khi các kết quả khớp chồng lên nhau, quy tắc đứng trước được ưu tiên.",
     "AddTerminalRule": "Thêm quy tắc",

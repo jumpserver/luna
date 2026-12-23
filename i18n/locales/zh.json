@@ -1163,6 +1163,7 @@
     "StoppedHint": "某个会话不可用或输入被阻止，请检查各窗口状态后重新开启。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "有新输出",
     "MovePane": "移动当前窗口",
     "MovePaneHint": "拖动调整位置：放到边缘可分屏，放到中央可交换；也可用方向键移动。",
     "EmptyTitle": "未连接",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "清空命令历史",
     "ClearTerminalCommandHistoryConfirm": "确定清空当前站点和账号保存的全部终端命令历史吗？",
     "TerminalCommandHistoryCleared": "终端命令历史已清空",
+    "TerminalUnreadOutput": "标记有新输出的标签页",
+    "TerminalUnreadOutputDescription": "后台标签页中的 SSH 或 Telnet 终端有输出时，在标签页上显示圆点。切换到该标签页后圆点消失。连接后最初几秒的输出不计入，也不会保存任何输出内容。",
     "TerminalHighlightRules": "高亮规则",
     "TerminalHighlightRulesDescription": "为终端输出中的词语或模式着色。匹配重叠时，排在前面的规则优先。",
     "AddTerminalRule": "添加规则",

@@ -21,6 +21,7 @@ function compileComponent(source: string, services: Record<string, unknown> = {}
     hasUnreadTerminalAlarm: () => false,
     hasUnreadTerminalNotification: () => false,
     useAppShortcuts: () => ({ kbds: () => [], sessionDigitShortcuts: Vue.ref(false) }),
+    hasUnreadTerminalOutput: () => false,
     ...services
   };
   return new Function("require", ...Object.keys(scope), `const exports = {};\n${outputText}\nreturn exports.default;`)(
@@ -63,17 +64,20 @@ it.skipIf(typeof document === "undefined")(
 );
 
 it.skipIf(typeof document === "undefined").each([false, true])(
-  "preserves group icons and excludes hidden tabs from width (standalone: %s)",
+  "preserves group icons and unread dots, and excludes hidden tabs from width (standalone: %s)",
   async (standalone) => {
     const group = Vue.reactive({ id: "servers", title: "Servers", collapsed: false });
     const tabs = Vue.ref([
-      { id: "linux", assetName: "Linux", assetType: "linux", group },
-      { id: "mysql", assetName: "MySQL", assetType: "mysql", group },
-      { id: "cisco", assetName: "Cisco", assetType: "cisco" }
+      { id: "linux", assetName: "Linux", assetType: "linux", group, panes: [{ id: "linux-1" }] },
+      { id: "mysql", assetName: "MySQL", assetType: "mysql", group, panes: [{ id: "mysql-1" }, { id: "mysql-2" }] },
+      { id: "cisco", assetName: "Cisco", assetType: "cisco", panes: [{ id: "cisco-1" }] }
     ]);
     const activeTabId = Vue.ref("mysql");
     const component = compileComponent(source, {
       useResizeObserver,
+      hasUnreadTerminalAlarm: (paneId: string) => paneId === "mysql-2",
+      hasUnreadTerminalNotification: (paneId: string) => paneId === "cisco-1",
+      hasUnreadTerminalOutput: (paneId: string) => ["linux-1", "mysql-1", "cisco-1"].includes(paneId),
       sessionGroupSaveError: Vue.ref(""),
       resolveAssetIconFromFields,
       useAssetIcon: () => resolveAssetIconFromFields,
@@ -130,6 +134,11 @@ it.skipIf(typeof document === "undefined").each([false, true])(
       const images = [...host.querySelectorAll("img")];
       expect(images).toHaveLength(3);
       expect(host.querySelector('[data-tab-id="cisco"] img')?.getAttribute("src")).toBe("/icons/cisco.svg");
+      const unreadLabels = (tabId: string) =>
+        [...host.querySelectorAll(`[data-tab-id="${tabId}"] .sr-only`)].map((element) => element.textContent);
+      expect(unreadLabels("linux")).toEqual(["WorkspacePane.UnreadOutput"]);
+      expect(unreadLabels("mysql")).toEqual(["TerminalAlarm.Unread"]);
+      expect(unreadLabels("cisco")).toEqual(["TerminalAlarm.UnreadNotification"]);
       const capsule = host.querySelector<HTMLElement>(".workspace-tab-capsule")!;
       const expandedWidth = getComputedStyle(capsule).width;
       for (let i = 0; i < 3; i++) {
