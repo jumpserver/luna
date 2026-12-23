@@ -294,10 +294,9 @@ onMounted(loadAsset);
         :class="modernIsland ? 'w-[min(520px,100%)]' : 'w-[min(640px,100%)]'"
         :style="compactLayout ? undefined : dialogPosition"
       >
-        <UIcon
+        <AppLoadingDots
           v-if="loading || !formReady"
-          name="i-lucide-loader-circle"
-          class="absolute size-5 animate-spin text-(--app-text-muted)"
+          class="absolute text-xl text-(--app-text-muted)"
           role="status"
           :aria-label="t('Loading.Loading')"
         />

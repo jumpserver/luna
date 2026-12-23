@@ -67,7 +67,7 @@ const WEB_ORGANIZATION_BOOTSTRAP_TIMEOUT_MS = 3_000;
 let bootstrapRetryTimer: ReturnType<typeof setTimeout> | null = null;
 let lastBootstrapFailure: "network" | "server" | null = null;
 let bootstrapPromise: Promise<boolean> | null = null;
-let refreshOrganizationsPromise: Promise<void> | null = null;
+let organizationRefresh: { account: string; promise: Promise<void> } | null = null;
 
 const wait = (delay: number) => new Promise((resolve) => setTimeout(resolve, delay));
 const withOrganizationBootstrapTimeout = <T>(request: Promise<T>, fallback: T) =>
@@ -667,32 +667,36 @@ export const useAuthSession = () => {
 
   const refreshOrganizations = () => {
     if (!userInfoStore.loggedIn) return Promise.resolve();
-    if (refreshOrganizationsPromise) return refreshOrganizationsPromise;
+    const account = currentAccountId.value;
+    if (organizationRefresh?.account === account) return organizationRefresh.promise;
 
-    refreshOrganizationsPromise = (async () => {
+    const promise = (async () => {
       try {
         const orgs = selectWorkbenchOrganizations(await getUserPermissions());
-        if (!userInfoStore.loggedIn) return;
+        if (!userInfoStore.loggedIn || currentAccountId.value !== account) return;
 
-        userInfoStore.setOrganizations(orgs);
+        // Opening the menu refreshes permissions. Avoid republishing the same
+        // account and synchronizing its organization to the desktop again.
+        if (JSON.stringify(orgs) !== JSON.stringify(toRaw(userInfoStore.currentOrganizations))) {
+          userInfoStore.setOrganizations(orgs);
+        }
         const current = userInfoStore.currentUser?.org;
         if (!current?.id) return;
 
         const matched = orgs.find((org) => org.id === current.id);
         if (!matched) return;
 
-        userInfoStore.setCurrentOrg({
-          ...matched,
-          comment: matched.comment || current.comment || ""
-        });
+        const updated = { ...matched, comment: matched.comment || current.comment || "" };
+        if (JSON.stringify(updated) !== JSON.stringify(toRaw(current))) userInfoStore.setCurrentOrg(updated);
       } catch (error) {
         console.debug("refresh organizations failed", error);
       }
     })().finally(() => {
-      refreshOrganizationsPromise = null;
+      if (organizationRefresh?.promise === promise) organizationRefresh = null;
     });
 
-    return refreshOrganizationsPromise;
+    organizationRefresh = { account, promise };
+    return promise;
   };
 
   return {

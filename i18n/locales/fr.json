@@ -387,23 +387,34 @@
     "FavoriteMultiple": "Ajouter aux favoris par lot",
     "FavoriteSelected": "Ajouter la sélection aux favoris",
     "SelectedCount": "{count} sélectionnés",
-    "BatchConnectionLimit": "Vous pouvez vous connecter à {limit} actifs à la fois. Désélectionnez-en au moins {excess}, puis réessayez.",
+    "BatchConnectionLimit": "Vous pouvez sélectionner jusqu’à {limit} actifs pour une connexion par lot.",
     "MultiOpenNoConnectable": "Aucun des actifs sélectionnés ne dispose d’un protocole de connexion",
     "MultiOpenSkipped": "{count} actifs ignorés faute de protocole de connexion disponible ou en raison d’un échec du chargement",
     "MultiFavoriteSuccess": "{count} actifs ajoutés aux favoris",
     "MultiFavoritePartial": "{success} actifs ajoutés aux favoris ; {failed} échecs",
-    "MultiFavoriteFailed": "Impossible d’ajouter les actifs sélectionnés aux favoris"
+    "MultiFavoriteFailed": "Impossible d’ajouter les actifs sélectionnés aux favoris",
+    "AllTypes": "Tous les types"
   },
   "Operation": {
     "Search": "Rechercher"
   },
   "Sidebar": {
-    "ManageSections": "Gérer les sections",
+    "ManageSections": "Afficher les sections",
     "ShowSection": "Afficher {section}",
     "AtLeastOneSection": "Gardez au moins une section visible",
     "Collapse": "Réduire la barre latérale",
     "Expand": "Développer la barre latérale",
-    "SearchAssetsHint": "Saisissez un nom, une adresse ou un mot-clé pour rechercher des actifs"
+    "SearchTarget": "Rechercher dans",
+    "SearchTargetAssets": "Actifs",
+    "SearchTargetNodes": "Nœuds",
+    "SearchAssets": "Rechercher des actifs",
+    "SearchAssetsAndNodes": "Rechercher des nœuds et des actifs",
+    "AssetSearchFields": "Recherchez un actif par nom, adresse ou commentaire, y compris vos noms et commentaires personnalisés.",
+    "NodeSearchFields": "Recherchez par nom de nœud ou de dossier de favoris. Cochez pour afficher les résultats par nœud dans l’arborescence, décochez pour lister les actifs sans regroupement.",
+    "AssetSearchLimit": "Jusqu’à {limit} actifs",
+    "NodeSearchLimit": "Jusqu’à {limit} nœuds",
+    "SearchOrganizations": "Rechercher une organisation par nom",
+    "NoMatchingOrganizations": "Aucune organisation correspondante"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Effacer l’historique local et le brouillon",

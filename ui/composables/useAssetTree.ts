@@ -1,13 +1,15 @@
+import type { Ref } from "vue";
 import type {
   AssetItem,
   AssetTreeKind,
   AssetTreeNextPage,
   AssetTreeNode,
   AssetTreeOrder,
+  AssetTreeSearchTarget,
+  AssetTreeSearchView,
   PermedAccount,
   PermedProtocol
 } from "~/types";
-import type { Ref } from "vue";
 import { onBeforeUnmount, ref, shallowRef, watch } from "vue";
 import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -26,9 +28,17 @@ interface AssetTreePage {
   nextPage: AssetTreeNextPage | null;
 }
 
+export interface AssetTreeSearchResult {
+  query: string;
+  open?: () => void;
+}
+
 const AUTHORIZATION_NODE_PAGE_SIZE = 100;
 const AUTHORIZATION_ASSET_PAGE_SIZE = 100;
 const TYPE_TREE_ASSET_PAGE_SIZE = 100;
+export const TREE_SEARCH_LIMIT = 200;
+export const BATCH_CONNECTION_LIMIT = 20;
+export type AssetTreeBatchMode = "open" | "favorite";
 
 const treeNodeType = (node: Pick<AssetTreeNode, "isParent" | "meta">) =>
   node.meta?.type === "node" || node.isParent ? "node" : "asset";
@@ -41,19 +51,38 @@ export const assetTreeAssetId = (node: AssetTreeNode) => String(node.meta?.data?
 export const canCheckAssetTreeNode = (node: AssetTreeNode) =>
   !node.chkDisabled && node.meta?.data?.is_active !== false && !isWorkspaceTourDemoNode(node.id);
 
+// The type tree API includes the totals in the category and type labels.
+const typeTreeCount = (node: AssetTreeNode) => node.assetCount ?? Number(/\((\d+)\)\s*$/.exec(node.name)?.[1] ?? 0);
+
+export function exceedsBatchConnectionLimit(node: AssetTreeNode) {
+  if (node.assetCount != null) return node.assetCount > BATCH_CONNECTION_LIMIT;
+  if (node.meta?.type !== "category" && node.meta?.type !== "type") return false;
+  return typeTreeCount(node) > BATCH_CONNECTION_LIMIT;
+}
+
 export async function collectAssetTreeBranch(
   root: AssetTreeNode,
   loadPage: (node: AssetTreeNode) => Promise<void>,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  selectedForConnection?: ReadonlyMap<string, AssetItem>
 ) {
   const assets = new Map<string, AssetTreeNode>();
+  // A node's total includes inactive assets. Only selectable assets count
+  // towards the combined selection, and repeated mounts count once.
+  const branchIds = selectedForConnection && new Set<string>();
+  const connectionIds = selectedForConnection && new Set(selectedForConnection.keys());
   async function visit(node: AssetTreeNode): Promise<boolean> {
     if (!isCurrent()) return false;
-    if (!canCheckAssetTreeNode(node)) return true;
     if (!isAssetTreeBranch(node)) {
-      assets.set(assetTreeAssetId(node), node);
+      const id = assetTreeAssetId(node);
+      if (branchIds && branchIds.add(id).size > BATCH_CONNECTION_LIMIT) return false;
+      if (!canCheckAssetTreeNode(node)) return true;
+      if (connectionIds && connectionIds.add(id).size > BATCH_CONNECTION_LIMIT) return false;
+      assets.set(id, node);
       return true;
     }
+    if (!canCheckAssetTreeNode(node)) return true;
+    if (connectionIds && exceedsBatchConnectionLimit(node)) return false;
     if (!node.loaded) await loadPage(node);
     let index = 0;
     do {
@@ -104,7 +133,26 @@ const normalizeChoice = (value: unknown) => {
   return "";
 };
 
-const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
+const resetTreeLevels = (nodes: AssetTreeNode[], level = 0) => {
+  for (const node of nodes) {
+    node.level = level;
+    if (node.children?.length) resetTreeLevels(node.children, level + 1);
+  }
+  return nodes;
+};
+
+// Preserve the API order and show a multi-mounted asset only once.
+const flatAssetHits = (rows: AssetTreeNode[]) => {
+  const hits = new Map<string, AssetTreeNode>();
+  for (const node of rows) {
+    if (isAssetTreeBranch(node) || node.meta?.data?.matched === false) continue;
+    const id = assetTreeAssetId(node);
+    if (!hits.has(id)) hits.set(id, { ...node, id, pId: null, level: 0 });
+  }
+  return [...hits.values()];
+};
+
+const normalizeTreeNodes = (value: unknown, baseLevel = 0, target?: AssetTreeSearchTarget): AssetTreeNode[] => {
   const rawNodes = Array.isArray(value) ? value : Array.isArray((value as any)?.results) ? (value as any).results : [];
   const nodes = rawNodes.map((raw: any) => ({
     ...raw,
@@ -112,11 +160,12 @@ const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
     pId: raw.pId == null ? null : String(raw.pId),
     name: String(raw.name || raw.title || ""),
     isParent: treeNodeType(raw) === "node",
-    open: Boolean(raw.open && Array.isArray(raw.children)),
+    open: Boolean(raw.open && (target || Array.isArray(raw.children))),
     level: Number.isFinite(raw.level) ? raw.level : baseLevel,
     loaded: Array.isArray(raw.children),
     children: Array.isArray(raw.children) ? normalizeTreeNodes(raw.children, baseLevel + 1) : []
   })) as AssetTreeNode[];
+  if (target === "asset") return flatAssetHits(nodes);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const roots: AssetTreeNode[] = [];
 
@@ -133,22 +182,35 @@ const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
     }
   }
 
-  return roots;
+  // Search returns flat paths in display order. A child can precede its parent.
+  return target ? resetTreeLevels(roots) : roots;
 };
 
-const resetTreeLevels = (nodes: AssetTreeNode[], level = 0) => {
-  for (const node of nodes) {
-    node.level = level;
-    if (node.children?.length) resetTreeLevels(node.children, level + 1);
-  }
-  return nodes;
-};
-
-export const unwrapTypeTreeRoot = (nodes: AssetTreeNode[]) => {
+export const unwrapTypeTreeRoot = (nodes: AssetTreeNode[], level = 0) => {
   const root = nodes.find((node) => node.id.toUpperCase() === "ROOT");
-  if (!root) return nodes;
-  return resetTreeLevels(root.children || []);
+  const categories = root ? root.children || [] : nodes;
+  // The root response already includes every type. Only opening a type should fetch assets.
+  for (const category of categories) {
+    if (category.meta?.type !== "category" && !category.children?.length) continue;
+    category.loaded = true;
+    category.open = true;
+  }
+  return resetTreeLevels(categories, level);
 };
+
+export function buildTypeTreeRoot(nodes: AssetTreeNode[], name: string): AssetTreeNode {
+  const categories = unwrapTypeTreeRoot(nodes, 1);
+  return {
+    id: "ROOT",
+    name,
+    isParent: true,
+    open: true,
+    loaded: true,
+    level: 0,
+    children: categories,
+    assetCount: categories.reduce((sum, category) => sum + typeTreeCount(category), 0)
+  };
+}
 
 export function applyAssetRename(nodes: AssetTreeNode[], assetId: string, name: string) {
   for (const node of nodes) {
@@ -214,8 +276,8 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   const requestAuthorizationPage = async (
     parent?: AssetTreeNode,
     nextPage: AssetTreeNextPage = { phase: "nodes" },
-    options?: { orgId?: string }
-  ): Promise<AssetTreePage> => {
+    options?: { orgId?: string; deferAssets?: boolean }
+  ): Promise<AssetTreePage & { assetsIncluded?: boolean }> => {
     const parentKey = parent?.key || parent?.id;
     const query =
       nextPage.phase === "assets"
@@ -230,7 +292,10 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
         : {
             ...(parentKey ? { parent_key: parentKey } : {}),
             node_page_size: AUTHORIZATION_NODE_PAGE_SIZE,
-            ...(nextPage.nodeCursor ? { node_cursor: nextPage.nodeCursor } : {})
+            ...(nextPage.nodeCursor ? { node_cursor: nextPage.nodeCursor } : {}),
+            ...(parentKey && !nextPage.nodeCursor && options?.deferAssets
+              ? { leaf_asset_page_size: AUTHORIZATION_ASSET_PAGE_SIZE, asset_order_by: orderBy?.value }
+              : {})
           };
     const response: any = await getAssetTree("authorization", query, options?.orgId);
     const nodes = normalizeTreeNodes(response, parent ? (parent.level || 0) + 1 : 0);
@@ -244,10 +309,13 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
         nextPage: cursor ? { phase: "nodes", nodeCursor: cursor } : null
       };
     }
-    if (nextPage.phase === "assets" && assetPagination?.has_more) {
+    // A leaf can return its first page of assets with the node probe.
+    // Even an empty asset page is final when the server supplies pagination.
+    if (assetPagination) {
       return {
         nodes,
-        nextPage: { phase: "assets", assetOffset: assetPagination.next_offset }
+        assetsIncluded: true,
+        nextPage: assetPagination.has_more ? { phase: "assets", assetOffset: assetPagination.next_offset } : null
       };
     }
     return { nodes, nextPage: null };
@@ -256,14 +324,25 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   const fetchAuthorizationTreePage = async (
     parent?: AssetTreeNode,
     nextPage?: AssetTreeNextPage,
-    options?: { orgId?: string; isCurrent?: () => boolean }
+    options?: { orgId?: string; isCurrent?: () => boolean; deferAssets?: boolean; onLoadAssets?: () => void }
   ): Promise<AssetTreePage> => {
+    if (nextPage?.phase === "assets") options?.onLoadAssets?.();
     const nodePage = await requestAuthorizationPage(parent, nextPage || { phase: "nodes" }, options);
-    if (nodePage.nextPage || !parent || nextPage?.phase === "assets" || options?.isCurrent?.() === false)
+    if (
+      nodePage.assetsIncluded ||
+      nodePage.nextPage ||
+      !parent ||
+      nextPage?.phase === "assets" ||
+      options?.isCurrent?.() === false
+    )
       return nodePage;
 
-    // A branch exposes all direct child nodes before the first direct asset
-    // page, matching the regular Lina node/asset tree contract.
+    // The sidebar can page into assets as the last child nodes approach the
+    // viewport. Leaves and single-page consumers still need the first assets now.
+    if (options?.deferAssets && nodePage.nodes.length) {
+      return { nodes: nodePage.nodes, nextPage: { phase: "assets", assetOffset: 0 } };
+    }
+    options?.onLoadAssets?.();
     const assetPage = await requestAuthorizationPage(parent, { phase: "assets" }, options);
     return {
       nodes: [...nodePage.nodes, ...assetPage.nodes],
@@ -293,7 +372,7 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
 
   const fetchAuthorizationTreeMetrics = async (
     nodes: AssetTreeNode[],
-    options?: { orgId?: string }
+    options?: { orgId?: string; favorites?: boolean }
   ): Promise<Map<string, number>> => {
     const resources = Array.from(
       new Map(
@@ -307,7 +386,9 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
     );
     if (!resources.length) return new Map();
 
-    const response = await getUserAssetTreeMetrics(resources, options?.orgId);
+    const response = options?.favorites
+      ? await getUserAssetTreeMetrics(resources, options.orgId, "favorite")
+      : await getUserAssetTreeMetrics(resources, options?.orgId);
     return new Map(
       (response?.results || [])
         .filter((item) => item.type === "node" && Number.isFinite(Number(item.count)))
@@ -397,6 +478,23 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   };
 };
 
+export async function fetchFavoriteTreeChildren(
+  parent: AssetTreeNode,
+  nextPage?: AssetTreeNextPage
+): Promise<AssetTreePage> {
+  const id = parent.meta?.data?.id;
+  if (!id) return { nodes: [], nextPage: null };
+  const page = await getFavoriteTreeChildren(id, nextPage?.assetOffset, true);
+  const pagination = page.asset_pagination;
+  return {
+    nodes: normalizeTreeNodes(page, (parent.level ?? 0) + 1),
+    nextPage:
+      pagination?.has_more && pagination.next_offset != null
+        ? { phase: "assets", assetOffset: pagination.next_offset }
+        : null
+  };
+}
+
 export const useAssetTreeSearch = (
   search: () => string,
   callbacks: {
@@ -406,6 +504,8 @@ export const useAssetTreeSearch = (
   options?: {
     enabled?: () => boolean;
     orderBy?: Ref<AssetTreeOrder>;
+    target?: () => AssetTreeSearchTarget | undefined;
+    view?: () => AssetTreeSearchView;
   }
 ) => {
   const userInfoStore = useUserInfoStore();
@@ -424,16 +524,24 @@ export const useAssetTreeSearch = (
       () => userInfoStore.currentAccountId,
       () => sessionReady.value,
       () => options?.enabled?.() ?? true,
-      () => options?.orderBy?.value
+      () => options?.orderBy?.value,
+      () => options?.target?.(),
+      () => options?.view?.() ?? "authorization"
     ],
-    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled, order], previous, onCleanup) => {
+    (
+      [query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled, order, target, view],
+      previous,
+      onCleanup
+    ) => {
       const contextChanged =
         previous?.[0] !== query ||
         previous?.[1] !== loggedIn ||
         previous?.[2] !== orgId ||
         previous?.[3] !== site ||
         previous?.[4] !== accountId ||
-        previous?.[7] !== order;
+        previous?.[7] !== order ||
+        previous?.[8] !== target ||
+        previous?.[9] !== view;
       if (contextChanged) {
         nodes.value = [];
         completedQuery.value = "";
@@ -446,25 +554,35 @@ export const useAssetTreeSearch = (
       }
 
       let active = true;
-      const timer = setTimeout(async () => {
-        try {
-          const results = await fetchTree("search", undefined, query, { isCurrent: () => active });
-          if (!active) {
-            return;
+      const timer = setTimeout(
+        async () => {
+          try {
+            let results: AssetTreeNode[];
+            if (target) {
+              const page = await searchGrantedTree(view, target, query, order ?? "name", TREE_SEARCH_LIMIT);
+              if (!active) return;
+              results = normalizeTreeNodes(page, 0, target);
+            } else {
+              results = await fetchTree("search", undefined, query, { isCurrent: () => active });
+            }
+            if (!active) {
+              return;
+            }
+            nodes.value = results;
+            completedQuery.value = query;
+            callbacks.onResults?.(query, results);
+          } catch (error) {
+            if (active) {
+              callbacks.onError(query, error);
+            }
+          } finally {
+            if (active) {
+              loading.value = false;
+            }
           }
-          nodes.value = results;
-          completedQuery.value = query;
-          callbacks.onResults?.(query, results);
-        } catch (error) {
-          if (active) {
-            callbacks.onError(query, error);
-          }
-        } finally {
-          if (active) {
-            loading.value = false;
-          }
-        }
-      }, 250);
+        },
+        target ? 0 : 250
+      ); // The sidebar already debounces before updating both trees.
 
       onCleanup(() => {
         active = false;

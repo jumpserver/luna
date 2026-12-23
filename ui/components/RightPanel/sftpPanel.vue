@@ -276,9 +276,7 @@ onUnmounted(() => {
           <div v-if="searchError" class="px-3 py-2 text-xs text-error">
             {{ searchError }}
           </div>
-          <div v-if="searchLoading" class="grid h-20 place-items-center">
-            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-muted" />
-          </div>
+          <SideBarPanelLoading v-if="searchLoading" />
 
           <UEmpty
             v-else-if="!search.trim()"

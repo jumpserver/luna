@@ -14,6 +14,7 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
+import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
 import { attentionCount } from "~/composables/useTerminalAlarms";
 import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
 import { useWorkspaceRestore, useWorkspaceStartupRestore } from "~/composables/useWorkspaceRestore";
@@ -25,6 +26,7 @@ const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPane
 const { initialTheme, listenOSThemeChange } = useThemeAdapter();
 const { isMacOS, isWindows } = usePlatform();
 const shortcuts = useAppShortcuts();
+const { hasSearchableSection } = useSidebarSectionControls();
 const { activeWorkspaceMode, uiWorkspaceMode, isUtilityRoute, isVideoPlayerRoute } = useWorkspaceMode();
 const { exitFocusMode, focusMode, openLocalShell, registerSessionDisposer } = useWorkspaceTabs();
 useWorkspaceFullscreenShortcuts();
@@ -149,6 +151,25 @@ const handleChromeShortcut = (event: KeyboardEvent) => {
   }
 };
 
+const openSidebarSearch = () => openAssetWorkspace(() => useEventBus().emit("workspaceQuickSearch", undefined));
+
+const handleSidebarSearchShortcut = (event: KeyboardEvent) => {
+  if (event.code !== "KeyT" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat) return;
+  if (event.keyCode === 229 || shortcuts.blocked(event) || focusMode.value || standaloneAssetWindow.value) return;
+  if (!loggedIn.value || activeWorkspaceMode.value !== "assets" || !hasSearchableSection.value) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest(
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"], [role="grid"], .cm-editor, .xterm, canvas, iframe, webview'
+      ))
+  )
+    return;
+  event.preventDefault();
+  void openSidebarSearch();
+};
+
 const handleDesktopMenuCommand = (command: string) => {
   if (command === "open-new-session") {
     void openNewSession();
@@ -185,7 +206,7 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 
   if (command === "search-connect") {
-    void openAssetWorkspace(() => useEventBus().emit("workspaceQuickSearch", undefined));
+    void openSidebarSearch();
     return;
   }
 
@@ -230,6 +251,7 @@ const syncTrayRecentConnections = () => {
 };
 
 useEventListener(window, "keydown", handleChromeShortcut, { capture: true });
+useEventListener(window, "keydown", handleSidebarSearchShortcut);
 
 watch([loggedIn, recentConnections], syncTrayRecentConnections, { immediate: true });
 

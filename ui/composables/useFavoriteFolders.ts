@@ -2,9 +2,13 @@ import type { AssetItem } from "~/types";
 import {
   createFavoriteFolder,
   deleteFavoriteFolder,
+  favoriteAssetsToFolder,
   favoriteAssetToFolder,
   getFavoriteAssets,
+  getFavoriteFolderChoices,
   getFavoriteFolders,
+  getFavoriteTreeChildren,
+  unfavoriteAssets,
   updateFavoriteFolder
 } from "~/composables/useApiRequest";
 import { useClientSessionReady } from "~/composables/useClientLockState";
@@ -19,6 +23,9 @@ export interface FavoriteFolder {
   assets: AssetItem[];
   assetCount?: number;
   open: boolean;
+  loaded?: boolean;
+  loading?: boolean;
+  nextOffset?: number;
 }
 
 export const FAVORITE_FOLDER_NAME_MAX_LENGTH = ITEM_NAME_MAX_LENGTH;
@@ -42,6 +49,7 @@ const assetFromRaw = (raw: any): AssetItem | null => {
     id: String(id),
     name: String(data?.name || source?.name || id),
     address: String(data?.address || ""),
+    org_id: data?.org_id,
     icon_url: typeof data?.icon_url === "string" ? data.icon_url : undefined,
     platform: String(data?.platform?.name || data?.platform || data?.platform_type || ""),
     zone: String(data?.zone?.name || data?.zone || ""),
@@ -81,7 +89,7 @@ const normalizeFolders = (value: unknown): FavoriteFolder[] => {
         parent: raw.parent == null ? null : String(raw.parent?.id || raw.parent),
         children: normalizeFolders(raw.children || raw.folders || []),
         assets: [],
-        assetCount: 0,
+        assetCount: raw.assets_amount ?? 0,
         open: Boolean(raw.open)
       } satisfies FavoriteFolder;
     })
@@ -163,125 +171,247 @@ export const updateFavoriteFolderAssetCount = (folder: FavoriteFolder): number =
 export const getFavoriteRootAssetCount = (folders: FavoriteFolder[], rootAssets: AssetItem[]): number =>
   rootAssets.length + folders.reduce((total, folder) => total + (folder.assetCount || 0), 0);
 
-const folderIdFromRaw = (raw: any): string | null => {
-  const value = raw?.folder;
-  if (!value) return null;
-  return String(value?.id || value);
-};
+const newRoot = (): FavoriteFolder => ({
+  id: "favorite-root",
+  name: "",
+  parent: null,
+  children: [],
+  assets: [],
+  open: true,
+  loaded: false,
+  loading: false,
+  assetCount: undefined,
+  nextOffset: undefined
+});
 
-export const useFavoriteFolders = () => {
-  const userInfoStore = useUserInfoStore();
-  const { loggedIn, currentAccountId, currentSite } = storeToRefs(userInfoStore);
-  const sessionReady = useClientSessionReady(() => currentAccountId.value);
-  const canLoad = computed(() => loggedIn.value && sessionReady.value);
-  const context = computed(() => (loggedIn.value ? JSON.stringify([currentSite.value, currentAccountId.value]) : ""));
-  const folders = useState<FavoriteFolder[]>("favorite-folders", () => []);
-  const rootAssets = useState<AssetItem[]>("favorite-root-assets", () => []);
-  const loading = useState<boolean>("favorite-folders-loading", () => false);
-  const stateVersion = useState<number>("favorite-folders-state-version", () => 0);
-  const activeRequestId = useState<number>("favorite-folders-active-request-id", () => 0);
-  const nextRequestId = useState<number>("favorite-folders-next-request-id", () => 0);
-  const pendingReload = useState<boolean>("favorite-folders-pending-reload", () => false);
-  const loaded = useState("favorite-folders-loaded", () => false);
-  const loadedContext = useState("favorite-folders-context", () => "");
+// Only the assistant's explicit list command needs a full snapshot. It must not
+// replace a partially loaded sidebar tree or change the panel's loading state.
+async function loadFavoriteList() {
+  const [folderData, assetData] = await Promise.all([getFavoriteFolders(), getFavoriteAssets()]);
+  const root = newRoot();
+  root.children = normalizeFolders(folderData);
+  const byId = new Map(flattenFolders(root.children).map((folder) => [folder.id, folder]));
+  for (const raw of rawList(assetData)) {
+    const asset = assetFromRaw(raw);
+    if (asset) (byId.get(raw.folder?.id ?? raw.folder) ?? root).assets.push(asset);
+  }
+  return root;
+}
 
-  const load = async () => {
-    if (!canLoad.value) return;
-    if (loading.value) {
-      pendingReload.value = true;
-      return;
-    }
-    loading.value = true;
-    const requestId = nextRequestId.value + 1;
-    const requestVersion = stateVersion.value;
-    const requestAccountId = currentAccountId.value;
-    nextRequestId.value = requestId;
-    activeRequestId.value = requestId;
+export function useBatchFavorites(checkedAssets: Ref<Map<string, AssetItem>>) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const { addErrorToast } = useErrorToast();
+  const events = useEventBus();
+  // undefined means no confirmed destination for this selection. null is the root.
+  const savedFolderId = ref<string | null>();
+  const pendingFolderId = ref<string | null>();
+  const resetDestination = () => {
+    savedFolderId.value = undefined;
+  };
+  watch(checkedAssets, resetDestination);
+  events.on("favoritesReconciled", resetDestination);
+
+  const toggle = async (folderId: string | null) => {
+    const selection = checkedAssets.value;
+    if (pendingFolderId.value !== undefined || !selection.size) return;
+    const assetIds = [...selection.keys()];
+    const remove = savedFolderId.value === folderId;
+    pendingFolderId.value = folderId;
     try {
-      const [folderData, assetData] = await Promise.all([getFavoriteFolders(), getFavoriteAssets().catch(() => [])]);
-      if (requestVersion !== stateVersion.value || requestAccountId !== currentAccountId.value || !canLoad.value)
-        return;
-      const openFolderIds = new Set(
-        flattenFolders(folders.value)
-          .filter((folder) => folder.open)
-          .map((folder) => folder.id)
-      );
-      const normalizedFolders = restoreFavoriteFolderOpenState(normalizeFolders(folderData), openFolderIds);
-      const folderMap = new Map(flattenFolders(normalizedFolders).map((folder) => [folder.id, folder]));
-      const nextRootAssets: AssetItem[] = [];
-
-      for (const raw of rawList(assetData)) {
-        const asset = assetFromRaw(raw);
-        if (!asset) continue;
-
-        const folderId = folderIdFromRaw(raw);
-        const folder = folderId ? folderMap.get(folderId) : undefined;
-        if (folder) folder.assets.push(asset);
-        else nextRootAssets.push(asset);
-      }
-
-      for (const folder of normalizedFolders) updateFavoriteFolderAssetCount(folder);
-
-      folders.value = normalizedFolders;
-      rootAssets.value = nextRootAssets;
-      loaded.value = true;
+      if (remove) await unfavoriteAssets(assetIds);
+      else await favoriteAssetsToFolder(assetIds, folderId);
+      if (selection === checkedAssets.value) savedFolderId.value = remove ? undefined : folderId;
+      events.emit("favoriteChanged", { assetId: assetIds[0]!, favorite: !remove });
+      toast.add({
+        title: remove ? t("ContextMenu.UnfavoriteSuccess") : t("Tree.MultiFavoriteSuccess", { count: assetIds.length }),
+        color: "success",
+        icon: remove ? "i-lucide-star-off" : "i-lucide-star",
+        duration: 2500
+      });
     } catch (error) {
-      if (requestVersion === stateVersion.value && requestAccountId === currentAccountId.value && canLoad.value)
-        throw error;
+      addErrorToast({
+        title: remove ? t("ContextMenu.UnfavoriteFailed") : t("Tree.MultiFavoriteFailed"),
+        error,
+        icon: "i-lucide-circle-alert",
+        duration: 4000
+      });
     } finally {
-      if (activeRequestId.value === requestId) {
-        activeRequestId.value = 0;
-        loading.value = false;
-        if (pendingReload.value && canLoad.value) {
-          pendingReload.value = false;
-          void loadAutomatically();
-        }
-      }
+      pendingFolderId.value = undefined;
     }
   };
+  return { savedFolderId, pendingFolderId, toggle };
+}
 
-  function loadAutomatically() {
-    return load().catch((error) => console.warn("Failed to load favorite folders", error));
-  }
+export const useFavoriteFolders = (view: "tree" | "menu" | "all" = "tree", assetId?: () => string | undefined) => {
+  const { loggedIn, currentAccountId, currentSite } = storeToRefs(useUserInfoStore());
+  const sessionReady = useClientSessionReady(() => currentAccountId.value);
+  const readyContext = computed(() =>
+    loggedIn.value && sessionReady.value ? JSON.stringify([currentSite.value, currentAccountId.value]) : ""
+  );
+  const root = view === "tree" ? useState("favorite-sidebar-root", newRoot) : ref(newRoot());
+  const folders = toRef(root.value, "children");
+  const rootAssets = toRef(root.value, "assets");
+  const currentFolderId = ref<string | null>();
+  const loading = computed(() => !!root.value.loading);
+  let generation = 0;
+  let expandedIds = new Set<string>();
+  let pending = new WeakMap<FavoriteFolder, Promise<void>>();
+
+  watch(
+    readyContext,
+    () => {
+      generation++;
+      pending = new WeakMap();
+      expandedIds.clear();
+      Object.assign(root.value, newRoot());
+      currentFolderId.value = undefined;
+    },
+    { flush: "sync" }
+  );
+
+  const loadPage = async (folder: FavoriteFolder, offset: number, isCurrent: () => boolean) => {
+    const isRoot = folder === root.value;
+    if (view === "all") {
+      const snapshot = await loadFavoriteList();
+      if (isCurrent()) Object.assign(folder, snapshot, { loaded: true });
+      return;
+    }
+
+    const page =
+      view === "menu"
+        ? await getFavoriteFolderChoices(assetId?.())
+        : await getFavoriteTreeChildren(isRoot ? undefined : folder.id, offset);
+    if (!isCurrent()) return;
+    const nextOffset = page.asset_pagination?.next_offset;
+    if (page.asset_pagination?.has_more && (nextOffset == null || nextOffset <= offset)) {
+      throw new Error("Favorite asset pagination did not advance");
+    }
+    if (!offset) {
+      const children = [];
+      for (const row of page.results) {
+        if (row.id === "favorite-root") {
+          folder.assetCount = row.assets_amount;
+        } else if (row.meta.type === "node") {
+          children.push({
+            id: row.meta.data.id ?? row.id.replace(/^favorite-folder:/, ""),
+            name: row.name,
+            parent: row.pId?.startsWith("favorite-folder:")
+              ? row.pId.slice("favorite-folder:".length)
+              : isRoot
+                ? null
+                : folder.id,
+            assets_amount: row.assets_amount
+          });
+        }
+      }
+      if (isRoot)
+        expandedIds = new Set(
+          flattenFolders(folder.children)
+            .filter((child) => child.open)
+            .map((child) => child.id)
+        );
+      folder.children = restoreFavoriteFolderOpenState(normalizeFolders(children), expandedIds);
+      folder.assets = [];
+      if (view === "menu") currentFolderId.value = page.current_folder_id;
+    }
+    const seen = new Set(folder.assets.map((asset) => asset.id));
+    for (const row of page.results) {
+      if (row.meta.type !== "asset") continue;
+      const asset = assetFromRaw(row);
+      if (asset && !seen.has(asset.id)) {
+        folder.assets.push(asset);
+        seen.add(asset.id);
+      }
+    }
+    folder.nextOffset = page.asset_pagination?.has_more ? (nextOffset ?? undefined) : undefined;
+    folder.loaded = true;
+  };
+
+  const loadFolder = (folder: FavoriteFolder, offset = 0) => {
+    const active = pending.get(folder);
+    if (active) return active;
+    if (!readyContext.value) return Promise.resolve();
+    folder.loading = true;
+    const request = loadPage(folder, offset, isCurrent)
+      .catch((error) => {
+        if (isCurrent()) throw error;
+      })
+      .finally(() => {
+        if (pending.get(folder) === request) {
+          pending.delete(folder);
+          folder.loading = false;
+        }
+      });
+    function isCurrent() {
+      return pending.get(folder) === request && !!readyContext.value;
+    }
+    pending.set(folder, request);
+    return request;
+  };
+
+  const load = (refresh = false) => {
+    // Supersede only the root request. If the refresh fails, the visible
+    // children must still be able to finish their own requests.
+    if (refresh) pending.delete(root.value);
+    return loadFolder(root.value);
+  };
+
+  const folderChanged = () => {
+    if (view === "menu") useEventBus().emit("favoriteFoldersChanged", undefined);
+  };
 
   const createFolder = async (name: string, parent: string | null = null) => {
     if (isFavoriteFolderNameTooLong(name)) throw new Error("Favorite folder name is too long");
-    const created = await createFavoriteFolder({
-      name: uniqueItemName(favoriteFolderSiblings(folders.value, parent), name),
-      parent
-    });
-    await load();
-    const createdId = String((created as { id?: unknown } | null)?.id || "");
-    const createdFolder = createdId ? flattenFolders(folders.value).find((folder) => folder.id === createdId) : null;
-    if (!createdFolder) return null;
-
-    const siblings = favoriteFolderSiblings(folders.value, parent);
-    const createdIndex = siblings.findIndex((folder) => folder.id === createdId);
-    if (createdIndex > 0) {
-      siblings.splice(createdIndex, 1);
-      siblings.unshift(createdFolder);
-    }
-    return createdFolder;
+    const version = generation;
+    const owner = parent ? flattenFolders(folders.value).find((item) => item.id === parent) : root.value;
+    if (!owner || !readyContext.value) return null;
+    if (view === "tree" && (!owner.loaded || owner.loading)) await loadFolder(owner);
+    if (view === "menu" && (!root.value.loaded || loading.value)) await load();
+    if (version !== generation || !readyContext.value) return null;
+    const uniqueName = uniqueItemName(owner.children, name);
+    const created = await createFavoriteFolder({ name: uniqueName, parent });
+    const id = String((created as { id?: unknown } | null)?.id || "");
+    if (!id || version !== generation) return null;
+    const child: FavoriteFolder = {
+      id,
+      name: uniqueName,
+      parent,
+      children: [],
+      assets: [],
+      open: false,
+      assetCount: 0
+    };
+    owner.children.unshift(child);
+    folderChanged();
+    return child;
   };
 
   const renameFolder = async (id: string, name: string) => {
     if (isFavoriteFolderNameTooLong(name)) throw new Error("Favorite folder name is too long");
     const folder = flattenFolders(folders.value).find((item) => item.id === id);
-    if (folder && hasFavoriteFolderName(folders.value, name, folder.parent, id)) {
+    if (!folder) return;
+    if (hasFavoriteFolderName(folders.value, name, folder.parent, id)) {
       throw new Error(FAVORITE_FOLDER_DUPLICATE_NAME);
     }
-    await updateFavoriteFolder(id, { name, parent: folder?.parent ?? null });
-    await load();
+    await updateFavoriteFolder(id, { name, parent: folder.parent });
+    folder.name = name;
+    favoriteFolderSiblings(folders.value, folder.parent).sort((a, b) => a.name.localeCompare(b.name));
+    folderChanged();
   };
 
   const removeFolder = async (id: string) => {
+    const folder = flattenFolders(folders.value).find((item) => item.id === id);
+    if (!folder) return;
+    const siblings = favoriteFolderSiblings(folders.value, folder.parent);
     await deleteFavoriteFolder(id);
-    await load();
+    const index = siblings.indexOf(folder);
+    if (index !== -1) siblings.splice(index, 1);
+    folderChanged();
   };
 
   const favoriteToFolder = async (assetId: string, folderId: string | null) => {
     await favoriteAssetToFolder(assetId, folderId);
-    await load();
     useEventBus().emit("favoriteChanged", { assetId, favorite: true });
   };
 
@@ -298,45 +428,34 @@ export const useFavoriteFolders = () => {
     }
   };
 
-  watch(
-    [context, canLoad],
-    ([nextContext, ready]) => {
-      // Multiple consumers share one snapshot and one request per account context.
-      if (loadedContext.value !== nextContext) {
-        loadedContext.value = nextContext;
-        stateVersion.value += 1;
-        activeRequestId.value = 0;
-        loading.value = false;
-        pendingReload.value = false;
-        loaded.value = false;
-        folders.value = [];
-        rootAssets.value = [];
-      }
-      if (!ready) {
-        if (loading.value) {
-          stateVersion.value += 1;
-          activeRequestId.value = 0;
-          loading.value = false;
-          pendingReload.value = true;
-        }
-        return;
-      }
-      if ((!loaded.value || pendingReload.value) && !loading.value) {
-        pendingReload.value = false;
-        void loadAutomatically();
-      }
-    },
-    { immediate: true }
-  );
   return {
+    root,
     folders,
     rootAssets,
+    currentFolderId,
     loading,
+    readyContext,
     load,
+    loadFolder,
     createFolder,
     renameFolder,
     removeFolder,
     favoriteToFolder,
     renameFavoriteAsset
   };
+};
+
+export const useFlatFavoriteMenu = () => {
+  const { t } = useI18n();
+  const { addErrorToast } = useErrorToast();
+  const { folders, load, favoriteToFolder } = useFavoriteFolders("menu");
+  const flatFavoriteFolders = computed(() => flattenFolders(folders.value));
+  const loadFavoriteFolders = async () => {
+    try {
+      await load();
+    } catch (error) {
+      addErrorToast({ title: t("Common.OperationFailed"), error });
+    }
+  };
+  return { flatFavoriteFolders, loadFavoriteFolders, favoriteToFolder };
 };

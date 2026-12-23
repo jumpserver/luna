@@ -240,7 +240,7 @@ watch(open, (value) => {
             {{ listTitle }}
           </div>
           <div v-if="loading" class="grid h-24 place-items-center">
-            <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-muted" />
+            <AppLoadingDots class="text-base text-muted" />
           </div>
           <button
             v-for="asset in search.trim() ? results : recentConnections"

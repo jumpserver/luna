@@ -387,23 +387,34 @@
     "FavoriteMultiple": "批量收藏",
     "FavoriteSelected": "收藏已选",
     "SelectedCount": "已选 {count} 个",
-    "BatchConnectionLimit": "每次最多连接 {limit} 个资产，请至少取消勾选 {excess} 个后再试。",
+    "BatchConnectionLimit": "批量连接最多可选择 {limit} 个资产。",
     "MultiOpenNoConnectable": "所选资产没有可用的连接协议",
     "MultiOpenSkipped": "已跳过 {count} 个无可用连接协议或加载失败的资产",
     "MultiFavoriteSuccess": "已收藏 {count} 个资产",
     "MultiFavoritePartial": "收藏成功 {success} 个，失败 {failed} 个",
-    "MultiFavoriteFailed": "批量收藏失败"
+    "MultiFavoriteFailed": "批量收藏失败",
+    "AllTypes": "全部类型"
   },
   "Operation": {
     "Search": "搜索"
   },
   "Sidebar": {
-    "ManageSections": "管理栏目",
+    "ManageSections": "显示分栏",
     "ShowSection": "显示{section}",
     "AtLeastOneSection": "至少保留一个栏目",
     "Collapse": "折叠侧边栏",
     "Expand": "展开侧边栏",
-    "SearchAssetsHint": "输入名称、地址或关键字搜索资产"
+    "SearchTarget": "搜索目标",
+    "SearchTargetAssets": "资产",
+    "SearchTargetNodes": "节点",
+    "SearchAssets": "搜索资产",
+    "SearchAssetsAndNodes": "搜索节点和资产",
+    "AssetSearchFields": "支持按资产名称、地址、备注搜索，包含个人自定义名称和备注。",
+    "NodeSearchFields": "支持按节点名称、收藏夹名称搜索。勾选后按节点层级展示结果，取消勾选后平铺显示资产。",
+    "AssetSearchLimit": "最多显示 {limit} 个资产",
+    "NodeSearchLimit": "最多显示 {limit} 个节点",
+    "SearchOrganizations": "搜索组织名称",
+    "NoMatchingOrganizations": "没有匹配的组织"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本地记录和草稿",

@@ -387,23 +387,34 @@
     "FavoriteMultiple": "一括でお気に入りに追加",
     "FavoriteSelected": "選択項目をお気に入りに追加",
     "SelectedCount": "{count} 件選択済み",
-    "BatchConnectionLimit": "一度に接続できるアセットは {limit} 件までです。少なくとも {excess} 件の選択を解除してから再試行してください。",
+    "BatchConnectionLimit": "一括接続では最大 {limit} 件のアセットを選択できます。",
     "MultiOpenNoConnectable": "選択したアセットに利用可能な接続プロトコルがありません",
     "MultiOpenSkipped": "利用可能な接続プロトコルがないか、読み込めなかった {count} 件のアセットをスキップしました",
     "MultiFavoriteSuccess": "{count} 件のアセットをお気に入りに追加しました",
     "MultiFavoritePartial": "{success} 件をお気に入りに追加、{failed} 件失敗",
-    "MultiFavoriteFailed": "選択したアセットをお気に入りに追加できませんでした"
+    "MultiFavoriteFailed": "選択したアセットをお気に入りに追加できませんでした",
+    "AllTypes": "すべてのタイプ"
   },
   "Operation": {
     "Search": "検索"
   },
   "Sidebar": {
-    "ManageSections": "セクションを管理",
+    "ManageSections": "セクションを表示",
     "ShowSection": "{section}を表示",
     "AtLeastOneSection": "少なくとも 1 つのセクションを表示してください",
     "Collapse": "サイドバーを折りたたむ",
     "Expand": "サイドバーを展開",
-    "SearchAssetsHint": "名前、アドレス、キーワードを入力してアセットを検索"
+    "SearchTarget": "検索対象",
+    "SearchTargetAssets": "アセット",
+    "SearchTargetNodes": "ノード",
+    "SearchAssets": "アセットを検索",
+    "SearchAssetsAndNodes": "ノードとアセットを検索",
+    "AssetSearchFields": "資産名、アドレス、コメントで検索できます。個人で設定した名前とコメントも対象です。",
+    "NodeSearchFields": "ノード名またはお気に入りフォルダー名で検索できます。オンにすると結果をノードの階層で表示し、オフにするとアセットを一覧表示します。",
+    "AssetSearchLimit": "アセットは最大 {limit} 件まで表示",
+    "NodeSearchLimit": "ノードは最大 {limit} 件まで表示",
+    "SearchOrganizations": "組織名で検索",
+    "NoMatchingOrganizations": "一致する組織がありません"
   },
   "RightPanel": {
     "AIClearLocalHistory": "ローカル履歴と下書きを消去",
