@@ -1163,6 +1163,7 @@
     "StoppedHint": "Une session est indisponible ou la saisie a été bloquée. Vérifiez chaque volet avant de reprendre."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Nouvelle sortie",
     "MovePane": "Déplacer le volet actif",
     "MovePaneHint": "Faites glisser pour déplacer : sur un bord pour diviser, au centre pour échanger. Les flèches déplacent aussi ce volet.",
     "EmptyTitle": "Non connecté",
@@ -1516,6 +1517,8 @@
     "ClearTerminalCommandHistory": "Effacer l’historique des commandes",
     "ClearTerminalCommandHistoryConfirm": "Effacer tout l’historique des commandes de terminal enregistré pour le site et le compte actuels ?",
     "TerminalCommandHistoryCleared": "Historique des commandes du terminal effacé",
+    "TerminalUnreadOutput": "Signaler les onglets avec une nouvelle sortie",
+    "TerminalUnreadOutputDescription": "Affiche un point sur un onglet en arrière-plan lorsqu’un de ses terminaux SSH ou Telnet produit une sortie. Le point disparaît quand l’onglet est affiché. La sortie des premières secondes après la connexion est ignorée et aucune sortie n’est enregistrée.",
     "TerminalHighlightRules": "Règles de surlignage",
     "TerminalHighlightRulesDescription": "Colorer des mots ou des motifs dans la sortie du terminal. En cas de chevauchement, la première règle de la liste l'emporte.",
     "AddTerminalRule": "Ajouter une règle",

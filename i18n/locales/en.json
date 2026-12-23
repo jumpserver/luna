@@ -1163,6 +1163,7 @@
     "StoppedHint": "A session is unavailable or input was blocked. Check each pane before resuming."
   },
   "WorkspacePane": {
+    "UnreadOutput": "New output",
     "MovePane": "Move current pane",
     "MovePaneHint": "Drag to move. Drop at an edge to split, or in the center to swap. Arrow keys also move this pane.",
     "EmptyTitle": "Not connected",
@@ -1516,6 +1517,8 @@
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
     "TerminalCommandHistoryCleared": "Terminal command history cleared",
+    "TerminalUnreadOutput": "Mark tabs with new output",
+    "TerminalUnreadOutputDescription": "Show a dot on a background tab when one of its SSH or Telnet terminals prints output. Showing the tab clears the dot. Output in the first few seconds after connecting is ignored, and no output is stored.",
     "TerminalHighlightRules": "Highlight rules",
     "TerminalHighlightRulesDescription": "Color words or patterns in terminal output. Where matches overlap, the rule listed first wins.",
     "AddTerminalRule": "Add rule",

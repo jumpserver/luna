@@ -1163,6 +1163,7 @@
     "StoppedHint": "Uma sessão está indisponível ou a entrada foi bloqueada. Verifique cada painel antes de retomar."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Nova saída",
     "MovePane": "Mover o painel atual",
     "MovePaneHint": "Arraste para mover: na borda para dividir ou no centro para trocar. As setas também movem este painel.",
     "EmptyTitle": "Não conectado",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "Limpar histórico de comandos",
     "ClearTerminalCommandHistoryConfirm": "Limpar todo o histórico de comandos do terminal salvo para o site e a conta atuais?",
     "TerminalCommandHistoryCleared": "Histórico de comandos do terminal limpo",
+    "TerminalUnreadOutput": "Marcar abas com nova saída",
+    "TerminalUnreadOutputDescription": "Mostra um ponto em uma aba em segundo plano quando um de seus terminais SSH ou Telnet exibe saída. O ponto some ao abrir a aba. A saída dos primeiros segundos após conectar é ignorada, e nenhuma saída é armazenada.",
     "TerminalHighlightRules": "Regras de destaque",
     "TerminalHighlightRulesDescription": "Colore palavras ou padrões na saída do terminal. Quando as correspondências se sobrepõem, vale a regra listada primeiro.",
     "AddTerminalRule": "Adicionar regra",

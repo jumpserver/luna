@@ -124,6 +124,13 @@ export interface KokoTerminalAlarmsAdapter {
   report: (paneId: string, rule: TerminalAlarmRule, line: string) => void;
 }
 
+export interface KokoTerminalActivityAdapter {
+  /** Called when a pane's terminal renders output after its connection warm-up; the output itself is not passed. */
+  report: (paneId: string) => void;
+  /** Called when a pane's terminal closes, including before a reconnect. */
+  clear: (paneId: string) => void;
+}
+
 export interface KokoEndpoint {
   host?: string;
   port?: string | number;
@@ -258,6 +265,7 @@ export interface KokoHostAdapter {
   splitSession: (tabId: string, direction: "horizontal" | "vertical") => void;
   localFiles: KokoLocalFilesAdapter;
   terminalCommandSuggestions?: KokoTerminalCommandSuggestionsAdapter;
+  terminalActivity?: KokoTerminalActivityAdapter;
   terminalHighlightRules?: () => readonly TerminalHighlightRule[];
   terminalAlarms?: KokoTerminalAlarmsAdapter;
   /** Called for an OSC 9/99/777 notification from a pane's output; title and body are already sanitized. */

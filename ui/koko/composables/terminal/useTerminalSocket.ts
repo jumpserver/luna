@@ -56,6 +56,7 @@ import { useKokoHostAdapter } from "#koko/host";
 import { useKokoConnectionStore } from "#koko/stores/connection";
 import { useKokoTerminalSettingsStore } from "#koko/stores/terminalSettings";
 import { getDefaultTerminalConfig } from "#koko/utils/guard";
+import { watchTerminalActivity } from "#koko/utils/terminalActivity";
 import { watchTerminalAlarms } from "#koko/utils/terminalAlarms";
 import { watchTerminalHighlights } from "#koko/utils/terminalHighlights";
 import { watchTerminalNotifications } from "#koko/utils/terminalNotifications";
@@ -90,6 +91,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const isMobile = useMobile();
   let stopAlarmContext: (() => void) | undefined;
   let stopRendererWatch: (() => void) | undefined;
+  let stopActivity: (() => void) | undefined;
   let stopHighlights: (() => void) | undefined;
   let stopNotifications: (() => void) | undefined;
   let alarms: ReturnType<typeof watchTerminalAlarms> | undefined;
@@ -600,6 +602,13 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
             if (paneId) alarmHost.report(paneId, rule, line);
           });
         }
+        const activityHost = hostAdapter.terminalActivity;
+        if (activityHost) {
+          stopActivity = watchTerminalActivity(terminalRef.value, () => {
+            const paneId = unref(sessionCtxRef)?.tabId;
+            if (paneId) activityHost.report(paneId);
+          });
+        }
       }
     });
   });
@@ -620,12 +629,14 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       unregisterKokoLinuxMetricsSession(tabId, socketRef.value);
       stopAlarmContext?.();
       hostAdapter.clearSessionDetails(tabId);
+      hostAdapter.terminalActivity?.clear(tabId);
       // Only this pane's runtime is dropped; other terminals stay connected.
       connectionStore.resetPane(tabId);
     }
     disposeSocketEvents?.();
     transport.close();
     sentryRef.value = null;
+    stopActivity?.();
     stopRendererWatch?.();
     stopHighlights?.();
     stopNotifications?.();

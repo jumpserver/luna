@@ -384,6 +384,11 @@ export const useSettingManager = () => {
     persist({ terminalCommandSuggestionsEnabled: state.terminalCommandSuggestionsEnabled });
   };
 
+  const setTerminalUnreadOutput = (enabled: boolean) => {
+    state.terminalUnreadOutput = enabled === true;
+    persist({ terminalUnreadOutput: state.terminalUnreadOutput });
+  };
+
   const setTerminalHighlightRules = (rules: TerminalHighlightRule[]) => {
     const next = rules.map((rule) => ({ ...rule }));
     state.terminalHighlightRules = next;
@@ -527,6 +532,7 @@ export const useSettingManager = () => {
     setTerminalCompletionSource,
     setTerminalCompletionMode,
     setTerminalCommandSuggestionsEnabled,
+    setTerminalUnreadOutput,
     setTerminalHighlightRules,
     setTerminalAlarmRules,
     setTerminalAlarmNotifications,

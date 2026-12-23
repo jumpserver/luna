@@ -1163,6 +1163,7 @@
     "StoppedHint": "某個工作階段無法使用或輸入遭阻止，請檢查各視窗狀態後重新開啟。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "有新輸出",
     "MovePane": "移動目前視窗",
     "MovePaneHint": "拖曳調整位置：放到邊緣可分割，放到中央可交換；也可使用方向鍵移動。",
     "EmptyTitle": "未連線",
@@ -1515,6 +1516,8 @@
     "ClearTerminalCommandHistory": "清空命令歷史",
     "ClearTerminalCommandHistoryConfirm": "確定清空當前站點和帳號儲存的全部終端命令歷史嗎？",
     "TerminalCommandHistoryCleared": "終端命令歷史已清空",
+    "TerminalUnreadOutput": "標記有新輸出的分頁",
+    "TerminalUnreadOutputDescription": "背景分頁中的 SSH 或 Telnet 終端有輸出時，在分頁上顯示圓點。切換到該分頁後圓點消失。連線後最初幾秒的輸出不計入，也不會儲存任何輸出內容。",
     "TerminalHighlightRules": "高亮規則",
     "TerminalHighlightRulesDescription": "為終端輸出中的字詞或模式上色。比對重疊時，排在前面的規則優先。",
     "AddTerminalRule": "新增規則",

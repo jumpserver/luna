@@ -30,6 +30,12 @@ import {
   recordTerminalAlarmEvent,
   showTerminalAlarmNotification
 } from "~/composables/useTerminalAlarms";
+import {
+  clearTerminalUnreadOutput,
+  hasUnreadTerminalOutput,
+  markTerminalOutputRead,
+  markTerminalOutputUnread
+} from "~/composables/useTerminalUnreadOutput";
 import { useWorkspaceConnectors } from "~/composables/useWorkspaceConnectors";
 import { useWorkspacePaneSurfaceRegistry } from "~/composables/useWorkspacePaneSurfaceRegistry";
 import { clearWorkspaceSessionDetails, setWorkspaceSessionDetails } from "~/composables/useWorkspaceSessionDetails";
@@ -77,7 +83,8 @@ export default defineNuxtPlugin((nuxtApp) => {
     terminalOscNotifications,
     terminalAlarmRules,
     terminalHighlightRules,
-    terminalThemePreset
+    terminalThemePreset,
+    terminalUnreadOutput
   } = useSettingManager();
   const { snippets: commandSnippets, load: loadCommandSnippets } = useSnippets();
   let commandSnippetsRequestedFor = "";
@@ -199,6 +206,18 @@ export default defineNuxtPlugin((nuxtApp) => {
       });
   };
 
+  // New output is unread while its pane's tab is not shown in the asset workspace; showing the tab reads it.
+  const shownPaneIds = () =>
+    activeWorkspaceMode.value === "assets"
+      ? tabs.value.find((tab) => tab.id === activeTabId.value)?.panes.map((pane) => pane.id)
+      : undefined;
+  const reportTerminalOutput = (paneId: string) => {
+    if (!terminalUnreadOutput.value || hasUnreadTerminalOutput(paneId) || shownPaneIds()?.includes(paneId)) return;
+    markTerminalOutputUnread(paneId);
+  };
+  watch(shownPaneIds, (paneIds) => paneIds && markTerminalOutputRead(paneIds));
+  watch(terminalUnreadOutput, (enabled) => enabled || clearTerminalUnreadOutput());
+
   const adapter: KokoHostAdapter = {
     createTicket: createKokoTicket,
     getSmartEndpoint: async (request, orgId) => {
@@ -286,6 +305,10 @@ export default defineNuxtPlugin((nuxtApp) => {
       clearHistory: clearTerminalCommandHistory,
       snippets: terminalCommandSnippets,
       subscribeHistory: subscribeTerminalCommandHistory
+    },
+    terminalActivity: {
+      report: reportTerminalOutput,
+      clear: (paneId) => markTerminalOutputRead([paneId])
     },
     terminalHighlightRules: () => terminalHighlightRules.value,
     terminalAlarms: {

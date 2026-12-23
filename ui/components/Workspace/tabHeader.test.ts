@@ -21,6 +21,7 @@ function compileComponent(source: string, services: Record<string, unknown> = {}
     hasUnreadTerminalAlarm: () => false,
     hasUnreadTerminalNotification: () => false,
     useAppShortcuts: () => ({ kbds: () => [], sessionDigitShortcuts: Vue.ref(false) }),
+    hasUnreadTerminalOutput: () => false,
     ...services
   };
   return new Function("require", ...Object.keys(scope), `const exports = {};\n${outputText}\nreturn exports.default;`)(
@@ -150,6 +151,78 @@ it.skipIf(typeof document === "undefined").each([false, true])(
         const currentImages = [...host.querySelectorAll("img")];
         images.forEach((image, index) => expect(currentImages[index]).toBe(image));
       }
+    } finally {
+      app.unmount();
+      host.remove();
+    }
+  }
+);
+
+it.skipIf(typeof document === "undefined")(
+  "shows the unread output dot unless the tab has an unread alarm",
+  async () => {
+    const tabs = Vue.ref([
+      { id: "web", assetName: "Web", assetType: "linux", panes: [{ id: "web-1" }] },
+      { id: "db", assetName: "DB", assetType: "linux", panes: [{ id: "db-1" }, { id: "db-2" }] },
+      { id: "app", assetName: "App", assetType: "linux", panes: [{ id: "app-1" }] }
+    ]);
+    const activeTabId = Vue.ref("app");
+    const component = compileComponent(source, {
+      useResizeObserver,
+      hasUnreadTerminalAlarm: (paneId: string) => paneId === "db-2",
+      hasUnreadTerminalOutput: (paneId: string) => paneId === "web-1" || paneId === "db-1",
+      sessionGroupSaveError: Vue.ref(""),
+      resolveAssetIconFromFields,
+      useAssetIcon: () => resolveAssetIconFromFields,
+      useUserInfoStore: () => ({ loggedIn: Vue.ref(true) }),
+      storeToRefs: (store: unknown) => store,
+      useI18n: () => ({ t: (key: string) => key }),
+      useToast: () => ({ add: vi.fn() }),
+      useRuntimeConfig: () => ({ app: { baseURL: "/" } }),
+      usePlatform: () => ({ isMacOS: Vue.ref(false) }),
+      useSettingsWindow: () => ({ open: Vue.ref(false) }),
+      useWorkspaceTabs: () => ({
+        tabs,
+        activeTabId,
+        activeTab: Vue.computed(() => tabs.value.find((tab) => tab.id === activeTabId.value)),
+        tabGroups: Vue.ref([]),
+        draggedTabId: Vue.ref("")
+      }),
+      useWorkspaceTabMenu: () => ({}),
+      useEventListener: vi.fn(),
+      isDesktopRuntime: () => false
+    });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const app = Vue.createApp(component);
+    app.component("AppAssetIcon", compileComponent(iconSource));
+    app.component("UIcon", { render: () => Vue.h("svg") });
+    app.component("UButton", { render: () => Vue.h("button") });
+    app.component(
+      "UTooltip",
+      Vue.defineComponent({
+        setup:
+          (_props, { slots }) =>
+          () =>
+            slots.default?.()
+      })
+    );
+    for (const name of [
+      "WorkspaceAddSessionPopover",
+      "UDropdownMenu",
+      "UModal",
+      "UInput",
+      "WorkspaceTerminalBroadcast"
+    ])
+      app.component(name, { render: () => null });
+    app.mount(host);
+    try {
+      await Vue.nextTick();
+      const labels = (tabId: string) =>
+        [...host.querySelectorAll(`[data-tab-id="${tabId}"] .sr-only`)].map((element) => element.textContent);
+      expect(labels("web")).toEqual(["WorkspacePane.UnreadOutput"]);
+      expect(labels("db")).toEqual(["TerminalAlarm.Unread"]);
+      expect(labels("app")).toEqual([]);
     } finally {
       app.unmount();
       host.remove();

@@ -12,6 +12,7 @@ import { useAssetIcon } from "~/composables/useAssetIcon";
 
 import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
 import { hasUnreadTerminalAlarm, hasUnreadTerminalNotification } from "~/composables/useTerminalAlarms";
+import { hasUnreadTerminalOutput } from "~/composables/useTerminalUnreadOutput";
 import { useWorkspaceRestore } from "~/composables/useWorkspaceRestore";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -984,6 +985,13 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                   aria-hidden="true"
                 />
                 <span class="sr-only">{{ t("TerminalAlarm.UnreadNotification") }}</span>
+              </template>
+              <template v-else-if="entry.tab.panes?.some((pane) => hasUnreadTerminalOutput(pane.id))">
+                <span
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-(--app-fg)"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ t("WorkspacePane.UnreadOutput") }}</span>
               </template>
               <span
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"
