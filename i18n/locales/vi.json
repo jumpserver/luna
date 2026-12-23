@@ -1137,6 +1137,8 @@
     "EmptyDescription": "Các dòng khớp với quy tắc cảnh báo của bạn sẽ hiện ở đây, kể cả từ các tab chạy nền.",
     "Clear": "Xóa",
     "SessionClosed": "Phiên này đã đóng",
+    "ExplainWithAi": "Giải thích bằng AI",
+    "ExplainPrompt": "Dòng cuối của kết quả đầu ra terminal này đã kích hoạt cảnh báo theo quy tắc “{rule}”. Điều này có nghĩa là gì và tôi nên kiểm tra như thế nào?",
     "Unread": "Cảnh báo chưa đọc",
     "NotificationTitle": "Cảnh báo trong {session}",
     "NotificationBody": "Quy tắc: {rule}"

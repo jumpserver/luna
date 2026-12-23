@@ -1137,6 +1137,8 @@
     "EmptyDescription": "알람 규칙과 일치한 줄이 여기에 표시됩니다. 백그라운드 탭의 줄도 포함됩니다.",
     "Clear": "지우기",
     "SessionClosed": "이 세션은 닫혔습니다",
+    "ExplainWithAi": "AI로 설명",
+    "ExplainPrompt": "이 터미널 출력의 마지막 줄이 \"{rule}\" 규칙의 알람을 발생시켰습니다. 무엇을 의미하며 어떻게 문제를 조사할 수 있나요?",
     "Unread": "읽지 않은 알람",
     "NotificationTitle": "{session}에서 알람",
     "NotificationBody": "규칙: {rule}"

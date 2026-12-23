@@ -1137,6 +1137,8 @@
     "EmptyDescription": "匹配告警规则的行会显示在这里，包括后台标签页中的行。",
     "Clear": "清空",
     "SessionClosed": "此会话已关闭",
+    "ExplainWithAi": "用 AI 解释",
+    "ExplainPrompt": "这段终端输出的最后一行触发了规则“{rule}”的告警。这是什么意思？我该怎么排查？",
     "Unread": "未读告警",
     "NotificationTitle": "{session} 中的告警",
     "NotificationBody": "规则：{rule}"

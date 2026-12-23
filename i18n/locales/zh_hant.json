@@ -1137,6 +1137,8 @@
     "EmptyDescription": "符合告警規則的行會顯示在這裡，包括背景分頁中的行。",
     "Clear": "清除",
     "SessionClosed": "此會話已關閉",
+    "ExplainWithAi": "用 AI 解釋",
+    "ExplainPrompt": "這段終端輸出的最後一行觸發了規則「{rule}」的告警。這是什麼意思？我該如何排查？",
     "Unread": "未讀告警",
     "NotificationTitle": "{session} 中的告警",
     "NotificationBody": "規則：{rule}"

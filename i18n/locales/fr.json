@@ -1137,6 +1137,8 @@
     "EmptyDescription": "Les lignes qui correspondent à vos règles d'alarme s'affichent ici, y compris celles des onglets en arrière-plan.",
     "Clear": "Effacer",
     "SessionClosed": "Cette session est fermée",
+    "ExplainWithAi": "Expliquer avec l’IA",
+    "ExplainPrompt": "La dernière ligne de cette sortie du terminal a déclenché une alarme pour la règle « {rule} ». Que signifie-t-elle et comment diagnostiquer le problème ?",
     "Unread": "Alarmes non lues",
     "NotificationTitle": "Alarme dans {session}",
     "NotificationBody": "Règle : {rule}"

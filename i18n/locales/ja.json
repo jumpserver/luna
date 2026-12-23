@@ -1137,6 +1137,8 @@
     "EmptyDescription": "アラームルールに一致した行がここに表示されます。バックグラウンドのタブの行も含まれます。",
     "Clear": "クリア",
     "SessionClosed": "このセッションは閉じられています",
+    "ExplainWithAi": "AI で説明",
+    "ExplainPrompt": "この端末出力の最終行がルール「{rule}」のアラームを発生させました。これは何を意味しますか？どのように調査すればよいですか？",
     "Unread": "未読のアラーム",
     "NotificationTitle": "{session} でアラーム",
     "NotificationBody": "ルール: {rule}"
