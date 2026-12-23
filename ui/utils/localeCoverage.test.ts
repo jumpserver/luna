@@ -8,6 +8,7 @@ import ja from "../../i18n/locales/ja.json";
 import ko from "../../i18n/locales/ko.json";
 import ptBr from "../../i18n/locales/pt_br.json";
 import ru from "../../i18n/locales/ru.json";
+import tr from "../../i18n/locales/tr.json";
 import vi from "../../i18n/locales/vi.json";
 import zh from "../../i18n/locales/zh.json";
 import zhHant from "../../i18n/locales/zh_hant.json";
@@ -18,6 +19,7 @@ import lionJa from "../lion/locales/modules/ja.json";
 import lionKo from "../lion/locales/modules/ko.json";
 import lionPtBr from "../lion/locales/modules/pt_br.json";
 import lionRu from "../lion/locales/modules/ru.json";
+import lionTr from "../lion/locales/modules/tr.json";
 import lionVi from "../lion/locales/modules/vi.json";
 import lionZh from "../lion/locales/modules/zh.json";
 import lionZhHant from "../lion/locales/modules/zh_Hant.json";
@@ -31,7 +33,7 @@ import {
 
 type Messages = Record<string, unknown>;
 
-const translatedLocales = { fr, zh_hant: zhHant, ja, pt_br: ptBr, es, ru, ko, vi };
+const translatedLocales = { fr, zh_hant: zhHant, ja, pt_br: ptBr, es, ru, ko, vi, tr };
 const unsupportedExecutionClaims: Record<string, RegExp> = {
   en: /interact|without occupying/i,
   fr: /interaction|interagir|sans occuper/i,
@@ -41,6 +43,7 @@ const unsupportedExecutionClaims: Record<string, RegExp> = {
   ko: /조작|상호|점유/,
   ru: /взаимодейств|не занимая/i,
   vi: /tương tác|chiếm dụng/i,
+  tr: /etkileş|meşgul etmeden|işgal etmeden/i,
   zh: /交互|不占用/,
   zh_hant: /互動|不占用/
 };
@@ -52,7 +55,8 @@ const translatedLionLocales = {
   es: lionEs,
   ru: lionRu,
   ko: lionKo,
-  vi: lionVi
+  vi: lionVi,
+  tr: lionTr
 };
 const lionLocales = { zh: lionZh, en: lionEn, ...translatedLionLocales };
 

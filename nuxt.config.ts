@@ -105,7 +105,8 @@ export default defineNuxtConfig({
       { code: "es", name: "Español", language: "es", file: "es.json" },
       { code: "ru", name: "Русский", language: "ru", file: "ru.json" },
       { code: "ko", name: "한국어", language: "ko", file: "ko.json" },
-      { code: "vi", name: "Tiếng Việt", language: "vi", file: "vi.json" }
+      { code: "vi", name: "Tiếng Việt", language: "vi", file: "vi.json" },
+      { code: "tr", name: "Türkçe", language: "tr", file: "tr.json" }
     ],
     defaultLocale: "zh",
     strategy: "no_prefix"
