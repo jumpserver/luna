@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { expect, it, vi } from "vitest";
 import { computed, nextTick, ref, watch } from "vue";
+import { useSearchEnter } from "~/composables/useSearchEnter";
 import layout from "../../layouts/default.vue?raw";
 import source from "./addSessionPopover.vue?raw";
 
@@ -63,6 +64,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
     useAppShortcuts: () => ({}),
     isDesktopRuntime: () => true,
     useDebounceFn: (fn: unknown) => fn,
+    useSearchEnter,
     ...overrides
   };
   const script = source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1];
@@ -74,7 +76,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
   });
   const picker = new Function(
     ...Object.keys(scope),
-    `${outputText}; return { open, openNewSession, selectLocalShell, search, results, loading, runSearch };`
+    `${outputText}; return { open, openNewSession, selectLocalShell, search, results, loading, runSearch, openFirstResult };`
   )(...Object.values(scope));
   return { picker, scope, openLocalShell };
 }
@@ -140,4 +142,38 @@ it("ignores an in-flight search after the query is cleared", async () => {
     expect(picker.results.value).toEqual([]);
     expect(picker.loading.value).toBe(false);
   });
+});
+
+it("connects to the first result of the typed text when Enter is pressed during its search", async () => {
+  const searches = new Map<string, PromiseWithResolvers<SearchNode[]>>();
+  const fetchTree = vi.fn((_kind: string, _parent: unknown, query: string) => {
+    const search = Promise.withResolvers<SearchNode[]>();
+    searches.set(query, search);
+    return search.promise;
+  });
+  const bus = { on: vi.fn(), emit: vi.fn() };
+  const { picker } = loadPicker({
+    require: () => ({ useUserInfoStore: () => ({ getConnectionInfoForAsset: () => null }) }),
+    useEventBus: () => bus,
+    useAssetTree: () => ({ fetchTree, treeNodeToAsset: (node: SearchNode) => node.meta.data })
+  });
+  picker.open.value = true;
+
+  picker.search.value = "web";
+  await nextTick();
+  searches.get("web")!.resolve(searchNodes("web-1"));
+  await vi.waitFor(() => expect(picker.results.value.map((asset: { id: string }) => asset.id)).toEqual(["web-1"]));
+
+  picker.search.value = "web-2";
+  await nextTick();
+  const enter = { isComposing: false, repeat: false, preventDefault: vi.fn() };
+  picker.openFirstResult(enter);
+  expect(enter.preventDefault).toHaveBeenCalled();
+  expect(bus.emit).not.toHaveBeenCalled();
+
+  searches.get("web-2")!.resolve(searchNodes("web-2"));
+  await vi.waitFor(() =>
+    expect(bus.emit).toHaveBeenCalledExactlyOnceWith("workspaceConnectAsset", expect.objectContaining({ id: "web-2" }))
+  );
+  expect(picker.open.value).toBe(false);
 });

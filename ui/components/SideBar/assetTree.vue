@@ -766,6 +766,13 @@ const {
   { orderBy: assetTreeOrder }
 );
 
+const { onEnter: openFirstSearchResult } = useSearchEnter({
+  query: () => props.search,
+  completedQuery: () => completedSearchQuery.value,
+  results: () => searchNodes.value.filter((node) => !node.chkDisabled),
+  open: selectNode
+});
+
 function respondToWorkspaceUiCommand() {
   const command = workspaceUiCommand.value;
   if (!assetAccessReady.value || !command || command.status !== "pending") return;
@@ -851,6 +858,7 @@ useEventBus().on("assetRenamed", ({ assetId, name }) => {
 defineExpose({
   refresh,
   loading,
+  openFirstSearchResult,
   switchTreeKind,
   activeTreeKind,
   treeSwitchLabel,

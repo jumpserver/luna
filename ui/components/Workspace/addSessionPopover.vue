@@ -9,6 +9,7 @@ useEventBus().on("workspaceNewSession", () => {
 const search = ref("");
 const loading = ref(false);
 const results = ref<AssetItem[]>([]);
+const resultsQuery = ref("");
 const { fetchTree, treeNodeToAsset } = useAssetTree();
 const { recentConnections } = useRecentConnections();
 const resolveAssetIcon = useAssetIcon();
@@ -42,6 +43,7 @@ let searchEpoch = 0;
 function resetSearch() {
   searchEpoch += 1;
   results.value = [];
+  resultsQuery.value = "";
   loading.value = false;
 }
 
@@ -59,6 +61,7 @@ const runSearch = useDebounceFn(async (value: string) => {
       return;
     }
     results.value = flatten(nodes);
+    resultsQuery.value = query;
   } finally {
     if (epoch === searchEpoch) {
       loading.value = false;
@@ -75,6 +78,13 @@ function selectAsset(asset: AssetItem) {
     savedConnection: userInfoStore.getConnectionInfoForAsset(asset.id) || undefined
   });
 }
+
+const { onEnter: openFirstResult } = useSearchEnter({
+  query: () => search.value,
+  completedQuery: () => resultsQuery.value,
+  results: () => results.value,
+  open: selectAsset
+});
 
 function selectLocalShell() {
   open.value = false;
@@ -119,6 +129,7 @@ watch(open, (value) => {
             variant="none"
             :placeholder="t('AddSession.SearchPlaceholder')"
             :ui="{ base: 'h-8 rounded-lg bg-elevated/70 ring-1 ring-inset ring-default' }"
+            @keydown.enter="openFirstResult"
           />
         </div>
         <div class="max-h-80 min-h-32 overflow-y-auto p-1.5">
