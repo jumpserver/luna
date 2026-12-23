@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import type { ClosedWorkspaceTab } from "~/composables/useWorkspaceRestore";
 import type { AssetItem, AssetTreeNode } from "~/types";
 import { useUserInfoStore } from "~/store/modules/userInfo";
+
+const RECENT_CLOSED_LIMIT = 5;
 
 const open = ref(false);
 useEventBus().on("workspaceNewSession", () => {
@@ -18,6 +21,25 @@ const userInfoStore = useUserInfoStore();
 const { openLocalShell } = useWorkspaceTabs();
 const { t } = useI18n();
 const toast = useToast();
+const { recentClosedTabs, reopenClosedTab } = useWorkspaceRestore();
+const closedTabs = computed(() => recentClosedTabs.value.slice(0, RECENT_CLOSED_LIMIT));
+
+function closedTabLabel({ tab }: ClosedWorkspaceTab) {
+  const assets = tab.panes.flatMap((pane) => (pane.kind === "asset" ? [pane.asset] : []));
+  const local = tab.panes.find((pane) => pane.kind === "local-shell");
+  const panes = tab.panes.filter((pane) => pane.kind !== "empty").length;
+  return {
+    title:
+      tab.title || assets[0]?.name || (local?.kind === "local-shell" ? local.name : "") || t("AddSession.LocalShell"),
+    detail: panes > 1 ? t("AddSession.PaneCount", { count: panes }) : assets[0]?.address || assets[0]?.platform || "",
+    icon: assets[0] ? resolveAssetIcon(assets[0]) : null
+  };
+}
+
+function selectClosedTab(entry: ClosedWorkspaceTab) {
+  open.value = false;
+  void reopenClosedTab(entry);
+}
 const filteredGroups = computed(() =>
   savedGroups.value.filter((group) => group.title.toLocaleLowerCase().includes(search.value.trim().toLocaleLowerCase()))
 );
@@ -168,6 +190,33 @@ watch(open, (value) => {
                 @click="removeSavedGroup(group.id)"
               />
             </div>
+          </template>
+          <template v-if="closedTabs.length && !search.trim()">
+            <div class="flex items-center justify-between gap-2 px-2 py-1">
+              <span class="text-3xs font-semibold uppercase tracking-wider text-muted">
+                {{ t("AddSession.RecentlyClosed") }}
+              </span>
+              <span class="flex items-center gap-0.5">
+                <UKbd v-for="key in shortcuts.kbds('reopenClosedTab')" :key="key" :value="key" size="sm" />
+              </span>
+            </div>
+            <button
+              v-for="(entry, index) in closedTabs"
+              :key="`${entry.tab.id}:${index}`"
+              type="button"
+              class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-elevated"
+              @click="selectClosedTab(entry)"
+            >
+              <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-elevated">
+                <AppAssetIcon v-if="closedTabLabel(entry).icon" v-bind="closedTabLabel(entry).icon!" />
+                <UIcon v-else name="i-lucide-square-terminal" class="size-4 text-muted" />
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-sm text-highlighted">{{ closedTabLabel(entry).title }}</span>
+                <span class="block truncate font-ui-mono text-2xs text-muted">{{ closedTabLabel(entry).detail }}</span>
+              </span>
+              <UIcon name="i-lucide-rotate-ccw" class="size-3.5 shrink-0 text-dimmed" />
+            </button>
           </template>
           <template v-if="localShellAvailable && !search.trim()">
             <div class="px-2 py-1 text-3xs font-semibold uppercase tracking-wider text-muted">

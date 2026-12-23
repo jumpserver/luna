@@ -2,8 +2,8 @@
 import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 
 import { useSettingManager } from "~/composables/useSettingManager";
+import { requestNotificationPermission } from "~/composables/useTerminalAlarms";
 import { createTerminalAlarmRule } from "~/shared/terminalAlarms";
-import { isDesktopRuntime } from "~/utils/runtime";
 
 const { t } = useI18n();
 const { terminalAlarmRules, terminalAlarmNotifications, setTerminalAlarmRules, setTerminalAlarmNotifications } =
@@ -24,12 +24,9 @@ const removeRule = (id: string) => setTerminalAlarmRules(terminalAlarmRules.valu
 
 async function setNotifications(enabled: boolean) {
   notificationsBlocked.value = false;
-  if (enabled && !isDesktopRuntime()) {
-    const permission = typeof Notification === "undefined" ? "denied" : await Notification.requestPermission();
-    if (permission !== "granted") {
-      notificationsBlocked.value = true;
-      return;
-    }
+  if (enabled && !(await requestNotificationPermission())) {
+    notificationsBlocked.value = true;
+    return;
   }
   setTerminalAlarmNotifications(enabled);
 }

@@ -11,7 +11,8 @@ import {
 import { useAssetIcon } from "~/composables/useAssetIcon";
 
 import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
-import { hasUnreadTerminalAlarm } from "~/composables/useTerminalAlarms";
+import { hasUnreadTerminalAlarm, hasUnreadTerminalNotification } from "~/composables/useTerminalAlarms";
+import { useWorkspaceRestore } from "~/composables/useWorkspaceRestore";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ standalone?: boolean }>(), { standalone: false });
@@ -56,6 +57,7 @@ const {
   setActiveSession
 } = useWorkspaceTabs();
 const { cloneSession, reconnectSession, splitSession } = useWorkspaceTabMenu();
+const { canReopenClosedTab, reopenClosedTab } = useWorkspaceRestore();
 const { broadcast } = useKokoTerminalBroadcast();
 const { focusPaneSurface } = useWorkspacePaneSurfaceRegistry();
 const broadcastDialogOpen = ref(false);
@@ -682,6 +684,18 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => {
         ]
       },
       "i-lucide-copy-x"
+    ),
+    tabMenuItem(
+      {
+        label: t("TabMenu.ReopenClosed"),
+        kbds: shortcuts.kbds("reopenClosedTab"),
+        disabled: !canReopenClosedTab.value,
+        onSelect: () => {
+          hideContextMenu();
+          void reopenClosedTab();
+        }
+      },
+      "i-lucide-history"
     )
   ];
 });
@@ -963,6 +977,13 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                   aria-hidden="true"
                 />
                 <span class="sr-only">{{ t("TerminalAlarm.Unread") }}</span>
+              </template>
+              <template v-else-if="entry.tab.panes?.some((pane) => hasUnreadTerminalNotification(pane.id))">
+                <span
+                  class="absolute -top-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full bg-info"
+                  aria-hidden="true"
+                />
+                <span class="sr-only">{{ t("TerminalAlarm.UnreadNotification") }}</span>
               </template>
               <span
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"

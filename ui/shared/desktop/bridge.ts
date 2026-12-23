@@ -269,6 +269,9 @@ export const desktopFs = {
   dirname: (path: string) => requireElectron().invoke<string>("plugin:path|dirname", { path }),
   readDir: (path: string) => requireElectron().invoke<DesktopFileEntry[]>("plugin:fs|read_dir", { path }),
   stat: (path: string) => requireElectron().invoke<DesktopFileInfo>("plugin:fs|stat", { path }),
+  /** Extracts into `destination`, refusing existing names, unsafe paths and links. */
+  extractZip: (archivePath: string, destination: string) =>
+    requireElectron().invoke<void>("plugin:fs|extract_zip", { archivePath, destination }),
   async readFile(path: string, range?: { offset: number; length: number }): Promise<Uint8Array<ArrayBuffer>> {
     const data = await requireElectron().invoke<Uint8Array>("plugin:fs|read_file", {
       path,

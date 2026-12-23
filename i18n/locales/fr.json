@@ -244,7 +244,9 @@
     "LocalShell": "Shell local",
     "LocalShellHint": "Ouvrir un terminal local",
     "SearchResults": "Résultats de recherche",
-    "NoMatchingAssets": "Aucun actif correspondant"
+    "NoMatchingAssets": "Aucun actif correspondant",
+    "RecentlyClosed": "Fermés récemment",
+    "PaneCount": "{count} volets"
   },
   "Auth": {
     "SignInTitle": "Connectez-vous depuis votre navigateur pour continuer",
@@ -1103,7 +1105,8 @@
     "CloseAll": "Fermer tous les onglets",
     "CloseOther": "Fermer les autres onglets",
     "CloseLeft": "Fermer les onglets à gauche",
-    "CloseRight": "Fermer les onglets à droite"
+    "CloseRight": "Fermer les onglets à droite",
+    "ReopenClosed": "Rouvrir l’onglet fermé"
   },
   "TerminalAi": {
     "Title": "IA du terminal",
@@ -1141,7 +1144,8 @@
     "ExplainPrompt": "La dernière ligne de cette sortie du terminal a déclenché une alarme pour la règle « {rule} ». Que signifie-t-elle et comment diagnostiquer le problème ?",
     "Unread": "Alarmes non lues",
     "NotificationTitle": "Alarme dans {session}",
-    "NotificationBody": "Règle : {rule}"
+    "NotificationBody": "Règle : {rule}",
+    "UnreadNotification": "Notification de terminal non lue"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gérer les cibles de diffusion",
@@ -1652,7 +1656,15 @@
     "AssetConnectionRecordsDescription": "Effacez les réglages de connexion automatique, les mots de passe des actifs et les préférences de connexion enregistrés sur cet appareil.",
     "ClearAssetConnections": "Effacer les connexions aux actifs enregistrées ?",
     "ClearAssetConnectionsConfirm": "Les choix de comptes, mots de passe, protocoles et modes de connexion enregistrés pour le compte actuel seront effacés dans toutes les organisations. Les connexions récentes, les sessions ouvertes et les identifiants personnels sur le serveur seront conservés.",
-    "AssetConnectionsCleared": "Connexions aux actifs enregistrées effacées"
+    "AssetConnectionsCleared": "Connexions aux actifs enregistrées effacées",
+    "RestoreWorkspace": "Restaurer les onglets précédents au démarrage",
+    "RestoreWorkspaceDescription": "Restaure les onglets et les divisions de ce site et de cet utilisateur ; dans un navigateur, au rechargement de cette page. L’onglet actif se connecte d’abord, les autres à leur ouverture. Les mots de passe et jetons ne sont jamais enregistrés.",
+    "TerminalInputCompatibility": "Compatibilité de saisie : envoyer caractère par caractère",
+    "TerminalInputCompatibilityDescription": "À essayer si la saisie en chinois ou les courts collages perdent des caractères.",
+    "TerminalOscNotifications": "Notifications des programmes du terminal",
+    "TerminalOscNotificationsDescription": "Affiche une notification système lorsqu'un programme en demande une avec OSC 9, 99 ou 777 alors que sa session est masquée ou que la fenêtre n'a pas le focus.",
+    "TerminalHibernate": "Libérer les ressources graphiques des terminaux masqués",
+    "TerminalHibernateDescription": "Libère le moteur de rendu GPU d'un terminal masqué pendant cette durée. La session reste connectée et conserve sa sortie."
   },
   "ConnectMethodType": {
     "BuiltIn": "Intégré",
@@ -2074,7 +2086,8 @@
       "historySearchEmpty": "Aucune commande correspondante",
       "X11Display": "Affichage X11",
       "taskManager": "Gestionnaire des tâches",
-      "processExited": "[Processus terminé]"
+      "processExited": "[Processus terminé]",
+      "commandSuggestionSpec": "Syntaxe"
     },
     "drawer": {
       "general": "Général",
@@ -2216,7 +2229,14 @@
       "distributeToTargets": "Distribuer vers {count} machine | Distribuer vers {count} machines",
       "activeTransferCloseTitle": "Téléversements en cours",
       "activeTransferCloseDescription": "Fermer cette session arrêtera les transferts de fichiers qui l’utilisent.",
-      "activeTransferCloseConfirm": "Fermer quand même"
+      "activeTransferCloseConfirm": "Fermer quand même",
+      "archiveDownloadConfirm": "Télécharger la sélection dans une seule archive zip ?",
+      "archiveDestination": "Dossier de destination",
+      "archiveExtract": "Extraire dans le dossier de destination et restaurer l’arborescence d’origine",
+      "archiveConflict": "{names} existe déjà dans ce dossier. Choisissez un autre dossier ou annulez.",
+      "archiveDownloading": "Téléchargement de {name} en zip",
+      "archiveReceived": "{size} reçus",
+      "showInFolder": "Afficher dans le dossier"
     },
     "sftpTransferCenter": {
       "title": "Centre de transfert",
@@ -4226,7 +4246,8 @@
       "localShell": "Nouveau terminal local",
       "clipboardHistory": "Historique du presse-papiers",
       "lockClient": "Verrouiller le client",
-      "terminalHistorySearch": "Rechercher dans l'historique des commandes"
+      "terminalHistorySearch": "Rechercher dans l'historique des commandes",
+      "reopenClosedTab": "Rouvrir la session fermée"
     },
     "Scopes": {
       "workspace": "Espace de travail · lorsqu’une session est active",

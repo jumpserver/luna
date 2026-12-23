@@ -244,7 +244,9 @@
     "LocalShell": "Локальная оболочка",
     "LocalShellHint": "Открыть локальный терминал",
     "SearchResults": "Результаты поиска",
-    "NoMatchingAssets": "Нет подходящих ресурсов"
+    "NoMatchingAssets": "Нет подходящих ресурсов",
+    "RecentlyClosed": "Недавно закрытые",
+    "PaneCount": "Панелей: {count}"
   },
   "Auth": {
     "SignInTitle": "Чтобы продолжить, выполните вход в браузере",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "Прокрутить вкладки влево",
     "ScrollRight": "Прокрутить вкладки вправо",
     "SelectTab": "Выбрать вкладку",
-    "SwitchTab": "Переключить вкладки"
+    "SwitchTab": "Переключить вкладки",
+    "ReopenClosed": "Открыть закрытую вкладку снова"
   },
   "TerminalAi": {
     "Title": "AI терминала",
@@ -1141,7 +1144,8 @@
     "ExplainPrompt": "Последняя строка этого вывода терминала вызвала оповещение по правилу «{rule}». Что это означает и как разобраться в проблеме?",
     "Unread": "Непрочитанные оповещения",
     "NotificationTitle": "Оповещение в {session}",
-    "NotificationBody": "Правило: {rule}"
+    "NotificationBody": "Правило: {rule}",
+    "UnreadNotification": "Непрочитанное уведомление терминала"
   },
   "TerminalBroadcast": {
     "EditTargets": "Управление целями трансляции",
@@ -1652,7 +1656,15 @@
     "AssetConnectionRecordsDescription": "Очистить сохранённые на этом устройстве настройки автоматического подключения, пароли активов и параметры подключения.",
     "ClearAssetConnections": "Очистить данные подключений к активам?",
     "ClearAssetConnectionsConfirm": "Для текущей учётной записи во всех организациях будут удалены сохранённые варианты выбора учётных записей, пароли, протоколы и способы подключения. Недавние подключения, открытые сеансы и личные учётные данные на сервере сохранятся.",
-    "AssetConnectionsCleared": "Данные подключений к активам очищены"
+    "AssetConnectionsCleared": "Данные подключений к активам очищены",
+    "RestoreWorkspace": "Восстанавливать вкладки при запуске",
+    "RestoreWorkspaceDescription": "Восстанавливает вкладки и разделение экрана для этого сайта и пользователя; в браузере — при перезагрузке этой страницы. Активная вкладка подключается сразу, остальные — при открытии. Пароли и токены не сохраняются.",
+    "TerminalInputCompatibility": "Совместимость ввода: посимвольная отправка",
+    "TerminalInputCompatibilityDescription": "Попробуйте, если при вводе на китайском или коротких вставках теряются символы.",
+    "TerminalOscNotifications": "Уведомления от программ терминала",
+    "TerminalOscNotificationsDescription": "Показывать системное уведомление, когда программа запрашивает его через OSC 9, 99 или 777, а её сеанс скрыт или окно не в фокусе.",
+    "TerminalHibernate": "Освобождать графику скрытых терминалов",
+    "TerminalHibernateDescription": "Освобождать GPU-рендерер терминала, скрытого дольше этого времени. Сеанс остаётся подключённым, вывод сохраняется."
   },
   "ConnectMethodType": {
     "BuiltIn": "Встроенный",
@@ -1897,7 +1909,8 @@
       "historySearchEmpty": "Нет подходящих команд",
       "X11Display": "Экран X11",
       "taskManager": "Диспетчер задач",
-      "processExited": "[Процесс завершён]"
+      "processExited": "[Процесс завершён]",
+      "commandSuggestionSpec": "Синтаксис"
     },
     "drawer": {
       "general": "Общие",
@@ -2039,7 +2052,14 @@
       "distributeToTargets": "Распределить на {count} машину | Распределить на {count} машин",
       "activeTransferCloseTitle": "Идет загрузка",
       "activeTransferCloseDescription": "Закрытие этой сессии остановит связанные с ней передачи файлов.",
-      "activeTransferCloseConfirm": "Все равно закрыть"
+      "activeTransferCloseConfirm": "Все равно закрыть",
+      "archiveDownloadConfirm": "Скачать выбранное одним zip-архивом?",
+      "archiveDestination": "Папка назначения",
+      "archiveExtract": "Распаковать в папку назначения с исходной структурой",
+      "archiveConflict": "{names} уже есть в этой папке. Выберите другую папку или отмените.",
+      "archiveDownloading": "Скачивание {name} в zip",
+      "archiveReceived": "Получено {size}",
+      "showInFolder": "Показать в папке"
     },
     "sftpTransferCenter": {
       "title": "Центр передачи",
@@ -4226,7 +4246,8 @@
       "localShell": "Новый локальный терминал",
       "clipboardHistory": "История буфера обмена",
       "lockClient": "Заблокировать клиент",
-      "terminalHistorySearch": "Поиск по истории команд"
+      "terminalHistorySearch": "Поиск по истории команд",
+      "reopenClosedTab": "Открыть закрытый сеанс снова"
     },
     "Scopes": {
       "workspace": "Рабочая область · при активном сеансе",

@@ -1,5 +1,5 @@
 import type { ConnectionFormDraft } from "~/composables/useConnectionFormState";
-import type { SavedSessionGroup } from "~/composables/useSavedSessionGroups";
+import type { SavedSessionGroup, SavedSessionTab } from "~/composables/useSavedSessionGroups";
 import type { WebProxyOpenRequest } from "~/composables/useWebProxyManager";
 import type { WorkspaceConnectionProgressStage } from "~/composables/workspaceConnectionProgress";
 import type { AssetItem, PermedAccount, PermedProtocol, TokenResponse } from "~/types";
@@ -22,6 +22,7 @@ import {
   snapshotSessionPane
 } from "~/composables/useSavedSessionGroups";
 import { useSettingManager } from "~/composables/useSettingManager";
+import { rememberClosedTab } from "~/composables/useWorkspaceRestore";
 import { clearWorkspaceSessionDetails } from "~/composables/useWorkspaceSessionDetails";
 import { createWorkspaceConnectionProgress } from "~/composables/workspaceConnectionProgress";
 import { desktopWindow } from "~/shared/desktop/bridge";
@@ -451,6 +452,67 @@ const createTabFromPane = (pane: WorkspacePane): WorkspaceSessionTab => {
   return tab;
 };
 
+// Saved panes start without tokens; callers reconnect them through the normal launch path.
+const createSavedTab = (item: SavedSessionTab, group?: WorkspaceTabGroup): WorkspaceSessionTab => {
+  const id = createTabId(group ? "group" : "restored", "session", "");
+  const panes = item.panes.map((source) => {
+    const paneId = createPaneId(id);
+    if (source.kind === "empty") return createPane(paneId, {}, "empty");
+    if (source.kind === "local-shell")
+      return createPane(
+        paneId,
+        { assetId: "local", assetName: source.name, protocol: "local-shell", status: "ready" },
+        isDesktopRuntime() ? "session" : "empty"
+      );
+    if (source.kind === "script")
+      return createPane(
+        paneId,
+        {
+          assetId: source.id,
+          assetName: item.title || "",
+          protocol: "script-editor",
+          status: "connecting",
+          payload: { scriptId: source.id }
+        },
+        "empty"
+      );
+    const asset = source.asset;
+    return createPane(
+      paneId,
+      {
+        assetId: asset.id,
+        assetName: asset.name,
+        address: asset.address,
+        orgId: asset.org_id,
+        assetType: asset.type,
+        assetPlatform: asset.platform,
+        assetCategory: asset.category,
+        assetIconUrl: asset.icon_url,
+        protocol: source.connection.protocol,
+        account: source.connection.username,
+        connectMethod: source.connection.connectMethod,
+        status: "connecting",
+        connectionProgress: "token",
+        setupAsset: { ...asset, savedConnection: source.connection }
+      },
+      "session"
+    );
+  });
+  const tab: WorkspaceSessionTab = {
+    ...blankSurface(),
+    id,
+    savedTabId: group ? item.id : undefined,
+    title: item.title,
+    group,
+    panes,
+    layoutMode: item.layoutMode,
+    threePaneSpanAxis: item.threePaneSpanAxis,
+    paneLayout: item.paneLayout ? mapWorkspaceLayout(item.paneLayout, (index) => panes[index]!.id) : undefined
+  };
+  syncTabFromPrimaryPane(tab);
+  return tab;
+};
+
 const closeNativeSession = (id: string) => {
   Promise.resolve(sessionDisposer?.(id)).catch(() => {});
 };
@@ -780,9 +842,10 @@ export const useWorkspaceTabs = () => {
     return pane;
   };
 
-  function removeSession(tab: WorkspaceSessionTab) {
+  function removeSession(tab: WorkspaceSessionTab, remember = true) {
     const index = tabs.value.findIndex((item) => item.id === tab.id);
     if (index === -1) return false;
+    if (remember) rememberClosedTab(tab, index);
 
     for (const pane of tab.panes) {
       pendingPaneTarget.value = pendingPaneTarget.value?.paneId === pane.id ? null : pendingPaneTarget.value;
@@ -921,7 +984,8 @@ export const useWorkspaceTabs = () => {
 
   const closeAllSessions = async (options?: { force?: boolean }) => {
     if (options?.force === true) {
-      for (const tab of [...tabs.value]) removeSession(tab);
+      // Forced teardown (site/account switch, logout) is not a user close and is not reopenable.
+      for (const tab of [...tabs.value]) removeSession(tab, false);
       pendingPaneTarget.value = null;
       return true;
     }
@@ -1045,65 +1109,7 @@ export const useWorkspaceTabs = () => {
     );
     const missing = saved.tabs.filter((item) => !existing.some((tab) => (tab.savedTabId || tab.id) === item.id));
     if (!missing.length) return [];
-    const restored = missing.map((item) => {
-      const id = createTabId("group", "session", "");
-      const panes = item.panes.map((source) => {
-        const paneId = createPaneId(id);
-        if (source.kind === "empty") return createPane(paneId, {}, "empty");
-        if (source.kind === "local-shell")
-          return createPane(
-            paneId,
-            { assetId: "local", assetName: source.name, protocol: "local-shell", status: "ready" },
-            isDesktopRuntime() ? "session" : "empty"
-          );
-        if (source.kind === "script")
-          return createPane(
-            paneId,
-            {
-              assetId: source.id,
-              assetName: item.title || "",
-              protocol: "script-editor",
-              status: "connecting",
-              payload: { scriptId: source.id }
-            },
-            "empty"
-          );
-        const asset = source.asset;
-        return createPane(
-          paneId,
-          {
-            assetId: asset.id,
-            assetName: asset.name,
-            address: asset.address,
-            orgId: asset.org_id,
-            assetType: asset.type,
-            assetPlatform: asset.platform,
-            assetCategory: asset.category,
-            assetIconUrl: asset.icon_url,
-            protocol: source.connection.protocol,
-            account: source.connection.username,
-            connectMethod: source.connection.connectMethod,
-            status: "connecting",
-            connectionProgress: "token",
-            setupAsset: { ...asset, savedConnection: source.connection }
-          },
-          "session"
-        );
-      });
-      const tab: WorkspaceSessionTab = {
-        ...blankSurface(),
-        id,
-        savedTabId: item.id,
-        title: item.title,
-        group,
-        panes,
-        layoutMode: item.layoutMode,
-        threePaneSpanAxis: item.threePaneSpanAxis,
-        paneLayout: item.paneLayout ? mapWorkspaceLayout(item.paneLayout, (index) => panes[index]!.id) : undefined
-      };
-      syncTabFromPrimaryPane(tab);
-      return tab;
-    });
+    const restored = missing.map((item) => createSavedTab(item, group));
     tabs.value.push(...restored);
     const opened = tabs.value.slice(-restored.length);
     const members = [...existing, ...opened];
@@ -1117,6 +1123,16 @@ export const useWorkspaceTabs = () => {
       ensureActivePaneForTab(ordered[0].id);
     }
     return opened;
+  };
+
+  const openSavedTabs = (items: SavedSessionTab[], index = tabs.value.length) => {
+    let at = Math.max(0, Math.min(index, tabs.value.length));
+    // Keep every group contiguous: never land between two members of the same group.
+    const group = tabs.value[at]?.group;
+    if (group && tabs.value[at - 1]?.group?.id === group.id)
+      at = tabs.value.findLastIndex((tab) => tab.group?.id === group.id) + 1;
+    tabs.value.splice(at, 0, ...items.map((item) => createSavedTab(item)));
+    return tabs.value.slice(at, at + items.length);
   };
 
   const canSplitWorkspace = (tabId: string, _direction: WorkspaceSplitDirection) => {
@@ -1453,6 +1469,7 @@ export const useWorkspaceTabs = () => {
     createTabGroup,
     groupTabs,
     restoreSessionGroup,
+    openSavedTabs,
     moveTabToGroup,
     renameTabGroup,
     toggleTabGroup,

@@ -93,6 +93,10 @@ export interface UserSettingPersistedState {
   terminalHighlightRules: TerminalHighlightRule[];
   terminalAlarmRules: TerminalAlarmRule[];
   terminalAlarmNotifications: boolean;
+  terminalOscNotifications: boolean;
+  terminalInputCompatibility: boolean;
+  /** Seconds a terminal stays hidden before its WebGL renderer is released; 0 keeps it. */
+  terminalHibernateDelay: number;
   keyboardLayout: string;
   rdpClientOption: string[];
   rdpColorQuality: string;
@@ -110,6 +114,7 @@ export interface UserSettingPersistedState {
   debugLog: boolean;
   shortcutOverrides: ShortcutOverrides;
   sessionDigitShortcuts: boolean;
+  restoreWorkspaceOnStartup: boolean;
 }
 
 const STORE_PATH = "user-setting.json";
@@ -146,6 +151,9 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   terminalHighlightRules: [],
   terminalAlarmRules: [],
   terminalAlarmNotifications: false,
+  terminalOscNotifications: false,
+  terminalInputCompatibility: false,
+  terminalHibernateDelay: 30,
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],
   rdpColorQuality: "32",
@@ -162,6 +170,7 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   uiRadius: "small",
   shortcutOverrides: {},
   sessionDigitShortcuts: true,
+  restoreWorkspaceOnStartup: false,
   debugLog: false
 };
 

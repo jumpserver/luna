@@ -17,7 +17,8 @@ import {
   unregisterLocalShellTerminalSession,
   useKokoHostAdapter,
   watchTerminalAlarms,
-  watchTerminalHighlights
+  watchTerminalHighlights,
+  watchTerminalNotifications
 } from "#koko";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { desktopLocalShell } from "~/shared/desktop/bridge";
@@ -71,6 +72,9 @@ async function start() {
   terminal.value = instance;
   track(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
   track(observeAppTerminalTheme(() => applyXtermTheme(instance, appTerminalTheme())));
+  track(
+    watchTerminalNotifications(instance, (notification) => hostAdapter.notifyTerminal?.(props.tab.id, notification))
+  );
   const alarmHost = hostAdapter.terminalAlarms;
   const alarms =
     alarmHost &&

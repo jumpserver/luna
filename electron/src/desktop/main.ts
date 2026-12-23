@@ -77,6 +77,7 @@ import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
 import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import { resolveExecutablePath } from "./executable-path";
 import { chenExportTarget, saveChenDownload } from "./chen-export";
+import { extractZipArchive } from "./zip-extract";
 import { createHash, randomUUID } from "node:crypto";
 import { LocalCodexService } from "../codex/service";
 import { CodexInstallation } from "../codex/installation";
@@ -98,6 +99,15 @@ const productName = app.getName();
 const allowDevTools = isDevelopment || productNameAllowsDevTools(productName, String(runtimePackage.version || ""));
 if (isDevelopment) console.info(`[electron] ${app.getName()} ${app.getVersion()}`);
 const windows = new Map();
+const clickableNotifications = new Set<Notification>();
+const attentionCounts = new Map<string, number>();
+
+// ponytail: app.setBadgeCount shows on the macOS Dock and Linux Unity launchers; Windows has no app badge.
+function setAttentionCount(label: string, count: number) {
+  if (count > 0) attentionCounts.set(label, count);
+  else attentionCounts.delete(label);
+  app.setBadgeCount([...attentionCounts.values()].reduce((total, value) => total + value, 0));
+}
 const windowSessionBindings = new WeakMap<WebContents, ReturnType<DesktopAuthService["captureSessionBinding"]>>();
 const lockedWindowCommands = new Set([
   "plugin:event|listen",
@@ -863,6 +873,7 @@ function createWindow(
   win.on("closed", () => {
     electronLog.info(`window closed ${label}`);
     windows.delete(label);
+    setAttentionCount(label, 0);
     authService.scheduleSessionCheck();
     disposeWindowSessions(windowWebContentsId);
     clearDesktopEventSubscriptions(windowWebContents);
@@ -941,6 +952,7 @@ function menuLabels() {
       batchCommand: "批量命令",
       close: "关闭窗口",
       closeTab: "关闭当前标签页",
+      reopenClosedTab: "重新打开关闭的标签页",
       minimize: "最小化窗口",
       zoom: "缩放",
       fullscreen: "进入全屏幕",
@@ -979,6 +991,7 @@ function menuLabels() {
     batchCommand: "Batch Command",
     close: "Close Window",
     closeTab: "Close Current Tab",
+    reopenClosedTab: "Reopen Closed Tab",
     minimize: "Minimize Window",
     zoom: "Zoom",
     fullscreen: "Enter Full Screen",
@@ -1122,6 +1135,11 @@ function buildMenu() {
           label: labels.closeTab,
           accelerator: shortcutAccelerator("closeTab", shortcutOverrides, shortcutEnvironment),
           click: () => sendMenuCommand("close-current-tab")
+        },
+        {
+          label: labels.reopenClosedTab,
+          accelerator: shortcutAccelerator("reopenClosedTab", shortcutOverrides, shortcutEnvironment),
+          click: () => sendMenuCommand("reopen-closed-tab")
         }
       ]
     },
@@ -1659,10 +1677,33 @@ async function handleInvoke(event, request) {
     allowedPaths.add(result.filePath);
     return result.filePath;
   }
+  if (command === "set_attention_count") {
+    const count = Number(args?.count);
+    setAttentionCount(labelForWindow(win), Number.isInteger(count) ? Math.min(Math.max(count, 0), 99) : 0);
+    return null;
+  }
   if (command === "plugin:notification|notify") {
     const options = args?.options ?? args;
     if (Notification.isSupported()) {
-      new Notification({ title: String(options?.title ?? ""), body: String(options?.body ?? "") }).show();
+      const notification = new Notification({ title: String(options?.title ?? ""), body: String(options?.body ?? "") });
+      const id = typeof options?.id === "string" ? options.id : "";
+      if (id) {
+        // Keep the notification referenced so its click handler survives garbage collection.
+        clickableNotifications.add(notification);
+        const oldest = clickableNotifications.values().next().value;
+        if (oldest && clickableNotifications.size > 20) clickableNotifications.delete(oldest);
+        const release = () => clickableNotifications.delete(notification);
+        notification.on("close", release);
+        notification.on("click", () => {
+          release();
+          if (win.isDestroyed()) return;
+          if (win.isMinimized()) win.restore();
+          win.show();
+          win.focus();
+          emitDesktopEvent("notification-click", id, labelForWindow(win));
+        });
+      }
+      notification.show();
     }
     return null;
   }
@@ -1719,6 +1760,8 @@ async function handleInvoke(event, request) {
     return rm(normalizePath(args.path), { recursive: Boolean(args.options?.recursive), force: false });
   if (command === "plugin:fs|rename") return rename(normalizePath(args.oldPath), normalizePath(args.newPath));
   if (command === "plugin:fs|stat") return statPayload(normalizePath(args.path));
+  if (command === "plugin:fs|extract_zip")
+    return extractZipArchive(normalizePath(args.archivePath), normalizePath(args.destination));
   if (command === "plugin:fs|read_dir") {
     const directory = normalizePath(args.path);
     const entries = await readdir(directory, { withFileTypes: true });

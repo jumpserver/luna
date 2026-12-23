@@ -244,7 +244,9 @@
     "LocalShell": "로컬 셸",
     "LocalShellHint": "로컬 터미널 열기",
     "SearchResults": "검색 결과",
-    "NoMatchingAssets": "일치하는 자산 없음"
+    "NoMatchingAssets": "일치하는 자산 없음",
+    "RecentlyClosed": "최근 닫은 탭",
+    "PaneCount": "패인 {count}개"
   },
   "Auth": {
     "SignInTitle": "계속하려면 브라우저에서 로그인하세요",
@@ -1103,7 +1105,8 @@
     "ScrollLeft": "탭 왼쪽으로 스크롤",
     "ScrollRight": "탭 오른쪽으로 스크롤",
     "SelectTab": "탭 선택",
-    "SwitchTab": "탭 전환"
+    "SwitchTab": "탭 전환",
+    "ReopenClosed": "닫은 탭 다시 열기"
   },
   "TerminalAi": {
     "Title": "터미널 AI",
@@ -1141,7 +1144,8 @@
     "ExplainPrompt": "이 터미널 출력의 마지막 줄이 \"{rule}\" 규칙의 알람을 발생시켰습니다. 무엇을 의미하며 어떻게 문제를 조사할 수 있나요?",
     "Unread": "읽지 않은 알람",
     "NotificationTitle": "{session}에서 알람",
-    "NotificationBody": "규칙: {rule}"
+    "NotificationBody": "규칙: {rule}",
+    "UnreadNotification": "읽지 않은 터미널 알림"
   },
   "TerminalBroadcast": {
     "EditTargets": "일괄 전송 대상 관리",
@@ -1652,7 +1656,15 @@
     "AssetConnectionRecordsDescription": "이 기기에 저장된 자동 연결 설정, 자산 비밀번호 및 연결 환경설정을 지웁니다.",
     "ClearAssetConnections": "자산 연결 정보를 지우시겠습니까?",
     "ClearAssetConnectionsConfirm": "현재 계정으로 모든 조직에서 저장한 자산 계정 선택, 비밀번호, 프로토콜 및 연결 방식을 지웁니다. 최근 연결, 열려 있는 세션 및 서버의 개인 자격 증명은 유지됩니다.",
-    "AssetConnectionsCleared": "자산 연결 정보를 지웠습니다"
+    "AssetConnectionsCleared": "자산 연결 정보를 지웠습니다",
+    "RestoreWorkspace": "시작 시 이전 탭 복원",
+    "RestoreWorkspaceDescription": "이 사이트와 사용자의 탭과 분할 레이아웃을 복원합니다. 브라우저에서는 이 페이지를 새로 고칠 때 복원합니다. 활성 탭이 먼저 연결되고 다른 탭은 열 때 연결됩니다. 비밀번호와 토큰은 저장되지 않습니다.",
+    "TerminalInputCompatibility": "입력 호환 모드: 한 글자씩 전송",
+    "TerminalInputCompatibilityDescription": "중국어 입력이나 짧은 붙여넣기에서 글자가 누락될 때 사용해 보세요.",
+    "TerminalOscNotifications": "터미널 프로그램 알림",
+    "TerminalOscNotificationsDescription": "세션이 보이지 않거나 창에 포커스가 없을 때 프로그램이 OSC 9, 99 또는 777로 요청한 알림을 시스템 알림으로 표시합니다.",
+    "TerminalHibernate": "숨겨진 터미널의 그래픽 리소스 해제",
+    "TerminalHibernateDescription": "이 시간 동안 숨겨진 터미널의 GPU 렌더러를 해제합니다. 세션은 연결된 상태로 유지되며 출력도 보존됩니다."
   },
   "ConnectMethodType": {
     "BuiltIn": "내장",
@@ -1897,7 +1909,8 @@
       "historySearchEmpty": "일치하는 명령이 없습니다",
       "X11Display": "X11 화면",
       "taskManager": "작업 관리자",
-      "processExited": "[프로세스가 종료됨]"
+      "processExited": "[프로세스가 종료됨]",
+      "commandSuggestionSpec": "구문"
     },
     "drawer": {
       "general": "일반",
@@ -2039,7 +2052,14 @@
       "distributeToTargets": "{count}개 머신에 배포 | {count}개 머신에 배포",
       "activeTransferCloseTitle": "업로드가 진행 중입니다",
       "activeTransferCloseDescription": "이 세션을 닫으면 해당 세션을 사용하는 파일 전송이 중단됩니다.",
-      "activeTransferCloseConfirm": "그래도 닫기"
+      "activeTransferCloseConfirm": "그래도 닫기",
+      "archiveDownloadConfirm": "선택 항목을 하나의 zip 아카이브로 다운로드하시겠습니까?",
+      "archiveDestination": "대상 폴더",
+      "archiveExtract": "대상 폴더에 압축을 풀고 원래 구조를 복원",
+      "archiveConflict": "{names}이(가) 이 폴더에 이미 있습니다. 다른 폴더를 선택하거나 취소하세요.",
+      "archiveDownloading": "{name}을(를) zip으로 다운로드하는 중",
+      "archiveReceived": "{size} 수신됨",
+      "showInFolder": "폴더에서 보기"
     },
     "sftpTransferCenter": {
       "title": "전송 센터",
@@ -4226,7 +4246,8 @@
       "localShell": "새 로컬 터미널",
       "clipboardHistory": "클립보드 기록",
       "lockClient": "클라이언트 잠금",
-      "terminalHistorySearch": "명령 기록 검색"
+      "terminalHistorySearch": "명령 기록 검색",
+      "reopenClosedTab": "닫은 세션 다시 열기"
     },
     "Scopes": {
       "workspace": "작업 공간 · 활성 세션이 있을 때",

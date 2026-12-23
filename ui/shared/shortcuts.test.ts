@@ -31,6 +31,10 @@ describe("application shortcuts", () => {
     expect(shortcutBindings("newSession", {}, web)).toEqual([]);
     expect(shortcutBindings("newSession", {}, mac)).toEqual(["Mod+KeyT"]);
     expect(shortcutBindings("cloneTab", {}, mac)).toEqual(["Alt+Shift+KeyD"]);
+    expect(shortcutBindings("reopenClosedTab", {}, web)).toEqual(["Alt+Shift+KeyT"]);
+    expect(shortcutBindings("reopenClosedTab", {}, mac)).toEqual(["Mod+Shift+KeyT"]);
+    expect(isReservedShortcut("Mod+Shift+KeyT", "reopenClosedTab", web)).toBe(true);
+    expect(isReservedShortcut("Mod+Shift+KeyT", "focus", desktop)).toBe(true);
   });
 
   it("uses iTerm/Ghostty split defaults on macOS and Ghostty defaults on other platforms", () => {
