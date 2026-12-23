@@ -1874,6 +1874,7 @@
       "clipboardTextLimitExceeded": "Текст для действия {action} превышает лимит в {limit} символов",
       "splitVertically": "Разделить по вертикали",
       "splitHorizontally": "Разделить по горизонтали",
+      "scrollToBottom": "Прокрутить вниз",
       "shareLink": "Ссылка",
       "verificationCode": "Код",
       "shareLinkCopied": "Ссылка общего доступа скопирована",

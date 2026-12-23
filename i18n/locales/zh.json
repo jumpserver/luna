@@ -2051,6 +2051,7 @@
       "clipboardTextLimitExceeded": "{action}内容超过 {limit} 个字符的限制",
       "splitVertically": "垂直分屏",
       "splitHorizontally": "水平分屏",
+      "scrollToBottom": "滚动到底部",
       "shareLink": "链接",
       "verificationCode": "验证码",
       "shareLinkCopied": "分享链接已复制",

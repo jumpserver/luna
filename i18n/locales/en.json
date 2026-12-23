@@ -2053,6 +2053,7 @@
       "clipboardTextLimitExceeded": "{action} text exceeds the {limit}-character limit",
       "splitVertically": "Split vertically",
       "splitHorizontally": "Split horizontally",
+      "scrollToBottom": "Scroll to bottom",
       "shareLink": "Link",
       "verificationCode": "Code",
       "shareLinkCopied": "Share link copied",

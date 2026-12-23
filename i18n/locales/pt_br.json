@@ -1874,6 +1874,7 @@
       "clipboardTextLimitExceeded": "O texto da ação {action} excede o limite de {limit} caracteres",
       "splitVertically": "Dividir verticalmente",
       "splitHorizontally": "Dividir horizontalmente",
+      "scrollToBottom": "Rolar até o fim",
       "shareLink": "Link",
       "verificationCode": "Código",
       "shareLinkCopied": "Link de compartilhamento copiado",

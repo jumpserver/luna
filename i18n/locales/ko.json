@@ -1874,6 +1874,7 @@
       "clipboardTextLimitExceeded": "{action} 텍스트가 {limit}자 제한을 초과했습니다",
       "splitVertically": "세로 분할",
       "splitHorizontally": "가로 분할",
+      "scrollToBottom": "맨 아래로 스크롤",
       "shareLink": "링크",
       "verificationCode": "코드",
       "shareLinkCopied": "공유 링크를 복사했습니다",
