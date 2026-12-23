@@ -396,7 +396,20 @@
     "AtLeastOneSection": "Mantenga visible al menos una sección",
     "Collapse": "Contraer barra lateral",
     "Expand": "Expandir barra lateral",
-    "SearchAssetsHint": "Introduce un nombre, una dirección o una palabra clave para buscar activos"
+    "SearchTarget": "Buscar en",
+    "SearchTargetAssets": "Activos",
+    "SearchTargetNodes": "Nodos",
+    "SearchAssets": "Buscar activos",
+    "SearchNodes": "Buscar nodos",
+    "SearchAssetsAndNodes": "Buscar activos o nodos",
+    "AssetSearchFields": "Busca por nombre, dirección o comentario del activo, incluidos tus nombres y comentarios personalizados.",
+    "NodeSearchFields": "Busca por nombre de nodo o de carpeta de favoritos.",
+    "AssetSearchLimit": "Hasta {limit} activos",
+    "NodeSearchLimit": "Hasta {limit} nodos",
+    "MixedSearchLimit": "Se muestran hasta {limit} resultados por tipo (activos y nodos)",
+    "MixedSearchFields": "Busca por nombre, dirección o comentario del activo, incluidos tus nombres y comentarios personalizados, o por nombre de nodo o carpeta de favoritos.",
+    "SearchOrganizations": "Buscar organizaciones por nombre",
+    "NoMatchingOrganizations": "No hay organizaciones coincidentes"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Borrar el historial local y el borrador",

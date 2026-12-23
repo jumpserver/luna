@@ -396,7 +396,20 @@
     "AtLeastOneSection": "Оставьте видимым хотя бы один раздел",
     "Collapse": "Свернуть боковую панель",
     "Expand": "Развернуть боковую панель",
-    "SearchAssetsHint": "Введите имя, адрес или ключевое слово для поиска ресурсов"
+    "SearchTarget": "Область поиска",
+    "SearchTargetAssets": "Ресурсы",
+    "SearchTargetNodes": "Узлы",
+    "SearchAssets": "Поиск ресурсов",
+    "SearchNodes": "Поиск узлов",
+    "SearchAssetsAndNodes": "Поиск ресурсов или узлов",
+    "AssetSearchFields": "Поиск по имени, адресу или комментарию актива, включая ваши собственные имена и комментарии.",
+    "NodeSearchFields": "Поиск по имени узла или папки избранного.",
+    "AssetSearchLimit": "До {limit} активов",
+    "NodeSearchLimit": "До {limit} узлов",
+    "MixedSearchLimit": "До {limit} результатов каждого типа (активы и узлы)",
+    "MixedSearchFields": "Поиск по имени, адресу или комментарию актива (включая ваши имена и комментарии), имени узла или папки избранного.",
+    "SearchOrganizations": "Поиск организаций по названию",
+    "NoMatchingOrganizations": "Подходящие организации не найдены"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Очистить локальную историю и черновик",

@@ -23,6 +23,7 @@ export function useWorkspaceFullscreenShortcuts() {
   const handleEscape = (event: KeyboardEvent) => {
     if (shortcuts.blocked(event) || event.key !== "Escape" || event.repeat) return;
     if (!workspaceFullscreen.value && !nativeFullscreen.value) return;
+    if (event.target instanceof Element && event.target.closest("[data-asset-search]")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     void toggleDesktopFullscreen();

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { WorkspaceUiAssetCandidate } from "~/composables/useWorkspaceUiAutomation";
-import type { AssetItem, AssetTreeKind, AssetTreeNode } from "~/types";
-import { useResizeObserver } from "@vueuse/core";
+import type { AssetItem, AssetTreeKind, AssetTreeNode, AssetTreeSearchTarget } from "~/types";
+import { useElementSize, useResizeObserver } from "@vueuse/core";
 import {
   applyAssetRename,
   assetTreeAssetId,
@@ -10,9 +10,11 @@ import {
   authorizationTreeMetricId,
   canCheckAssetTreeNode,
   collectAssetTreeBranch,
+  fetchFavoriteTreeChildren,
   hasAssetName,
   isAssetTreeBranch as isBranchNode,
   registerAssetNameLookup,
+  TREE_SEARCH_LIMIT,
   unwrapTypeTreeRoot,
   useAssetTree,
   useAssetTreeSearch
@@ -29,6 +31,8 @@ import {
 
 const props = defineProps<{
   search: string;
+  searchTarget?: AssetTreeSearchTarget;
+  searchFavorites?: boolean;
   open?: boolean;
   hideHeader?: boolean;
 }>();
@@ -54,7 +58,7 @@ const userInfoStore = useUserInfoStore();
 const { currentAccountId, currentSite, currentUser, loggedIn, orgId } = storeToRefs(userInfoStore);
 const sessionReady = useClientSessionReady(() => currentAccountId.value);
 const assetAccessReady = computed(() => loggedIn.value && sessionReady.value);
-const { assetTreeOrder } = useSettingManager();
+const { assetTreeOrder, uiFontSize } = useSettingManager();
 const treeContext = computed(() =>
   JSON.stringify([currentAccountId.value, currentSite.value, orgId.value, assetTreeOrder.value])
 );
@@ -414,7 +418,8 @@ async function toggleNode(node: AssetTreeNode, kind: PanelKind, options?: { defe
 
   if (!isTreeRequestCurrent(requestEpoch)) return;
   node.open = true;
-  if (kind === "authorization" && !options?.deferCounts) void loadAuthorizationNodeCounts(node.children || []);
+  if (kind === "authorization" && !options?.deferCounts && !props.search.trim())
+    void loadAuthorizationNodeCounts(node.children || []);
   await nextTick();
   scheduleAutoPageLoad();
 }
@@ -442,8 +447,9 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
   node.loadingMore = Boolean(nextPage);
   const request = (async () => {
     try {
-      const page =
-        kind === "authorization"
+      const page = props.searchFavorites
+        ? { nodes: await fetchFavoriteTreeChildren(node), nextPage: null }
+        : kind === "authorization"
           ? await fetchAuthorizationTreePage(node, nextPage, { isCurrent, deferAssets: true })
           : await fetchTypeTreePage(node, nextPage, { isCurrent });
       if (!isCurrent()) return;
@@ -462,7 +468,7 @@ function loadNodePage(node: AssetTreeNode, kind: PanelKind): Promise<void> {
       node.children = [...existing, ...appended];
       node.loaded = true;
       updateNodePagination(node, page.nextPage, appended.length);
-      if (kind === "authorization" && node.open) {
+      if (kind === "authorization" && node.open && !props.search.trim()) {
         void loadAuthorizationNodeCounts(node.children.slice(existing.length));
       }
     } finally {
@@ -501,39 +507,6 @@ const collectExpandedTreeRows = (nodes: AssetTreeNode[]) => {
   return rows;
 };
 
-const maybeLoadNextTreePage = (scrollElement: HTMLElement) => {
-  if (!assetAccessReady.value || !scrollElement.clientHeight) return;
-  const rows = collectExpandedTreeRows(activeTree.value.nodes);
-  if (!rows.length) return;
-
-  const rowIndexes = new Map(rows.map((node, index) => [node, index]));
-  const measuredRow = scrollElement.querySelector<HTMLElement>(".app-tree-row");
-  const rowHeight = measuredRow?.getBoundingClientRect().height || 26;
-  const lastVisibleIndex = Math.ceil((scrollElement.scrollTop + scrollElement.clientHeight) / rowHeight);
-  const candidate = rows
-    .filter((node) => node.open && node.nextPage && !node.loadingMore)
-    .map((node) => {
-      const children = node.children || [];
-      const triggerIndex = Math.min(node.nextPageTriggerIndex || children.length, children.length);
-      const triggerNode = children[triggerIndex - 1];
-      return { node, rowIndex: rowIndexes.get(triggerNode || node) ?? Number.POSITIVE_INFINITY };
-    })
-    .filter(({ rowIndex }) => rowIndex <= lastVisibleIndex)
-    .sort((left, right) => left.rowIndex - right.rowIndex)[0];
-
-  if (candidate) void loadMoreNode(candidate.node, activeTreeKind.value);
-};
-
-function scheduleAutoPageLoad() {
-  if (!treeScrollRef.value || typeof window === "undefined" || autoPageLoadFrame != null) return;
-  autoPageLoadFrame = window.requestAnimationFrame(() => {
-    autoPageLoadFrame = null;
-    if (treeScrollRef.value) maybeLoadNextTreePage(treeScrollRef.value);
-  });
-}
-
-useResizeObserver(treeScrollRef, scheduleAutoPageLoad);
-
 const findAssetNode = (nodes: AssetTreeNode[], assetId: string): AssetTreeNode | null => {
   for (const node of nodes) {
     if (!isBranchNode(node) && assetTreeAssetId(node) === assetId) return node;
@@ -549,6 +522,7 @@ const collectAssetCandidates = (nodes: AssetTreeNode[]) => {
   const visit = (items: AssetTreeNode[]) => {
     for (const node of items) {
       if (!isBranchNode(node) && !node.chkDisabled && !isWorkspaceTourDemoNode(node.id)) {
+        if (candidates.has(assetTreeAssetId(node))) continue;
         const candidate = toWorkspaceUiAssetCandidate(treeNodeToAsset(node));
         if (candidate.id) candidates.set(candidate.id, candidate);
       }
@@ -680,6 +654,7 @@ const openContextMenu = (node: AssetTreeNode, event: MouseEvent) => {
   if (node.chkDisabled || isWorkspaceTourDemoNode(node.id)) return;
 
   if (isBranchNode(node)) {
+    if (props.search.trim()) return;
     event.preventDefault();
     event.stopPropagation();
     nodeMenuTarget.value = { node, kind: activeTreeKind.value };
@@ -767,21 +742,115 @@ const {
   () => props.search,
   {
     onResults(query, nodes) {
+      if (props.searchFavorites) return;
       reportWorkspaceSearchResults(query, collectAssetCandidates(nodes));
       respondToWorkspaceUiCommand();
     },
     onError(query, error) {
       reportError(error);
+      if (props.searchFavorites) return;
       const command = workspaceUiCommand.value;
       if (command?.status === "pending" && command.type === "set-search" && command.query === query) {
         rejectWorkspaceUiCommand(command.id, "search_failed", error instanceof Error ? error.message : String(error));
       }
     }
   },
-  { orderBy: assetTreeOrder }
+  {
+    orderBy: assetTreeOrder,
+    target: () => props.searchTarget,
+    favorites: props.searchFavorites,
+    enabled: () => props.open !== false
+  }
+);
+
+// Keep all search candidates available to workspace commands, but mount only
+// the visible rows and a small buffer. Match --app-tree-row-height in tokens.css.
+const searchRows = computed(() => collectExpandedTreeRows(searchNodes.value));
+const searchPatterns = computed(() => {
+  const keyword = props.search.trim();
+  // Node names match the full phrase. Asset search also supports multiple terms.
+  const pattern = (terms: string[]) => {
+    const literals = terms
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length)
+      .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return literals.length ? new RegExp(`(${literals.join("|")})`, "iu") : undefined;
+  };
+  return { node: pattern([keyword]), asset: pattern(keyword.split(/[\s,|]+/)) };
+});
+const { height: searchHeight } = useElementSize(treeScrollRef);
+const searchScrollTop = ref(0);
+const searchRowHeight = computed(() => uiFontSize.value * 2);
+const searchOverscan = 5;
+const searchStart = computed(() =>
+  Math.max(0, Math.floor(searchScrollTop.value / searchRowHeight.value) - searchOverscan)
+);
+const visibleSearchNodes = computed(() => {
+  const count = Math.ceil(searchHeight.value / searchRowHeight.value) + 2 * searchOverscan + 1;
+  return searchRows.value.slice(searchStart.value, searchStart.value + count);
+});
+
+const hasSearchPages = computed(() => searchRows.value.some((node) => node.open && node.nextPage));
+
+const maybeLoadNextTreePage = (scrollElement: HTMLElement) => {
+  if (!assetAccessReady.value || !scrollElement.clientHeight) return;
+  const rows = props.search.trim() ? searchRows.value : collectExpandedTreeRows(activeTree.value.nodes);
+  if (!rows.length) return;
+
+  const rowIndexes = new Map(rows.map((node, index) => [node, index]));
+  const measuredRow = scrollElement.querySelector<HTMLElement>(".app-tree-row");
+  const rowHeight = measuredRow?.getBoundingClientRect().height || 26;
+  const lastVisibleIndex = Math.ceil((scrollElement.scrollTop + scrollElement.clientHeight) / rowHeight);
+  const candidate = rows
+    .filter((node) => node.open && node.nextPage && !node.loadingMore)
+    .map((node) => {
+      const children = node.children || [];
+      const triggerIndex = Math.min(node.nextPageTriggerIndex || children.length, children.length);
+      const triggerNode = children[triggerIndex - 1];
+      return { node, rowIndex: rowIndexes.get(triggerNode || node) ?? Number.POSITIVE_INFINITY };
+    })
+    .filter(({ rowIndex }) => rowIndex <= lastVisibleIndex)
+    .sort((left, right) => left.rowIndex - right.rowIndex)[0];
+
+  if (candidate) void loadMoreNode(candidate.node, activeTreeKind.value);
+};
+
+function scheduleAutoPageLoad() {
+  if (!treeScrollRef.value || typeof window === "undefined" || autoPageLoadFrame != null) return;
+  autoPageLoadFrame = window.requestAnimationFrame(() => {
+    autoPageLoadFrame = null;
+    if (treeScrollRef.value) maybeLoadNextTreePage(treeScrollRef.value);
+  });
+}
+
+useResizeObserver(treeScrollRef, scheduleAutoPageLoad);
+
+function onSearchScroll() {
+  searchScrollTop.value = treeScrollRef.value?.scrollTop ?? 0;
+  if (hasSearchPages.value) scheduleAutoPageLoad();
+}
+
+watch(
+  [searchNodes, () => workspaceFocusedAsset.value?.id],
+  ([nodes, id], [previousNodes]) => {
+    const viewport = treeScrollRef.value;
+    if (!viewport || !props.search.trim()) return;
+    if (nodes !== previousNodes) viewport.scrollTop = searchScrollTop.value = 0;
+    // User selections can have multiple visible mounts in either panel.
+    if (!id || props.searchFavorites || workspaceUiAutomationHost.focusedAssetSource.value !== "automation") return;
+    const index = searchRows.value.findIndex((node) => !isBranchNode(node) && assetTreeAssetId(node) === id);
+    if (index < 0) return;
+    const top = index * searchRowHeight.value;
+    const bottom = top + searchRowHeight.value;
+    if (top < viewport.scrollTop) viewport.scrollTop = top;
+    else if (bottom > viewport.scrollTop + viewport.clientHeight) viewport.scrollTop = bottom - viewport.clientHeight;
+    searchScrollTop.value = viewport.scrollTop;
+  },
+  { flush: "post" }
 );
 
 function respondToWorkspaceUiCommand() {
+  if (props.searchFavorites || (!props.search.trim() && workspaceSearchQuery.value)) return;
   const command = workspaceUiCommand.value;
   if (!assetAccessReady.value || !command || command.status !== "pending") return;
 
@@ -808,15 +877,6 @@ function respondToWorkspaceUiCommand() {
   }
 }
 
-watch(
-  () => props.search,
-  (value) => {
-    if (value.trim()) {
-      closeBatchMode();
-      closeNodeMenu();
-    }
-  }
-);
 watch(
   [loggedIn, treeContext, () => Boolean(props.search.trim()), assetAccessReady],
   ([isLoggedIn, context, searching, ready], previous) => {
@@ -861,6 +921,9 @@ useEventBus().on("assetRenamed", ({ assetId, name }) => {
 });
 
 defineExpose({
+  exceedsSearchLimit: computed(() =>
+    authorizationNodes.value.some((node) => (node.assetCount ?? 0) > TREE_SEARCH_LIMIT)
+  ),
   refresh,
   loading,
   switchTreeKind,
@@ -885,34 +948,6 @@ defineExpose({
       {{ t("Common.LoginFirst") }}
     </div>
 
-    <template v-else-if="search.trim()">
-      <div class="flex min-h-7 shrink-0 items-center px-2.5 text-(length:--app-ui-font-sm) text-(--app-muted)">
-        <span class="truncate">{{ t("AddSession.SearchResults") }}</span>
-      </div>
-      <div class="sidebar-tree-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto py-0">
-        <Transition appear name="tree-appear" mode="out-in">
-          <div v-if="searchLoading" key="search-loading" class="grid h-20 place-items-center">
-            <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
-          </div>
-          <div v-else-if="searchNodes.length === 0" key="search-empty">
-            <UEmpty icon="mingcute:inbox-line" size="sm" variant="naked" :title="t('Common.NoData')" />
-          </div>
-          <div v-else key="search-nodes">
-            <SideBarAssetTreeNode
-              v-for="node in searchNodes"
-              :key="`search-${node.id}`"
-              :node="node"
-              tree-kind="authorization"
-              :focused-asset-id="workspaceFocusedAsset?.id"
-              search-mode
-              @select="selectNode"
-              @contextmenu="openContextMenu"
-            />
-          </div>
-        </Transition>
-      </div>
-    </template>
-
     <template v-else>
       <section class="app-tree-panel group min-h-0 flex-1" :class="hideHeader || open !== false ? 'is-open' : ''">
         <div
@@ -931,7 +966,9 @@ defineExpose({
               class="sidebar-icon transition-transform duration-200 ease-out motion-reduce:transition-none"
               :class="open === false ? '' : 'rotate-90'"
             />
-            <span class="min-w-0 flex-1 truncate">{{ activeTree.label }}</span>
+            <span class="min-w-0 flex-1 truncate">
+              {{ search.trim() && !searchTarget ? t("AddSession.SearchResults") : activeTree.label }}
+            </span>
           </button>
           <div v-else class="min-w-0 flex-1" />
           <div
@@ -995,7 +1032,7 @@ defineExpose({
             />
           </div>
           <div
-            v-else
+            v-else-if="!search.trim()"
             class="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-within:opacity-100"
           >
             <UTooltip :text="treeSwitchLabel" :delay-duration="150">
@@ -1043,9 +1080,44 @@ defineExpose({
           <div
             ref="treeScroll"
             class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto py-0"
-            @scroll.passive="scheduleAutoPageLoad"
+            :class="{ '[overflow-anchor:none]': search.trim() }"
+            @scroll.passive="search.trim() ? onSearchScroll() : scheduleAutoPageLoad()"
           >
-            <Transition appear name="tree-appear" mode="out-in">
+            <template v-if="search.trim()">
+              <div v-if="searchLoading" class="grid h-20 place-items-center">
+                <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
+              </div>
+              <UEmpty
+                v-else-if="!searchRows.length"
+                icon="mingcute:inbox-line"
+                size="sm"
+                variant="naked"
+                :title="t('Common.NoData')"
+              />
+              <div
+                v-else
+                :style="{
+                  height: `${searchRows.length * searchRowHeight}px`,
+                  paddingTop: `${searchStart * searchRowHeight}px`
+                }"
+              >
+                <SideBarAssetTreeNode
+                  v-for="(node, index) in visibleSearchNodes"
+                  :key="`${node.pId}-${node.id}`"
+                  :node="node"
+                  :aria-posinset="searchStart + index + 1"
+                  :aria-setsize="searchRows.length"
+                  tree-kind="authorization"
+                  :focused-asset-id="workspaceFocusedAsset?.id"
+                  :search-pattern="isBranchNode(node) ? searchPatterns.node : searchPatterns.asset"
+                  search-mode
+                  @select="selectNode"
+                  @toggle="toggleNode"
+                  @contextmenu="openContextMenu"
+                />
+              </div>
+            </template>
+            <Transition v-else appear name="tree-appear" mode="out-in">
               <div v-if="showTreeLoading" key="tree-loading" class="grid h-20 place-items-center">
                 <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
               </div>

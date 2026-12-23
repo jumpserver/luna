@@ -396,7 +396,20 @@
     "AtLeastOneSection": "Keep at least one section visible",
     "Collapse": "Collapse sidebar",
     "Expand": "Expand sidebar",
-    "SearchAssetsHint": "Enter a name, address, or keyword to search assets"
+    "SearchTarget": "Search targets",
+    "SearchTargetAssets": "Assets",
+    "SearchTargetNodes": "Nodes",
+    "SearchAssets": "Search assets",
+    "SearchNodes": "Search nodes",
+    "SearchAssetsAndNodes": "Search assets or nodes",
+    "AssetSearchFields": "Search by asset name, address or comment, including your custom names and comments.",
+    "NodeSearchFields": "Search by node or favorite folder name.",
+    "AssetSearchLimit": "Up to {limit} assets",
+    "NodeSearchLimit": "Up to {limit} nodes",
+    "MixedSearchLimit": "Up to {limit} results each for assets and nodes",
+    "MixedSearchFields": "Search asset names, addresses and comments (including your custom names and comments), node names and favorite folder names.",
+    "SearchOrganizations": "Search organizations by name",
+    "NoMatchingOrganizations": "No matching organizations"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Clear local history and draft",

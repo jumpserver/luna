@@ -2,7 +2,7 @@
 import type { DropdownMenuItem } from "@nuxt/ui";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { Snippet } from "~/composables/useSnippets";
-import type { AssetItem } from "~/types";
+import type { AssetItem, AssetTreeSearchTarget } from "~/types";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
   getFavoriteRootAssetCount,
@@ -12,6 +12,9 @@ import {
 import { writeClipboardText } from "~/utils/clipboard";
 
 const props = defineProps<{
+  search?: string;
+  searchTarget?: AssetTreeSearchTarget;
+  searchPanel?: PanelKind | null;
   mainPanelOpen: boolean;
   visiblePanels: {
     favorites: boolean;
@@ -21,6 +24,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
+  "update:searchPanel": [panel: PanelKind | null];
   select: [asset: AssetItem];
   contextmenu: [asset: AssetItem, event: MouseEvent];
 }>();
@@ -252,9 +256,15 @@ const panelConfig = {
 
 const panelMaxHeight = (kind: PanelKind) => (props.mainPanelOpen ? panelConfig[kind].maxHeight : "100%");
 
-const isOpen = (kind: PanelKind) => sidebarOpenPanel.value === kind;
+const searching = computed(() => Boolean(props.search?.trim()));
+const favoriteSearchRevision = ref(0);
+const isOpen = (kind: PanelKind) => (searching.value ? props.searchPanel : sidebarOpenPanel.value) === kind;
 
 const togglePanel = (kind: PanelKind) => {
+  if (searching.value) {
+    emit("update:searchPanel", isOpen(kind) ? null : kind);
+    return;
+  }
   setSidebarOpenPanel(isOpen(kind) ? null : kind);
 };
 
@@ -425,6 +435,7 @@ function updateSnippetDeleteModal(open: boolean) {
 }
 
 useEventBus().on("favoriteChanged", () => {
+  if (searching.value && isOpen("favorites")) favoriteSearchRevision.value++;
   void loadFavorites();
 });
 useEventBus().on("assetRenamed", ({ assetId, name }) => {
@@ -432,7 +443,7 @@ useEventBus().on("assetRenamed", ({ assetId, name }) => {
 });
 
 watch(
-  () => props.visiblePanels.favorites && (props.hideChrome || isOpen("favorites")),
+  () => props.visiblePanels.favorites && (props.hideChrome || sidebarOpenPanel.value === "favorites"),
   (open) => {
     if (open) void loadFavorites();
   },
@@ -551,7 +562,7 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
       content-overflow="hidden"
       @toggle="togglePanel('favorites')"
     >
-      <template #actions>
+      <template v-if="!searching" #actions>
         <UButton
           color="neutral"
           variant="ghost"
@@ -574,10 +585,26 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
           @click.stop="refreshPanel('favorites')"
         />
       </template>
-      <div v-if="favoriteLoading && favoriteFolders.length === 0" class="grid h-20 place-items-center">
+      <div v-if="search?.trim() && isOpen('favorites')" class="flex h-full min-h-0 flex-col">
+        <SideBarAssetTree
+          :key="favoriteSearchRevision"
+          :search="search"
+          :search-target="searchTarget"
+          search-favorites
+          open
+          hide-header
+          @select="emit('select', { ...$event, isFavorite: true })"
+          @contextmenu="(asset, event) => emit('contextmenu', { ...asset, isFavorite: true }, event)"
+        />
+      </div>
+      <div
+        v-if="favoriteLoading && favoriteFolders.length === 0"
+        v-show="!searching"
+        class="grid h-20 place-items-center"
+      >
         <UIcon name="i-lucide-loader-circle" class="sidebar-icon animate-spin" />
       </div>
-      <div v-else class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto pb-1">
+      <div v-else v-show="!searching" class="sidebar-tree-scroll h-full overflow-x-auto overflow-y-auto pb-1">
         <SideBarFavoriteTreeNode
           :folder="favoriteRoot"
           :level="0"

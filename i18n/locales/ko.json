@@ -396,7 +396,20 @@
     "AtLeastOneSection": "하나 이상의 섹션을 표시해야 합니다",
     "Collapse": "사이드바 접기",
     "Expand": "사이드바 펼치기",
-    "SearchAssetsHint": "이름, 주소 또는 키워드로 자산 검색"
+    "SearchTarget": "검색 대상",
+    "SearchTargetAssets": "자산",
+    "SearchTargetNodes": "노드",
+    "SearchAssets": "자산 검색",
+    "SearchNodes": "노드 검색",
+    "SearchAssetsAndNodes": "자산 또는 노드 검색",
+    "AssetSearchFields": "자산 이름, 주소, 설명으로 검색할 수 있습니다. 직접 설정한 이름과 설명도 포함됩니다.",
+    "NodeSearchFields": "노드 이름이나 즐겨찾기 폴더 이름으로 검색할 수 있습니다.",
+    "AssetSearchLimit": "자산을 최대 {limit}개까지 표시",
+    "NodeSearchLimit": "노드를 최대 {limit}개까지 표시",
+    "MixedSearchLimit": "자산과 노드를 각각 최대 {limit}개까지 표시",
+    "MixedSearchFields": "자산 이름, 주소, 설명(직접 설정한 이름과 설명 포함), 노드 이름, 즐겨찾기 폴더 이름으로 검색할 수 있습니다.",
+    "SearchOrganizations": "조직 이름으로 검색",
+    "NoMatchingOrganizations": "일치하는 조직이 없습니다"
   },
   "RightPanel": {
     "AIClearLocalHistory": "로컬 기록 및 초안 지우기",

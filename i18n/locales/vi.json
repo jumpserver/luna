@@ -396,7 +396,20 @@
     "AtLeastOneSection": "Giữ ít nhất một phần hiển thị",
     "Collapse": "Thu gọn thanh bên",
     "Expand": "Mở rộng thanh bên",
-    "SearchAssetsHint": "Nhập tên, địa chỉ hoặc từ khóa để tìm tài sản"
+    "SearchTarget": "Phạm vi tìm kiếm",
+    "SearchTargetAssets": "Tài sản",
+    "SearchTargetNodes": "Nút",
+    "SearchAssets": "Tìm tài sản",
+    "SearchNodes": "Tìm nút",
+    "SearchAssetsAndNodes": "Tìm tài sản hoặc nút",
+    "AssetSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản, bao gồm cả tên và ghi chú bạn đã tùy chỉnh.",
+    "NodeSearchFields": "Tìm theo tên nút hoặc tên thư mục yêu thích.",
+    "AssetSearchLimit": "Hiển thị tối đa {limit} tài sản",
+    "NodeSearchLimit": "Hiển thị tối đa {limit} nút",
+    "MixedSearchLimit": "Hiển thị tối đa {limit} kết quả cho mỗi loại (tài sản và nút)",
+    "MixedSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản (kể cả tên và ghi chú tùy chỉnh), tên nút hoặc tên thư mục yêu thích.",
+    "SearchOrganizations": "Tìm tổ chức theo tên",
+    "NoMatchingOrganizations": "Không có tổ chức phù hợp"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Xóa lịch sử cục bộ và bản nháp",

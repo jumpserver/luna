@@ -396,7 +396,20 @@
     "AtLeastOneSection": "少なくとも 1 つのセクションを表示してください",
     "Collapse": "サイドバーを折りたたむ",
     "Expand": "サイドバーを展開",
-    "SearchAssetsHint": "名前、アドレス、キーワードを入力してアセットを検索"
+    "SearchTarget": "検索対象",
+    "SearchTargetAssets": "アセット",
+    "SearchTargetNodes": "ノード",
+    "SearchAssets": "アセットを検索",
+    "SearchNodes": "ノードを検索",
+    "SearchAssetsAndNodes": "アセットまたはノードを検索",
+    "AssetSearchFields": "資産名、アドレス、コメントで検索できます。個人で設定した名前とコメントも対象です。",
+    "NodeSearchFields": "ノード名またはお気に入りフォルダー名で検索できます。",
+    "AssetSearchLimit": "アセットは最大 {limit} 件まで表示",
+    "NodeSearchLimit": "ノードは最大 {limit} 件まで表示",
+    "MixedSearchLimit": "アセットとノードを各 {limit} 件まで表示",
+    "MixedSearchFields": "資産名、アドレス、コメント（個人で設定した名前とコメントを含む）、ノード名、お気に入りフォルダー名で検索できます。",
+    "SearchOrganizations": "組織名で検索",
+    "NoMatchingOrganizations": "一致する組織がありません"
   },
   "RightPanel": {
     "AIClearLocalHistory": "ローカル履歴と下書きを消去",

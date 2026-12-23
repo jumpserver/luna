@@ -396,7 +396,20 @@
     "AtLeastOneSection": "至少保留一個欄目",
     "Collapse": "摺疊側邊欄",
     "Expand": "展開側邊欄",
-    "SearchAssetsHint": "輸入名稱、地址或關鍵字搜尋資產"
+    "SearchTarget": "搜尋目標",
+    "SearchTargetAssets": "資產",
+    "SearchTargetNodes": "節點",
+    "SearchAssets": "搜尋資產",
+    "SearchNodes": "搜尋節點",
+    "SearchAssetsAndNodes": "搜尋資產或節點",
+    "AssetSearchFields": "支援以資產名稱、位址、備註搜尋，包含個人自訂名稱和備註。",
+    "NodeSearchFields": "支援以節點名稱、收藏夾名稱搜尋。",
+    "AssetSearchLimit": "最多顯示 {limit} 個資產",
+    "NodeSearchLimit": "最多顯示 {limit} 個節點",
+    "MixedSearchLimit": "資產和節點各最多顯示 {limit} 個",
+    "MixedSearchFields": "支援搜尋資產名稱、位址、備註（含自訂名稱和備註），以及節點和收藏夾名稱。",
+    "SearchOrganizations": "搜尋組織名稱",
+    "NoMatchingOrganizations": "沒有符合的組織"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本機記錄和草稿",

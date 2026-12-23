@@ -11,6 +11,13 @@ const DEFAULT_ORGANIZATION: PermOrgItem = {
 export const getDefaultOrganization = (orgs: PermOrgItem[]) =>
   orgs.find((org) => org.id === DEFAULT_ORGANIZATION.id) || { ...DEFAULT_ORGANIZATION };
 
+export const getOrganizationIcon = (org: PermOrgItem) => {
+  if (org.is_root || org.id === "00000000-0000-0000-0000-000000000000") return "i-lucide-globe";
+  if (org.is_default || org.id === DEFAULT_ORGANIZATION.id) return "i-lucide-layers";
+  if (org.is_system || org.id === "00000000-0000-0000-0000-000000000004") return "i-lucide-settings";
+  return "i-lucide-building-2";
+};
+
 export const getOrganizationAvatarText = (name: string) => {
   const characters = Array.from(name.trim());
   const length = /^\p{Script=Han}$/u.test(characters[0] || "") ? 1 : 2;
@@ -47,7 +54,12 @@ export const selectWorkbenchOrganizations = (permissionOrgData: unknown): PermOr
   const record =
     permissionOrgData && typeof permissionOrgData === "object" ? (permissionOrgData as Record<string, unknown>) : {};
   const orgs = normalizeOrgList(record.workbench_orgs);
-  return orgs.filter((org, index, self) => index === self.findIndex((item) => item.id === org.id));
+  const seen = new Set<string>();
+  return orgs.filter((org) => {
+    if (seen.has(org.id)) return false;
+    seen.add(org.id);
+    return true;
+  });
 };
 
 export const recordedOrganizationForBootstrap = (

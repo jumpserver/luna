@@ -2,6 +2,7 @@ import type {
   AssetDetail,
   AssetTreeKind,
   AssetTreeOrder,
+  AssetTreeSearchTarget,
   ConnectionTokenReuseResponse,
   PermedAccount,
   PermedProtocol,
@@ -535,6 +536,35 @@ export function getUserAssetTreeMetrics(
       resources
     },
     orgId
+  });
+}
+
+export function searchGrantedTree(
+  view: "authorization" | "favorites",
+  target: AssetTreeSearchTarget,
+  keyword: string,
+  order: AssetTreeOrder,
+  limit: number
+): Promise<{ results: unknown[]; truncated: boolean }> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/perms/users/self/assets/",
+    query: {
+      tree_view: view,
+      tree_target: target,
+      tree_search: keyword,
+      tree_order: order,
+      tree_limit: limit,
+      tree_counts: false
+    }
+  });
+}
+
+export function getFavoriteTreeChildren(folderId: string): Promise<unknown> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/perms/users/self/favorite-tree/",
+    query: { parent_id: folderId, include_assets: true }
   });
 }
 

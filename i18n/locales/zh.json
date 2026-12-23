@@ -396,7 +396,20 @@
     "AtLeastOneSection": "至少保留一个栏目",
     "Collapse": "折叠侧边栏",
     "Expand": "展开侧边栏",
-    "SearchAssetsHint": "输入名称、地址或关键字搜索资产"
+    "SearchTarget": "搜索目标",
+    "SearchTargetAssets": "资产",
+    "SearchTargetNodes": "节点",
+    "SearchAssets": "搜索资产",
+    "SearchNodes": "搜索节点",
+    "SearchAssetsAndNodes": "搜索资产或节点",
+    "AssetSearchFields": "支持按资产名称、地址、备注搜索，包含个人自定义名称和备注。",
+    "NodeSearchFields": "支持按节点名称、收藏夹名称搜索。",
+    "AssetSearchLimit": "最多显示 {limit} 个资产",
+    "NodeSearchLimit": "最多显示 {limit} 个节点",
+    "MixedSearchLimit": "资产和节点各最多显示 {limit} 个",
+    "MixedSearchFields": "支持搜索资产名称、地址、备注（含自定义名称和备注），以及节点和收藏夹名称。",
+    "SearchOrganizations": "搜索组织名称",
+    "NoMatchingOrganizations": "没有匹配的组织"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本地记录和草稿",

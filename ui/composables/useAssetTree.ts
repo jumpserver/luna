@@ -4,6 +4,7 @@ import type {
   AssetTreeNextPage,
   AssetTreeNode,
   AssetTreeOrder,
+  AssetTreeSearchTarget,
   PermedAccount,
   PermedProtocol
 } from "~/types";
@@ -29,6 +30,7 @@ interface AssetTreePage {
 const AUTHORIZATION_NODE_PAGE_SIZE = 100;
 const AUTHORIZATION_ASSET_PAGE_SIZE = 100;
 const TYPE_TREE_ASSET_PAGE_SIZE = 100;
+export const TREE_SEARCH_LIMIT = 200;
 
 const treeNodeType = (node: Pick<AssetTreeNode, "isParent" | "meta">) =>
   node.meta?.type === "node" || node.isParent ? "node" : "asset";
@@ -104,7 +106,15 @@ const normalizeChoice = (value: unknown) => {
   return "";
 };
 
-const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
+const resetTreeLevels = (nodes: AssetTreeNode[], level = 0) => {
+  for (const node of nodes) {
+    node.level = level;
+    if (node.children?.length) resetTreeLevels(node.children, level + 1);
+  }
+  return nodes;
+};
+
+const normalizeTreeNodes = (value: unknown, baseLevel = 0, searchPaths = false): AssetTreeNode[] => {
   const rawNodes = Array.isArray(value) ? value : Array.isArray((value as any)?.results) ? (value as any).results : [];
   const nodes = rawNodes.map((raw: any) => ({
     ...raw,
@@ -112,7 +122,7 @@ const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
     pId: raw.pId == null ? null : String(raw.pId),
     name: String(raw.name || raw.title || ""),
     isParent: treeNodeType(raw) === "node",
-    open: Boolean(raw.open && Array.isArray(raw.children)),
+    open: Boolean(raw.open && (searchPaths || Array.isArray(raw.children))),
     level: Number.isFinite(raw.level) ? raw.level : baseLevel,
     loaded: Array.isArray(raw.children),
     children: Array.isArray(raw.children) ? normalizeTreeNodes(raw.children, baseLevel + 1) : []
@@ -133,15 +143,8 @@ const normalizeTreeNodes = (value: unknown, baseLevel = 0): AssetTreeNode[] => {
     }
   }
 
-  return roots;
-};
-
-const resetTreeLevels = (nodes: AssetTreeNode[], level = 0) => {
-  for (const node of nodes) {
-    node.level = level;
-    if (node.children?.length) resetTreeLevels(node.children, level + 1);
-  }
-  return nodes;
+  // Search returns flat paths in display order. A child can precede its parent.
+  return searchPaths ? resetTreeLevels(roots) : roots;
 };
 
 export const unwrapTypeTreeRoot = (nodes: AssetTreeNode[]) => {
@@ -400,6 +403,12 @@ export const useAssetTree = (orderBy?: Ref<AssetTreeOrder>) => {
   };
 };
 
+export async function fetchFavoriteTreeChildren(parent: AssetTreeNode): Promise<AssetTreeNode[]> {
+  const id = parent.meta?.data?.id;
+  if (!id) return [];
+  return normalizeTreeNodes(await getFavoriteTreeChildren(id), (parent.level ?? 0) + 1);
+}
+
 export const useAssetTreeSearch = (
   search: () => string,
   callbacks: {
@@ -409,6 +418,8 @@ export const useAssetTreeSearch = (
   options?: {
     enabled?: () => boolean;
     orderBy?: Ref<AssetTreeOrder>;
+    target?: () => AssetTreeSearchTarget | undefined;
+    favorites?: boolean;
   }
 ) => {
   const userInfoStore = useUserInfoStore();
@@ -427,16 +438,18 @@ export const useAssetTreeSearch = (
       () => userInfoStore.currentAccountId,
       () => sessionReady.value,
       () => options?.enabled?.() ?? true,
-      () => options?.orderBy?.value
+      () => options?.orderBy?.value,
+      () => options?.target?.()
     ],
-    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled, order], previous, onCleanup) => {
+    ([query, loggedIn, orgId, site, accountId, sessionEnabled, searchEnabled, order, target], previous, onCleanup) => {
       const contextChanged =
         previous?.[0] !== query ||
         previous?.[1] !== loggedIn ||
         previous?.[2] !== orgId ||
         previous?.[3] !== site ||
         previous?.[4] !== accountId ||
-        previous?.[7] !== order;
+        previous?.[7] !== order ||
+        previous?.[8] !== target;
       if (contextChanged) {
         nodes.value = [];
         completedQuery.value = "";
@@ -449,25 +462,43 @@ export const useAssetTreeSearch = (
       }
 
       let active = true;
-      const timer = setTimeout(async () => {
-        try {
-          const results = await fetchTree("search", undefined, query, { isCurrent: () => active });
-          if (!active) {
-            return;
+      const timer = setTimeout(
+        async () => {
+          try {
+            // File pickers still consume a flat asset list. The sidebar needs
+            // every authorized path, including folders that have no matching asset.
+            let results: AssetTreeNode[];
+            if (target) {
+              const page = await searchGrantedTree(
+                options?.favorites ? "favorites" : "authorization",
+                target,
+                query,
+                order ?? "name",
+                TREE_SEARCH_LIMIT
+              );
+              if (!active) return;
+              results = normalizeTreeNodes(page, 0, true);
+            } else {
+              results = await fetchTree("search", undefined, query, { isCurrent: () => active });
+            }
+            if (!active) {
+              return;
+            }
+            nodes.value = results;
+            completedQuery.value = query;
+            callbacks.onResults?.(query, results);
+          } catch (error) {
+            if (active) {
+              callbacks.onError(query, error);
+            }
+          } finally {
+            if (active) {
+              loading.value = false;
+            }
           }
-          nodes.value = results;
-          completedQuery.value = query;
-          callbacks.onResults?.(query, results);
-        } catch (error) {
-          if (active) {
-            callbacks.onError(query, error);
-          }
-        } finally {
-          if (active) {
-            loading.value = false;
-          }
-        }
-      }, 250);
+        },
+        target ? 0 : 250
+      ); // The sidebar already debounces before updating both trees.
 
       onCleanup(() => {
         active = false;

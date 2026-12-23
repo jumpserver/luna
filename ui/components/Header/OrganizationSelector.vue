@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import type { DropdownMenuItem } from "@nuxt/ui";
-import type { PermOrgItem } from "~/types/index";
-
 import { confirmAiTaskLeave } from "~/composables/useAiTaskLeave";
 import { invalidatePersonalAssetCredentialCache } from "~/composables/useApiRequest";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { getOrganizationAvatarText } from "~/utils/organization";
+import { getOrganizationAvatarText, getOrganizationIcon } from "~/utils/organization";
 
 const props = withDefaults(
   defineProps<{
@@ -21,13 +18,29 @@ const props = withDefaults(
 );
 const hideAvatar = computed(() => props.hideAvatar || props.compact);
 
+const { t } = useI18n();
 const userInfoStore = useUserInfoStore();
 const { setCurrentOrg } = userInfoStore;
-const { loggedIn, currentOrganizations, currentUser } = storeToRefs(userInfoStore);
+const { loggedIn, currentAccountId, currentOrganizations, currentUser } = storeToRefs(userInfoStore);
 const { refreshOrganizations } = useAuthSession();
 const organizationMenuOpen = ref(false);
+const organizationQuery = ref("");
+const organizationSearchInput = computed(() => ({
+  icon: "i-lucide-search",
+  placeholder: t("Sidebar.SearchOrganizations"),
+  "aria-label": t("Sidebar.SearchOrganizations"),
+  ui: {
+    base: "h-7 rounded-md bg-[var(--app-hover-soft)]! ps-7 text-xs placeholder:text-[var(--app-muted)]",
+    leading: "ps-2",
+    leadingIcon: "size-3.5 text-[var(--app-muted)]"
+  }
+}));
 
+watch(currentAccountId, () => {
+  organizationMenuOpen.value = false;
+});
 watch(organizationMenuOpen, (open) => {
+  organizationQuery.value = "";
   if (open) void refreshOrganizations();
 });
 
@@ -37,24 +50,12 @@ const currentOrgName = computed(() => {
 });
 const currentOrgAvatarText = computed(() => getOrganizationAvatarText(currentOrgName.value));
 
-const organizationDropdownItems = computed<DropdownMenuItem[]>(() =>
-  currentOrganizations.value.map((org: PermOrgItem) => ({
-    label: org.name,
-    type: "checkbox" as const,
-    checked: org.id === currentUser.value?.org?.id,
-    onUpdateChecked: (checked: boolean) => {
-      if (checked) handleOrgChange(org);
-    }
-  }))
-);
-
-/**
- * @description 切换组织
- * @param org
- */
-async function handleOrgChange(org: PermOrgItem) {
-  if (org.id === currentUser.value?.org?.id) return;
-  if (!(await confirmAiTaskLeave("org"))) return;
+async function handleOrgChange(id: string) {
+  if (!id || id === currentUser.value?.org?.id) return;
+  const account = currentAccountId.value;
+  if (!(await confirmAiTaskLeave("org")) || account !== currentAccountId.value) return;
+  const org = currentOrganizations.value.find((item) => item.id === id);
+  if (!org) return;
 
   invalidatePersonalAssetCredentialCache();
   setCurrentOrg(org);
@@ -72,44 +73,41 @@ async function handleOrgChange(org: PermOrgItem) {
       class="shrink-0"
       :ui="{ root: 'rounded-md', fallback: 'uppercase' }"
     />
-    <UDropdownMenu
+    <USelectMenu
       v-if="selectable && currentUser?.xpackLicenseValid === true"
       v-model:open="organizationMenuOpen"
+      v-model:search-term="organizationQuery"
+      :model-value="currentUser.org?.id"
+      :items="currentOrganizations"
+      label-key="name"
+      value-key="id"
+      variant="none"
       size="sm"
-      :items="organizationDropdownItems"
+      data-workspace-tour="organization"
+      :trailing-icon="compact ? 'i-lucide-chevron-down' : 'i-lucide-chevrons-up-down'"
+      :search-input="organizationSearchInput"
+      :reset-search-term-on-blur="false"
+      :virtualize="currentOrganizations.length > 30"
       :content="{ align: 'start', side: 'bottom' }"
       :ui="{
-        content: 'w-44 max-h-64 overflow-y-auto p-1',
-        item: 'mx-0 px-2 py-1.5 rounded-md leading-5 transition-colors duration-150',
+        base: compact
+          ? 'max-w-full gap-0.5 p-0 text-xs text-muted hover:text-highlighted'
+          : 'h-7 w-fit max-w-full gap-1.5 rounded-md py-0 pe-1.5 ps-1 text-sm font-medium text-[var(--app-fg)] hover:bg-[var(--app-hover-soft)] data-[state=open]:bg-[var(--app-hover-soft)]',
+        trailing: 'static pe-0',
+        trailingIcon: compact ? 'size-3' : 'size-3.5 text-[var(--app-muted)]',
+        content: 'w-52 max-h-64 data-[state=open]:animate-none',
+        input: 'mx-1 mt-1 w-auto border-0',
+        item: 'mx-0 items-center gap-1.5 px-2 py-1.5 rounded-md leading-5',
         itemLabel: 'text-xs'
       }"
+      @update:model-value="handleOrgChange"
     >
-      <button
-        v-if="compact"
-        type="button"
-        data-workspace-tour="organization"
-        class="inline-flex max-w-full items-center gap-0.5 bg-transparent p-0 text-xs text-muted hover:text-highlighted"
-      >
-        <span data-overflow-tooltip class="min-w-0 truncate">{{ currentOrgName }}</span>
-        <UIcon name="i-lucide-chevron-down" class="size-3 shrink-0" />
-      </button>
-      <UButton
-        v-else
-        variant="ghost"
-        size="sm"
-        color="neutral"
-        data-workspace-tour="organization"
-        class="h-7 min-w-0 w-fit max-w-full py-0 pr-1.5 pl-1"
-        :ui="{
-          base: 'flex items-center justify-start gap-1.5 rounded-md bg-transparent transition-colors hover:bg-black/5 focus:bg-transparent active:bg-transparent data-[state=open]:bg-black/[0.06] dark:hover:bg-white/8 dark:data-[state=open]:bg-white/10'
-        }"
-      >
-        <span data-overflow-tooltip class="min-w-0 truncate text-left text-sm font-medium text-[var(--app-fg)]">
-          {{ currentOrgName }}
-        </span>
-        <UIcon name="i-lucide-chevrons-up-down" class="size-3.5 shrink-0 text-gray-400 dark:text-gray-500" />
-      </UButton>
-    </UDropdownMenu>
+      <span data-overflow-tooltip class="min-w-0 truncate text-left">{{ currentOrgName }}</span>
+      <template #item-leading="{ item }">
+        <UIcon :name="getOrganizationIcon(item)" class="size-3.5 shrink-0 text-[var(--app-muted)]" aria-hidden="true" />
+      </template>
+      <template #empty>{{ t("Sidebar.NoMatchingOrganizations") }}</template>
+    </USelectMenu>
     <span
       v-else
       data-workspace-tour="organization"

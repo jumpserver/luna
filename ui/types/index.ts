@@ -3,6 +3,7 @@ import type { LangType } from "../../i18n/language";
 
 export type ActionType = "action" | "select";
 export type AssetTreeOrder = "name" | "address";
+export type AssetTreeSearchTarget = "node" | "asset" | "all";
 export type SortType = "name" | "-name" | "-date_updated" | "date_updated";
 export type ThemeType = "light" | "dark" | "withSystem" | "";
 export type ThemePresetId =
@@ -290,6 +291,9 @@ interface AssetTreeChoice {
 }
 
 interface AssetTreeNodeData {
+  matched?: boolean;
+  search_match?: string;
+  full_value?: string;
   icon_url?: string;
   id?: string;
   org_id?: string;

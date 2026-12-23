@@ -11,6 +11,7 @@ const props = defineProps<{
   node: AssetTreeNode;
   treeKind: Exclude<AssetTreeKind, "search">;
   searchMode?: boolean;
+  searchPattern?: RegExp;
   batchMode?: boolean;
   checkedAssets?: ReadonlyMap<string, AssetItem>;
   branchCheckStates?: ReadonlyMap<AssetTreeNode, AssetTreeCheckState>;
@@ -31,6 +32,26 @@ const rowRef = useTemplateRef<HTMLElement>("row");
 const checkboxId = useId();
 
 const isParent = computed(() => isAssetTreeBranch(props.node));
+const label = computed(() =>
+  isParent.value ? props.node.name : sidebarAssetLabel(props.node.name, props.node.meta?.data?.address)
+);
+const matchedParts = computed(() => {
+  const pattern = props.searchPattern;
+  const data = props.node.meta?.data;
+  if (!pattern || !data?.matched) return;
+  if (pattern.test(label.value)) return label.value.split(pattern);
+
+  // Keep the asset name visible even when only a hidden field matched.
+  for (const field of [data.address, data.comment, data.search_match]) {
+    if (!field) continue;
+    const match = pattern.exec(field);
+    if (!match) continue;
+    const start = Math.max(0, match.index - 8);
+    const end = match.index + match[0].length + 8;
+    const snippet = (start ? "…" : "") + field.slice(start, end) + (end < field.length ? "…" : "");
+    return `${label.value} · ${snippet}`.split(pattern);
+  }
+});
 const isOpen = computed(() => Boolean(props.node.open));
 const nodeAssetId = computed(() => assetTreeAssetId(props.node));
 const isChecked = computed(() => props.checkedAssets?.has(nodeAssetId.value) || false);
@@ -126,11 +147,11 @@ const assetTooltip = computed(() => {
     const includesAddress = comment === address || comment.startsWith(`${address}\n`);
     details = address && !includesAddress ? `${address}\n${comment}` : comment;
   }
-  return [details, parentNodeNames.value].filter(Boolean).join("\n\n");
+  return [details, meta?.data?.search_match, parentNodeNames.value].filter(Boolean).join("\n\n");
 });
 
 const activate = () => {
-  if (isParent.value && !props.searchMode) {
+  if (isParent.value) {
     emit("toggle", props.node, props.treeKind);
   } else {
     emit("select", props.node);
@@ -178,7 +199,8 @@ const leaveBranch = (el: Element, done: () => void) => {
 watch(
   isAutomationFocused,
   async (focused) => {
-    if (!focused) return;
+    // The search list positions offscreen matches itself, including on remount.
+    if (!focused || props.searchMode) return;
     await nextTick();
     rowRef.value?.scrollIntoView({ block: "nearest" });
   },
@@ -201,7 +223,7 @@ watch(
       @contextmenu.prevent="emit('contextmenu', node, $event)"
     >
       <button
-        v-if="isParent && !searchMode"
+        v-if="isParent"
         type="button"
         tabindex="-1"
         class="app-tree-icon-slot grid shrink-0 cursor-pointer place-items-center"
@@ -243,9 +265,9 @@ watch(
             searchMode ? 'min-w-0' : 'min-w-min',
             { 'cursor-pointer': !batchLeaf || (canCheck && !batchCheckPending) }
           ]"
-          :title="isParent ? node.title || node.name : undefined"
+          :title="isParent ? node.meta?.data?.full_value || node.title || node.name : undefined"
           :aria-current="isAutomationFocused ? 'true' : undefined"
-          :aria-expanded="isParent && !searchMode ? isOpen : undefined"
+          :aria-expanded="isParent ? isOpen : undefined"
           :data-workspace-tour="workspaceTourTarget"
           @click="!batchLeaf && activate()"
         >
@@ -261,9 +283,18 @@ watch(
             class="inline-flex flex-1 items-center font-medium"
             :class="[searchMode ? 'min-w-0' : 'min-w-min', !isParent ? 'tracking-[0.01em]' : '']"
           >
-            <span class="sidebar-tree-label truncate" :title="isParent ? node.name : undefined">
-              {{ isParent ? node.name : sidebarAssetLabel(node.name, node.meta?.data?.address) }}
+            <span v-if="matchedParts" class="sidebar-tree-label flex min-w-0 items-center overflow-hidden">
+              <template v-for="(part, index) in matchedParts" :key="index">
+                <mark
+                  v-if="index % 2"
+                  class="shrink-0 rounded-sm bg-(--editor-find-match-active) font-semibold text-(--app-fg)"
+                >
+                  {{ part }}
+                </mark>
+                <span v-else class="truncate">{{ part }}</span>
+              </template>
             </span>
+            <span v-else class="sidebar-tree-label truncate">{{ label }}</span>
             <span
               v-if="isParent && node.assetCount != null"
               class="ml-1 shrink-0"
@@ -293,7 +324,7 @@ watch(
     </div>
 
     <Transition :css="false" @enter="enterBranch" @leave="leaveBranch">
-      <div v-if="isParent && isOpen" role="group">
+      <div v-if="isParent && isOpen && !searchMode" role="group">
         <AssetTreeNode
           v-for="child in node.children || []"
           :key="`${treeKind}-${child.id}`"
