@@ -1137,6 +1137,8 @@
     "EmptyDescription": "As linhas que correspondem às suas regras de alarme aparecem aqui, inclusive as de abas em segundo plano.",
     "Clear": "Limpar",
     "SessionClosed": "Esta sessão foi fechada",
+    "ExplainWithAi": "Explicar com IA",
+    "ExplainPrompt": "A última linha desta saída do terminal disparou um alarme pela regra “{rule}”. O que isso significa e como posso investigar o problema?",
     "Unread": "Alarmes não lidos",
     "NotificationTitle": "Alarme em {session}",
     "NotificationBody": "Regra: {rule}"

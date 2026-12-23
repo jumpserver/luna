@@ -1,5 +1,5 @@
 import type { CompiledTerminalAlarmRule, TerminalAlarmRule } from "~/shared/terminalAlarms";
-import type { IDisposable, IMarker, Terminal } from "@xterm/xterm";
+import type { IBuffer, IDisposable, IMarker, Terminal } from "@xterm/xterm";
 import { watch } from "vue";
 import { compileTerminalAlarmRules, matchTerminalAlarmLine } from "~/shared/terminalAlarms";
 
@@ -9,6 +9,34 @@ const WARMUP_MS = 3000;
 const MAX_LINE_LENGTH = 8000;
 const ECHO_TTL_MS = 15_000;
 const MAX_ECHOES = 20;
+
+/** Text of the logical line on rows `from` to `to` of a buffer, with trailing spaces removed. */
+function readLogicalLine(buffer: IBuffer, from: number, to: number) {
+  let text = "";
+  for (let row = from; row <= to; row++) text += buffer.getLine(row)?.translateToString(row === to) ?? "";
+  return text.trimEnd();
+}
+
+/**
+ * Finds the last occurrence of an alarm line in the normal buffer and returns it with up to `before` preceding lines,
+ * keeping their indentation. Leading lines are dropped to stay within `maxChars`. A line no longer in the buffer is
+ * returned alone. Reads the buffer only when called, so alarms keep no output.
+ */
+export function readTerminalAlarmContext(terminal: Terminal, line: string, { before = 20, maxChars = 4000 } = {}) {
+  const buffer = terminal.buffer.normal;
+  const lines: string[] = [];
+  let end = buffer.length - 1;
+  while (end >= 0 && lines.length <= before) {
+    let start = end;
+    while (start > 0 && buffer.getLine(start)?.isWrapped) start--;
+    const text = readLogicalLine(buffer, start, end);
+    if (lines.length || text.trim() === line) lines.unshift(text);
+    end = start - 1;
+  }
+  if (!lines.length) return line.slice(-maxChars);
+  while (lines.length > 1 && lines.join("\n").length > maxChars) lines.shift();
+  return lines.join("\n").slice(-maxChars);
+}
 
 /**
  * Checks each completed line of the normal buffer against alarm rules, including in hidden terminals.
@@ -128,10 +156,7 @@ export class TerminalAlarmDetector {
   }
 
   private check(from: number, to: number) {
-    const buffer = this.terminal.buffer.active;
-    let text = "";
-    for (let row = from; row <= to; row++) text += buffer.getLine(row)?.translateToString(row === to) ?? "";
-    const line = text.trim();
+    const line = readLogicalLine(this.terminal.buffer.active, from, to).trim();
     if (!line || line.length > MAX_LINE_LENGTH) return;
     const echo = this.echoes.findIndex((item) => line.includes(item.text));
     if (echo >= 0) {

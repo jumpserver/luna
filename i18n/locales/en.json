@@ -1137,6 +1137,8 @@
     "EmptyDescription": "Lines that match your alarm rules appear here, including those from background tabs.",
     "Clear": "Clear",
     "SessionClosed": "This session is closed",
+    "ExplainWithAi": "Explain with AI",
+    "ExplainPrompt": "The last line of this terminal output raised an alarm for the rule “{rule}”. What does it mean, and how can I troubleshoot it?",
     "Unread": "Unread alarms",
     "NotificationTitle": "Alarm in {session}",
     "NotificationBody": "Rule: {rule}"

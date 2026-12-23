@@ -8,6 +8,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import { KOKO_MCP_FRAME_TYPES } from "#koko/composables/agent/types";
+import { registerKokoTerminalAlarmContext } from "#koko/composables/terminal/terminalAlarmContext";
 import {
   handleKokoLatencyPong,
   handleKokoLinuxMetricsStatus,
@@ -86,6 +87,7 @@ export type KokoTerminalShortcut = "terminalSearch" | "terminalHistorySearch";
 export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut, event: KeyboardEvent) => boolean) => {
   const matchesSearchShortcut = (event: KeyboardEvent) => matchesShortcut("terminalSearch", event);
   const isMobile = useMobile();
+  let stopAlarmContext: (() => void) | undefined;
   let stopRendererWatch: (() => void) | undefined;
   let stopHighlights: (() => void) | undefined;
   let alarms: ReturnType<typeof watchTerminalAlarms> | undefined;
@@ -387,6 +389,15 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
         });
         registerKokoTerminalAiSession(tabId, socket, id);
         registerKokoLinuxMetricsSession(tabId, { socket, terminalId: id });
+        stopAlarmContext?.();
+        if (terminalRef.value) {
+          stopAlarmContext = registerKokoTerminalAlarmContext(tabId, {
+            terminal: terminalRef.value,
+            connectedAt: Date.now(),
+            canCopy: () => canUseClipboard("copy"),
+            validateCopy: (text) => validateClipboardText("copy", text)
+          });
+        }
       }
     }
   });
@@ -593,6 +604,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       unregisterKokoTerminalSession(tabId);
       unregisterKokoTerminalAiSession(tabId, socketRef.value);
       unregisterKokoLinuxMetricsSession(tabId, socketRef.value);
+      stopAlarmContext?.();
       hostAdapter.clearSessionDetails(tabId);
       // Only this pane's runtime is dropped; other terminals stay connected.
       connectionStore.resetPane(tabId);
