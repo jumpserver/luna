@@ -821,23 +821,23 @@ export function setConnectionTokenReusable(
 export function getCommandSnippets(): Promise<unknown> {
   return apiRequest<unknown>({
     method: "GET",
-    path: "/api/v1/ops/adhocs/",
+    path: "/api/v1/ops/scripts/",
     query: { only_mine: true }
   });
 }
 
-export function getCommandSnippetVariableForm(adhocId: string): Promise<unknown> {
+export function getCommandSnippetVariableForm(scriptId: string): Promise<unknown> {
   return apiRequest<unknown>({
     method: "OPTIONS",
     path: "/api/v1/ops/variables/form-data/",
-    query: { adhoc: adhocId, t: Date.now() }
+    query: { script: scriptId, t: Date.now() }
   });
 }
 
 export function createCommandSnippet(payload: CommandSnippetPayload): Promise<unknown> {
   return apiRequest<unknown>({
     method: "POST",
-    path: "/api/v1/ops/adhocs/",
+    path: "/api/v1/ops/scripts/",
     body: payload
   });
 }
@@ -845,7 +845,7 @@ export function createCommandSnippet(payload: CommandSnippetPayload): Promise<un
 export function updateCommandSnippet(id: string, payload: CommandSnippetPayload): Promise<unknown> {
   return apiRequest<unknown>({
     method: "PATCH",
-    path: `/api/v1/ops/adhocs/${encodeURIComponent(id)}/`,
+    path: `/api/v1/ops/scripts/${encodeURIComponent(id)}/`,
     body: payload
   });
 }
@@ -853,7 +853,7 @@ export function updateCommandSnippet(id: string, payload: CommandSnippetPayload)
 export function deleteCommandSnippet(id: string): Promise<unknown> {
   return apiRequest<unknown>({
     method: "DELETE",
-    path: `/api/v1/ops/adhocs/${encodeURIComponent(id)}/`
+    path: `/api/v1/ops/scripts/${encodeURIComponent(id)}/`
   });
 }
 
