@@ -77,6 +77,8 @@ defineExpose({ focus, flush, sync, draft, focused });
     size="sm"
     autocapitalize="none"
     autocorrect="off"
+    type="search"
+    name="sidebar-search"
     icon="i-lucide-search"
     variant="none"
     :placeholder="placeholder"
@@ -125,3 +127,9 @@ defineExpose({ focus, flush, sync, draft, focused });
     </template>
   </UInput>
 </template>
+
+<style scoped>
+.search-input :deep(input::-webkit-search-cancel-button) {
+  display: none;
+}
+</style>
