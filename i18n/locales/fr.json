@@ -322,8 +322,6 @@
     "DiscardTitle": "Abandonner les modifications ?",
     "Discard": "Abandonner",
     "DiscardChanges": "Ce script contient des modifications non enregistrées. Les abandonner ?",
-    "ScopePrivate": "Privé",
-    "ScopePublic": "Public",
     "VariablesCount": "Variables {count}",
     "VariableEditorTitle": "Variables du script",
     "VariableEditorHint": "Référencez les variables avec les espaces réservés jms_variable. Les valeurs par défaut ne sont pas envoyées à l’IA.",

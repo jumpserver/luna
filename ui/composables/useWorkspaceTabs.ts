@@ -48,7 +48,6 @@ interface WorkspaceSessionPayload {
   args?: string;
   module?: string;
   comment?: string;
-  scope?: "private" | "public";
   variable?: unknown[];
   disableautohash?: unknown;
   [key: string]: unknown;
@@ -111,7 +110,6 @@ export interface ScriptEditorInput {
   args?: string;
   module: string;
   comment?: string;
-  scope?: "private" | "public";
   variable?: unknown[];
 }
 
@@ -755,7 +753,6 @@ export const useWorkspaceTabs = () => {
           args: script.args || "",
           module: script.module,
           comment: script.comment || "",
-          scope: script.scope || "private",
           variable: script.variable || []
         }
       },

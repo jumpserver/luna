@@ -322,8 +322,6 @@
     "DiscardTitle": "Hủy bỏ thay đổi?",
     "Discard": "Hủy bỏ",
     "DiscardChanges": "Tập lệnh này có thay đổi chưa lưu. Hủy bỏ các thay đổi?",
-    "ScopePrivate": "Riêng tư",
-    "ScopePublic": "Công khai",
     "VariablesCount": "Biến {count}",
     "VariableEditorTitle": "Biến script",
     "VariableEditorHint": "Tham chiếu biến bằng placeholder jms_variable. Giá trị mặc định không được gửi tới AI.",

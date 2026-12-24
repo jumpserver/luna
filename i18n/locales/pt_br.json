@@ -322,8 +322,6 @@
     "DiscardTitle": "Descartar alterações?",
     "Discard": "Descartar",
     "DiscardChanges": "Este script tem alterações não salvas. Deseja descartá-las?",
-    "ScopePrivate": "Privado",
-    "ScopePublic": "Público",
     "VariablesCount": "Variáveis {count}",
     "VariableEditorTitle": "Variáveis do script",
     "VariableEditorHint": "Referencie variáveis com placeholders jms_variable. Valores padrão não são enviados à IA.",

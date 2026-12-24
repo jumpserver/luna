@@ -322,8 +322,6 @@
     "DiscardTitle": "Discard changes?",
     "Discard": "Discard",
     "DiscardChanges": "This script has unsaved changes. Discard them?",
-    "ScopePrivate": "Private",
-    "ScopePublic": "Public",
     "VariablesCount": "Variables {count}",
     "VariableEditorTitle": "Script variables",
     "VariableEditorHint": "Reference variables with jms_variable placeholders. Default values are not sent to AI.",

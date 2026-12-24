@@ -322,8 +322,6 @@
     "DiscardTitle": "放弃修改？",
     "Discard": "放弃",
     "DiscardChanges": "脚本尚未保存，确定放弃修改吗？",
-    "ScopePrivate": "私有",
-    "ScopePublic": "公共",
     "VariablesCount": "变量 {count}",
     "VariableEditorTitle": "脚本变量",
     "VariableEditorHint": "变量在脚本中使用 jms_变量名 占位符；默认值不会发送给 AI。",

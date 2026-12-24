@@ -19,7 +19,6 @@ const name = shallowRef(String(props.tab.payload?.name || ""));
 const args = shallowRef(String(props.tab.payload?.args || ""));
 const module = shallowRef(String(props.tab.payload?.module || "shell"));
 const comment = shallowRef(String(props.tab.payload?.comment || ""));
-const scope = shallowRef<"private" | "public">(props.tab.payload?.scope === "public" ? "public" : "private");
 const variables = ref<SnippetVariableDefinition[]>(normalizeSnippetVariableDefinitions(props.tab.payload?.variable));
 const savedSnapshot = shallowRef("");
 const draftRevision = shallowRef(1);
@@ -40,12 +39,8 @@ const moduleItems = [
   { label: "Oracle", value: "oracle" },
   { label: "Dameng", value: "dameng" }
 ];
-const scopeItems = computed(() => [
-  { label: t("Snippets.ScopePrivate"), value: "private" },
-  { label: t("Snippets.ScopePublic"), value: "public" }
-]);
 const snapshot = computed(() =>
-  JSON.stringify([name.value, args.value, module.value, comment.value, scope.value, variables.value])
+  JSON.stringify([name.value, args.value, module.value, comment.value, variables.value])
 );
 const dirty = computed(() => snapshot.value !== savedSnapshot.value);
 const variablesValid = computed(() => {
@@ -92,7 +87,6 @@ async function submit() {
         args: args.value,
         module: module.value,
         comment: comment.value.trim(),
-        scope: scope.value,
         variable: serializeSnippetVariableDefinitions(variables.value)
       },
       props.tab.payload?.scriptId
@@ -100,8 +94,6 @@ async function submit() {
     const response = result as Record<string, unknown> | null;
     const scriptId = String(response?.id || props.tab.payload?.scriptId || "");
     name.value = nextName;
-    const responseScope = (response?.scope as { value?: unknown } | undefined)?.value || response?.scope || scope.value;
-    scope.value = String(responseScope) === "public" ? "public" : "private";
     if (Array.isArray(response?.variable)) variables.value = normalizeSnippetVariableDefinitions(response.variable);
     const nextPayload = {
       ...props.tab.payload,
@@ -110,7 +102,6 @@ async function submit() {
       args: args.value,
       module: module.value,
       comment: comment.value.trim(),
-      scope: scope.value,
       variable: variables.value
     };
     const workspaceTab = getTabById(props.tab.id);
@@ -139,7 +130,6 @@ function buildScriptAiSnapshot(): ScriptAiSnapshot {
     content: args.value,
     module: nextModule,
     comment: comment.value,
-    scope: scope.value,
     variables: variables.value.map((variable) => ({ ...variable })),
     revision: draftRevision.value
   };
@@ -201,7 +191,6 @@ onBeforeUnmount(() => {
       <template v-if="detailsOpen">
         <UInput v-model="name" autofocus size="xs" class="min-w-32 max-w-52 flex-1" :placeholder="t('Snippets.Name')" />
         <USelect v-model="module" size="xs" class="w-32" :items="moduleItems" />
-        <USelect v-model="scope" size="xs" class="w-28" :items="scopeItems" />
         <UInput v-model="comment" size="xs" class="min-w-32 max-w-64 flex-1" :placeholder="t('Snippets.Comment')" />
         <UButton
           size="xs"

@@ -32,7 +32,6 @@ const snapshot: ScriptAiSnapshot = {
   content: "systemctl status nginx",
   module: "shell",
   comment: "",
-  scope: "private",
   variables: [],
   revision: 3
 };

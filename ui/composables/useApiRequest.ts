@@ -113,7 +113,6 @@ export interface SqlSnippetListParams extends Record<string, unknown> {
 
 export interface CommandSnippetPayload extends SqlSnippetPayload {
   comment?: string;
-  scope: "private" | "public";
   variable?: CommandSnippetVariablePayload[];
 }
 

@@ -29,7 +29,6 @@ export interface Snippet {
   variable: SnippetVariableDefinition[];
   comment: string;
   createdBy: string;
-  scope: "private" | "public";
 }
 
 const rawList = (value: unknown): any[] =>
@@ -49,8 +48,7 @@ const normalizeSnippet = (raw: any): Snippet | null => {
     },
     variable: normalizeSnippetVariableDefinitions(raw?.variable),
     comment: String(raw?.comment || ""),
-    createdBy: String(raw?.created_by || ""),
-    scope: String(raw?.scope?.value || raw?.scope || "private") === "public" ? "public" : "private"
+    createdBy: String(raw?.created_by || "")
   };
 };
 

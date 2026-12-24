@@ -322,8 +322,6 @@
     "DiscardTitle": "변경 사항을 취소할까요?",
     "Discard": "취소",
     "DiscardChanges": "이 스크립트에 저장되지 않은 변경 사항이 있습니다. 취소할까요?",
-    "ScopePrivate": "비공개",
-    "ScopePublic": "공개",
     "VariablesCount": "변수 {count}",
     "VariableEditorTitle": "스크립트 변수",
     "VariableEditorHint": "변수는 jms_variable 자리 표시자로 참조합니다. 기본값은 AI로 전송되지 않습니다.",

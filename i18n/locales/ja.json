@@ -322,8 +322,6 @@
     "DiscardTitle": "変更を破棄しますか？",
     "Discard": "破棄",
     "DiscardChanges": "このスクリプトには未保存の変更があります。破棄しますか？",
-    "ScopePrivate": "プライベート",
-    "ScopePublic": "パブリック",
     "VariablesCount": "変数 {count}",
     "VariableEditorTitle": "スクリプト変数",
     "VariableEditorHint": "変数は jms_variable プレースホルダーで参照します。デフォルト値は AI に送信されません。",

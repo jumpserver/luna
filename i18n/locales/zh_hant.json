@@ -322,8 +322,6 @@
     "DiscardTitle": "放棄修改？",
     "Discard": "放棄",
     "DiscardChanges": "指令碼尚未儲存，確定放棄修改嗎？",
-    "ScopePrivate": "私有",
-    "ScopePublic": "公開",
     "VariablesCount": "變數 {count}",
     "VariableEditorTitle": "指令碼變數",
     "VariableEditorHint": "變數在指令碼中使用 jms_變數名 占位符；預設值不會傳送給 AI。",

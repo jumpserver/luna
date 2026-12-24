@@ -322,8 +322,6 @@
     "DiscardTitle": "Отменить изменения?",
     "Discard": "Отменить",
     "DiscardChanges": "У этого скрипта есть несохраненные изменения. Отменить их?",
-    "ScopePrivate": "Личный",
-    "ScopePublic": "Общий",
     "VariablesCount": "Переменные {count}",
     "VariableEditorTitle": "Переменные скрипта",
     "VariableEditorHint": "Ссылайтесь на переменные через плейсхолдеры jms_variable. Значения по умолчанию не отправляются в ИИ.",

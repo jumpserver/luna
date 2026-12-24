@@ -365,7 +365,6 @@ function editSnippet(snippet: Snippet) {
     args: snippet.args,
     module: snippet.module.value,
     comment: snippet.comment,
-    scope: snippet.scope,
     variable: snippet.variable
   });
 }

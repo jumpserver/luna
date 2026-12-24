@@ -327,8 +327,6 @@ export function useSavedSessionGroups() {
                   args: string(script.args),
                   comment: string(script.comment),
                   module: string(script.module) || string(record(script.module).value) || "shell",
-                  scope:
-                    (string(script.scope) || string(record(script.scope).value)) === "public" ? "public" : "private",
                   variable: Array.isArray(script.variable) ? script.variable : []
                 };
                 pane.mode = "session";

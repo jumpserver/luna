@@ -54,7 +54,6 @@ export interface ScriptAiSnapshot {
   content: string;
   module: ScriptAiModule;
   comment: string;
-  scope: "private" | "public";
   variables: SnippetVariableDefinition[];
   revision: number;
 }
@@ -529,7 +528,7 @@ function handleLocalToolFrame(session: ScriptAiSession, frame: KokoMcpRequestFra
           hasDefault: Boolean(_defaultValue)
         }))
       }),
-      { revision: snapshot.revision, module: snapshot.module, scope: snapshot.scope }
+      { revision: snapshot.revision, module: snapshot.module }
     );
   } else if (name === "propose_script") {
     const normalized = normalizeScriptAiProposal(args, session.contextProvider());

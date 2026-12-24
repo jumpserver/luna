@@ -322,8 +322,6 @@
     "DiscardTitle": "¿Descartar los cambios?",
     "Discard": "Descartar",
     "DiscardChanges": "Este script tiene cambios sin guardar. ¿Desea descartarlos?",
-    "ScopePrivate": "Privado",
-    "ScopePublic": "Público",
     "VariablesCount": "Variables {count}",
     "VariableEditorTitle": "Variables del script",
     "VariableEditorHint": "Haga referencia a las variables con marcadores jms_variable. Los valores predeterminados no se envían a la IA.",
