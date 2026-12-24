@@ -39,7 +39,7 @@ func parseOptions(args []string) (options, error) {
 	parsed := options{port: defaultPort}
 	if len(args) > 0 {
 		switch args[0] {
-		case "ssh":
+		case "ssh", "telnet":
 			args = args[1:]
 		case "sftp":
 			parsed.protocol = "sftp"

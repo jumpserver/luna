@@ -301,6 +301,12 @@ export class ApplicationConfigService {
       return Array.isArray(explicit) ? explicit.includes(entry.id) : state.selections?.[key] === entry.id;
     });
     const launch = platformConnect.launch || {};
+    const protocolAliases =
+      launch.protocol_aliases && Object.keys(launch.protocol_aliases).length > 0
+        ? launch.protocol_aliases
+        : entry.id.startsWith("custom.terminal.") && launch.use_ssh_helper
+          ? { telnet: "ssh" }
+          : {};
     const pathExists = await this.pathExists(platformConnect, executablePath);
     const isInternal = Boolean(platformConnect.is_internal);
     const pluginEnabled = state.plugins?.[entry.id]?.enabled !== false;
@@ -328,7 +334,7 @@ export class ApplicationConfigService {
       script_serialize: Boolean(launch.serialize),
       script_exit_messages: launch.exit_messages || {},
       use_ssh_helper: Boolean(launch.use_ssh_helper),
-      protocol_aliases: launch.protocol_aliases || {},
+      protocol_aliases: protocolAliases,
       protocol_templates: launch.protocol_templates || {},
       env: platformConnect.env || {},
       match_first: selected,
@@ -493,7 +499,12 @@ export class ApplicationConfigService {
           is_set: false,
           is_internal: false,
           executable: { type: "user_path", default: targetPath, required: false },
-          launch: { type: "args", use_ssh_helper: true, template: launchTemplateValue },
+          launch: {
+            type: "args",
+            use_ssh_helper: true,
+            template: launchTemplateValue,
+            protocol_aliases: { telnet: "ssh" }
+          },
           display_name: displayName
         }
       }
