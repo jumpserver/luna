@@ -204,5 +204,6 @@ export const localAiMessages = {
   es: en,
   ru: en,
   ko: en,
-  vi: en
+  vi: en,
+  tr: en
 };

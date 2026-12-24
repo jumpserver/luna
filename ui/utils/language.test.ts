@@ -19,6 +19,8 @@ describe("language normalization", () => {
     ["ru-RU", "ru"],
     ["ko-KR", "ko"],
     ["vi-VN", "vi"],
+    ["tr-TR", "tr"],
+    ["tr", "tr"],
     ["de-DE", "en"]
   ])("maps %s to %s", (input, expected) => {
     expect(normalizeLanguageCode(input)).toBe(expected);
@@ -28,6 +30,7 @@ describe("language normalization", () => {
     expect(toIntlLocale("zh_hant")).toBe("zh-TW");
     expect(toIntlLocale("pt_br")).toBe("pt-BR");
     expect(toIntlLocale("fr-CA")).toBe("fr");
+    expect(toIntlLocale("tr-TR")).toBe("tr");
     expect(() => new Intl.DateTimeFormat(toIntlLocale("pt_br"))).not.toThrow();
   });
 
@@ -37,5 +40,6 @@ describe("language normalization", () => {
     expect(toDjangoLanguageCode("pt_br")).toBe("pt-br");
     expect(toDjangoLanguageCode("en")).toBe("en");
     expect(toDjangoLanguageCode("fr")).toBe("fr");
+    expect(toDjangoLanguageCode("tr")).toBe("tr");
   });
 });

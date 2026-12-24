@@ -5,6 +5,7 @@ import ja from "./ja.json";
 import ko from "./ko.json";
 import pt_br from "./pt_br.json";
 import ru from "./ru.json";
+import tr from "./tr.json";
 import vi from "./vi.json";
 import zh from "./zh.json";
 import zh_Hant from "./zh_Hant.json";
@@ -37,5 +38,8 @@ export const message = {
   },
   vi: {
     ...vi
+  },
+  tr: {
+    ...tr
   }
 };

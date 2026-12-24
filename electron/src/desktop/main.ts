@@ -16,6 +16,7 @@ import jaMessages from "../../../i18n/locales/ja.json";
 import koMessages from "../../../i18n/locales/ko.json";
 import ptBrMessages from "../../../i18n/locales/pt_br.json";
 import ruMessages from "../../../i18n/locales/ru.json";
+import trMessages from "../../../i18n/locales/tr.json";
 import viMessages from "../../../i18n/locales/vi.json";
 import zhMessages from "../../../i18n/locales/zh.json";
 import zhHantMessages from "../../../i18n/locales/zh_hant.json";
@@ -555,6 +556,7 @@ function notifyClientLoginExpired(payload: {
     ko: koMessages.Login,
     pt_br: ptBrMessages.Login,
     ru: ruMessages.Login,
+    tr: trMessages.Login,
     vi: viMessages.Login,
     zh: zhMessages.Login,
     zh_hant: zhHantMessages.Login
