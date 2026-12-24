@@ -3912,11 +3912,14 @@
     "ProgramPropertyDetails": "Raw properties",
     "ProgramLocateDraft": "Go to definition draft",
     "QueryCloseIdleRetry": "View open connections",
-    "InvocationLocalSQL": "Invocation SQL (local preview)",
+    "InvocationLocalSQL": "Local preview",
     "InvocationHideSQL": "Hide SQL",
     "InvocationRequiredValue": "Enter a value of this type or explicitly select NULL.",
     "InvocationNoInputs": "No input parameters",
     "InvocationConfirm": "Confirm invocation",
+    "InvocationAccount": "Run as",
+    "InvocationCommitFirst": "The current transaction will be committed first. This cannot be rolled back.",
+    "InvocationFunctionRisk": "This function may change data.",
     "InvocationUnknownEffects": "This routine may have side effects. Check the target, arguments and current transaction before executing.",
     "RunRecords": "Execution history",
     "RunSnapshot": "View snapshot",
@@ -4017,7 +4020,8 @@
       "Remove": "Delete “{name}”?",
       "Failure": "Unable to access favorites. Please retry.",
       "Count": "{n} favorites",
-      "NoPaste": "Pasting is disabled for this connection."
+      "NoPaste": "Pasting is disabled for this connection.",
+      "Name": "Favorite name (optional)"
     },
     "MongoEditor": {
       "ParentMissing": "The parent field no longer exists.",
@@ -4169,7 +4173,20 @@
     "ProgramObjectExists": "The object already exists.",
     "ProgramFunctionExists": "Function {object} already exists with the same argument types.",
     "ProgramProcedureExists": "Procedure {object} already exists with the same argument types.",
-    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first."
+    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first.",
+    "InvocationLocalSQLHint": "This preview uses the current arguments. The server generates the SQL used for execution.",
+    "MongoClearHistoryPrompt": "Clear all history for the current query? This cannot be undone.",
+    "MongoConfirmClear": "Clear history",
+    "MongoSessionPaused": "An administrator has paused this session. You can view existing content and continue working when the session resumes.",
+    "MongoQuery": {
+      "Project": "Project",
+      "Sort": "Sort",
+      "Collation": "Collation",
+      "IndexHint": "Index Hint",
+      "MaxTimeMS": "Max Time MS",
+      "Skip": "Skip",
+      "Limit": "Limit"
+    }
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",

@@ -30,6 +30,7 @@ const emit = defineEmits<{
 }>();
 const optionsOpen = defineModel<boolean>("optionsOpen", { default: false });
 const { t } = useI18n();
+const labels = computed(() => mongoFieldLabels(t));
 const optionsId = useId();
 const host = ref<HTMLElement>();
 const options = [
@@ -72,7 +73,7 @@ const runTitle = computed(
 );
 const optionsTitle = computed(() => {
   if (firstOptionError.value) {
-    const label = mongoFieldLabels[firstOptionError.value];
+    const label = labels.value[firstOptionError.value];
     return t("Chen.MongoDetails.CheckOption", { label });
   }
   return configuredCount.value
@@ -159,7 +160,7 @@ function shortcut(event: KeyboardEvent) {
             @click="toggleOptions"
           >
             {{ t("Chen.MongoEditor.Options") }}
-            <span v-if="firstOptionError" class="mongo-option-count">{{ mongoFieldLabels[firstOptionError] }}</span>
+            <span v-if="firstOptionError" class="mongo-option-count">{{ labels[firstOptionError] }}</span>
             <span v-else-if="configuredCount" class="mongo-option-count">{{ configuredCount }}</span>
           </UButton>
           <slot name="library" />
@@ -174,7 +175,7 @@ function shortcut(event: KeyboardEvent) {
             :class="{ 'mongo-numeric': numeric(option.key) }"
             :data-field="option.key"
           >
-            <span>{{ mongoFieldLabels[option.key] }}</span>
+            <span>{{ labels[option.key] }}</span>
             <div class="mongo-option-input">
               <UInput
                 v-if="numeric(option.key)"
@@ -185,7 +186,7 @@ function shortcut(event: KeyboardEvent) {
                 class="w-full"
                 :ui="{ base: 'h-7 tabular-nums' }"
                 :disabled="!connected"
-                :aria-label="mongoFieldLabels[option.key]"
+                :aria-label="labels[option.key]"
                 :aria-invalid="isMongoFieldInvalid(option.key, draft[option.key]) || errorField === option.key"
                 :aria-describedby="
                   isMongoFieldInvalid(option.key, draft[option.key]) ? optionsId + option.key : undefined
@@ -207,7 +208,7 @@ function shortcut(event: KeyboardEvent) {
                 class="w-full"
                 :ui="{ base: 'mongo-expression font-ui-mono' }"
                 :disabled="!connected"
-                :aria-label="mongoFieldLabels[option.key]"
+                :aria-label="labels[option.key]"
                 :aria-invalid="isMongoFieldInvalid(option.key, draft[option.key]) || errorField === option.key"
                 :aria-describedby="
                   isMongoFieldInvalid(option.key, draft[option.key]) ? optionsId + option.key : undefined
@@ -252,7 +253,7 @@ function shortcut(event: KeyboardEvent) {
 }
 .mongo-query-row {
   display: grid;
-  grid-template-columns: 5.375rem minmax(0, 1fr) max-content;
+  grid-template-columns: 6.125rem minmax(0, 1fr) max-content;
   align-items: start;
   gap: 0.375rem;
 }
@@ -292,13 +293,13 @@ function shortcut(event: KeyboardEvent) {
 }
 .mongo-option-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(7rem, 16%) minmax(10rem, 21%);
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 16%) minmax(12rem, 23%);
   gap: 0.25rem 0.75rem;
   align-items: start;
 }
 .mongo-option {
   display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr);
+  grid-template-columns: 6rem minmax(0, 1fr);
   gap: 0.375rem;
   align-items: baseline;
   min-width: 0;
@@ -314,7 +315,7 @@ function shortcut(event: KeyboardEvent) {
   grid-template-columns: auto minmax(0, 1fr);
 }
 .mongo-option > span {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .mongo-option-input {
   min-width: 0;
@@ -349,7 +350,7 @@ function shortcut(event: KeyboardEvent) {
 @container (min-width: 35.01rem) {
   .mongo-option[data-field="maxTimeMS"],
   .mongo-option[data-field="limit"] {
-    grid-template-columns: 5.5rem minmax(0, 1fr);
+    grid-template-columns: 8.25rem minmax(0, 1fr);
   }
   .mongo-numeric > span {
     text-align: end;
@@ -357,7 +358,7 @@ function shortcut(event: KeyboardEvent) {
 }
 @container (max-width: 45rem) {
   .mongo-query-row {
-    grid-template-columns: 5.375rem minmax(0, 1fr);
+    grid-template-columns: 6.125rem minmax(0, 1fr);
   }
   .mongo-query-actions {
     grid-column: 1 / -1;
@@ -393,7 +394,7 @@ function shortcut(event: KeyboardEvent) {
   }
   .mongo-option,
   .mongo-numeric {
-    grid-template-columns: 5.625rem minmax(0, 1fr);
+    grid-template-columns: min(8.25rem, 50%) minmax(0, 1fr);
   }
   .mongo-query-box {
     padding-inline: 0.375rem;

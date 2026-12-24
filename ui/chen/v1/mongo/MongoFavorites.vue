@@ -36,6 +36,7 @@ const orgHint = computed(() =>
 );
 const usable = computed(() => props.available && !orgHint.value && !!props.scope?.userId && !!props.scope.connectionId);
 const open = ref(false);
+const saveDraft = ref<{ filter: string; name: string }>();
 const rows = ref<MongoFavorite[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -58,6 +59,7 @@ function reset() {
   identity++;
   readSerial++;
   open.value = false;
+  saveDraft.value = undefined;
   busy.value = false;
   loading.value = false;
   error.value = "";
@@ -96,7 +98,7 @@ watch(open, (value) => {
 function displayName(entry: MongoFavorite) {
   return (
     entry.name ||
-    `Filter · ${new Intl.DateTimeFormat(locale.value.replaceAll("_", "-"), {
+    `${t("Chen.Filter")} · ${new Intl.DateTimeFormat(locale.value.replaceAll("_", "-"), {
       dateStyle: "short",
       timeStyle: "medium"
     }).format(entry.createdAt)}`
@@ -156,11 +158,17 @@ async function perform(
 }
 
 function save() {
-  if (!props.canSave) return;
-  const filter = props.filter;
+  if (!usable.value || !props.canSave || busy.value) return;
+  saveDraft.value = { filter: props.filter, name: "" };
+}
+
+function confirmSave() {
+  const draft = saveDraft.value;
+  if (!draft || !props.canSave) return;
   return perform(async (source, scope, current) => {
-    await source.save(scope, filter);
+    await source.save(scope, draft.filter, draft.name.trim());
     if (!current()) return;
+    saveDraft.value = undefined;
     toast.add({ title: t("Chen.SaveSucceeded"), color: "success" });
     if (open.value) await load(1);
   });
@@ -245,6 +253,35 @@ defineExpose({ save, show });
       @click="show"
     />
   </div>
+
+  <ChenWorkspaceModal
+    :open="!!saveDraft"
+    :title="t('Chen.MongoFavorites.Save')"
+    :close="!busy"
+    :dismissible="!busy"
+    :ui="{ content: 'sm:max-w-md' }"
+    @update:open="!$event && (saveDraft = undefined)"
+  >
+    <template #body>
+      <form v-if="saveDraft" @submit.prevent="confirmSave">
+        <UFormField :label="t('Chen.MongoFavorites.Name')">
+          <UInput v-model="saveDraft.name" class="w-full" autofocus :maxlength="128" :disabled="busy" />
+        </UFormField>
+      </form>
+    </template>
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton
+          color="neutral"
+          variant="soft"
+          :disabled="busy"
+          :label="t('Common.Cancel')"
+          @click="saveDraft = undefined"
+        />
+        <UButton :loading="busy" :disabled="!canSave || !usable" :label="t('Common.Confirm')" @click="confirmSave" />
+      </div>
+    </template>
+  </ChenWorkspaceModal>
 
   <ChenWorkspaceModal
     v-model:open="open"

@@ -16,6 +16,7 @@ import { transformAssetDetail } from "~/utils";
 import { needsInputSecret } from "~/utils/connection";
 import { isDesktopRuntime } from "~/utils/runtime";
 import MongoCollectionPane from "../mongoPreview/MongoCollectionPane.vue";
+import { MongoOperationError } from "./mongoBson";
 import MongoCollectionSections from "./MongoCollectionSections.vue";
 import MongoDocumentResults from "./MongoDocumentResults.vue";
 import MongoFavorites from "./MongoFavorites.vue";
@@ -38,16 +39,18 @@ const { t } = useI18n();
 const user = props.selector === undefined ? useUserInfoStore() : null;
 const clientReady = user && useClientSessionReady(() => user.currentAccountId);
 const webLock = user && !isDesktopRuntime() ? useWebSessionLock().state : null;
-const paused = computed(
+const hidden = computed(
   () =>
-    props.session.state === "locked" ||
+    (props.session.state === "locked" && props.session.state_reason !== "session_locked") ||
     (!!user &&
       (!props.ownerActive() ||
         !user.loggedIn ||
         !clientReady?.value ||
         (!!webLock && (!webLock.value.ready || webLock.value.locked || webLock.value.loggingOut))))
 );
-const ready = computed(() => !paused.value && props.session.state === "ready");
+// Only an administrator pause may keep cached data visible to the original, unlocked client.
+const paused = computed(() => !hidden.value && props.session.state === "locked");
+const ready = computed(() => !hidden.value && props.session.state === "ready");
 let mounted = true;
 const scope = computed<MongoFavoriteScope | null>(() => {
   if (!ready.value) return null;
@@ -93,7 +96,9 @@ watch(
 );
 onBeforeUnmount(() => approval.value?.decide(false));
 const data = computed(() =>
-  createMongoSource(props.api, props.session.id, props.session.document_operations ?? [], approve)
+  createMongoSource(props.api, props.session.id, props.session.document_operations ?? [], approve, () => {
+    if (!mounted || !ready.value) throw new MongoOperationError("unavailable", t("Chen.GoV1SessionUnavailable"));
+  })
 );
 const live = computed(() => props.session.document_operations?.includes("find") ?? false);
 async function catalog(signal: AbortSignal) {
@@ -227,14 +232,15 @@ async function openTerminal() {
 }
 </script>
 <template>
-  <p v-if="paused && session.state === 'ready'" role="status" class="px-3 py-2 text-xs text-warning">
-    {{ t("Chen.GoV1SessionPaused") }}
+  <p v-if="hidden && session.state === 'ready'" role="status" class="px-3 py-2 text-xs text-warning">
+    {{ t("Chen.GoV1SessionUnavailable") }}
   </p>
   <MongoWorkspace
-    v-show="!paused"
+    v-show="!hidden"
     ref="workspace"
     :asset="session.asset"
     :connected="ready"
+    :paused="paused"
     :can-copy="session.permissions.can_copy"
     :can-paste="session.permissions.can_paste"
     :read-catalog="live ? catalog : undefined"
@@ -285,7 +291,7 @@ async function openTerminal() {
           />
         </template>
       </MongoCollectionPane>
-      <MongoCollectionSections v-else-if="ready || paused">
+      <MongoCollectionSections v-else-if="ready || paused || hidden">
         <template #documents="{ active: selected }">
           <MongoQueryBar
             :draft="drafts.get(tab.id) ?? emptyMongoQuery"
@@ -316,7 +322,7 @@ async function openTerminal() {
           <MongoDocumentResults :documents="[]" state="unavailable" :message="reason" />
         </template>
         <template #aggregations>
-          <MongoPipelineDraft :connected="ready" />
+          <MongoPipelineDraft :connected="ready" :paused="paused" />
         </template>
       </MongoCollectionSections>
     </template>

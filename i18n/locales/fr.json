@@ -3912,11 +3912,14 @@
     "ProgramPropertyDetails": "Propriétés brutes",
     "ProgramLocateDraft": "Accéder au brouillon de la définition",
     "QueryCloseIdleRetry": "Voir les connexions ouvertes",
-    "InvocationLocalSQL": "SQL de l’appel (aperçu local)",
+    "InvocationLocalSQL": "Aperçu local",
     "InvocationHideSQL": "Masquer le SQL",
     "InvocationRequiredValue": "Saisissez une valeur de ce type ou sélectionnez explicitement NULL.",
     "InvocationNoInputs": "Aucun paramètre d’entrée",
     "InvocationConfirm": "Confirmer l’appel",
+    "InvocationAccount": "Compte d’exécution",
+    "InvocationCommitFirst": "La transaction en cours sera validée avant l’exécution. Cette action est irréversible.",
+    "InvocationFunctionRisk": "Cette fonction peut modifier des données.",
     "InvocationUnknownEffects": "Cette routine peut avoir des effets de bord. Vérifiez la cible, les arguments et la transaction en cours avant de l’exécuter.",
     "RunRecords": "Historique des exécutions",
     "RunSnapshot": "Voir l’instantané",
@@ -4017,7 +4020,8 @@
       "Remove": "Supprimer « {name} » ?",
       "Failure": "Accès aux favoris impossible. Réessayez.",
       "Count": "{n} favoris",
-      "NoPaste": "Le collage est désactivé pour cette connexion."
+      "NoPaste": "Le collage est désactivé pour cette connexion.",
+      "Name": "Nom du favori (facultatif)"
     },
     "MongoEditor": {
       "ParentMissing": "Le champ parent n’existe plus.",
@@ -4169,7 +4173,20 @@
     "ProgramObjectExists": "Cet objet existe déjà.",
     "ProgramFunctionExists": "La fonction {object} existe déjà avec les mêmes types d’arguments.",
     "ProgramProcedureExists": "La procédure {object} existe déjà avec les mêmes types d’arguments.",
-    "ProgramCommentImplicitCommit": "La modification d’un commentaire dans {dialect} valide implicitement la transaction en cours. Terminez d’abord la transaction et activez la validation automatique."
+    "ProgramCommentImplicitCommit": "La modification d’un commentaire dans {dialect} valide implicitement la transaction en cours. Terminez d’abord la transaction et activez la validation automatique.",
+    "InvocationLocalSQLHint": "Cet aperçu utilise les arguments actuels. Le serveur génère le SQL à exécuter.",
+    "MongoClearHistoryPrompt": "Effacer tout l’historique de la requête actuelle ? Cette action est irréversible.",
+    "MongoConfirmClear": "Effacer l’historique",
+    "MongoSessionPaused": "Un administrateur a suspendu la session. Seule la consultation du contenu chargé est possible jusqu’à la reprise de la session.",
+    "MongoQuery": {
+      "Project": "Champs renvoyés",
+      "Sort": "Tri",
+      "Collation": "Collation",
+      "IndexHint": "Index suggéré",
+      "MaxTimeMS": "Durée maximale (ms)",
+      "Skip": "Ignorer",
+      "Limit": "Limite"
+    }
   },
   "ClientCompatibility": {
     "Title": "Avis de compatibilité",
