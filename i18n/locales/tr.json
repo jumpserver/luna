@@ -2450,13 +2450,13 @@
       "preparingConnection": "Kubernetes bağlantısı hazırlanıyor...",
       "connectCluster": "Kümeye bağlan",
       "resizeSidebar": "Kubernetes kenar çubuğunu yeniden boyutlandır",
-      "recentContainers": "Son kullanılan kapsayıcılar",
-      "clearRecentContainers": "Son kullanılan kapsayıcıları temizle",
+      "recentContainers": "Son kullanılan konteynerler",
+      "clearRecentContainers": "Son kullanılan konteynerleri temizle",
       "refreshTree": "Ağacı yenile",
-      "filterContainers": "Kapsayıcıları filtrele",
-      "noMatchingContainers": "Eşleşen kapsayıcı yok",
+      "filterContainers": "Konteynerleri filtrele",
+      "noMatchingContainers": "Eşleşen konteyner yok",
       "loadingPods": "Pod listesi yükleniyor...",
-      "empty": "Soldan bir kapsayıcı seçin veya kümeye bağlanın"
+      "empty": "Soldan bir konteyner seçin veya kümeye bağlanın"
     },
     "search": {
       "caseSensitive": "Büyük/küçük harf duyarlı",
@@ -4181,12 +4181,12 @@
     "MongoSessionPaused": "Bir yönetici bu oturumu duraklattı. Mevcut içeriği görüntüleyebilir ve oturum devam ettiğinde çalışmaya devam edebilirsiniz.",
     "MongoQuery": {
       "Project": "Projeksiyon",
-      "Sort": "Sırala",
+      "Sort": "Sıralama",
       "Collation": "Harmanlama",
       "IndexHint": "İndeks İpucu",
       "MaxTimeMS": "Azami Süre (ms)",
-      "Skip": "Atla",
-      "Limit": "Limit"
+      "Skip": "Atlama",
+      "Limit": "Sınır"
     }
   },
   "ClientCompatibility": {
