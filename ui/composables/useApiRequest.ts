@@ -702,6 +702,20 @@ export function getConnectMethods(assetId = ""): Promise<Record<string, unknown>
   });
 }
 
+export interface AuthorizationExpiry {
+  expires_at: string | null;
+  permission_name?: string | null;
+  warning_minutes: number;
+  server_time: string;
+}
+
+export function getAuthorizationExpiry(): Promise<AuthorizationExpiry> {
+  return apiRequest<AuthorizationExpiry>({
+    method: "GET",
+    path: "/api/v1/perms/users/self/authorization-expiry/"
+  });
+}
+
 export function getPublicSettings(): Promise<PublicSettings> {
   return apiRequest<PublicSettings>({
     method: "GET",

@@ -4541,5 +4541,10 @@
     "ValidUntil": "Có hiệu lực đến",
     "Withdraw": "Rút yêu cầu",
     "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?"
+  },
+  "AuthorizationExpiry": {
+    "Title": "Ủy quyền tài nguyên sắp hết hạn",
+    "Countdown": "Còn lại {time}",
+    "Expired": "Ủy quyền hiện tại đã hết hạn"
   }
 }

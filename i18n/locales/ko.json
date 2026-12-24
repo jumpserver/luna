@@ -4541,5 +4541,10 @@
     "ValidUntil": "만료 일시",
     "Withdraw": "신청 철회",
     "ConfirmWithdraw": "티켓 {number}의 연결 신청을 철회하시겠습니까?"
+  },
+  "AuthorizationExpiry": {
+    "Title": "자산 권한 만료 예정",
+    "Countdown": "남은 시간 {time}",
+    "Expired": "현재 자산 권한이 만료되었습니다"
   }
 }

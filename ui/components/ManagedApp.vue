@@ -5,6 +5,7 @@ import { agentClient } from "#koko/composables/agent/agentClient";
 
 import defaultFavicon from "~/assets/facio.ico";
 import AppWatermark from "~/components/AppWatermark.vue";
+import AuthorizationExpiryBanner from "~/components/AuthorizationExpiryBanner.vue";
 import FaceOnlineMonitorHost from "~/components/Face/FaceOnlineMonitorHost.vue";
 import AclDialog from "~/components/Modal/aclDialog.vue";
 import ClipboardHistory from "~/components/Modal/clipboardHistory.vue";
@@ -560,6 +561,7 @@ onBeforeUnmount(() => {
           </template>
         </UModal>
         <WorkspaceCloseSummaryDialog />
+        <AuthorizationExpiryBanner />
         <AppWatermark />
       </UApp>
     </Body>

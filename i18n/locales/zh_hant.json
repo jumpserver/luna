@@ -4541,5 +4541,10 @@
     "ValidUntil": "有效至",
     "Withdraw": "撤回申請",
     "ConfirmWithdraw": "確認撤回工單 {number} 的連線申請嗎？"
+  },
+  "AuthorizationExpiry": {
+    "Title": "資源授權即將到期",
+    "Countdown": "剩餘 {time}",
+    "Expired": "目前資源授權已到期"
   }
 }

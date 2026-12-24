@@ -4541,5 +4541,10 @@
     "ValidUntil": "Válido até",
     "Withdraw": "Retirar solicitação",
     "ConfirmWithdraw": "Retirar a solicitação de conexão do chamado {number}?"
+  },
+  "AuthorizationExpiry": {
+    "Title": "A autorização de recursos está prestes a expirar",
+    "Countdown": "Restam {time}",
+    "Expired": "A autorização atual expirou"
   }
 }

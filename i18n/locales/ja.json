@@ -4541,5 +4541,10 @@
     "ValidUntil": "有効期限",
     "Withdraw": "申請を取り下げる",
     "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？"
+  },
+  "AuthorizationExpiry": {
+    "Title": "資産認可の有効期限が切れます",
+    "Countdown": "残り {time}",
+    "Expired": "現在の資産認可の有効期限が切れました"
   }
 }

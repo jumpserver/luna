@@ -4541,5 +4541,10 @@
     "ValidUntil": "Valide jusqu’au",
     "Withdraw": "Retirer la demande",
     "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?"
+  },
+  "AuthorizationExpiry": {
+    "Title": "L’autorisation des ressources expire bientôt",
+    "Countdown": "Temps restant : {time}",
+    "Expired": "L’autorisation actuelle a expiré"
   }
 }
