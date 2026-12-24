@@ -387,23 +387,34 @@
     "FavoriteMultiple": "Thêm vào mục yêu thích hàng loạt",
     "FavoriteSelected": "Yêu thích mục đã chọn",
     "SelectedCount": "Đã chọn {count}",
-    "BatchConnectionLimit": "Bạn có thể kết nối tối đa {limit} tài sản cùng lúc. Hãy bỏ chọn ít nhất {excess} tài sản rồi thử lại.",
+    "BatchConnectionLimit": "Bạn có thể chọn tối đa {limit} tài sản để kết nối hàng loạt.",
     "MultiOpenNoConnectable": "Không có tài sản nào đã chọn có giao thức kết nối khả dụng",
     "MultiOpenSkipped": "Đã bỏ qua {count} tài sản không có giao thức kết nối khả dụng hoặc không tải được",
     "MultiFavoriteSuccess": "Đã thêm {count} tài sản vào mục yêu thích",
     "MultiFavoritePartial": "Đã yêu thích {success} tài sản; {failed} thất bại",
-    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích"
+    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích",
+    "AllTypes": "Tất cả các loại"
   },
   "Operation": {
     "Search": "Tìm kiếm"
   },
   "Sidebar": {
-    "ManageSections": "Quản lý phần",
+    "ManageSections": "Hiển thị các phần",
     "ShowSection": "Hiện {section}",
     "AtLeastOneSection": "Giữ ít nhất một phần hiển thị",
     "Collapse": "Thu gọn thanh bên",
     "Expand": "Mở rộng thanh bên",
-    "SearchAssetsHint": "Nhập tên, địa chỉ hoặc từ khóa để tìm tài sản"
+    "SearchTarget": "Phạm vi tìm kiếm",
+    "SearchTargetAssets": "Tài sản",
+    "SearchTargetNodes": "Nút",
+    "SearchAssets": "Tìm tài sản",
+    "SearchAssetsAndNodes": "Tìm nút và tài sản",
+    "AssetSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản, bao gồm cả tên và ghi chú bạn đã tùy chỉnh.",
+    "NodeSearchFields": "Tìm theo tên nút hoặc tên thư mục yêu thích. Chọn để xem kết quả theo phân cấp nút, bỏ chọn để xem danh sách tài sản không phân cấp.",
+    "AssetSearchLimit": "Hiển thị tối đa {limit} tài sản",
+    "NodeSearchLimit": "Hiển thị tối đa {limit} nút",
+    "SearchOrganizations": "Tìm tổ chức theo tên",
+    "NoMatchingOrganizations": "Không có tổ chức phù hợp"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Xóa lịch sử cục bộ và bản nháp",
@@ -3718,11 +3729,14 @@
     "ProgramPropertyDetails": "Thuộc tính gốc",
     "ProgramLocateDraft": "Đến bản nháp định nghĩa",
     "QueryCloseIdleRetry": "Xem các kết nối đang mở",
-    "InvocationLocalSQL": "SQL của lần gọi (xem trước cục bộ)",
+    "InvocationLocalSQL": "Xem trước cục bộ",
     "InvocationHideSQL": "Thu gọn SQL",
     "InvocationRequiredValue": "Nhập giá trị thuộc kiểu này hoặc chọn rõ NULL.",
     "InvocationNoInputs": "Không có tham số đầu vào",
     "InvocationConfirm": "Xác nhận gọi",
+    "InvocationAccount": "Tài khoản thực thi",
+    "InvocationCommitFirst": "Giao dịch hiện tại sẽ được xác nhận trước khi thực thi và không thể hoàn tác.",
+    "InvocationFunctionRisk": "Hàm này có thể thay đổi dữ liệu.",
     "InvocationUnknownEffects": "Chương trình này có thể có tác dụng phụ. Hãy kiểm tra đích, đối số và giao dịch hiện tại trước khi chạy.",
     "RunRecords": "Lịch sử thực thi",
     "RunSnapshot": "Xem bản chụp",
@@ -3823,7 +3837,8 @@
       "Remove": "Xóa “{name}”?",
       "Failure": "Không thể truy cập mục yêu thích. Hãy thử lại.",
       "Count": "{n} mục yêu thích",
-      "NoPaste": "Không cho phép dán trong kết nối này."
+      "NoPaste": "Không cho phép dán trong kết nối này.",
+      "Name": "Tên mục yêu thích (không bắt buộc)"
     },
     "MongoEditor": {
       "ParentMissing": "Trường cha đã bị xóa.",
@@ -3975,7 +3990,20 @@
     "ProgramObjectExists": "Đối tượng đã tồn tại.",
     "ProgramFunctionExists": "Hàm {object} với cùng kiểu đối số đã tồn tại.",
     "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại.",
-    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước."
+    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước.",
+    "InvocationLocalSQLHint": "Bản xem trước dùng các đối số hiện tại. Máy chủ tạo SQL để thực thi.",
+    "MongoClearHistoryPrompt": "Xóa toàn bộ lịch sử của truy vấn hiện tại? Bạn không thể hoàn tác thao tác này.",
+    "MongoConfirmClear": "Xóa lịch sử",
+    "MongoSessionPaused": "Quản trị viên đã tạm dừng phiên. Bạn chỉ có thể xem nội dung đã tải cho đến khi phiên tiếp tục.",
+    "MongoQuery": {
+      "Project": "Trường trả về",
+      "Sort": "Sắp xếp",
+      "Collation": "So sánh chuỗi",
+      "IndexHint": "Gợi ý chỉ mục",
+      "MaxTimeMS": "Thời gian tối đa (ms)",
+      "Skip": "Bỏ qua",
+      "Limit": "Giới hạn"
+    }
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",

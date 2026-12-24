@@ -2,6 +2,8 @@ import type {
   AssetDetail,
   AssetTreeKind,
   AssetTreeOrder,
+  AssetTreeSearchTarget,
+  AssetTreeSearchView,
   ConnectionTokenReuseResponse,
   PermedAccount,
   PermedProtocol,
@@ -15,6 +17,7 @@ import type {
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { compactApiErrorBody } from "~/utils/apiError";
+import { ROOT_ORGANIZATION_ID } from "~/utils/organization";
 import { pageLocation } from "~/utils/runtime";
 import { isWebSessionLoggingOut } from "~/utils/webSessionLock";
 
@@ -62,6 +65,7 @@ export interface AssetTreeParams {
   include_nodes?: boolean;
   include_assets?: boolean;
   node_page_size?: number;
+  leaf_asset_page_size?: number;
   node_cursor?: string;
   asset_page_size?: number;
   asset_offset?: number;
@@ -526,16 +530,89 @@ export function getAssetTree(kind: AssetTreeKind, params: AssetTreeParams, orgId
 
 export function getUserAssetTreeMetrics(
   resources: UserAssetTreeMetricResource[],
-  orgId?: string
+  orgId?: string,
+  tree: "authorization" | "favorite" = "authorization"
 ): Promise<{ results: UserAssetTreeMetricResult[] }> {
   return apiRequest({
     method: "POST",
     path: "/api/v1/perms/users/self/tree-metrics/",
     body: {
-      tree: "authorization",
+      tree,
       resources
     },
     orgId
+  });
+}
+
+export function searchGrantedTree(
+  view: AssetTreeSearchView,
+  target: AssetTreeSearchTarget,
+  keyword: string,
+  order: AssetTreeOrder,
+  limit: number
+): Promise<{ results: unknown[]; truncated: boolean }> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/perms/users/self/assets/",
+    query: {
+      tree_view: view,
+      tree_target: target,
+      ...(target === "asset" ? { tree_flat: true } : {}),
+      tree_search: keyword,
+      tree_order: order,
+      tree_limit: limit,
+      tree_counts: false
+    }
+  });
+}
+
+interface FavoriteTreeResult {
+  results: Array<{
+    id: string;
+    pId?: string;
+    name: string;
+    isParent?: boolean;
+    assets_amount?: number;
+    meta: { type: string; data: { id?: string; is_root?: boolean } };
+  }>;
+  asset_pagination?: { has_more: boolean; next_offset: number | null };
+  current_folder_id?: string | null;
+}
+
+// Normal favorites span organizations. Search follows the active organization.
+export function getFavoriteTreeChildren(folderId?: string, offset = 0, search = false): Promise<FavoriteTreeResult> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/perms/users/self/favorite-tree/",
+    orgId: search ? undefined : ROOT_ORGANIZATION_ID,
+    query: {
+      ...(folderId ? { parent_id: folderId } : {}),
+      include_assets: true,
+      asset_page_size: 100,
+      ...(offset ? { asset_offset: offset } : !search ? { include_asset_count: true } : {})
+    }
+  });
+}
+
+export function reconcileFavoriteAssets(): Promise<{ removed: number; restored: number; deleted: number }> {
+  return apiRequest({
+    method: "POST",
+    path: "/api/v1/assets/favorite-assets/reconcile/",
+    orgId: ROOT_ORGANIZATION_ID
+  });
+}
+
+export function getFavoriteFolderChoices(assetId?: string): Promise<FavoriteTreeResult> {
+  return apiRequest({
+    method: "GET",
+    path: "/api/v1/perms/users/self/favorite-tree/",
+    orgId: ROOT_ORGANIZATION_ID,
+    query: {
+      recursive: true,
+      include_assets: false,
+      include_asset_count: true,
+      ...(assetId ? { asset_id: assetId } : {})
+    }
   });
 }
 
@@ -570,7 +647,8 @@ export function createFavoriteFolder(payload: FavoriteFolderPayload): Promise<un
 export function getFavoriteAssets(): Promise<unknown> {
   return apiRequest<unknown>({
     method: "GET",
-    path: "/api/v1/assets/favorite-assets/"
+    path: "/api/v1/assets/favorite-assets/",
+    query: { compact: 1 }
   });
 }
 
@@ -605,6 +683,14 @@ export function favoriteAssetsToFolder(assetIds: string[], folderId: string | nu
     method: "POST",
     path: "/api/v1/assets/favorite-assets/batch/",
     body: { assets: assetIds, folder: folderId }
+  });
+}
+
+export function unfavoriteAssets(assetIds: string[]): Promise<unknown> {
+  return apiRequest({
+    method: "DELETE",
+    path: "/api/v1/assets/favorite-assets/batch/",
+    body: { assets: assetIds }
   });
 }
 

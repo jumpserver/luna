@@ -387,23 +387,34 @@
     "FavoriteMultiple": "批次收藏",
     "FavoriteSelected": "收藏已選",
     "SelectedCount": "已選 {count} 個",
-    "BatchConnectionLimit": "每次最多連線至 {limit} 個資產，請至少取消勾選 {excess} 個後再試。",
+    "BatchConnectionLimit": "批次連線最多可選取 {limit} 個資產。",
     "MultiOpenNoConnectable": "所選資產沒有可用的連線協定",
     "MultiOpenSkipped": "已略過 {count} 個無可用連線協定或載入失敗的資產",
     "MultiFavoriteSuccess": "已收藏 {count} 個資產",
     "MultiFavoritePartial": "收藏成功 {success} 個，失敗 {failed} 個",
-    "MultiFavoriteFailed": "批次收藏失敗"
+    "MultiFavoriteFailed": "批次收藏失敗",
+    "AllTypes": "全部類型"
   },
   "Operation": {
     "Search": "搜尋"
   },
   "Sidebar": {
-    "ManageSections": "管理欄目",
+    "ManageSections": "顯示分欄",
     "ShowSection": "顯示{section}",
     "AtLeastOneSection": "至少保留一個欄目",
     "Collapse": "摺疊側邊欄",
     "Expand": "展開側邊欄",
-    "SearchAssetsHint": "輸入名稱、地址或關鍵字搜尋資產"
+    "SearchTarget": "搜尋目標",
+    "SearchTargetAssets": "資產",
+    "SearchTargetNodes": "節點",
+    "SearchAssets": "搜尋資產",
+    "SearchAssetsAndNodes": "搜尋節點和資產",
+    "AssetSearchFields": "支援以資產名稱、位址、備註搜尋，包含個人自訂名稱和備註。",
+    "NodeSearchFields": "支援以節點名稱、收藏夾名稱搜尋。勾選後依節點層級顯示結果，取消勾選後以平面清單顯示資產。",
+    "AssetSearchLimit": "最多顯示 {limit} 個資產",
+    "NodeSearchLimit": "最多顯示 {limit} 個節點",
+    "SearchOrganizations": "搜尋組織名稱",
+    "NoMatchingOrganizations": "沒有符合的組織"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本機記錄和草稿",
@@ -3718,11 +3729,14 @@
     "ProgramPropertyDetails": "原始屬性",
     "ProgramLocateDraft": "前往定義草稿",
     "QueryCloseIdleRetry": "查看已開啟的連線",
-    "InvocationLocalSQL": "本次呼叫 SQL（本機預覽）",
+    "InvocationLocalSQL": "本機預覽",
     "InvocationHideSQL": "收合 SQL",
     "InvocationRequiredValue": "請輸入此型別的值，或明確選擇 NULL。",
     "InvocationNoInputs": "無需輸入參數",
     "InvocationConfirm": "確認呼叫",
+    "InvocationAccount": "執行帳號",
+    "InvocationCommitFirst": "執行前會提交目前的交易，已提交的變更無法復原。",
+    "InvocationFunctionRisk": "此函數可能修改資料",
     "InvocationUnknownEffects": "此常式可能產生副作用。執行前請核對目標、參數與目前交易。",
     "RunRecords": "執行記錄",
     "RunSnapshot": "檢視快照",
@@ -3768,9 +3782,9 @@
     "Mongo": {
       "EditHint": "請先儲存或取消文件編輯，再切換查詢結果。",
       "ReadError": "讀取文件失敗，請重試。",
-      "CheckFilter": "未新增條件，請檢查 Filter",
-      "AddFilter": "將此值加入 Filter",
-      "ClearProject": "清空 Project 並執行 Query 後可編輯完整文件。",
+      "CheckFilter": "未新增條件，請檢查篩選條件",
+      "AddFilter": "將此值加入篩選條件",
+      "ClearProject": "清空傳回欄位並重新查詢後，即可編輯完整文件。",
       "Projection": "投影結果唯讀",
       "Refresh": "重新整理目前結果",
       "Expand": "全部展開",
@@ -3811,10 +3825,10 @@
     },
     "MongoDiscardChanges": "關閉將捨棄草稿和待核對的寫入回執。再次寫入前請先核對結果。",
     "MongoFavorites": {
-      "Title": "Filter 收藏夾",
-      "Save": "收藏目前 Filter",
-      "Insert": "插入 Filter",
-      "None": "尚無 Filter 收藏。",
+      "Title": "篩選條件收藏夾",
+      "Save": "收藏目前的篩選條件",
+      "Insert": "插入篩選條件",
+      "None": "尚未收藏任何篩選條件。",
       "Device": "儲存在此裝置",
       "Session": "僅本次工作階段",
       "Managed": "目前組織的個人收藏",
@@ -3823,7 +3837,8 @@
       "Remove": "刪除收藏「{name}」？",
       "Failure": "無法讀寫收藏，請重試。",
       "Count": "{n} 筆收藏",
-      "NoPaste": "目前連線不允許貼上。"
+      "NoPaste": "目前連線不允許貼上。",
+      "Name": "收藏名稱（選填）"
     },
     "MongoEditor": {
       "ParentMissing": "父欄位已移除。",
@@ -3975,7 +3990,20 @@
     "ProgramObjectExists": "此物件已存在。",
     "ProgramFunctionExists": "函式 {object} 已存在，名稱和參數類型均相同。",
     "ProgramProcedureExists": "預存程序 {object} 已存在，名稱和參數類型均相同。",
-    "ProgramCommentImplicitCommit": "{dialect} 修改註解時會隱含提交目前的交易，請先結束目前的交易並切換至自動提交模式。"
+    "ProgramCommentImplicitCommit": "{dialect} 修改註解時會隱含提交目前的交易，請先結束目前的交易並切換至自動提交模式。",
+    "InvocationLocalSQLHint": "依目前參數產生預覽，實際執行以伺服器產生的 SQL 為準。",
+    "MongoClearHistoryPrompt": "確定要清除目前查詢的所有歷程記錄嗎？清除後將無法復原。",
+    "MongoConfirmClear": "確認清除",
+    "MongoSessionPaused": "管理員已暫停工作階段，目前僅能檢視內容。工作階段恢復後即可繼續操作。",
+    "MongoQuery": {
+      "Project": "傳回欄位",
+      "Sort": "排序",
+      "Collation": "字串比較規則",
+      "IndexHint": "索引提示",
+      "MaxTimeMS": "最長執行時間（毫秒）",
+      "Skip": "略過筆數",
+      "Limit": "最多傳回筆數"
+    }
   },
   "Face": {
     "Title": "人臉中心",

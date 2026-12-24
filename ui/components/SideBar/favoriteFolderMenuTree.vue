@@ -5,15 +5,18 @@ import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import {
   FAVORITE_FOLDER_DUPLICATE_NAME,
   FAVORITE_FOLDER_NAME_MAX_LENGTH,
+  flattenFavoriteFolderTree,
   flattenVisibleFavoriteFolderTree,
   isFavoriteFolderDuplicateNameError,
   isFavoriteFolderNameTooLong
 } from "~/composables/useFavoriteFolders";
+import TreeNodeLoadingIcon from "~/icons/TreeNodeLoadingIcon.vue";
 
 const props = defineProps<{
-  folders: FavoriteFolder[];
-  rootAssetCount: number;
-  currentFolderId?: string | null;
+  assetId?: string;
+  savedFolderId?: string | null;
+  pendingFolderId?: string | null;
+  toggleAsset?: (folderId: string | null, remove: boolean) => Promise<boolean>;
 }>();
 
 const emit = defineEmits<{
@@ -23,8 +26,80 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const toast = useToast();
 const { addErrorToast } = useErrorToast();
-const { createFolder, renameFolder, removeFolder } = useFavoriteFolders();
+const { root, folders, currentFolderId, loading, load, createFolder, renameFolder, removeFolder } = useFavoriteFolders(
+  "menu",
+  () => props.assetId
+);
+const singlePendingId = ref<string | null>();
+const pendingId = computed(() => (props.assetId ? singlePendingId.value : props.pendingFolderId));
+const savedId = computed(() => (props.assetId ? currentFolderId.value : props.savedFolderId));
+const selectedFolderId = computed(() => (props.assetId ? savedId.value : (savedId.value ?? null)));
+const selectedClass = computed(() =>
+  props.assetId
+    ? "bg-[var(--app-selected-soft)] text-[var(--app-fg)]"
+    : "bg-[var(--app-hover-soft)] text-[var(--app-fg)] [--theme-folder-icon-filled:1]"
+);
 const expandedFolderIds = ref<Set<string>>(new Set());
+const updatingCounts = ref(new Set<string>());
+const parentById = computed(
+  () => new Map(flattenFavoriteFolderTree(folders.value).map(({ folder }) => [folder.id, folder.parent]))
+);
+const includeParents = (id: string, ids: Set<string>) => {
+  let parent = parentById.value.get(id);
+  while (parent && !ids.has(parent)) {
+    ids.add(parent);
+    parent = parentById.value.get(parent);
+  }
+};
+
+const loadFolders = async () => {
+  const firstLoad = !root.value.loaded;
+  try {
+    await load(true);
+    if (firstLoad && savedId.value) includeParents(savedId.value, expandedFolderIds.value);
+  } catch (error) {
+    addErrorToast({ title: t("Common.OperationFailed"), error });
+  }
+};
+watch([() => props.assetId, () => props.savedFolderId], loadFolders, { immediate: true });
+
+// Keep both paths busy until the write and the subsequent count refresh have settled.
+watch(
+  [pendingId, loading],
+  ([target, refreshing]) => {
+    const ids = updatingCounts.value;
+    if (target === undefined) {
+      if (!refreshing) ids.clear();
+      return;
+    }
+    ids.add(root.value.id);
+    for (const id of [savedId.value, target]) {
+      if (!id) continue;
+      ids.add(id);
+      includeParents(id, ids);
+    }
+  },
+  { immediate: true, flush: "post" }
+);
+
+const toggleFavorite = async (id: string | null) => {
+  if (!root.value.loaded || pendingId.value !== undefined) return;
+  if (!props.assetId) {
+    emit("select", id);
+    return;
+  }
+  const assetId = props.assetId;
+  const remove = savedId.value === id;
+  singlePendingId.value = id;
+  try {
+    if (!(await props.toggleAsset?.(id, remove)) || assetId !== props.assetId) return;
+    currentFolderId.value = remove ? undefined : id;
+    void loadFolders();
+  } finally {
+    singlePendingId.value = undefined;
+  }
+};
+
 const folderMenuTarget = ref<FavoriteFolder | null>(null);
 const creating = ref(false);
 const editingFolderId = ref<string | null>(null);
@@ -35,9 +110,27 @@ const renaming = ref(false);
 const deleteModalOpen = ref(false);
 const deleteTarget = ref<FavoriteFolder | null>(null);
 const deleting = ref(false);
-const visibleFolders = computed(() => flattenVisibleFavoriteFolderTree(props.folders, expandedFolderIds.value));
+const visibleFolders = computed(() => {
+  const children = root.value.open ? flattenVisibleFavoriteFolderTree(folders.value, expandedFolderIds.value) : [];
+  return [{ folder: root.value, depth: 0 }, ...children].map(({ folder, depth }) => ({
+    folder,
+    depth,
+    id: depth ? folder.id : null,
+    label: depth ? folder.name : t("Favorite.All"),
+    open: depth ? expandedFolderIds.value.has(folder.id) : root.value.open
+  }));
+});
 
-const toggleFolder = (folder: FavoriteFolder) => {
+const activateRow = (folder: FavoriteFolder) => {
+  if (!root.value.loaded || editingFolderId.value === folder.id) return;
+  if (!folder.children.length) {
+    void toggleFavorite(folder === root.value ? null : folder.id);
+    return;
+  }
+  if (folder === root.value) {
+    folder.open = !folder.open;
+    return;
+  }
   const expanded = new Set(expandedFolderIds.value);
   if (expanded.has(folder.id)) expanded.delete(folder.id);
   else expanded.add(folder.id);
@@ -69,6 +162,7 @@ const createAndRenameFolder = async (parentId: string | null) => {
   try {
     const folder = await createFolder(t("Favorite.DefaultFolderName"), parentId);
     if (!folder) return;
+    root.value.open = true;
     if (parentId) {
       expandedFolderIds.value = new Set(expandedFolderIds.value).add(parentId);
     }
@@ -187,82 +281,90 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
 
 <template>
   <UContextMenu :items="folderMenuItems" :modal="false" size="sm" :ui="{ content: 'min-w-40' }">
-    <div class="app-tree w-max min-w-full py-1 leading-[1.385] text-default" role="tree">
-      <button
-        type="button"
-        class="app-tree-row sidebar-row flex w-max min-w-full cursor-pointer items-center gap-1 pr-1 text-left font-medium"
-        :class="currentFolderId === null ? 'bg-[var(--app-selected-soft)] text-[var(--app-fg)]' : ''"
-        :style="{ paddingLeft: '10px' }"
-        role="treeitem"
-        aria-expanded="true"
-        @click.stop="emit('select', null)"
-        @contextmenu="prepareFolderMenu(null)"
-        @pointerdown.stop
-      >
-        <span class="app-tree-icon-slot grid shrink-0 place-items-center">
-          <UIcon
-            v-if="folders.length > 0"
-            name="i-lucide-chevron-right"
-            class="app-tree-toggle-icon sidebar-icon-sm rotate-90"
-          />
-        </span>
-        <AppTreeFolderIcon :open="true" class="app-tree-icon sidebar-icon tree-folder-icon shrink-0" />
-        <span class="whitespace-nowrap">{{ t("Favorite.All") }}</span>
-        <span class="ml-1 shrink-0">({{ rootAssetCount }})</span>
-      </button>
-
+    <div
+      class="app-tree w-max min-w-full py-1 leading-[1.385] text-default"
+      role="tree"
+      :aria-busy="loading || pendingId !== undefined"
+    >
       <div
-        v-for="{ folder, depth } in visibleFolders"
+        v-for="{ folder, depth, id, label, open } in visibleFolders"
         :key="folder.id"
-        class="app-tree-row sidebar-row flex w-max min-w-full items-center gap-1 pr-1"
-        :class="currentFolderId === folder.id ? 'bg-[var(--app-selected-soft)] text-[var(--app-fg)]' : ''"
+        class="favorite-menu-row app-tree-row sidebar-row flex w-max min-w-full items-center gap-1 pr-1"
+        :class="[selectedFolderId === id && selectedClass, root.loaded && 'cursor-pointer']"
         :style="{ paddingLeft: `${10 + depth * 14}px` }"
         role="treeitem"
-        :aria-expanded="folder.children.length > 0 ? expandedFolderIds.has(folder.id) : undefined"
-        @contextmenu="prepareFolderMenu(folder)"
+        :aria-disabled="!root.loaded"
+        :aria-selected="selectedFolderId === id"
+        :aria-checked="savedId === id"
+        :aria-expanded="folder.children.length ? open : undefined"
+        @click.stop="activateRow(folder)"
+        @pointerdown.stop
+        @contextmenu="prepareFolderMenu(id ? folder : null)"
       >
         <button
-          v-if="folder.children.length > 0"
+          v-if="folder.children.length || (!depth && loading && !root.loaded)"
           type="button"
-          class="app-tree-icon-slot grid shrink-0 cursor-pointer place-items-center"
-          :aria-label="folder.name"
-          @click.stop.prevent="toggleFolder(folder)"
-          @pointerdown.stop
+          class="app-tree-icon-slot grid shrink-0 place-items-center enabled:cursor-pointer"
+          :aria-label="label"
+          :aria-expanded="open"
+          :disabled="!root.loaded"
+          @click.stop="activateRow(folder)"
         >
-          <UIcon
-            name="i-lucide-chevron-right"
-            class="app-tree-toggle-icon sidebar-icon-sm transition-transform duration-150"
-            :class="expandedFolderIds.has(folder.id) ? 'rotate-90' : ''"
-          />
+          <SideBarTreeToggleIcon :open="open" :loading="!depth && loading && !root.loaded" />
         </button>
         <span v-else class="app-tree-icon-slot shrink-0" />
 
-        <button
-          type="button"
-          class="flex min-w-max flex-1 cursor-pointer items-center gap-1 text-left"
-          :class="editingFolderId === folder.id ? 'hidden' : ''"
-          @click.stop="emit('select', folder.id)"
-          @pointerdown.stop
-        >
-          <AppTreeFolderIcon
-            :open="expandedFolderIds.has(folder.id)"
-            class="app-tree-icon sidebar-icon tree-folder-icon shrink-0"
-          />
-          <span class="inline-flex min-w-max flex-1 items-center font-medium">
-            <span class="whitespace-nowrap">{{ folder.name }}</span>
-            <span class="ml-1 shrink-0 font-normal text-muted tabular-nums">({{ folder.assetCount || 0 }})</span>
+        <template v-if="!id || editingFolderId !== id">
+          <span v-if="!root.loaded" class="app-tree-icon-slot grid shrink-0 place-items-center">
+            <AppTreeFolderIcon
+              :open="open"
+              class="app-tree-icon sidebar-icon tree-folder-icon [--theme-folder-icon-filled:0]"
+            />
           </span>
-        </button>
-        <div
-          v-if="editingFolderId === folder.id"
-          class="flex min-w-max flex-1 items-center gap-1"
-          @click.stop
-          @pointerdown.stop
-        >
-          <AppTreeFolderIcon
-            :open="expandedFolderIds.has(folder.id)"
-            class="app-tree-icon sidebar-icon tree-folder-icon shrink-0"
-          />
+          <button
+            v-else
+            type="button"
+            class="favorite-star-button app-tree-icon-slot relative grid shrink-0 cursor-pointer place-items-center text-primary"
+            :aria-label="`${t(savedId === id ? 'ContextMenu.Unfavorite' : 'ContextMenu.Favorite')} ${label}`"
+            :aria-pressed="savedId === id"
+            :aria-busy="pendingId === id"
+            :disabled="pendingId !== undefined"
+            @click.stop="toggleFavorite(id)"
+          >
+            <AppTreeFolderIcon
+              v-if="savedId !== id && pendingId !== id"
+              :open="open"
+              class="app-tree-icon sidebar-icon tree-folder-icon"
+            />
+            <UIcon
+              name="i-lucide-star"
+              class="favorite-star app-tree-icon absolute"
+              :class="savedId === id && pendingId !== id ? '[&_path]:fill-current' : ''"
+            />
+            <UIcon
+              v-if="pendingId === id"
+              name="i-lucide-star"
+              class="favorite-star-fill app-tree-icon absolute [&_path]:fill-current"
+            />
+          </button>
+          <span class="inline-flex min-w-max flex-1 items-center font-medium">
+            <span class="whitespace-nowrap">{{ label }}</span>
+            <span
+              v-if="folder.assetCount != null"
+              class="ml-1 inline-flex shrink-0 items-center font-normal text-muted tabular-nums"
+              :aria-busy="updatingCounts.has(folder.id)"
+            >
+              <template v-if="updatingCounts.has(folder.id)">
+                (
+                <TreeNodeLoadingIcon class="favorite-count-loading sidebar-icon-sm mx-px" />
+                )
+              </template>
+              <template v-else>({{ folder.assetCount }})</template>
+            </span>
+          </span>
+        </template>
+        <div v-else class="flex min-w-max flex-1 items-center gap-1" @click.stop @pointerdown.stop>
+          <AppTreeFolderIcon :open="open" class="app-tree-icon sidebar-icon tree-folder-icon shrink-0" />
           <UInput
             ref="renameInputRef"
             v-model="editingValue"
@@ -291,3 +393,45 @@ const folderMenuItems = computed<ContextMenuItem[]>(() => {
     @update:open="updateDeleteModal"
   />
 </template>
+
+<style scoped>
+.favorite-star-button:has(.tree-folder-icon) .favorite-star {
+  visibility: hidden;
+}
+
+.favorite-menu-row:hover .favorite-star-button .tree-folder-icon,
+.favorite-star-button:focus-visible .tree-folder-icon {
+  visibility: hidden;
+}
+
+.favorite-menu-row:hover .favorite-star-button .favorite-star,
+.favorite-star-button:focus-visible .favorite-star {
+  visibility: visible;
+}
+
+.favorite-menu-row:not([aria-expanded]):hover .favorite-star-button:enabled .favorite-star :deep(path),
+.favorite-star-button:enabled:hover .favorite-star :deep(path) {
+  fill: currentColor;
+}
+
+.favorite-star-fill {
+  animation: favorite-fill 1s ease-in-out infinite;
+}
+
+@keyframes favorite-fill {
+  0% {
+    clip-path: inset(100% 0 0);
+  }
+  85%,
+  100% {
+    clip-path: inset(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .favorite-star-fill {
+    animation: none;
+    clip-path: inset(50% 0 0);
+  }
+}
+</style>

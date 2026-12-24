@@ -387,23 +387,34 @@
     "FavoriteMultiple": "Añadir a favoritos en lote",
     "FavoriteSelected": "Añadir seleccionados a favoritos",
     "SelectedCount": "{count} seleccionados",
-    "BatchConnectionLimit": "Puedes conectarte a un máximo de {limit} activos a la vez. Desmarca al menos {excess} e inténtalo de nuevo.",
+    "BatchConnectionLimit": "Puedes seleccionar hasta {limit} activos para una conexión en lote.",
     "MultiOpenNoConnectable": "Ningún activo seleccionado tiene un protocolo de conexión disponible",
     "MultiOpenSkipped": "Se omitieron {count} activos sin un protocolo de conexión disponible o que no se pudieron cargar",
     "MultiFavoriteSuccess": "Se añadieron {count} activos a favoritos",
     "MultiFavoritePartial": "{success} activos añadidos a favoritos; {failed} con error",
-    "MultiFavoriteFailed": "Error al añadir los activos seleccionados a favoritos"
+    "MultiFavoriteFailed": "Error al añadir los activos seleccionados a favoritos",
+    "AllTypes": "Todos los tipos"
   },
   "Operation": {
     "Search": "Buscar"
   },
   "Sidebar": {
-    "ManageSections": "Gestionar secciones",
+    "ManageSections": "Mostrar secciones",
     "ShowSection": "Mostrar {section}",
     "AtLeastOneSection": "Mantenga visible al menos una sección",
     "Collapse": "Contraer barra lateral",
     "Expand": "Expandir barra lateral",
-    "SearchAssetsHint": "Introduce un nombre, una dirección o una palabra clave para buscar activos"
+    "SearchTarget": "Buscar en",
+    "SearchTargetAssets": "Activos",
+    "SearchTargetNodes": "Nodos",
+    "SearchAssets": "Buscar activos",
+    "SearchAssetsAndNodes": "Buscar nodos y activos",
+    "AssetSearchFields": "Busca por nombre, dirección o comentario del activo, incluidos tus nombres y comentarios personalizados.",
+    "NodeSearchFields": "Busca por nombre de nodo o de carpeta de favoritos. Marca la opción para ver la jerarquía de nodos o desmárcala para ver los activos sin agrupar.",
+    "AssetSearchLimit": "Hasta {limit} activos",
+    "NodeSearchLimit": "Hasta {limit} nodos",
+    "SearchOrganizations": "Buscar organizaciones por nombre",
+    "NoMatchingOrganizations": "No hay organizaciones coincidentes"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Borrar el historial local y el borrador",
@@ -3718,11 +3729,14 @@
     "ProgramPropertyDetails": "Propiedades originales",
     "ProgramLocateDraft": "Ir al borrador de la definición",
     "QueryCloseIdleRetry": "Ver conexiones abiertas",
-    "InvocationLocalSQL": "SQL de la llamada (vista previa local)",
+    "InvocationLocalSQL": "Vista previa local",
     "InvocationHideSQL": "Ocultar SQL",
     "InvocationRequiredValue": "Introduzca un valor de este tipo o seleccione NULL de forma explícita.",
     "InvocationNoInputs": "Sin parámetros de entrada",
     "InvocationConfirm": "Confirmar llamada",
+    "InvocationAccount": "Ejecutar como",
+    "InvocationCommitFirst": "Primero se confirmará la transacción actual. No se podrá revertir.",
+    "InvocationFunctionRisk": "Esta función puede modificar datos.",
     "InvocationUnknownEffects": "La rutina puede tener efectos secundarios. Compruebe el destino, los argumentos y la transacción actual antes de ejecutarla.",
     "RunRecords": "Historial de ejecución",
     "RunSnapshot": "Ver instantánea",
@@ -3823,7 +3837,8 @@
       "Remove": "¿Eliminar «{name}»?",
       "Failure": "No se puede acceder a los favoritos. Reintente.",
       "Count": "{n} favoritos",
-      "NoPaste": "Esta conexión no permite pegar."
+      "NoPaste": "Esta conexión no permite pegar.",
+      "Name": "Nombre del favorito (opcional)"
     },
     "MongoEditor": {
       "ParentMissing": "El campo principal ya no existe.",
@@ -3975,7 +3990,20 @@
     "ProgramObjectExists": "El objeto ya existe.",
     "ProgramFunctionExists": "Ya existe la función {object} con los mismos tipos de argumentos.",
     "ProgramProcedureExists": "Ya existe el procedimiento {object} con los mismos tipos de argumentos.",
-    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática."
+    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática.",
+    "InvocationLocalSQLHint": "La vista previa usa los argumentos actuales. El servidor genera el SQL que se ejecutará.",
+    "MongoClearHistoryPrompt": "¿Borrar todo el historial de la consulta actual? Esta acción no se puede deshacer.",
+    "MongoConfirmClear": "Borrar historial",
+    "MongoSessionPaused": "El administrador ha pausado la sesión. Solo puedes ver el contenido cargado hasta que se reanude.",
+    "MongoQuery": {
+      "Project": "Campos devueltos",
+      "Sort": "Orden",
+      "Collation": "Intercalación",
+      "IndexHint": "Índice sugerido",
+      "MaxTimeMS": "Tiempo máximo (ms)",
+      "Skip": "Omitir",
+      "Limit": "Límite"
+    }
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",

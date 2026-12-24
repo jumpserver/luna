@@ -284,7 +284,8 @@ watchDebounced(
 </script>
 
 <template>
-  <div ref="formRoot" class="connection-form-fields" @keydown.enter.prevent="submit">
+  <!-- Keep password managers from pairing this asset's password with inputs outside the connection pane. -->
+  <form ref="formRoot" class="connection-form-fields" @submit.prevent @keydown.enter.prevent="submit">
     <Teleport v-if="headerActionTarget" :to="headerActionTarget">
       <UButton
         :label="props.submitLabel"
@@ -365,7 +366,7 @@ watchDebounced(
         />
       </div>
     </ConnectForm>
-  </div>
+  </form>
 </template>
 
 <style scoped>

@@ -35,6 +35,8 @@ export function useWorkspaceFullscreenShortcuts() {
   // Let the terminal receive Escape immediately, even when it is held.
   const handleEscape = (event: KeyboardEvent) => {
     if (event.key !== "Escape" || event.repeat || !canExit.value || shortcuts.blocked(event)) return;
+    const target = event.target;
+    if (typeof Element !== "undefined" && target instanceof Element && target.closest("[data-asset-search]")) return;
     escapeHold.start();
   };
 

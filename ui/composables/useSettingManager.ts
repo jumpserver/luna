@@ -565,6 +565,10 @@ export const useSettingManager = () => {
       state.showAssetAddress = show;
       persist({ showAssetAddress: show });
     },
+    setShowAssetNodesInSearch: (show: boolean) => {
+      state.showAssetNodesInSearch = show;
+      persist({ showAssetNodesInSearch: show });
+    },
     setSidebarSections,
     resetSidebarSections
   };

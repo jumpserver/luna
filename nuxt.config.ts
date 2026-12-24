@@ -140,6 +140,7 @@ export default defineNuxtConfig({
     fallbackToApi: false,
     mode: "svg",
     collections: ["mingcute", "lucide", "line-md", "proicons", "fluent", "solar", "tabler", "si"],
+    customCollections: [{ prefix: "assettype", dir: "./ui/icons/asset-type" }],
     clientBundle: {
       scan: {
         globInclude: ["ui/**/*.{vue,ts,js}", "packages/online-player/**/*.{vue,ts,js}"]
@@ -296,7 +297,7 @@ export default defineNuxtConfig({
     }
   },
   hooks: {
-    "vite:extendConfig": function(config, { isClient }) {
+    "vite:extendConfig": function (config, { isClient }) {
       if (!isClient || !config.resolve) return;
       // Keep browser translations on vue-i18n's dependency tree without replacing Nuxt's aliases.
       const existing = config.resolve.alias;

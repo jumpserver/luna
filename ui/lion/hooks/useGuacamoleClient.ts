@@ -629,6 +629,8 @@ export function useGuacamoleClient(
       keyboard.onkeydown = null;
       keyboard.onkeyup = null;
       if (mouse) {
+        display.oncursor = null;
+        displayEl.style.cursor = "";
         mouse.onmousedown = null;
         mouse.onmouseup = null;
         mouse.onmousemove = null;
@@ -912,9 +914,19 @@ export function useGuacamoleClient(
     }
     const sendMouseState = (mouseState: Guacamole.Mouse.State) => {
       if (!canInput()) return;
+      // Touch or another session participant may have shown the software cursor.
+      display.showCursor(false);
       sendScaledMouseState(client, mouseState);
     };
     const mouse = new Guacamole.Mouse(display.getElement());
+    display.oncursor = (canvas, x, y) => {
+      try {
+        if (mouse.setCursor(canvas, x, y)) return;
+      } catch {
+        // The browser may block exporting the cursor canvas.
+      }
+      display.getElement().style.cursor = "";
+    };
     mouse.onmousedown = (mouseState: Guacamole.Mouse.State) => {
       // Follow upstream guacClient: request focus before forwarding the mouse down.
       beforeMouseDown?.();
