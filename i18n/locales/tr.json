@@ -387,23 +387,34 @@
     "FavoriteMultiple": "Toplu favorilere ekle",
     "FavoriteSelected": "Seçilenleri favorilere ekle",
     "SelectedCount": "{count} seçili",
-    "BatchConnectionLimit": "Aynı anda en fazla {limit} varlığa bağlanabilirsiniz. En az {excess} tanesinin seçimini kaldırıp tekrar deneyin.",
+    "BatchConnectionLimit": "Toplu bağlantı için en fazla {limit} varlık seçin.",
     "MultiOpenNoConnectable": "Seçilen varlıkların hiçbirinde kullanılabilir bağlantı protokolü yok",
     "MultiOpenSkipped": "Kullanılabilir bağlantı protokolü olmayan veya yüklenemeyen {count} varlık atlandı",
     "MultiFavoriteSuccess": "{count} varlık favorilere eklendi",
     "MultiFavoritePartial": "{success} varlık favorilere eklendi, {failed} varlık eklenemedi",
-    "MultiFavoriteFailed": "Seçilen varlıklar favorilere eklenemedi"
+    "MultiFavoriteFailed": "Seçilen varlıklar favorilere eklenemedi",
+    "AllTypes": "Tüm türler"
   },
   "Operation": {
     "Search": "Ara"
   },
   "Sidebar": {
-    "ManageSections": "Bölümleri yönet",
+    "ManageSections": "Bölümleri göster",
     "ShowSection": "{section} bölümünü göster",
     "AtLeastOneSection": "En az bir bölüm görünür kalmalı",
     "Collapse": "Kenar çubuğunu daralt",
     "Expand": "Kenar çubuğunu genişlet",
-    "SearchAssetsHint": "Varlık aramak için bir ad, adres veya anahtar kelime girin"
+    "SearchTarget": "Arama hedefleri",
+    "SearchTargetAssets": "Varlıklar",
+    "SearchTargetNodes": "Düğümler",
+    "SearchAssets": "Varlıklarda ara",
+    "SearchAssetsAndNodes": "Düğüm ve varlıklarda ara",
+    "AssetSearchFields": "Varlık adına, adresine veya açıklamasına göre arayın; özel adlarınız ve açıklamalarınız da dahildir.",
+    "NodeSearchFields": "Düğüm veya favori klasörü adına göre arayın. Sonuçları düğüm hiyerarşisinde göstermek için işaretleyin. Varlıkları gruplamadan listelemek için işareti kaldırın.",
+    "AssetSearchLimit": "En fazla {limit} varlık",
+    "NodeSearchLimit": "En fazla {limit} düğüm",
+    "SearchOrganizations": "Kuruluşları ada göre ara",
+    "NoMatchingOrganizations": "Eşleşen kuruluş yok"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Yerel geçmişi ve taslağı temizle",
@@ -3901,11 +3912,14 @@
     "ProgramPropertyDetails": "Ham özellikler",
     "ProgramLocateDraft": "Tanım taslağına git",
     "QueryCloseIdleRetry": "Açık bağlantıları görüntüle",
-    "InvocationLocalSQL": "Çağrı SQL'i (yerel önizleme)",
+    "InvocationLocalSQL": "Yerel önizleme",
     "InvocationHideSQL": "SQL'i gizle",
     "InvocationRequiredValue": "Bu türde bir değer girin veya açıkça NULL seçin.",
     "InvocationNoInputs": "Giriş parametresi yok",
     "InvocationConfirm": "Çağrıyı onayla",
+    "InvocationAccount": "Çalıştıran hesap",
+    "InvocationCommitFirst": "Önce geçerli işlem commit edilecek. Bu geri alınamaz.",
+    "InvocationFunctionRisk": "Bu fonksiyon verileri değiştirebilir.",
     "InvocationUnknownEffects": "Bu rutinin yan etkileri olabilir. Çalıştırmadan önce hedefi, argümanları ve geçerli işlemi kontrol edin.",
     "RunRecords": "Çalıştırma geçmişi",
     "RunSnapshot": "Anlık görüntüyü göster",
@@ -4006,7 +4020,8 @@
       "Remove": "“{name}” silinsin mi?",
       "Failure": "Favorilere erişilemiyor. Lütfen tekrar deneyin.",
       "Count": "{n} favori",
-      "NoPaste": "Bu bağlantıda yapıştırma devre dışı."
+      "NoPaste": "Bu bağlantıda yapıştırma devre dışı.",
+      "Name": "Favori adı (isteğe bağlı)"
     },
     "MongoEditor": {
       "ParentMissing": "Üst alan artık mevcut değil.",
@@ -4158,7 +4173,20 @@
     "ProgramObjectExists": "Nesne zaten var.",
     "ProgramFunctionExists": "Aynı argüman türlerine sahip {object} fonksiyonu zaten var.",
     "ProgramProcedureExists": "Aynı argüman türlerine sahip {object} saklı yordamı zaten var.",
-    "ProgramCommentImplicitCommit": "{dialect}, bir açıklamayı düzenlediğinizde geçerli işlemi örtük olarak commit eder. Önce işlemi sonlandırıp otomatik commit moduna geçin."
+    "ProgramCommentImplicitCommit": "{dialect}, bir açıklamayı düzenlediğinizde geçerli işlemi örtük olarak commit eder. Önce işlemi sonlandırıp otomatik commit moduna geçin.",
+    "InvocationLocalSQLHint": "Bu önizleme geçerli argümanları kullanır. Yürütmede kullanılan SQL'i sunucu oluşturur.",
+    "MongoClearHistoryPrompt": "Geçerli sorgunun tüm geçmişi temizlensin mi? Bu geri alınamaz.",
+    "MongoConfirmClear": "Geçmişi temizle",
+    "MongoSessionPaused": "Bir yönetici bu oturumu duraklattı. Mevcut içeriği görüntüleyebilir ve oturum devam ettiğinde çalışmaya devam edebilirsiniz.",
+    "MongoQuery": {
+      "Project": "Projeksiyon",
+      "Sort": "Sırala",
+      "Collation": "Harmanlama",
+      "IndexHint": "İndeks İpucu",
+      "MaxTimeMS": "Azami Süre (ms)",
+      "Skip": "Atla",
+      "Limit": "Limit"
+    }
   },
   "ClientCompatibility": {
     "Title": "Uyumluluk bildirimi",
