@@ -131,6 +131,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const sentryRef = ref<KokoZmodemSentry | null>(null);
   const socketRef = transport.socket;
   const x11 = shallowRef<ReturnType<typeof createX11Channel> | null>(null);
+  let x11Paused = false;
   const featureSetting = ref<Partial<SettingConfig>>({});
   const warningInterval = ref<ReturnType<typeof setInterval> | null>(null);
   const searchAddon = shallowRef<SearchAddon | null>(null);
@@ -358,6 +359,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       serverCloseReason = reason;
     },
     onTerminalReady: startupOutput.markReady,
+    onPauseChange(paused) {
+      x11Paused = paused;
+      x11.value?.setPaused(paused);
+    },
     onMonitorResize: () => {
       monitorSizeReceived = true;
     },
@@ -367,6 +372,8 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
       zmodem.finishDraining();
     },
     onConnected: (id, socket) => {
+      x11.value = null;
+      x11Paused = false;
       const tabId = unref(sessionCtxRef)?.tabId;
       if (tabId) {
         sessionReady = true;
@@ -439,7 +446,10 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
         x11.value = null;
         return;
       }
-      x11.value ??= createX11Channel(socket, id, () => (x11.value = null));
+      if (!x11.value) {
+        x11.value = createX11Channel(socket, id, () => (x11.value = null));
+        x11.value.setPaused(x11Paused);
+      }
       x11.value.receive(data);
     },
     onTerminalOutput: (messageTerminalId, data) => {

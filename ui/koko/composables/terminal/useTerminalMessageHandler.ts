@@ -139,6 +139,7 @@ export function createKokoTerminalMessageHandlers(options: {
   showInfoOnce: (content: string) => void;
   onConnected: (terminalId: string, socket: WebSocket, terminal: Terminal) => void;
   onTerminalReady?: () => void;
+  onPauseChange?: (paused: boolean) => void;
   onMonitorResize?: () => void;
   onZmodemEnd: () => void;
   onZmodemAbort: () => void;
@@ -168,6 +169,21 @@ export function createKokoTerminalMessageHandlers(options: {
     } catch {
       return fallback;
     }
+  };
+
+  const isCurrentTerminal = (message: TerminalIncomingMessage) =>
+    !message.terminalId || message.terminalId === Number(options.terminalId.value);
+  // A session resume and a permission restore can arrive independently.
+  let sessionPaused = false;
+  let permissionExpired = false;
+  const syncPause = () => options.onPauseChange?.(sessionPaused || permissionExpired);
+  const handlePauseChange = (message: TerminalIncomingMessage, paused: boolean) => {
+    if (!isCurrentTerminal(message)) return;
+    sessionPaused = paused;
+    syncPause();
+    const payload = parseJson<{ user?: string }>(message.data, {});
+    const action = paused ? options.t("koko.terminal.pausedSession") : options.t("koko.terminal.resumedSession");
+    options.showInfoOnce(payload.user ? `${payload.user} ${action}` : action);
   };
 
   // Prefer exchanging the current SSH connection token (native clients embedding).
@@ -273,6 +289,9 @@ export function createKokoTerminalMessageHandlers(options: {
       const terminalId = String(message.terminalId || "");
       if (!socket || !terminal || !terminalId) return;
 
+      if (permissionExpired) clearPermissionWarning();
+      sessionPaused = false;
+      permissionExpired = false;
       options.terminalId.value = terminalId;
       options.emitTerminalConnect(terminalId);
       updatePane({ socket, terminal: markRaw(terminal), terminalId });
@@ -379,7 +398,10 @@ export function createKokoTerminalMessageHandlers(options: {
         options.toast.add({ title: `${payload.user} ${options.t("koko.terminal.joinedShare")}`, color: "info" });
       }
     },
-    [MESSAGE_TYPE.TERMINAL_PERM_VALID]: () => {
+    [MESSAGE_TYPE.TERMINAL_PERM_VALID]: (message) => {
+      if (!isCurrentTerminal(message)) return;
+      permissionExpired = false;
+      syncPause();
       clearPermissionWarning(false);
       options.toast.add({
         id: permissionToastId(),
@@ -399,6 +421,9 @@ export function createKokoTerminalMessageHandlers(options: {
       }
     },
     [MESSAGE_TYPE.TERMINAL_PERM_EXPIRED]: (message) => {
+      if (!isCurrentTerminal(message)) return;
+      permissionExpired = true;
+      syncPause();
       const payload = parseJson<{ detail?: string }>(message.data, {});
       const warningMsg = `${options.t("koko.terminal.permissionExpired")}: ${payload.detail || ""}`;
       clearPermissionWarning(false);
@@ -418,14 +443,8 @@ export function createKokoTerminalMessageHandlers(options: {
       showWarning();
       options.warningInterval.value = setInterval(showWarning, 60_000);
     },
-    [MESSAGE_TYPE.TERMINAL_SESSION_PAUSE]: (message) => {
-      const payload = parseJson<{ user?: string }>(message.data, {});
-      options.showInfoOnce(`${payload.user} ${options.t("koko.terminal.pausedSession")}`);
-    },
-    [MESSAGE_TYPE.TERMINAL_SESSION_RESUME]: (message) => {
-      const payload = parseJson<{ user?: string }>(message.data, {});
-      options.showInfoOnce(`${payload.user} ${options.t("koko.terminal.resumedSession")}`);
-    },
+    [MESSAGE_TYPE.TERMINAL_SESSION_PAUSE]: (message) => handlePauseChange(message, true),
+    [MESSAGE_TYPE.TERMINAL_SESSION_RESUME]: (message) => handlePauseChange(message, false),
     [MESSAGE_TYPE.TERMINAL_GET_SHARE_USER]: (message) => {
       options.userOptions.value = parseJson<ShareUserOptions[]>(message.data, []);
       updatePane({ userOptions: [...options.userOptions.value] });
