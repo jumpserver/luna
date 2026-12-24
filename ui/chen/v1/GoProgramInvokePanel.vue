@@ -237,7 +237,14 @@ defineExpose({ prepare, focusArgument });
     <p v-if="signatureChanged" role="status" class="text-warning">{{ t("Chen.ProgramSignatureChanged") }}</p>
     <div v-for="(p, index) in inputs" :key="p.position" class="flex flex-wrap items-center gap-2">
       <template v-if="draft?.arguments[index]">
-        <span class="max-w-full wrap-anywhere" :class="compact ? 'w-28' : 'w-36'">
+        <UTooltip
+          v-if="compact"
+          :text="[p.name || `$${p.position}`, p.mode, programParameterType(p)].join(' · ')"
+          :ui="{ content: 'h-auto max-w-[min(32rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+        >
+          <span tabindex="0" class="w-28 max-w-full cursor-help truncate font-medium">{{ p.name || `$${p.position}` }}</span>
+        </UTooltip>
+        <span v-else class="w-36 max-w-full wrap-anywhere">
           <span class="font-medium">{{ p.name || `$${p.position}` }}</span>
           <span class="text-muted"> · {{ p.mode }} · {{ programParameterType(p) }}</span>
         </span>

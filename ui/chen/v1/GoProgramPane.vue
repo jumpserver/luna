@@ -43,6 +43,7 @@ import {
   readProgramMetadata
 } from "./programActions";
 import { copyInvokeDraft, programInvocationSignature } from "./programInvocation";
+import { formatMySQLDefinition } from "./schemaSql";
 import { usePaneResize } from "./usePaneResize";
 
 const props = defineProps<{
@@ -329,6 +330,12 @@ const mysqlDefinition = computed(() => {
   if (mysqlSourceEditor.value && (current?.status === "complete" || current?.status === "truncated")) return current;
   return undefined;
 });
+const displayDefinition = computed(() => {
+  const text = definition.value?.text ?? "";
+  return mysqlDefinition.value?.status === "complete" && props.object.ref.kind !== "function"
+    ? formatMySQLDefinition(text)
+    : text;
+});
 const visibleProperties = computed(() => {
   const properties = { ...detail.value?.properties };
   const environment = !reading.value && mysqlDefinition.value?.environment;
@@ -382,12 +389,21 @@ const routineComment = computed(() => {
 });
 const showParameterDefault = computed(() => !compactFunction.value ||
   !!definition.value?.default_positions?.length || detail.value?.parameters?.some((p) => p.has_default || p.default !== undefined));
+type RelatedObject = NonNullable<GoProgramDetail["related"]>[number];
+const triggerTable = computed(() => {
+  const { database, schema, table } = props.object.ref;
+  if (!triggerEditor.value || !table) return undefined;
+  return detail.value?.related?.find(({ ref }) =>
+    ref.kind === "table" && ref.database === database && ref.schema === schema && ref.name === table
+  );
+});
+const relatedObjects = computed(() => detail.value?.related?.filter((item) => item !== triggerTable.value));
 const propertySummary = computed(() => {
   const { database, schema, kind, table, name } = props.object.ref;
   const fields = visibleProperties.value;
-  const result: { label: string; value: string | number }[] = [];
-  const add = (label: string, value: string | number | undefined) => {
-    if (value !== undefined && value !== "") result.push({ label, value });
+  const result: { label: string; value: string | number; related?: RelatedObject }[] = [];
+  const add = (label: string, value: string | number | undefined, related?: RelatedObject) => {
+    if (value !== undefined && value !== "") result.push({ label, value, related });
   };
   if (!compactFunction.value) {
     add(t("Chen.Name"), name);
@@ -395,7 +411,7 @@ const propertySummary = computed(() => {
     if (schema && schema !== database) add(t("Chen.Schema"), schema);
     add(t("Chen.Type"), t(`Chen.ProgramKind.${kind}`));
   }
-  if (kind === "trigger") add(t("Chen.Table"), table);
+  if (kind === "trigger") add(t("Chen.Table"), table, triggerTable.value);
   else {
     const parameters = detail.value?.parameters;
     const signature = props.object.signature ||
@@ -491,7 +507,7 @@ async function turnDefinitionPage(next: boolean) {
     if (pendingPage === cancel) pendingPage = undefined;
   }
 }
-function openRelated(related: NonNullable<GoProgramDetail["related"]>[number]) {
+function openRelated(related: RelatedObject) {
   const ref = related.ref;
   if (ref.kind === "table" || ref.kind === "view") emit("relation", ref);
   else if (isProgramKind(ref.kind)) {
@@ -859,7 +875,19 @@ watch(
           >
             <template v-for="field in propertySummary" :key="field.label">
               <dt class="text-muted">{{ field.label }}</dt>
-              <dd class="whitespace-pre-wrap wrap-anywhere" :class="{ 'font-ui-mono text-highlighted': compactFunction }">{{ field.value }}</dd>
+              <dd class="whitespace-pre-wrap wrap-anywhere" :class="{ 'font-ui-mono text-highlighted': compactFunction }">
+                <UButton
+                  v-if="field.related"
+                  variant="link"
+                  size="xs"
+                  class="p-0 text-left"
+                  trailing-icon="i-lucide-arrow-up-right"
+                  @click="openRelated(field.related)"
+                >
+                  {{ field.value }}
+                </UButton>
+                <template v-else>{{ field.value }}</template>
+              </dd>
             </template>
             <template v-if="compactFunction && detail">
               <dt class="self-start pt-0.5 text-muted">{{ t("Chen.Comment") }}</dt>
@@ -894,7 +922,16 @@ watch(
               <tr v-for="parameter in detail.parameters" :key="parameter.position" class="border-b border-default">
                 <td class="px-2 py-1">{{ parameter.name || `#${parameter.position}` }}</td>
                 <td class="px-2 py-1">{{ parameter.mode }}</td>
-                <td class="px-2 py-1">{{ programParameterType(parameter) }}</td>
+                <td class="px-2 py-1">
+                  <UTooltip
+                    v-if="compactFunction && (parameter.character_set || parameter.collation)"
+                    :text="programParameterType(parameter)"
+                    :ui="{ content: 'h-auto max-w-[min(32rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+                  >
+                    <span tabindex="0" class="cursor-help">{{ parameter.data_type }}</span>
+                  </UTooltip>
+                  <template v-else>{{ programParameterType(parameter) }}</template>
+                </td>
                 <td v-if="showParameterDefault" class="px-2 py-1">
                   {{ parameterDefault(parameter) }}
                 </td>
@@ -910,9 +947,9 @@ watch(
               </template>
             </dl>
           </component>
-          <nav v-if="detail?.related?.length" class="flex flex-wrap gap-1" :aria-label="t('Chen.ProgramRelated')">
+          <nav v-if="relatedObjects?.length" class="flex flex-wrap gap-1" :aria-label="t('Chen.ProgramRelated')">
             <UButton
-              v-for="item in detail.related"
+              v-for="item in relatedObjects"
               :key="
                 objectKey(
                   item.ref.kind === 'table' || item.ref.kind === 'view'
@@ -979,7 +1016,7 @@ watch(
         />
         <section
           v-else-if="!createState && (!editsSource || section === 'definition')"
-          :class="{ 'flex min-h-0 min-w-0 flex-1 flex-col': compactFunction }"
+          :class="{ 'flex min-h-0 min-w-0 flex-1 flex-col': mysqlSourceEditor }"
         >
           <div v-if="!compactFunction" class="mb-2 flex items-center gap-2">
             <h3 class="font-medium">{{ mysqlDefinition?.source || t("Chen.Definition") }}</h3>
@@ -1059,13 +1096,13 @@ watch(
               <p v-if="!mysqlSourceEditor && definition.source" class="text-muted">{{ definition.source }}</p>
               <!-- A read-only server definition never needs query analysis when this tab becomes visible again. -->
               <MonacoSqlEditor
-                v-if="compactFunction"
+                v-if="mysqlSourceEditor"
                 mode="definition"
                 read-only
                 class="min-h-24 flex-1"
                 :visible="visible !== false"
                 :online="false"
-                :model-value="definition.text ?? ''"
+                :model-value="displayDefinition"
                 :api="api"
                 :console-id="consoleId || ''"
                 :dialect="dialect"
