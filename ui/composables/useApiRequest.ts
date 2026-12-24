@@ -557,6 +557,7 @@ export function searchGrantedTree(
     query: {
       tree_view: view,
       tree_target: target,
+      ...(target === "asset" ? { tree_flat: true } : {}),
       tree_search: keyword,
       tree_order: order,
       tree_limit: limit,
