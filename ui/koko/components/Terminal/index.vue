@@ -81,7 +81,7 @@ watchPostEffect((cleanup) => {
   if (!x11Screen.value || !x11.value) return;
   minimized.value = false;
   cleanup(x11.value.close);
-  void x11.value.attach(x11Screen.value, containerRef.value);
+  void x11.value.attach(x11Screen.value, containerRef.value, { canUseClipboard, validateClipboardText });
 });
 
 function toggleX11() {

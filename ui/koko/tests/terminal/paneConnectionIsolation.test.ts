@@ -22,6 +22,7 @@ const { getSessionDetails } = useWorkspaceSessionDetails();
 function createPaneHandlers(paneId: string) {
   const onServerClose = vi.fn();
   const onTerminalReady = vi.fn();
+  const onPauseChange = vi.fn();
   const socket = { send: vi.fn(), close: vi.fn(), readyState: WebSocket.OPEN } as unknown as WebSocket;
   const terminal = { cols: 80, rows: 24, write: vi.fn(), focus: vi.fn() } as unknown as Terminal;
   const handlers = createKokoTerminalMessageHandlers({
@@ -54,6 +55,7 @@ function createPaneHandlers(paneId: string) {
     showInfoOnce: vi.fn(),
     onConnected: vi.fn(),
     onTerminalReady,
+    onPauseChange,
     onZmodemEnd: vi.fn(),
     onZmodemAbort: vi.fn(),
     onServerClose
@@ -63,6 +65,7 @@ function createPaneHandlers(paneId: string) {
     handlers,
     onServerClose,
     onTerminalReady,
+    onPauseChange,
     socket,
     terminal,
     created: (terminalId: number) => {
@@ -104,6 +107,38 @@ describe("koko pane connection isolation", () => {
       const { params } = parseJSONPayload<{ params: { x11?: boolean } }>(parseEnvelope(sent).payload);
       expect(params.x11).toBe(enabled ? true : undefined);
     }
+  });
+
+  it("applies X11 pause and resume notifications only to the owning terminal", () => {
+    const pane = createPaneHandlers(PANE_A);
+    pane.created(7);
+    const pause = { id: "", type: MESSAGE_TYPE.TERMINAL_SESSION_PAUSE, terminalId: 7 };
+    pane.handlers[MESSAGE_TYPE.TERMINAL_SESSION_PAUSE](pause);
+    pane.handlers[MESSAGE_TYPE.TERMINAL_SESSION_RESUME]({
+      ...pause,
+      type: MESSAGE_TYPE.TERMINAL_SESSION_RESUME,
+      terminalId: 8
+    });
+    pane.handlers[MESSAGE_TYPE.TERMINAL_SESSION_RESUME]({ ...pause, type: MESSAGE_TYPE.TERMINAL_SESSION_RESUME });
+    expect(pane.onPauseChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("keeps X11 paste blocked until both the session and its permission are restored", () => {
+    const pane = createPaneHandlers(PANE_A);
+    pane.created(7);
+    const notify = (type: keyof typeof pane.handlers, terminalId = 7) =>
+      pane.handlers[type]({ id: "", type, terminalId });
+    notify(MESSAGE_TYPE.TERMINAL_PERM_EXPIRED, 8);
+    expect(pane.onPauseChange).not.toHaveBeenCalled();
+    notify(MESSAGE_TYPE.TERMINAL_PERM_EXPIRED);
+    expect(pane.onPauseChange).toHaveBeenCalledWith(true);
+    notify(MESSAGE_TYPE.TERMINAL_PERM_VALID, 8);
+    notify(MESSAGE_TYPE.TERMINAL_SESSION_RESUME);
+    notify(MESSAGE_TYPE.TERMINAL_SESSION_PAUSE);
+    notify(MESSAGE_TYPE.TERMINAL_PERM_VALID);
+    expect(pane.onPauseChange).not.toHaveBeenCalledWith(false);
+    notify(MESSAGE_TYPE.TERMINAL_SESSION_RESUME);
+    expect(pane.onPauseChange).toHaveBeenLastCalledWith(false);
   });
 
   it("replies to Koko heartbeats and records its close reason before acknowledging close", () => {

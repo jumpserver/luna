@@ -1,6 +1,7 @@
 import { HOST_MESSAGE_TYPE, MESSAGE_TYPE } from "@jumpserver/connectors-core";
 import { readText, writeText } from "clipboard-polyfill";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { computed, ref, shallowRef } from "vue";
 
 import {
@@ -695,6 +696,147 @@ it("routes the X11 handshake to its terminal without writing binary data to xter
     target.remove();
     otherPane.remove();
   }
+});
+
+async function openX11Clipboard() {
+  const sent: Uint8Array[] = [];
+  const send = (data: Uint8Array) => sent.push(parseTerminalPayload(parseEnvelope(data).payload).data);
+  const channel = createX11Channel({ readyState: WebSocket.OPEN, send } as unknown as WebSocket, 7);
+  const target = document.body.appendChild(document.createElement("div"));
+  target.style.cssText = "width: 100px; height: 100px";
+  const other = document.body.appendChild(document.createElement("input"));
+  const validate = vi.fn(() => true);
+  const paste = (text = "abc") => {
+    const data = new DataTransfer();
+    data.setData("text/plain", text);
+    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true }));
+  };
+  const copy = () => channel.receive(new Uint8Array([3, 0, 0, 0, 0, 0, 0, 2, 111, 107]));
+  onTestFinished(() => {
+    channel.close();
+    target.remove();
+    other.remove();
+  });
+  await channel.attach(target, undefined, { canUseClipboard: () => true, validateClipboardText: validate });
+  // Handshake with the actual noVNC viewer (None, 32-bit true colour).
+  channel.receive(new TextEncoder().encode("RFB 003.008\n"));
+  channel.receive(new Uint8Array([1, 1]));
+  channel.receive(new Uint8Array(4));
+  channel.receive(new Uint8Array([0, 80, 0, 80, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, 16, 8, 0, 0, 0, 0, 0, 0, 0, 0]));
+  channel.focus();
+  vi.mocked(writeText).mockClear();
+  vi.mocked(readText).mockClear();
+  sent.length = 0;
+  return { channel, target, other, sent, paste, copy, validate, canvas: target.querySelector("canvas")! };
+}
+
+it("exchanges X11 clipboard text only for the focused, permitted display", async () => {
+  const { channel, target, other, sent, paste, copy, validate, canvas } = await openX11Clipboard();
+  copy();
+  expect(writeText).toHaveBeenCalledWith("ok");
+  paste();
+  expect(sent[0]).toEqual(new Uint8Array([6, 0, 0, 0, 0, 0, 0, 3, 97, 98, 99]));
+  expect(readText).not.toHaveBeenCalled();
+  sent.length = 0;
+  const middleClick = () => userEvent.click(canvas, { button: "middle" });
+  const middlePressed = () => sent.some((data) => data[0] === 5 && (data[1]! & 2) !== 0);
+  await middleClick();
+  expect(readText).toHaveBeenCalledOnce();
+  expect(sent.filter((data) => data[0] === 6)).toHaveLength(1);
+  expect(middlePressed()).toBe(true);
+  sent.length = 0;
+  vi.mocked(readText).mockResolvedValueOnce("").mockRejectedValueOnce(new DOMException("Not allowed"));
+  await middleClick();
+  await middleClick();
+  expect(middlePressed()).toBe(false);
+  // TigerVNC negotiates extended clipboard and requests UTF-8 text on demand.
+  channel.receive(new Uint8Array([3, 0, 0, 0, 255, 255, 255, 248, 31, 0, 0, 1, 0, 0, 0, 0]));
+  sent.length = 0;
+  paste("中🙂");
+  channel.receive(new Uint8Array([3, 0, 0, 0, 255, 255, 255, 252, 2, 0, 0, 1]));
+  expect(sent.filter((data) => data[0] === 6).map((data) => data[8])).toEqual([8, 16]);
+  validate.mockReturnValue(false);
+  sent.length = 0;
+  copy();
+  paste();
+  expect(sent).toHaveLength(0);
+  validate.mockReturnValue(true);
+  paste("中".repeat(90000));
+  expect(sent).toHaveLength(0);
+  const read = Promise.withResolvers<string>();
+  vi.mocked(readText).mockReturnValueOnce(read.promise);
+  await middleClick();
+  other.focus();
+  copy();
+  expect(writeText).toHaveBeenCalledOnce();
+  channel.focus();
+  read.resolve("stale");
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent.some((data) => data[0] === 6)).toBe(false);
+  channel.close();
+  expect(target.querySelector("canvas")).toBeNull();
+});
+
+it("releases X11 mouse capture when clipboard text arrives after the middle click", async () => {
+  const { canvas, sent, other, channel } = await openX11Clipboard();
+  const read = Promise.withResolvers<string>();
+  vi.mocked(readText).mockReturnValueOnce(read.promise);
+  await userEvent.click(canvas, { button: "middle" });
+  sent.length = 0;
+  read.resolve("text");
+  await vi.waitFor(() => expect(sent.some((data) => data[0] === 6)).toBe(true));
+  expect(sent.filter((data) => data[0] === 5).map((data) => data[1])).toEqual([2, 0]);
+  const rect = other.getBoundingClientRect();
+  expect(document.elementFromPoint(rect.left + 4, rect.top + 4)).toBe(other);
+  channel.setPaused(true);
+  await userEvent.click(canvas, { button: "middle" });
+  expect(readText).toHaveBeenCalledOnce();
+});
+
+it("forwards Ctrl+V and Ctrl+Shift+V to X11 on macOS", async () => {
+  vi.spyOn(Navigator.prototype, "platform", "get").mockReturnValue("MacIntel");
+  const { sent } = await openX11Clipboard();
+  await userEvent.keyboard("{Control>}v{Shift>}v{/Shift}{/Control}");
+  const keyDown = sent.filter((data) => data[0] === 4 && data[1] === 1);
+  expect(keyDown.filter((data) => data[7] === 0x76 || data[7] === 0x56)).toHaveLength(2);
+});
+
+it.each(["MacIntel", "Linux x86_64"])("defers and cancels X11 clipboard pastes on %s", async (platform) => {
+  vi.spyOn(Navigator.prototype, "platform", "get").mockReturnValue(platform);
+  const { canvas, sent, paste, other, channel } = await openX11Clipboard();
+  const shortcut = () => {
+    const key = platform === "MacIntel" ? "Meta" : "Control";
+    const modifier = { key, code: `${key}Left`, location: 1, bubbles: true };
+    const held = { ctrlKey: key === "Control", metaKey: key === "Meta" };
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { ...modifier, ...held }));
+    canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "v", code: "KeyV", bubbles: true, ...held }));
+    paste();
+    return () => canvas.dispatchEvent(new KeyboardEvent("keyup", modifier));
+  };
+  const pasteOnRelease = shortcut();
+  expect(sent.map((data) => data[0])).toEqual([4]); // Only the modifier should reach noVNC.
+  pasteOnRelease();
+  await vi.waitFor(() => expect(sent.some((data) => data[0] === 6)).toBe(true));
+  const clip = sent.findIndex((data) => data[0] === 6);
+  expect(sent[clip - 1]?.slice(0, 2)).toEqual(new Uint8Array([4, 0]));
+  expect(sent.slice(clip + 1).map((data) => data[7])).toEqual([0xe1, 0x63, 0x63, 0xe1]);
+  sent.length = 0;
+  const resume = shortcut();
+  channel.setPaused(true);
+  channel.setPaused(false);
+  resume();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent.some((data) => data[0] === 6)).toBe(false);
+  const release = shortcut();
+  other.focus();
+  channel.focus();
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent.some((data) => data[0] === 6)).toBe(false);
+  shortcut()();
+  channel.close();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(sent.some((data) => data[0] === 6)).toBe(false);
 });
 
 it("subscribes to Linux metrics and keeps bounded per-pane history", () => {
