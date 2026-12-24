@@ -244,7 +244,9 @@
     "LocalShell": "Shell local",
     "LocalShellHint": "Abrir un terminal local",
     "SearchResults": "Resultados de búsqueda",
-    "NoMatchingAssets": "No hay activos coincidentes"
+    "NoMatchingAssets": "No hay activos coincidentes",
+    "RecentlyClosed": "Cerradas recientemente",
+    "PaneCount": "{count} paneles"
   },
   "Auth": {
     "SignInTitle": "Inicie sesión desde el navegador para continuar",
@@ -383,23 +385,34 @@
     "FavoriteMultiple": "Añadir a favoritos en lote",
     "FavoriteSelected": "Añadir seleccionados a favoritos",
     "SelectedCount": "{count} seleccionados",
-    "BatchConnectionLimit": "Puedes conectarte a un máximo de {limit} activos a la vez. Desmarca al menos {excess} e inténtalo de nuevo.",
+    "BatchConnectionLimit": "Puedes seleccionar hasta {limit} activos para una conexión en lote.",
     "MultiOpenNoConnectable": "Ningún activo seleccionado tiene un protocolo de conexión disponible",
     "MultiOpenSkipped": "Se omitieron {count} activos sin un protocolo de conexión disponible o que no se pudieron cargar",
     "MultiFavoriteSuccess": "Se añadieron {count} activos a favoritos",
     "MultiFavoritePartial": "{success} activos añadidos a favoritos; {failed} con error",
-    "MultiFavoriteFailed": "Error al añadir los activos seleccionados a favoritos"
+    "MultiFavoriteFailed": "Error al añadir los activos seleccionados a favoritos",
+    "AllTypes": "Todos los tipos"
   },
   "Operation": {
     "Search": "Buscar"
   },
   "Sidebar": {
-    "ManageSections": "Gestionar secciones",
+    "ManageSections": "Mostrar secciones",
     "ShowSection": "Mostrar {section}",
     "AtLeastOneSection": "Mantenga visible al menos una sección",
     "Collapse": "Contraer barra lateral",
     "Expand": "Expandir barra lateral",
-    "SearchAssetsHint": "Introduce un nombre, una dirección o una palabra clave para buscar activos"
+    "SearchTarget": "Buscar en",
+    "SearchTargetAssets": "Activos",
+    "SearchTargetNodes": "Nodos",
+    "SearchAssets": "Buscar activos",
+    "SearchAssetsAndNodes": "Buscar nodos y activos",
+    "AssetSearchFields": "Busca por nombre, dirección o comentario del activo, incluidos tus nombres y comentarios personalizados.",
+    "NodeSearchFields": "Busca por nombre de nodo o de carpeta de favoritos. Marca la opción para ver la jerarquía de nodos o desmárcala para ver los activos sin agrupar.",
+    "AssetSearchLimit": "Hasta {limit} activos",
+    "NodeSearchLimit": "Hasta {limit} nodos",
+    "SearchOrganizations": "Buscar organizaciones por nombre",
+    "NoMatchingOrganizations": "No hay organizaciones coincidentes"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Borrar el historial local y el borrador",
@@ -1101,7 +1114,8 @@
     "ScrollLeft": "Desplazar pestañas a la izquierda",
     "ScrollRight": "Desplazar pestañas a la derecha",
     "SelectTab": "Seleccionar pestaña",
-    "SwitchTab": "Cambiar de pestaña"
+    "SwitchTab": "Cambiar de pestaña",
+    "ReopenClosed": "Reabrir pestaña cerrada"
   },
   "TerminalAi": {
     "Title": "IA de terminal",
@@ -1135,9 +1149,12 @@
     "EmptyDescription": "Aquí aparecen las líneas que coinciden con tus reglas de alarma, también las de pestañas en segundo plano.",
     "Clear": "Borrar",
     "SessionClosed": "Esta sesión está cerrada",
+    "ExplainWithAi": "Explicar con IA",
+    "ExplainPrompt": "La última línea de esta salida del terminal generó una alarma por la regla «{rule}». ¿Qué significa y cómo puedo investigar el problema?",
     "Unread": "Alarmas sin leer",
     "NotificationTitle": "Alarma en {session}",
-    "NotificationBody": "Regla: {rule}"
+    "NotificationBody": "Regla: {rule}",
+    "UnreadNotification": "Notificación de terminal sin leer"
   },
   "TerminalBroadcast": {
     "EditTargets": "Gestionar destinos de difusión",
@@ -1155,6 +1172,7 @@
     "StoppedHint": "Una sesión no está disponible o se bloqueó la entrada. Revise cada panel antes de reanudar."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Salida nueva",
     "MovePane": "Mover el panel actual",
     "MovePaneHint": "Arrastre para mover: a un borde para dividir o al centro para intercambiar. También puede usar las flechas.",
     "EmptyTitle": "Sin conexión",
@@ -1507,6 +1525,8 @@
     "ClearTerminalCommandHistory": "Borrar historial de comandos",
     "ClearTerminalCommandHistoryConfirm": "¿Borrar todo el historial de comandos del terminal guardado para el sitio y la cuenta actuales?",
     "TerminalCommandHistoryCleared": "Historial de comandos del terminal borrado",
+    "TerminalUnreadOutput": "Marcar pestañas con salida nueva",
+    "TerminalUnreadOutputDescription": "Muestra un punto en una pestaña en segundo plano cuando uno de sus terminales SSH o Telnet imprime salida. El punto desaparece al mostrar la pestaña. Se ignora la salida de los primeros segundos tras conectar y no se guarda ninguna salida.",
     "TerminalHighlightRules": "Reglas de resaltado",
     "TerminalHighlightRulesDescription": "Colorea palabras o patrones en la salida del terminal. Si las coincidencias se solapan, gana la regla que aparece primero.",
     "AddTerminalRule": "Añadir regla",
@@ -1648,7 +1668,15 @@
     "AssetConnectionRecordsDescription": "Borra los ajustes de conexión automática, las contraseñas de activos y las preferencias de conexión guardadas en este dispositivo.",
     "ClearAssetConnections": "¿Borrar las conexiones a activos guardadas?",
     "ClearAssetConnectionsConfirm": "Se borrarán las cuentas seleccionadas, contraseñas, protocolos y métodos de conexión guardados para la cuenta actual en todas las organizaciones. Se conservarán las conexiones recientes, las sesiones abiertas y las credenciales personales del servidor.",
-    "AssetConnectionsCleared": "Conexiones a activos guardadas borradas"
+    "AssetConnectionsCleared": "Conexiones a activos guardadas borradas",
+    "RestoreWorkspace": "Restaurar las pestañas anteriores al iniciar",
+    "RestoreWorkspaceDescription": "Restaura las pestañas y las divisiones de este sitio y usuario; en el navegador, al recargar esta página. La pestaña activa se conecta primero y las demás al abrirlas. Nunca se guardan contraseñas ni tokens.",
+    "TerminalInputCompatibility": "Compatibilidad de entrada: enviar carácter a carácter",
+    "TerminalInputCompatibilityDescription": "Pruébelo si la entrada en chino o los pegados cortos pierden caracteres.",
+    "TerminalOscNotifications": "Notificaciones de programas del terminal",
+    "TerminalOscNotificationsDescription": "Muestra una notificación del sistema cuando un programa la solicita con OSC 9, 99 o 777 mientras su sesión está oculta o la ventana no tiene el foco.",
+    "TerminalHibernate": "Liberar los gráficos de terminales ocultos",
+    "TerminalHibernateDescription": "Libera el renderizador de GPU de un terminal que permanece oculto este tiempo. La sesión sigue conectada y conserva su salida."
   },
   "ConnectMethodType": {
     "BuiltIn": "Integrado",
@@ -1872,6 +1900,7 @@
       "clipboardTextLimitExceeded": "El texto de {action} supera el límite de {limit} caracteres",
       "splitVertically": "Dividir verticalmente",
       "splitHorizontally": "Dividir horizontalmente",
+      "scrollToBottom": "Desplazar al final",
       "shareLink": "Enlace",
       "verificationCode": "Código",
       "shareLinkCopied": "Enlace compartido copiado",
@@ -1892,7 +1921,8 @@
       "historySearchEmpty": "No hay comandos coincidentes",
       "X11Display": "Pantalla X11",
       "taskManager": "Administrador de tareas",
-      "processExited": "[Proceso finalizado]"
+      "processExited": "[Proceso finalizado]",
+      "commandSuggestionSpec": "Sintaxis"
     },
     "drawer": {
       "general": "General",
@@ -2034,7 +2064,14 @@
       "distributeToTargets": "Distribuir a {count} equipo | Distribuir a {count} equipos",
       "activeTransferCloseTitle": "Cargas en curso",
       "activeTransferCloseDescription": "Cerrar esta sesión detendrá las transferencias de archivos que la usan.",
-      "activeTransferCloseConfirm": "Cerrar de todos modos"
+      "activeTransferCloseConfirm": "Cerrar de todos modos",
+      "archiveDownloadConfirm": "¿Descargar la selección como un único archivo zip?",
+      "archiveDestination": "Carpeta de destino",
+      "archiveExtract": "Extraer en la carpeta de destino y restaurar la estructura original",
+      "archiveConflict": "{names} ya existe en esta carpeta. Elija otra carpeta o cancele.",
+      "archiveDownloading": "Descargando {name} como zip",
+      "archiveReceived": "{size} recibidos",
+      "showInFolder": "Mostrar en la carpeta"
     },
     "sftpTransferCenter": {
       "title": "Centro de transferencias",
@@ -3690,11 +3727,14 @@
     "ProgramPropertyDetails": "Propiedades originales",
     "ProgramLocateDraft": "Ir al borrador de la definición",
     "QueryCloseIdleRetry": "Ver conexiones abiertas",
-    "InvocationLocalSQL": "SQL de la llamada (vista previa local)",
+    "InvocationLocalSQL": "Vista previa local",
     "InvocationHideSQL": "Ocultar SQL",
     "InvocationRequiredValue": "Introduzca un valor de este tipo o seleccione NULL de forma explícita.",
     "InvocationNoInputs": "Sin parámetros de entrada",
     "InvocationConfirm": "Confirmar llamada",
+    "InvocationAccount": "Ejecutar como",
+    "InvocationCommitFirst": "Primero se confirmará la transacción actual. No se podrá revertir.",
+    "InvocationFunctionRisk": "Esta función puede modificar datos.",
     "InvocationUnknownEffects": "La rutina puede tener efectos secundarios. Compruebe el destino, los argumentos y la transacción actual antes de ejecutarla.",
     "RunRecords": "Historial de ejecución",
     "RunSnapshot": "Ver instantánea",
@@ -3789,13 +3829,15 @@
       "None": "No hay filtros guardados.",
       "Device": "Guardado en este dispositivo",
       "Session": "Solo esta sesión",
-      "Managed": "Sus favoritos en esta organización",
+      "Managed": "Tus filtros privados y los compartidos en esta organización",
       "Missing": "Se ha eliminado este favorito.",
       "Delete": "Eliminar favorito",
       "Remove": "¿Eliminar «{name}»?",
       "Failure": "No se puede acceder a los favoritos. Reintente.",
       "Count": "{n} favoritos",
-      "NoPaste": "Esta conexión no permite pegar."
+      "NoPaste": "Esta conexión no permite pegar.",
+      "Name": "Nombre del favorito (opcional)",
+      "Shared": "Compartido"
     },
     "MongoEditor": {
       "ParentMissing": "El campo principal ya no existe.",
@@ -3947,7 +3989,20 @@
     "ProgramObjectExists": "El objeto ya existe.",
     "ProgramFunctionExists": "Ya existe la función {object} con los mismos tipos de argumentos.",
     "ProgramProcedureExists": "Ya existe el procedimiento {object} con los mismos tipos de argumentos.",
-    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática."
+    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática.",
+    "InvocationLocalSQLHint": "La vista previa usa los argumentos actuales. El servidor genera el SQL que se ejecutará.",
+    "MongoClearHistoryPrompt": "¿Borrar todo el historial de la consulta actual? Esta acción no se puede deshacer.",
+    "MongoConfirmClear": "Borrar historial",
+    "MongoSessionPaused": "El administrador ha pausado la sesión. Solo puedes ver el contenido cargado hasta que se reanude.",
+    "MongoQuery": {
+      "Project": "Campos devueltos",
+      "Sort": "Orden",
+      "Collation": "Intercalación",
+      "IndexHint": "Índice sugerido",
+      "MaxTimeMS": "Tiempo máximo (ms)",
+      "Skip": "Omitir",
+      "Limit": "Límite"
+    }
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",
@@ -4221,7 +4276,8 @@
       "localShell": "Nuevo terminal local",
       "clipboardHistory": "Historial del portapapeles",
       "lockClient": "Bloquear cliente",
-      "terminalHistorySearch": "Buscar en el historial de comandos"
+      "terminalHistorySearch": "Buscar en el historial de comandos",
+      "reopenClosedTab": "Reabrir sesión cerrada"
     },
     "Scopes": {
       "workspace": "Espacio de trabajo · cuando hay una sesión activa",

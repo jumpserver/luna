@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { effectScope, nextTick, ref } from "vue";
+import { useWorkspaceFullscreenShortcuts } from "./useWorkspaceFullscreenShortcuts";
+import { useWorkspaceTabs } from "./useWorkspaceTabs";
+import { desktopWindow } from "~/shared/desktop/bridge";
+
+const full = ref(false);
+
+vi.mock("vue", async (original) => ({ ...(await original<typeof import("vue")>()), onMounted: vi.fn() }));
+vi.mock("~/composables/useRecentConnections", () => ({ useRecentConnections: vi.fn() }));
+vi.mock("~/composables/useAclDialog", () => ({
+  closeAclScope: vi.fn(),
+  trackAclBatchConnection: vi.fn(),
+  useAclDialog: vi.fn()
+}));
+vi.mock("~/composables/useSettingManager", () => ({ useSettingManager: () => ({ collapse: ref(true) }) }));
+vi.mock("@vueuse/core", async (original) => ({
+  ...(await original<typeof import("@vueuse/core")>()),
+  useFullscreen: () => ({
+    isFullscreen: full,
+    enter: async () => {
+      full.value = true;
+    },
+    exit: async () => {
+      full.value = false;
+    }
+  })
+}));
+
+const keyboard = { lock: vi.fn().mockResolvedValue(undefined), unlock: vi.fn() };
+let scope: ReturnType<typeof effectScope>;
+let tabs: ReturnType<typeof useWorkspaceTabs>;
+
+function escape(type: "keydown" | "keyup", repeat = false) {
+  const event = Object.assign(new Event(type, { cancelable: true }), { key: "Escape", repeat });
+  window.dispatchEvent(event);
+  return event;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  if (typeof window === "undefined") vi.stubGlobal("window", new EventTarget());
+  vi.stubGlobal("navigator", { keyboard });
+  vi.stubGlobal("useAppShortcuts", () => ({ blocked: () => false, matches: () => false }));
+  vi.stubGlobal("useWorkspaceTabs", () => tabs);
+  scope = effectScope();
+  scope.run(() => {
+    tabs = useWorkspaceTabs();
+    tabs.openLocalShell();
+    useWorkspaceFullscreenShortcuts();
+  });
+});
+
+afterEach(async () => {
+  await tabs.exitFocusMode();
+  tabs.nativeFullscreen.value = false;
+  await tabs.closeAllSessions({ force: true });
+  scope.stop();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+});
+
+it("passes a tap to the terminal and exits after 800 ms even with repeated keydowns", async () => {
+  await tabs.enterFullscreenMode(tabs.activeTabId.value);
+  expect(keyboard.lock).toHaveBeenCalledWith(["Escape"]);
+  const terminal = vi.fn();
+  window.addEventListener("keydown", terminal, { once: true });
+  expect(escape("keydown").defaultPrevented).toBe(false);
+  expect(terminal).toHaveBeenCalledOnce();
+  escape("keyup");
+  vi.advanceTimersByTime(1000);
+  expect(full.value).toBe(true);
+
+  escape("keydown");
+  vi.advanceTimersByTime(799);
+  escape("keydown", true);
+  expect(full.value).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(full.value).toBe(false);
+  expect(keyboard.unlock).toHaveBeenCalledOnce();
+});
+
+it("keeps fullscreen usable when permission is denied and tracks browser exits", async () => {
+  keyboard.lock.mockRejectedValueOnce(new Error("denied"));
+  expect(await tabs.enterFullscreenMode(tabs.activeTabId.value)).toBe(true);
+  full.value = false;
+  await nextTick();
+  expect(tabs.workspaceFullscreen.value).toBe(false);
+  expect(tabs.focusMode.value).toBe(false);
+});
+
+it("cancels the hold on blur in focus mode without requesting a keyboard lock", () => {
+  tabs.enterFocusMode(tabs.activeTabId.value);
+  escape("keydown");
+  window.dispatchEvent(new Event("blur"));
+  vi.advanceTimersByTime(800);
+  expect(tabs.focusMode.value).toBe(true);
+  escape("keydown");
+  vi.advanceTimersByTime(800);
+  expect(tabs.focusMode.value).toBe(false);
+  expect(keyboard.lock).not.toHaveBeenCalled();
+});
+
+it("only exits a native desktop fullscreen window on hold", async () => {
+  vi.stubGlobal("isDesktopRuntime", () => true);
+  const setFullscreen = vi.spyOn(desktopWindow, "setFullscreen").mockResolvedValue(undefined);
+  tabs.nativeFullscreen.value = true;
+  await nextTick();
+  escape("keydown");
+  escape("keyup");
+  vi.advanceTimersByTime(800);
+  expect(setFullscreen).not.toHaveBeenCalled();
+  escape("keydown");
+  vi.advanceTimersByTime(800);
+  expect(setFullscreen).toHaveBeenCalledWith(false);
+});

@@ -1,7 +1,7 @@
 import type { TerminalAlarmRule } from "~/shared/terminalAlarms";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { TerminalAlarmDetector } from "#koko/utils/terminalAlarms";
+import { readTerminalAlarmContext, TerminalAlarmDetector } from "#koko/utils/terminalAlarms";
 
 const WARMUP_MS = 100;
 const rule = (pattern: string): TerminalAlarmRule => ({
@@ -91,3 +91,28 @@ it.skipIf(typeof document === "undefined")("follows rule changes and reads wrapp
     detector.dispose();
   }
 });
+
+it.skipIf(typeof document === "undefined")(
+  "reads the last occurrence of an alarm line with the lines before it",
+  async () => {
+    await write("Exception: old\r\n  at old\r\n");
+    await write("start\r\n");
+    await write("java.io.IOException: closed\r\n  at Reader.read\r\n  at Main.run\r\n");
+    await write(`${"x".repeat(38)}Exception: wrapped\r\n$ `);
+
+    expect(readTerminalAlarmContext(terminal, "Exception: old")).toBe("Exception: old");
+    expect(readTerminalAlarmContext(terminal, "at Main.run", { before: 2 })).toBe(
+      "java.io.IOException: closed\n  at Reader.read\n  at Main.run"
+    );
+    expect(readTerminalAlarmContext(terminal, `${"x".repeat(38)}Exception: wrapped`, { before: 1 })).toBe(
+      `  at Main.run\n${"x".repeat(38)}Exception: wrapped`
+    );
+    expect(readTerminalAlarmContext(terminal, "at Main.run", { before: 20, maxChars: 30 })).toBe(
+      "  at Reader.read\n  at Main.run"
+    );
+    expect(readTerminalAlarmContext(terminal, "no longer on screen")).toBe("no longer on screen");
+
+    await write("\x1B[?1049hfull-screen program\r\n");
+    expect(readTerminalAlarmContext(terminal, "at Main.run", { before: 1 })).toBe("  at Reader.read\n  at Main.run");
+  }
+);

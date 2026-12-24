@@ -49,6 +49,7 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ dirty: [value: boolean] }>();
 const { t } = useI18n();
+const disconnected = computed(() => !props.connected && !props.paused);
 const toast = useToast();
 const empty = emptyMongoQuery;
 const lastSubmitted = shallowRef<{ query: MongoQueryDraft; remember: boolean }>();
@@ -439,7 +440,7 @@ function cancelQuery() {
   failed.value = { code: "cancelled", message: t("Chen.Cancelled") };
 }
 function retryQuery(firstPage = false) {
-  if (!lastSubmitted.value || busy.value || writing.value) return;
+  if (!props.connected || !lastSubmitted.value || busy.value || writing.value) return;
   if (firstPage) {
     index.value = 0;
     cursors.value = [undefined];
@@ -447,7 +448,7 @@ function retryQuery(firstPage = false) {
   void load(lastSubmitted.value.remember, lastSubmitted.value.query);
 }
 function changePageSize(size: unknown) {
-  if (editingExisting.value || writing.value || busy.value) return;
+  if (!props.connected || editingExisting.value || writing.value || busy.value) return;
   if (size !== 10 && size !== 25 && size !== 50) return;
   if (size === pageSize.value) return;
   pageSize.value = size;
@@ -456,7 +457,7 @@ function changePageSize(size: unknown) {
   void load();
 }
 function turn(step: number) {
-  if (busy.value || !page.value || editingExisting.value || writing.value) return;
+  if (!props.connected || busy.value || !page.value || editingExisting.value || writing.value) return;
   if (step === 1) {
     if (!page.value.hasMore || !page.value.nextCursor) return;
     cursors.value[index.value + 1] = page.value.nextCursor;
@@ -482,7 +483,7 @@ watch(
       mode.value = "list";
     }
     if (!connected) deleteOpen.value = false;
-    if (changed || !connected) {
+    if (changed || disconnected.value) {
       if (changed) {
         pending.value = false;
         cancelEdit();
@@ -495,10 +496,18 @@ watch(
       stop();
       page.value = undefined;
       failed.value = undefined;
+    } else if (props.paused) {
+      // Cancel an in-flight query without replaying it when the administrator resumes the session.
+      cancelQuery();
+      metadataRequest?.abort();
+      metadataRequest = undefined;
+      return;
     }
-    if (connected && active && !props.paused && !page.value && !busy.value && !failed.value) void load();
+    if (!connected || !active || props.paused || busy.value || failed.value) return;
+    if (!page.value) void load();
+    else if (!metadata.value && !metadataRequest && !metadataError.value) void loadMetadata();
   },
-  { immediate: true, flush: "sync" }
+  { immediate: true }
 );
 onBeforeUnmount(() => {
   lifetime.abort();
@@ -749,7 +758,7 @@ const initialGridView = computed(() => ({
         </div>
         <p v-if="editNotice" role="status" class="shrink-0 px-3 py-1.5 text-xs text-muted">{{ editNotice }}</p>
         <div
-          v-if="pending && !paused"
+          v-if="pending && connected"
           role="alert"
           class="flex flex-wrap items-center gap-2 px-3 py-2 text-xs text-warning"
         >
@@ -766,6 +775,7 @@ const initialGridView = computed(() => ({
         <Teleport :to="editorHost || 'body'" :disabled="!editorHost || mode === 'grid' || editingRow < 0">
           <div
             v-if="editing"
+            :inert="paused"
             :style="tableEditorPosition"
             :class="{ 'absolute z-10 rounded-md border shadow-md': tableEditorPosition }"
             class="max-h-[45vh] shrink-0 overflow-auto border-b border-default bg-default px-3 py-2"
@@ -809,7 +819,7 @@ const initialGridView = computed(() => ({
           </div>
         </Teleport>
         <ChenWorkspaceModal
-          v-if="!paused"
+          v-if="connected"
           v-model:open="deleteOpen"
           :title="t('Chen.Mongo.ConfirmDelete')"
           :dismissible="!deleting"
@@ -836,7 +846,7 @@ const initialGridView = computed(() => ({
           </template>
         </ChenWorkspaceModal>
         <div
-          v-if="connected && failed?.field && !busy"
+          v-if="!disconnected && failed?.field && !busy"
           data-mongo-state
           role="alert"
           class="mx-2.5 mt-2 flex items-start gap-2 rounded-md border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
@@ -853,7 +863,7 @@ const initialGridView = computed(() => ({
                 variant="link"
                 class="p-0 underline underline-offset-2"
                 icon="i-lucide-arrow-up-right"
-                :label="mongoFieldLabels[failed.field]"
+                :label="mongoFieldLabels(t)[failed.field]"
                 data-mongo-locate-error
                 @click="queryBar?.focusField(failed.field!)"
               />
@@ -862,14 +872,14 @@ const initialGridView = computed(() => ({
           </div>
         </div>
         <div
-          v-else-if="!connected || busy || failed"
+          v-else-if="disconnected || busy || failed"
           class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-4 py-5 text-center"
           :role="failed ? 'alert' : 'status'"
           data-mongo-state
         >
           <UIcon
             :name="
-              !connected
+              disconnected
                 ? 'i-lucide-unplug'
                 : busy
                   ? 'i-lucide-loader-circle'
@@ -882,7 +892,7 @@ const initialGridView = computed(() => ({
           />
           <p class="text-sm" aria-live="polite">
             {{
-              !connected
+              disconnected
                 ? t("Chen.Mongo.Disconnected")
                 : busy
                   ? t("Chen.Mongo.Loading")
@@ -902,7 +912,7 @@ const initialGridView = computed(() => ({
             @click="retryQuery()"
           />
           <UButton
-            v-else-if="failed?.code === 'invalid_cursor'"
+            v-else-if="connected && failed?.code === 'invalid_cursor'"
             size="xs"
             color="neutral"
             variant="outline"
@@ -942,7 +952,7 @@ const initialGridView = computed(() => ({
               color="neutral"
               variant="outline"
               :label="t('Chen.Mongo.Reset')"
-              :disabled="editingExisting || writing"
+              :disabled="!connected || editingExisting || writing"
               @click="run(true)"
             />
           </div>
@@ -1015,7 +1025,7 @@ const initialGridView = computed(() => ({
                     {{ t("Chen.Mongo.AppliedHelp") }}
                   </p>
                   <pre class="max-h-52 overflow-auto font-ui-mono whitespace-pre-wrap break-all">{{
-                    describeMongoQuery(applied)
+                    describeMongoQuery(applied, t)
                   }}</pre>
                 </div>
               </template>
@@ -1029,7 +1039,7 @@ const initialGridView = computed(() => ({
                 :items="[10, 25, 50]"
                 :aria-label="t('Chen.Mongo.PageSize')"
                 data-mongo-page-size
-                :disabled="editingExisting || writing"
+                :disabled="!connected || editingExisting || writing"
                 @update:model-value="changePageSize"
               />
               <UButton
@@ -1039,7 +1049,7 @@ const initialGridView = computed(() => ({
                 icon="i-lucide-chevron-left"
                 :aria-label="t('Chen.PreviousPage')"
                 :title="t('Chen.PreviousPage')"
-                :disabled="index === 0 || editingExisting || writing"
+                :disabled="!connected || index === 0 || editingExisting || writing"
                 data-mongo-prev
                 @click="turn(-1)"
               />
@@ -1051,7 +1061,7 @@ const initialGridView = computed(() => ({
                 icon="i-lucide-chevron-right"
                 :aria-label="t('Chen.NextPage')"
                 :title="t('Chen.NextPage')"
-                :disabled="!page.hasMore || editingExisting || writing"
+                :disabled="!connected || !page.hasMore || editingExisting || writing"
                 data-mongo-next
                 @click="turn(1)"
               />
@@ -1063,6 +1073,7 @@ const initialGridView = computed(() => ({
       <template #aggregations="{ active: selected }">
         <MongoPipelineDraft
           :connected="connected"
+          :paused="paused"
           :active="selected && active"
           :execute="source.pipeline && ((request, signal) => source.pipeline!(database, collection, request, signal))"
           :explain="source.explain && ((request, signal) => source.explain!(database, collection, request, signal))"
@@ -1074,8 +1085,8 @@ const initialGridView = computed(() => ({
           :section="section"
           :database="database"
           :collection="collection"
-          :active="active && selected"
-          :connected="connected"
+          :active="active && selected && connected"
+          :connected="!disconnected"
           :metadata="metadata"
           :read-sample="source.sample"
           :error-message="metadataError"

@@ -14,7 +14,10 @@ import {
   SettingsShortcutsPage,
   SettingsUserPage
 } from "~/composables/loadSettingsSection";
+import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
+import { attentionCount } from "~/composables/useTerminalAlarms";
 import { workspaceKokoTicketProvider } from "~/composables/useWorkspaceConnectors";
+import { useWorkspaceRestore, useWorkspaceStartupRestore } from "~/composables/useWorkspaceRestore";
 import { desktopInvoke, desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
@@ -23,10 +26,16 @@ const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPane
 const { initialTheme, listenOSThemeChange } = useThemeAdapter();
 const { isMacOS, isWindows } = usePlatform();
 const shortcuts = useAppShortcuts();
+const { hasSearchableSection } = useSidebarSectionControls();
 const { activeWorkspaceMode, uiWorkspaceMode, isUtilityRoute, isVideoPlayerRoute } = useWorkspaceMode();
 const { exitFocusMode, focusMode, openLocalShell, registerSessionDisposer } = useWorkspaceTabs();
 useWorkspaceFullscreenShortcuts();
-useWorkspaceSessionShortcuts(() => activeWorkspaceMode.value === "assets", openNewSession);
+const { reopenClosedTab } = useWorkspaceRestore();
+useWorkspaceSessionShortcuts(
+  () => activeWorkspaceMode.value === "assets",
+  openNewSession,
+  () => void reopenClosedTab()
+);
 const { registerKokoTicketProvider } = useWorkspaceConnectors();
 const userInfoStore = useUserInfoStore();
 const { loggedIn, currentUser } = storeToRefs(userInfoStore);
@@ -68,6 +77,7 @@ const activeSettingsPage = computed(() => settingsSectionPages[activeSettingsSec
 const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
+useWorkspaceStartupRestore(() => authReady.value);
 const workspaceTour = useWorkspaceTour();
 const canStartWorkspaceTour = computed(
   () =>
@@ -116,28 +126,6 @@ const cardUi = computed(() => {
   };
 });
 
-let escapeHoldTimer: ReturnType<typeof setTimeout> | null = null;
-
-const clearEscapeHold = () => {
-  if (!escapeHoldTimer) return;
-  clearTimeout(escapeHoldTimer);
-  escapeHoldTimer = null;
-};
-
-const startEscapeHold = (event: KeyboardEvent) => {
-  if (isWorkspaceTourActive() || event.key !== "Escape" || event.repeat) return;
-  if (event.defaultPrevented || !focusMode.value || escapeHoldTimer) return;
-
-  escapeHoldTimer = setTimeout(() => {
-    escapeHoldTimer = null;
-    void exitFocusMode();
-  }, 800);
-};
-
-const stopEscapeHold = (event: KeyboardEvent) => {
-  if (event.key === "Escape") clearEscapeHold();
-};
-
 async function openNewSession() {
   if (focusMode.value) await exitFocusMode();
   await openAssetWorkspace(() => useEventBus().emit("workspaceNewSession", undefined));
@@ -163,6 +151,25 @@ const handleChromeShortcut = (event: KeyboardEvent) => {
   }
 };
 
+const openSidebarSearch = () => openAssetWorkspace(() => useEventBus().emit("workspaceQuickSearch", undefined));
+
+const handleSidebarSearchShortcut = (event: KeyboardEvent) => {
+  if (event.code !== "KeyT" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat) return;
+  if (event.keyCode === 229 || shortcuts.blocked(event) || focusMode.value || standaloneAssetWindow.value) return;
+  if (!loggedIn.value || activeWorkspaceMode.value !== "assets" || !hasSearchableSection.value) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement &&
+    (target.isContentEditable ||
+      target.closest(
+        'input, textarea, select, [role="textbox"], [role="combobox"], [role="menu"], [role="listbox"], [role="grid"], .cm-editor, .xterm, canvas, iframe, webview'
+      ))
+  )
+    return;
+  event.preventDefault();
+  void openSidebarSearch();
+};
+
 const handleDesktopMenuCommand = (command: string) => {
   if (command === "open-new-session") {
     void openNewSession();
@@ -170,6 +177,11 @@ const handleDesktopMenuCommand = (command: string) => {
   }
   if (command === "open-local-shell") {
     void openAssetWorkspace(openLocalShell);
+    return;
+  }
+
+  if (command === "reopen-closed-tab") {
+    void openAssetWorkspace(() => void reopenClosedTab());
     return;
   }
 
@@ -194,7 +206,7 @@ const handleDesktopMenuCommand = (command: string) => {
   }
 
   if (command === "search-connect") {
-    void openAssetWorkspace(() => useEventBus().emit("workspaceQuickSearch", undefined));
+    void openSidebarSearch();
     return;
   }
 
@@ -210,6 +222,14 @@ async function openAssetWorkspace(ready: () => void) {
   setSidebarCollapsed(false);
   await nextTick();
   ready();
+}
+
+// Terminal notifications that arrived while the window was in the background: a count in the browser tab title,
+// or on the desktop app badge.
+if (isDesktopRuntime()) {
+  watch(attentionCount, (count) => void desktopInvoke("set_attention_count", { count }).catch(() => {}));
+} else {
+  useHead(() => ({ titleTemplate: attentionCount.value ? `(${attentionCount.value}) %s` : "%s" }));
 }
 
 const syncTrayRecentConnections = () => {
@@ -230,14 +250,8 @@ const syncTrayRecentConnections = () => {
   }).catch((error) => console.debug("sync tray recent connections failed", error));
 };
 
-useEventListener(window, "keydown", startEscapeHold, { capture: true });
 useEventListener(window, "keydown", handleChromeShortcut, { capture: true });
-useEventListener(window, "keyup", stopEscapeHold, { capture: true });
-useEventListener(window, "blur", clearEscapeHold);
-
-watch(focusMode, (active) => {
-  if (!active) clearEscapeHold();
-});
+useEventListener(window, "keydown", handleSidebarSearchShortcut);
 
 watch([loggedIn, recentConnections], syncTrayRecentConnections, { immediate: true });
 
@@ -278,7 +292,6 @@ onMounted(() => {
 onBeforeUnmount(() => {
   stopScheduledWorkspaceTour();
   workspaceTour.destroy();
-  clearEscapeHold();
   registerSessionDisposer(null);
   registerKokoTicketProvider(null);
 });

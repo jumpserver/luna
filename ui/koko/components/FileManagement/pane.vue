@@ -207,6 +207,7 @@ const {
   alertTarget,
   alertTitle,
   alertDescription,
+  archive,
   contextMenuItems,
   createFolder,
   createFile,
@@ -571,6 +572,32 @@ defineExpose({
       :confirm-label="alertTitle"
       :confirm-color="alertTarget?.kind === 'delete' ? 'error' : 'primary'"
       @confirm="confirmAlert"
-    />
+    >
+      <template v-if="alertTarget?.kind === 'archive' && archive.desktop" #body>
+        <div class="flex flex-col gap-3 text-sm">
+          <UFormField :label="t('koko.fileManagement.archiveDestination')">
+            <div class="flex min-w-0 items-center gap-2">
+              <UInput :model-value="archive.destination.value" readonly class="min-w-0 flex-1" size="sm" />
+              <UButton
+                icon="i-lucide-folder-open"
+                color="neutral"
+                variant="outline"
+                size="sm"
+                :label="t('koko.localFile.chooseFolder')"
+                @click="archive.chooseDestination"
+              />
+            </div>
+          </UFormField>
+          <UCheckbox
+            v-model="archive.extract.value"
+            :label="t('koko.fileManagement.archiveExtract')"
+            @update:model-value="archive.conflicts.value = []"
+          />
+          <p v-if="archive.conflicts.value.length" class="break-all text-error">
+            {{ t("koko.fileManagement.archiveConflict", { names: archive.conflicts.value.join(", ") }) }}
+          </p>
+        </div>
+      </template>
+    </ModalAlertDialog>
   </div>
 </template>

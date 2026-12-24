@@ -222,7 +222,7 @@ describe.skipIf(typeof document === "undefined")("lion file transfers", () => {
   });
 });
 
-describe.skipIf(typeof document === "undefined")("lion desktop clipboard", () => {
+describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
   async function desktop() {
     const add = vi.fn();
     vi.stubGlobal("useToast", () => ({ add, remove: vi.fn() }));
@@ -256,6 +256,26 @@ describe.skipIf(typeof document === "undefined")("lion desktop clipboard", () =>
       }
     };
   }
+
+  it("uses the remote cursor and unscaled hotspot locally without a second pointer", async () => {
+    const { client, close } = await desktop();
+    const display = client.getDisplay();
+    const element = display.getElement();
+    try {
+      display.scale(0.5);
+      display.resize(display.getDefaultLayer(), 32, 32);
+      display.setCursor(3, 5, display.getDefaultLayer(), 0, 0, 16, 16);
+      display.flush(() => {});
+      expect(element.style.cursor).toMatch(/^url\(.*data:image\/png.*\) 3 5, auto$/);
+
+      display.showCursor(true);
+      element.dispatchEvent(new MouseEvent("mousemove", { clientX: 10, clientY: 10 }));
+      expect(display.getCursorLayer().getElement().isConnected).toBe(false);
+    } finally {
+      close();
+    }
+    expect(display.oncursor).toBeNull();
+  });
 
   it("checks native paste before Guacamole can type it as keystrokes without blocking IME input", async () => {
     const { client, session, sink, add, close } = await desktop();

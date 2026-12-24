@@ -434,6 +434,7 @@ export const useWorkspaceUiAutomationHost = () => {
   return {
     searchQuery: readonly(state.searchQuery),
     focusedAsset: readonly(state.focusedAsset),
+    focusedAssetSource: readonly(state.focusedAssetSource),
     currentCommand: readonly(state.currentCommand),
     reportSearchQuery,
     reportSearchResults,

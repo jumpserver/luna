@@ -84,7 +84,14 @@ export default defineAppConfig({
       }
     },
     kbd: {
-      base: "!rounded-[length:min(var(--app-radius),3px)]"
+      base: "!rounded-[length:min(var(--app-radius),3px)]",
+      compoundVariants: [
+        {
+          color: "neutral",
+          variant: "outline",
+          class: "bg-(--app-hover-soft) text-(--app-text-secondary) ring-(--app-border)"
+        }
+      ]
     },
     toast: {
       slots: {

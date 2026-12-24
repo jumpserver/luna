@@ -309,7 +309,7 @@ watch(currentOrgId, () => {
             </div>
             <div class="mt-2" :class="stack.length || searching ? 'max-h-64 overflow-y-auto' : ''">
               <div v-if="listBusy" class="grid h-24 place-items-center">
-                <UIcon name="i-lucide-loader-circle" class="size-4 animate-spin text-muted" />
+                <AppLoadingDots class="text-base text-muted" />
               </div>
               <template v-else>
                 <template v-if="showRecents">

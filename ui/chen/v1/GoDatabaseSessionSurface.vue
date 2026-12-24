@@ -188,6 +188,10 @@ watch(logsOpen, (open) => {
 });
 function objectTitle(tab: ChenWorkspaceTab) {
   if (tab.kind === "program") {
+    if (mysqlFunctionTab(tab)) {
+      const { database, schema, name } = tab.object.ref;
+      return [database === schema ? "" : database, schema, name].filter(Boolean).join(".");
+    }
     const peers = tabs.value.filter((item): item is ProgramWorkspaceTab =>
       item.kind === "program" && item.id !== tab.id && item.title === tab.title
     );
@@ -301,6 +305,14 @@ const queries = computed(() => workspaceQueries(tabs.value));
 const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeId.value));
 const mongoWorkspace = useTemplateRef<InstanceType<typeof MongoSessionWorkspace>>("mongoWorkspace");
 const sessionReady = computed(() => session.value?.state === "ready" && session.value.data_model !== "document");
+function sessionNotice({ state, state_reason: reason, data_model: model }: GoWorkspaceSession) {
+  if (state === "closed") return t("Chen.GoV1SessionClosed");
+  if (state !== "locked") return t("Chen.GoV1SessionUnavailable");
+  if (reason === "session_control_unavailable") return t("Chen.GoV1ControlUnavailable");
+  if (model === "document")
+    return t(reason === "session_locked" ? "Chen.MongoSessionPaused" : "Chen.GoV1SessionUnavailable");
+  return t(reason === "session_locked" ? "Chen.GoV1SessionPausedByAdmin" : "Chen.GoV1SessionPaused");
+}
 const insertTarget = computed(() =>
   activeTab.value && ["query", "console"].includes(activeTab.value.kind) ? workspaceQuery(activeTab.value) : undefined
 );
@@ -329,7 +341,7 @@ const tabDefinitions = computed(() =>
         : tab.kind === "overview"
           ? "i-lucide-list-tree"
           : tab.kind === "program"
-            ? "i-lucide-braces"
+            ? mysqlFunctionTab(tab) ? "i-tabler-math-function" : "i-lucide-braces"
             : tab.kind === "object"
               ? "i-lucide-table-properties"
               : tab.kind === "console"
@@ -1684,6 +1696,9 @@ function dismissProgramPreview() {
 }
 function mysqlRoutineTab(tab: ProgramWorkspaceTab) {
   return tab.ownsConsole && isMySQLRoutine(session.value?.dialect, tab.object.ref.kind);
+}
+function mysqlFunctionTab(tab: ProgramWorkspaceTab) {
+  return !tab.createState && tab.object.ref.kind === "function" && mysqlRoutineTab(tab);
 }
 function mysqlTriggerTab(tab: ProgramWorkspaceTab) {
   return tab.ownsConsole && session.value?.dialect === "mysql" && tab.object.ref.kind === "trigger";
@@ -3951,19 +3966,7 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
       role="status"
       class="shrink-0 border-b border-default px-3 py-2 text-xs text-warning"
     >
-      {{
-        t(
-          session.state === "locked"
-            ? session.state_reason === "session_control_unavailable"
-              ? "Chen.GoV1ControlUnavailable"
-              : session.state_reason === "session_locked"
-                ? "Chen.GoV1SessionPausedByAdmin"
-                : "Chen.GoV1SessionPaused"
-            : session.state === "closed"
-              ? "Chen.GoV1SessionClosed"
-              : "Chen.GoV1SessionUnavailable"
-        )
-      }}
+      {{ sessionNotice(session) }}
     </div>
     <div
       v-if="!session"
@@ -4224,28 +4227,6 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
             <code v-if="item.data.executionSql">{{ item.data.executionSql }}</code>
           </section>
           <template v-else-if="item.kind === 'program'">
-            <nav v-if="item.ownsConsole && item.section !== 'execution'" class="flex shrink-0 items-center gap-1 border-b border-default px-2 py-1">
-              <UButton
-                size="xs"
-                color="neutral"
-                :variant="item.section === 'definition' ? 'soft' : 'ghost'"
-                :aria-pressed="item.section === 'definition'"
-                :label="t('Chen.Definition')"
-                @click="item.section = 'definition'"
-              />
-              <UButton
-                size="xs"
-                color="neutral"
-                :variant="item.section === 'properties' ? 'soft' : 'ghost'"
-                :aria-pressed="item.section === 'properties'"
-                :disabled="!!item.createState"
-                :label="t('Chen.GoOverviewProperties')"
-                @click="item.section = 'properties'"
-              />
-              <span v-if="stagedPrograms.has(item)" class="px-2 text-xs text-muted" role="status">
-                {{ t("Chen.ProgramOutcome.staged") }}
-              </span>
-            </nav>
             <p v-if="item.section !== 'execution' && item.data.error" class="px-3 py-2 text-xs text-error" role="alert">
               {{ item.data.error }}
               <UButton
@@ -4315,6 +4296,30 @@ defineExpose({ focus: () => queryPanes.get(activeId.value)?.focus() });
               @draft="updateProgramDraft(item, $event)"
               @object-action="programAction($event, item)"
             >
+              <template #sections>
+                <nav v-if="item.ownsConsole && item.section !== 'execution'" class="flex shrink-0 items-center gap-1">
+                  <UButton
+                    size="xs"
+                    color="neutral"
+                    :variant="item.section === 'definition' ? 'soft' : 'ghost'"
+                    :aria-pressed="item.section === 'definition'"
+                    :label="t('Chen.Definition')"
+                    @click="item.section = 'definition'"
+                  />
+                  <UButton
+                    size="xs"
+                    color="neutral"
+                    :variant="item.section === 'properties' ? 'soft' : 'ghost'"
+                    :aria-pressed="item.section === 'properties'"
+                    :disabled="!!item.createState"
+                    :label="t('Chen.GoOverviewProperties')"
+                    @click="item.section = 'properties'"
+                  />
+                  <span v-if="stagedPrograms.has(item)" class="px-2 text-xs text-muted" role="status">
+                    {{ t("Chen.ProgramOutcome.staged") }}
+                  </span>
+                </nav>
+              </template>
               <template #query-entry>
                 <UButton
                   v-if="item.ownsConsole"

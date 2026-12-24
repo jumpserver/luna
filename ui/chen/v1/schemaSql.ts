@@ -126,6 +126,9 @@ function mysqlDefinitionTokens(sql: string) {
       const end = sql.indexOf("*/", offset + 2);
       if (end < 0) throw new Error("Unable to read complete DDL");
       offset = end + 2;
+    } else if (quote === "#" || (sql.startsWith("--", offset) && /\s/.test(sql[offset + 2] ?? ""))) {
+      const end = sql.indexOf("\n", offset);
+      offset = end < 0 ? sql.length : end;
     } else if (/[\w$]/.test(quote)) {
       while (offset < sql.length && /[\w$]/.test(sql[offset]!)) offset++;
     } else offset++;
@@ -135,6 +138,58 @@ function mysqlDefinitionTokens(sql: string) {
     if (value === "(") depth++;
   }
   return tokens;
+}
+
+// Read-only SHOW CREATE display. Keep the server text intact for copying and editing.
+export function formatMySQLDefinition(text: string) {
+  // Escaped quotes depend on the session's SQL mode.
+  if (!/^\s*CREATE\b/i.test(text) || /\\['"]|--[\t\r\n]/.test(text)) return text;
+  let tokens: ReturnType<typeof mysqlDefinitionTokens>;
+  try {
+    tokens = mysqlDefinitionTokens(text);
+  } catch {
+    return text;
+  }
+  if (tokens.at(-1)?.depth !== 0 || tokens.at(-1)?.value === "(" || tokens.some((token) => token.depth < 0)) return text;
+  const top = tokens.filter(({ depth, value }) => !depth && !/^(?:\/\*|--|#)/.test(value));
+  const words = top.map(({ value }) => value.toUpperCase());
+  const kind = words.findIndex((word) => word === "TRIGGER" || word === "PROCEDURE");
+  if (kind < 1 || words.slice(0, kind).includes(";")) return text;
+
+  const lines: string[] = [];
+  let start = 0;
+  let indent = "";
+  function newLine(index: number, padding = "") {
+    const offset = top[index]!.start;
+    lines.push(indent + text.slice(start, offset).trimEnd());
+    start = offset;
+    indent = padding;
+  }
+  const begin = words.indexOf("BEGIN", kind + 1);
+  if (words[kind] === "TRIGGER") {
+    const timing = words.findIndex((word) => word === "BEFORE" || word === "AFTER");
+    const each = words.indexOf("FOR", timing);
+    if (timing <= kind || each <= timing || words[each + 1] !== "EACH" || words[each + 2] !== "ROW") return text;
+    if (!words[each + 3] || (begin >= 0 && begin < each + 3)) return text;
+    newLine(timing);
+    newLine(each);
+    if (begin < 0) newLine(each + 3, "    ");
+  } else if (begin < 0) {
+    const body = words.indexOf(")", kind + 1) + 1;
+    if (!body || !["SELECT", "SET", "INSERT", "UPDATE", "DELETE", "CALL"].includes(words[body] ?? "")) return text;
+    newLine(body, "    ");
+  }
+  if (begin >= 0) {
+    // ponytail: Leave nested control flow as supplied until the formatter supports MySQL compound statements.
+    const end = words.length - (words.at(-1) === ";" ? 2 : 1);
+    if (words[end] !== "END" || words.indexOf("END") !== end || words.includes("BEGIN", begin + 1)) return text;
+    newLine(begin);
+    for (let i = begin + 1; i < end; i++) {
+      if (i === begin + 1 || words[i - 1] === ";") newLine(i, "    ");
+    }
+    newLine(end);
+  }
+  return lines.concat(indent + text.slice(start)).join("\n");
 }
 
 export function mysqlColumnDefinition(ddl: string, name: string) {

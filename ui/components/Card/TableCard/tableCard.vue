@@ -41,7 +41,7 @@ const { displayUser, displayProtocol, handleAssetRename, handleAssetUnfavorite, 
   useAssetAction();
 const { openSetupSession } = useWorkspaceTabs();
 const { addErrorToast } = useErrorToast();
-const { folders: favoriteFolders, load: loadFavoriteFolders, favoriteToFolder } = useFavoriteFolders();
+const { flatFavoriteFolders, loadFavoriteFolders, favoriteToFolder } = useFlatFavoriteMenu();
 const userInfoStore = useUserInfoStore();
 const { currentConnectionInfoMap } = storeToRefs(userInfoStore);
 
@@ -52,11 +52,6 @@ const renamingId = ref<string | null>(null);
 const contextMenuAsset = ref<AssetItem | null>(null);
 const renameInputEl = ref<HTMLInputElement | null>(null);
 const actionMenuOpen = reactive<Record<string, boolean>>({});
-const flatFavoriteFolders = computed(() => {
-  const flatten = (folders = favoriteFolders.value): Array<{ id: string; name: string }> =>
-    folders.flatMap((folder) => [{ id: folder.id, name: folder.name }, ...flatten(folder.children)]);
-  return flatten();
-});
 
 const resolveProtocols = (asset: AssetItem) => {
   const candidates: string[] = [];
@@ -221,8 +216,6 @@ async function handleUnfavorite(asset: AssetItem) {
   if (!(await handleAssetUnfavorite(asset.id))) return;
   emitFavoriteChanged(asset.id, false);
 }
-
-onMounted(loadFavoriteFolders);
 
 /**
  * @description 处理上下文事件
@@ -423,7 +416,10 @@ const columns: TableColumn<AssetItem>[] = [
                 ui: { content: "w-48 p-1" },
                 content: { onCloseAutoFocus: (e: Event) => e.preventDefault() },
                 open: actionMenuOpen[row.original.id] || false,
-                "onUpdate:open": (v: boolean) => (actionMenuOpen[row.original.id] = v)
+                "onUpdate:open": (open: boolean) => {
+                  actionMenuOpen[row.original.id] = open;
+                  if (open) void loadFavoriteFolders();
+                }
               },
               {
                 default: () =>

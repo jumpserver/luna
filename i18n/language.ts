@@ -1,4 +1,4 @@
-export type LangType = "zh" | "zh_hant" | "en" | "fr" | "ja" | "pt_br" | "es" | "ru" | "ko" | "vi";
+export type LangType = "zh" | "zh_hant" | "en" | "fr" | "ja" | "pt_br" | "es" | "ru" | "ko" | "vi" | "tr";
 
 const INTL_LOCALE_BY_LANGUAGE: Record<LangType, string> = {
   zh: "zh-CN",
@@ -10,7 +10,8 @@ const INTL_LOCALE_BY_LANGUAGE: Record<LangType, string> = {
   es: "es",
   ru: "ru",
   ko: "ko",
-  vi: "vi"
+  vi: "vi",
+  tr: "tr"
 };
 
 /**
@@ -26,7 +27,7 @@ export function normalizeLanguageCode(lang: string | null | undefined): LangType
 
   const primary = normalized.split("-")[0] || "";
   if (primary === "pt") return "pt_br";
-  if (["en", "fr", "ja", "es", "ru", "ko", "vi"].includes(primary)) return primary as LangType;
+  if (["en", "fr", "ja", "es", "ru", "ko", "vi", "tr"].includes(primary)) return primary as LangType;
   return "en";
 }
 

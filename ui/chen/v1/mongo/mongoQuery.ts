@@ -28,21 +28,24 @@ export function isMongoFieldInvalid(field: MongoQueryField, value: string): bool
 
 const queryFields = Object.keys(emptyMongoQuery) as MongoQueryField[];
 
-export const mongoFieldLabels = {
-  filter: "Filter",
-  projection: "Project",
-  sort: "Sort",
-  collation: "Collation",
-  hint: "Index Hint",
-  skip: "Skip",
-  limit: "Limit",
-  maxTimeMS: "Max Time MS"
-};
+export function mongoFieldLabels(t: (key: string) => string) {
+  return {
+    filter: t("Chen.Filter"),
+    projection: t("Chen.MongoQuery.Project"),
+    sort: t("Chen.MongoQuery.Sort"),
+    collation: t("Chen.MongoQuery.Collation"),
+    hint: t("Chen.MongoQuery.IndexHint"),
+    skip: t("Chen.MongoQuery.Skip"),
+    limit: t("Chen.MongoQuery.Limit"),
+    maxTimeMS: t("Chen.MongoQuery.MaxTimeMS")
+  };
+}
 
-export function describeMongoQuery(query: MongoQueryDraft) {
+export function describeMongoQuery(query: MongoQueryDraft, t: (key: string) => string) {
+  const labels = mongoFieldLabels(t);
   return queryFields
     .filter((key) => key === "filter" || query[key].trim())
-    .map((key) => `${mongoFieldLabels[key]}   ${query[key].trim() || "{}"}`)
+    .map((key) => `${labels[key]}   ${query[key].trim() || "{}"}`)
     .join("\n");
 }
 

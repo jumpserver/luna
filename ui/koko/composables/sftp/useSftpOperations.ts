@@ -36,7 +36,12 @@ interface PendingList {
 interface PendingDownload {
   parts: Uint8Array[];
   saveAs: boolean;
-  resolve: (blob: Blob) => void;
+  received?: number;
+  onProgress?: (receivedBytes: number) => void;
+  /** Streams chunks out instead of buffering; `writes` keeps them ordered. */
+  write?: (chunk: Uint8Array) => Promise<void>;
+  writes?: Promise<void>;
+  resolve: (blob: Blob, name: string) => void;
   reject: (error: Error) => void;
   timeout?: ReturnType<typeof setTimeout>;
 }
@@ -261,6 +266,14 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
       pending.reject(downloadError);
       return;
     }
+    if (pending.write) {
+      // Resolve only after every chunk reached the sink.
+      (pending.writes || Promise.resolve()).then(
+        () => pending.resolve(new Blob(), message.data || ""),
+        (cause) => pending.reject(cause instanceof Error ? cause : new Error(String(cause)))
+      );
+      return;
+    }
     const parts = pending.parts.map((part) => {
       const copy = new Uint8Array(part.byteLength);
       copy.set(part);
@@ -274,7 +287,24 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
       link.click();
       URL.revokeObjectURL(link.href);
     }
-    pending.resolve(blob);
+    pending.resolve(blob, message.data || "");
+  }
+
+  function receiveDownloadChunk(id: string, pending: PendingDownload, bytes: Uint8Array) {
+    pending.received = (pending.received || 0) + bytes.byteLength;
+    pending.onProgress?.(pending.received);
+    const write = pending.write;
+    if (!write) {
+      pending.parts.push(bytes);
+      return;
+    }
+    pending.writes = (pending.writes || Promise.resolve()).then(() => write(bytes));
+    pending.writes.catch((cause) => {
+      if (pendingDownloads.get(id) !== pending) return;
+      pendingDownloads.delete(id);
+      clearTimeout(pending.timeout);
+      pending.reject(cause instanceof Error ? cause : new Error(String(cause)));
+    });
   }
 
   function handleUpload(message: SftpDataMessage) {
@@ -327,7 +357,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     if (message.type === SftpMessageType.Binary) {
       const pending = pendingDownloads.get(message.id);
       if (pending) {
-        pending.parts.push(decodeSftpRawBytes(message.raw));
+        receiveDownloadChunk(message.id, pending, decodeSftpRawBytes(message.raw));
         armDownloadTimeout(message.id, pending);
       }
       return;
@@ -434,20 +464,31 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
         })
     );
 
+  const requestDownload = (data: Record<string, unknown>, pending: PendingDownload) => {
+    const id = createSftpMessageId();
+    pendingDownloads.set(id, pending);
+    armDownloadTimeout(id, pending);
+    try {
+      send(SftpCommand.Download, data, "", id);
+    } catch (cause) {
+      pendingDownloads.delete(id);
+      clearTimeout(pending.timeout);
+      pending.reject(cause instanceof Error ? cause : new Error(String(cause)));
+    }
+  };
+
   const readPath = (path: string, saveAs: boolean, isDir = false) =>
-    new Promise<Blob>((resolve, reject) => {
-      const id = createSftpMessageId();
-      const pending: PendingDownload = { parts: [], saveAs, resolve, reject };
-      pendingDownloads.set(id, pending);
-      armDownloadTimeout(id, pending);
-      try {
-        send(SftpCommand.Download, { path, is_dir: isDir }, "", id);
-      } catch (cause) {
-        pendingDownloads.delete(id);
-        clearTimeout(pending.timeout);
-        reject(cause instanceof Error ? cause : new Error(String(cause)));
-      }
-    });
+    new Promise<Blob>((resolve, reject) =>
+      requestDownload({ path, is_dir: isDir }, { parts: [], saveAs, resolve, reject })
+    );
+
+  const downloadArchive: SftpFileOperations["downloadArchive"] = (paths, options = {}) =>
+    new Promise<string>((resolve, reject) =>
+      requestDownload(
+        { paths },
+        { parts: [], saveAs: !options.write, ...options, resolve: (_blob, name) => resolve(name), reject }
+      )
+    );
 
   const uploadFile = (file: File, targetPath = joinSftpPath(currentPath.value, file.name)) => {
     const id = takeUploadMessageId();
@@ -521,6 +562,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     downloadEntry: (entry) =>
       readPath(joinSftpPath(currentPath.value, entry.name), true, entry.is_dir).then(() => undefined),
     downloadPath: (path, isDir) => readPath(path, true, isDir).then(() => undefined),
+    downloadArchive,
     readFile: (entry, targetPath) => readPath(targetPath || joinSftpPath(currentPath.value, entry.name), false),
     uploadFile,
     uploadBlob: async (fileName, blob, targetPath) => {

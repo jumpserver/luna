@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "打开本机终端",
     "SearchResults": "搜索结果",
-    "NoMatchingAssets": "未找到匹配资产"
+    "NoMatchingAssets": "未找到匹配资产",
+    "RecentlyClosed": "最近关闭",
+    "PaneCount": "{count} 个分屏"
   },
   "Auth": {
     "SignInTitle": "请在浏览器中完成登录",
@@ -383,23 +385,34 @@
     "FavoriteMultiple": "批量收藏",
     "FavoriteSelected": "收藏已选",
     "SelectedCount": "已选 {count} 个",
-    "BatchConnectionLimit": "每次最多连接 {limit} 个资产，请至少取消勾选 {excess} 个后再试。",
+    "BatchConnectionLimit": "批量连接最多可选择 {limit} 个资产。",
     "MultiOpenNoConnectable": "所选资产没有可用的连接协议",
     "MultiOpenSkipped": "已跳过 {count} 个无可用连接协议或加载失败的资产",
     "MultiFavoriteSuccess": "已收藏 {count} 个资产",
     "MultiFavoritePartial": "收藏成功 {success} 个，失败 {failed} 个",
-    "MultiFavoriteFailed": "批量收藏失败"
+    "MultiFavoriteFailed": "批量收藏失败",
+    "AllTypes": "全部类型"
   },
   "Operation": {
     "Search": "搜索"
   },
   "Sidebar": {
-    "ManageSections": "管理栏目",
+    "ManageSections": "显示分栏",
     "ShowSection": "显示{section}",
     "AtLeastOneSection": "至少保留一个栏目",
     "Collapse": "折叠侧边栏",
     "Expand": "展开侧边栏",
-    "SearchAssetsHint": "输入名称、地址或关键字搜索资产"
+    "SearchTarget": "搜索目标",
+    "SearchTargetAssets": "资产",
+    "SearchTargetNodes": "节点",
+    "SearchAssets": "搜索资产",
+    "SearchAssetsAndNodes": "搜索节点和资产",
+    "AssetSearchFields": "支持按资产名称、地址、备注搜索，包含个人自定义名称和备注。",
+    "NodeSearchFields": "支持按节点名称、收藏夹名称搜索。勾选后按节点层级展示结果，取消勾选后平铺显示资产。",
+    "AssetSearchLimit": "最多显示 {limit} 个资产",
+    "NodeSearchLimit": "最多显示 {limit} 个节点",
+    "SearchOrganizations": "搜索组织名称",
+    "NoMatchingOrganizations": "没有匹配的组织"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本地记录和草稿",
@@ -1101,7 +1114,8 @@
     "ScrollLeft": "向左滚动标签",
     "ScrollRight": "向右滚动标签",
     "SelectTab": "选择标签",
-    "SwitchTab": "切换标签"
+    "SwitchTab": "切换标签",
+    "ReopenClosed": "重新打开已关闭的标签"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1135,9 +1149,12 @@
     "EmptyDescription": "匹配告警规则的行会显示在这里，包括后台标签页中的行。",
     "Clear": "清空",
     "SessionClosed": "此会话已关闭",
+    "ExplainWithAi": "用 AI 解释",
+    "ExplainPrompt": "这段终端输出的最后一行触发了规则“{rule}”的告警。这是什么意思？我该怎么排查？",
     "Unread": "未读告警",
     "NotificationTitle": "{session} 中的告警",
-    "NotificationBody": "规则：{rule}"
+    "NotificationBody": "规则：{rule}",
+    "UnreadNotification": "未读终端通知"
   },
   "TerminalBroadcast": {
     "EditTargets": "管理广播目标",
@@ -1155,6 +1172,7 @@
     "StoppedHint": "某个会话不可用或输入被阻止，请检查各窗口状态后重新开启。"
   },
   "WorkspacePane": {
+    "UnreadOutput": "有新输出",
     "MovePane": "移动当前窗口",
     "MovePaneHint": "拖动调整位置：放到边缘可分屏，放到中央可交换；也可用方向键移动。",
     "EmptyTitle": "未连接",
@@ -1507,6 +1525,8 @@
     "ClearTerminalCommandHistory": "清空命令历史",
     "ClearTerminalCommandHistoryConfirm": "确定清空当前站点和账号保存的全部终端命令历史吗？",
     "TerminalCommandHistoryCleared": "终端命令历史已清空",
+    "TerminalUnreadOutput": "标记有新输出的标签页",
+    "TerminalUnreadOutputDescription": "后台标签页中的 SSH 或 Telnet 终端有输出时，在标签页上显示圆点。切换到该标签页后圆点消失。连接后最初几秒的输出不计入，也不会保存任何输出内容。",
     "TerminalHighlightRules": "高亮规则",
     "TerminalHighlightRulesDescription": "为终端输出中的词语或模式着色。匹配重叠时，排在前面的规则优先。",
     "AddTerminalRule": "添加规则",
@@ -1648,7 +1668,15 @@
     "AssetConnectionRecordsDescription": "清空本机保存的「下次自动连接」、资产密码和连接偏好。",
     "ClearAssetConnections": "清空资产连接信息？",
     "ClearAssetConnectionsConfirm": "将清空当前账号在所有组织中保存的资产账号选择、密码、协议和连接方式。最近连接、已打开的会话和服务端个人凭据不受影响。",
-    "AssetConnectionsCleared": "资产连接信息已清空"
+    "AssetConnectionsCleared": "资产连接信息已清空",
+    "RestoreWorkspace": "启动时恢复上次的标签",
+    "RestoreWorkspaceDescription": "按站点和用户恢复标签与分屏布局；在浏览器中，于本页面刷新后恢复。当前标签会先连接，其他标签在打开时再连接。不会保存密码和令牌。",
+    "TerminalInputCompatibility": "输入兼容模式：逐字发送",
+    "TerminalInputCompatibilityDescription": "中文输入或短粘贴出现丢字时尝试开启。",
+    "TerminalOscNotifications": "终端程序通知",
+    "TerminalOscNotificationsDescription": "会话不可见或窗口未聚焦时，将程序通过 OSC 9、99 或 777 请求的通知显示为系统通知。",
+    "TerminalHibernate": "释放隐藏终端的图形资源",
+    "TerminalHibernateDescription": "终端隐藏达到该时长后释放其 GPU 渲染器。会话保持连接，输出不会丢失。"
   },
   "ConnectMethodType": {
     "BuiltIn": "内置",
@@ -2049,6 +2077,7 @@
       "clipboardTextLimitExceeded": "{action}内容超过 {limit} 个字符的限制",
       "splitVertically": "垂直分屏",
       "splitHorizontally": "水平分屏",
+      "scrollToBottom": "滚动到底部",
       "shareLink": "链接",
       "verificationCode": "验证码",
       "shareLinkCopied": "分享链接已复制",
@@ -2069,7 +2098,8 @@
       "historySearchEmpty": "没有匹配的命令",
       "X11Display": "X11 窗口",
       "taskManager": "任务管理器",
-      "processExited": "[进程已退出]"
+      "processExited": "[进程已退出]",
+      "commandSuggestionSpec": "语法"
     },
     "drawer": {
       "general": "通用",
@@ -2211,7 +2241,14 @@
       "distributeToTargets": "开始分发到 {count} 台机器",
       "activeTransferCloseTitle": "文件正在传输",
       "activeTransferCloseDescription": "关闭此会话会中断正在进行的文件传输。",
-      "activeTransferCloseConfirm": "仍然关闭"
+      "activeTransferCloseConfirm": "仍然关闭",
+      "archiveDownloadConfirm": "确定将所选内容打包为一个 zip 下载？",
+      "archiveDestination": "目标文件夹",
+      "archiveExtract": "解压到目标文件夹并还原原始结构",
+      "archiveConflict": "此文件夹中已存在 {names}。请选择其他文件夹或取消。",
+      "archiveDownloading": "正在将 {name} 打包下载",
+      "archiveReceived": "已接收 {size}",
+      "showInFolder": "在文件夹中显示"
     },
     "sftpTransferCenter": {
       "title": "传输中心",
@@ -3867,11 +3904,14 @@
     "ProgramPropertyDetails": "原始属性",
     "ProgramLocateDraft": "定位定义草稿",
     "QueryCloseIdleRetry": "查看已打开的连接",
-    "InvocationLocalSQL": "本次调用 SQL（本地预览）",
+    "InvocationLocalSQL": "本地预览",
     "InvocationHideSQL": "收起 SQL",
     "InvocationRequiredValue": "请输入此类型的值，或明确选择 NULL。",
     "InvocationNoInputs": "无需输入参数",
     "InvocationConfirm": "确认调用",
+    "InvocationAccount": "执行账户",
+    "InvocationCommitFirst": "执行前将提交当前事务，已提交的更改无法回滚。",
+    "InvocationFunctionRisk": "此函数可能修改数据",
     "InvocationUnknownEffects": "该例程可能产生副作用。执行前请核对目标、参数和当前事务。",
     "RunRecords": "执行记录",
     "RunSnapshot": "查看快照",
@@ -3917,9 +3957,9 @@
     "Mongo": {
       "EditHint": "请先保存或取消文档编辑，再切换查询结果。",
       "ReadError": "读取文档失败，请重试。",
-      "CheckFilter": "未添加条件，请检查 Filter",
-      "AddFilter": "将此值添加到 Filter",
-      "ClearProject": "清空 Project 并执行 Query 后可编辑完整文档。",
+      "CheckFilter": "未添加条件，请检查筛选条件",
+      "AddFilter": "将此值添加到筛选条件",
+      "ClearProject": "清空返回字段并重新查询后，可编辑完整文档。",
       "Projection": "投影结果只读",
       "Refresh": "刷新当前结果",
       "Expand": "全部展开",
@@ -3960,19 +4000,21 @@
     },
     "MongoDiscardChanges": "关闭将丢弃草稿和待核对的写入回执。再次写入前请先核对结果。",
     "MongoFavorites": {
-      "Title": "Filter 收藏夹",
-      "Save": "收藏当前 Filter",
-      "Insert": "插入 Filter",
-      "None": "暂无 Filter 收藏。",
+      "Title": "筛选条件收藏夹",
+      "Save": "收藏当前筛选条件",
+      "Insert": "插入筛选条件",
+      "None": "暂无收藏的筛选条件。",
       "Device": "保存在此设备",
       "Session": "仅本次会话",
-      "Managed": "当前组织的个人收藏",
+      "Managed": "当前组织内的个人收藏和共享收藏",
       "Missing": "该收藏已删除。",
       "Delete": "删除收藏",
       "Remove": "删除收藏「{name}」？",
       "Failure": "无法读写收藏，请重试。",
       "Count": "{n} 条收藏",
-      "NoPaste": "当前连接不允许粘贴。"
+      "NoPaste": "当前连接不允许粘贴。",
+      "Name": "收藏名称（可选）",
+      "Shared": "已共享"
     },
     "MongoEditor": {
       "ParentMissing": "父字段已被移除。",
@@ -4124,7 +4166,20 @@
     "ProgramObjectExists": "该对象已存在。",
     "ProgramFunctionExists": "函数 {object} 已存在，名称和参数类型均相同。",
     "ProgramProcedureExists": "存储过程 {object} 已存在，名称和参数类型均相同。",
-    "ProgramCommentImplicitCommit": "{dialect} 修改注释时会隐式提交当前事务，请先结束当前事务并切换到自动提交模式。"
+    "ProgramCommentImplicitCommit": "{dialect} 修改注释时会隐式提交当前事务，请先结束当前事务并切换到自动提交模式。",
+    "InvocationLocalSQLHint": "按当前参数生成预览，实际执行以服务端生成的 SQL 为准。",
+    "MongoClearHistoryPrompt": "确定清空当前查询的全部历史记录吗？清空后无法恢复。",
+    "MongoConfirmClear": "确认清空",
+    "MongoSessionPaused": "会话已被管理员暂停，当前内容仅供查看。会话恢复后可继续操作。",
+    "MongoQuery": {
+      "Project": "返回字段",
+      "Sort": "排序",
+      "Collation": "字符串比较规则",
+      "IndexHint": "索引提示",
+      "MaxTimeMS": "最长执行时间（毫秒）",
+      "Skip": "跳过条数",
+      "Limit": "最多返回条数"
+    }
   },
   "NotFound": {
     "Title": "页面未找到",
@@ -4221,7 +4276,8 @@
       "localShell": "新建本地终端",
       "clipboardHistory": "剪贴板历史",
       "lockClient": "锁屏",
-      "terminalHistorySearch": "搜索命令历史"
+      "terminalHistorySearch": "搜索命令历史",
+      "reopenClosedTab": "重新打开已关闭的会话"
     },
     "Scopes": {
       "workspace": "工作区 · 有活动会话时",

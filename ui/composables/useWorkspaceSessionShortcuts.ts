@@ -6,7 +6,8 @@ export function useWorkspaceSessionShortcuts(
   enabled: () => boolean = () => true,
   openNewSession: () => void = () => {
     if (isDesktopRuntime()) void desktopInvoke("open_new_session");
-  }
+  },
+  reopenClosedTab?: () => void
 ) {
   const shortcuts = useAppShortcuts();
   const { cloneSession } = useWorkspaceTabMenu();
@@ -43,6 +44,13 @@ export function useWorkspaceSessionShortcuts(
         event.preventDefault();
         event.stopImmediatePropagation();
         if (!event.repeat) openNewSession();
+        return;
+      }
+      // Works with no tab open: that is when reopening the last closed tab matters most.
+      if (reopenClosedTab && enabled() && shortcuts.matches("reopenClosedTab", event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        if (!event.repeat) reopenClosedTab();
         return;
       }
       if (!enabled() || !activeTabId.value) return;

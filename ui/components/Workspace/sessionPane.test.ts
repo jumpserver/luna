@@ -83,6 +83,7 @@ function mountWorkspace() {
   const services = {
     useResizeObserver,
     sessionGroupSaveError: Vue.ref(""),
+    useWorkspaceRestore: () => ({ canReopenClosedTab: Vue.ref(false), reopenClosedTab: vi.fn() }),
     useAssetIcon: () => () => ({ src: "", fallback: "i-lucide-terminal" }),
     ...layout,
     ...broadcast,

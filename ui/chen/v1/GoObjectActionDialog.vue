@@ -12,6 +12,8 @@ import type {
   GoSession
 } from "./api";
 import type { QueryContext, QueryWorkspaceTab } from "./workspace";
+import { nextTick } from "vue";
+import ChenWorkspaceModal from "~/chen/components/WorkspaceModal.vue";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { ChenGoError, programParameterType } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
@@ -41,6 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; locateDraft: []; reopen: [draft: GoProgramDraft] }>();
 const { t } = useI18n();
 const { action, ref: target } = props.intent;
+const functionComment = props.commentOnly && props.session.dialect === "mysql" && target.kind === "function";
 const name = ref(target.name);
 const table = ref(target.table || "");
 const resolvedOid = ref(props.intent.oid);
@@ -125,6 +128,11 @@ const dirty = ref(
 );
 const unsaved = computed(() => (props.commentOnly ? comment.value !== originalComment.value : dirty.value));
 const discard = ref(false);
+const inlineDiscard = computed(() => functionComment && discard.value);
+const commentInput = ref<{ textareaRef?: HTMLTextAreaElement }>();
+const cancelButton = ref<{ $el: HTMLButtonElement }>();
+const keepEditingButton = ref<{ $el: HTMLButtonElement }>();
+let previousFocus: HTMLElement | null = null;
 const confirmCommit = ref(false);
 const ready = computed(
   () =>
@@ -164,6 +172,7 @@ const targetPath = computed(() => {
 });
 const endsAt = ref(false);
 const dialogTitle = computed(() => {
+  if (functionComment) return t("Chen.ProgramEditComment");
   const operation = props.commentOnly
     ? t("Chen.ProgramEditComment")
     : props.sourceBaseline || props.sourceCreate
@@ -261,6 +270,7 @@ watch(
 const valid = computed(
   () =>
     ready.value &&
+    !inlineDiscard.value &&
     !busy.value &&
     !loading.value &&
     !baselineChanged.value &&
@@ -543,8 +553,30 @@ function recreateOriginal() {
   });
 }
 function close() {
-  if (unsaved.value) discard.value = true;
-  else emit("close");
+  if (inlineDiscard.value) return resumeComment();
+  if (discard.value) return;
+  if (!unsaved.value) return emit("close");
+  if (functionComment) {
+    discard.value = true;
+    void nextTick(() => keepEditingButton.value?.$el.focus());
+    return;
+  }
+  previousFocus =
+    typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  discard.value = true;
+}
+function resumeComment() {
+  discard.value = false;
+  void nextTick(() => commentInput.value?.textareaRef?.focus());
+}
+function focusKeepEditing(event: Event) {
+  event.preventDefault();
+  keepEditingButton.value?.$el.focus();
+}
+function restoreFocus(event: Event) {
+  event.preventDefault();
+  if (previousFocus?.isConnected && previousFocus !== document.body) previousFocus.focus();
+  else cancelButton.value?.$el.focus();
 }
 onBeforeUnmount(() => {
   generation++;
@@ -556,19 +588,27 @@ defineExpose({ dirty: unsaved });
 <template>
   <UModal
     :open="true"
+    :dismissible="!discard || functionComment"
     :title="dialogTitle"
-    :ui="{ content: 'max-w-3xl' }"
+    :description="functionComment ? [target.schema || target.database, target.name].join('.') : undefined"
+    :ui="functionComment ? {
+      overlay: 'z-50',
+      content: 'z-50 max-w-2xl',
+      wrapper: 'flex flex-wrap items-baseline gap-x-3',
+      description: 'mt-0 font-ui-mono wrap-anywhere'
+    } : { content: 'max-w-3xl' }"
     @update:open="(open: boolean) => !open && close()"
   >
     <template #body>
       <div
         class="space-y-3 text-sm"
+        :inert="inlineDiscard"
         @input="dirty = true"
         @paste.capture="(event) => !session.permissions.can_paste && event.preventDefault()"
         @copy.capture="(event) => !session.permissions.can_copy && event.preventDefault()"
         @cut.capture="(event) => !session.permissions.can_copy && event.preventDefault()"
       >
-        <p class="break-all font-mono">{{ targetPath }}</p>
+        <p v-if="!functionComment" class="break-all font-mono">{{ targetPath }}</p>
         <UFormField v-if="!boundConsole" :label="t('Chen.Console')">
           <div class="flex gap-2">
             <USelect
@@ -658,6 +698,7 @@ defineExpose({ dirty: unsaved });
         />
         <UFormField v-if="commentOnly" :label="t('Chen.ProgramProperty.routine_comment')">
           <UTextarea
+            ref="commentInput"
             v-model="comment"
             class="w-full"
             :disabled="
@@ -783,9 +824,17 @@ defineExpose({ dirty: unsaved });
           @click="editConflict"
         />
         <section v-if="preview" class="space-y-2">
-          <p>
-            {{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }} · {{ preview.ref.database }}
-          </p>
+          <div class="flex flex-wrap items-center gap-2 text-muted">
+            <h3 v-if="functionComment" class="mr-auto font-medium text-highlighted">{{ t("Chen.SqlPreview") }}</h3>
+            <span class="wrap-anywhere" :class="{ 'text-xs': functionComment }">
+              {{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}<template v-if="!functionComment"> · {{ preview.ref.database }}</template>
+            </span>
+            <GoProgramHelp
+              v-if="action === 'invoke'"
+              :label="t('RightPanel.ActionPerm')"
+              :text="t('Chen.ProgramInvokeScope')"
+            />
+          </div>
           <p v-if="action === 'invoke' && preview.execution_user">
             {{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}
           </p>
@@ -797,27 +846,35 @@ defineExpose({ dirty: unsaved });
           <p v-if="mysqlFamily && action === 'edit' && preview.steps.length > 1" class="text-warning">
             {{ t("Chen.ProgramRebuildImpact") }}
           </p>
-          <ol class="list-decimal space-y-2 pl-5">
-            <li v-for="(step, index) in preview.steps" :key="index">
-              <pre class="overflow-auto whitespace-pre-wrap">{{ step.sql }}</pre>
-            </li>
-          </ol>
+          <div class="max-h-[50vh] overflow-auto rounded bg-elevated p-3 text-xs">
+            <pre v-if="preview.steps.length === 1" class="whitespace-pre-wrap wrap-anywhere font-ui-mono">{{
+              preview.steps[0]?.sql
+            }}</pre>
+            <ol v-else class="list-decimal space-y-2 pl-5">
+              <li v-for="(step, index) in preview.steps" :key="index">
+                <pre class="whitespace-pre-wrap wrap-anywhere font-ui-mono">{{ step.sql }}</pre>
+              </li>
+            </ol>
+          </div>
           <p v-if="endsAt" class="text-warning">{{ t("Chen.ProgramExpired") }}</p>
         </section>
       </div>
     </template>
     <template #footer>
-      <template v-if="discard">
-        <span>{{ t("Chen.DiscardUnsavedChanges") }}</span>
-        <UButton variant="ghost" :label="t('Common.Cancel')" @click="discard = false" />
+      <div v-if="inlineDiscard" class="flex w-full flex-wrap items-center justify-end gap-2">
+        <p role="alert" class="mr-auto flex items-center gap-2 text-sm font-medium text-highlighted">
+          <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0 text-warning" />
+          {{ t("Chen.DiscardUnsavedChanges") }}
+        </p>
+        <UButton ref="keepEditingButton" color="neutral" variant="soft" :label="t('Chen.GoSchemaCloseKeepEditing')" @click="resumeComment" />
         <UButton color="error" :label="t('Chen.Discard')" @click="emit('close')" />
-      </template>
-      <template v-else>
-        <UButton variant="ghost" :label="t('Common.Cancel')" @click="close" />
+      </div>
+      <div v-else class="flex w-full flex-wrap items-center justify-end gap-2">
+        <UButton ref="cancelButton" color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="close" />
         <UButton
-          v-if="(!sourceBaseline && !sourceCreate && !previewDrop) || !preview || endsAt"
-          :color="canLocateDraft ? 'neutral' : 'primary'"
-          variant="soft"
+          v-if="(!functionComment && !sourceBaseline && !sourceCreate && !previewDrop) || !preview || endsAt"
+          :color="functionComment ? 'primary' : 'neutral'"
+          :variant="functionComment ? 'solid' : 'ghost'"
           :label="t('Chen.SqlPreview')"
           :loading="busy"
           :disabled="!valid"
@@ -830,7 +887,7 @@ defineExpose({ dirty: unsaved });
           @click="emit('locateDraft')"
         />
         <UButton
-          v-else
+          v-else-if="!functionComment || (preview && !endsAt)"
           :color="action === 'drop' ? 'error' : 'primary'"
           :label="
             action === 'drop'
@@ -844,12 +901,31 @@ defineExpose({ dirty: unsaved });
           :disabled="!valid || !preview || endsAt || (preview.requires_implicit_commit && !confirmCommit)"
           @click="apply"
         />
-        <GoProgramHelp
-          v-if="action === 'invoke' && preview"
-          :label="t('RightPanel.ActionPerm')"
-          :text="t('Chen.ProgramInvokeScope')"
-        />
-      </template>
+      </div>
     </template>
   </UModal>
+  <ChenWorkspaceModal
+    v-if="!functionComment"
+    v-model:open="discard"
+    portal
+    :title="t('Chen.DiscardUnsavedChanges')"
+    :content="{
+      onOpenAutoFocus: focusKeepEditing,
+      onCloseAutoFocus: restoreFocus,
+      onEscapeKeyDown: (event: KeyboardEvent) => event.stopPropagation()
+    }"
+  >
+    <template #footer>
+      <div class="flex w-full flex-wrap justify-end gap-2">
+        <UButton
+          ref="keepEditingButton"
+          color="neutral"
+          variant="ghost"
+          :label="t('Chen.GoSchemaCloseKeepEditing')"
+          @click="discard = false"
+        />
+        <UButton color="error" :label="t('Chen.Discard')" @click="emit('close')" />
+      </div>
+    </template>
+  </ChenWorkspaceModal>
 </template>

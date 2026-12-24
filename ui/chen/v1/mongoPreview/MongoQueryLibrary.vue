@@ -1,13 +1,30 @@
 <script setup lang="ts">
 import type { MongoQueryDraft, MongoQueryExecution } from "../mongo/mongoQuery";
+import ChenWorkspaceModal from "~/chen/components/WorkspaceModal.vue";
 import { describeMongoQuery } from "../mongo/mongoQuery";
-defineProps<{ history: MongoQueryExecution[]; available: boolean; canRestore: boolean }>();
+const props = defineProps<{ history: MongoQueryExecution[]; available: boolean; canRestore: boolean }>();
 const emit = defineEmits<{ restore: [query: MongoQueryDraft]; clear: [] }>();
 const open = ref(false);
+const clearOpen = ref(false);
 const { t } = useI18n();
+
+watch(
+  () => props.available,
+  (available) => {
+    if (available) return;
+    clearOpen.value = false;
+    open.value = false;
+  }
+);
+
+function clearHistory() {
+  if (!clearOpen.value || !props.available || !props.history.length) return;
+  clearOpen.value = false;
+  emit("clear");
+}
 </script>
 <template>
-  <UPopover v-model:open="open" :content="{ align: 'end' }">
+  <UPopover v-model:open="open" :dismissible="!clearOpen" :content="{ align: 'end' }">
     <UButton
       color="neutral"
       variant="soft"
@@ -30,7 +47,7 @@ const { t } = useI18n();
             :aria-label="t('Common.Clear')"
             :title="t('Common.Clear')"
             :disabled="!history.length"
-            @click="emit('clear')"
+            @click="clearOpen = true"
           />
         </div>
         <p class="mb-2 px-1 text-muted">{{ t("Chen.GoV1HistoryHint") }}</p>
@@ -52,11 +69,25 @@ const { t } = useI18n();
               <time class="ml-auto">{{ new Date(entry.started).toLocaleTimeString() }}</time>
             </span>
             <span class="block max-h-28 overflow-auto whitespace-pre-wrap break-all">
-              {{ describeMongoQuery(entry.query) }}
+              {{ describeMongoQuery(entry.query, t) }}
             </span>
           </button>
         </div>
       </div>
     </template>
   </UPopover>
+  <ChenWorkspaceModal
+    v-model:open="clearOpen"
+    portal
+    :title="t('Chen.GoV1QueryHistory')"
+    :description="t('Chen.MongoClearHistoryPrompt')"
+    :ui="{ content: 'sm:max-w-md' }"
+  >
+    <template #footer>
+      <div class="flex w-full justify-end gap-2">
+        <UButton color="neutral" variant="soft" :label="t('Common.Cancel')" @click="clearOpen = false" />
+        <UButton color="error" :disabled="!history.length" :label="t('Chen.MongoConfirmClear')" @click="clearHistory" />
+      </div>
+    </template>
+  </ChenWorkspaceModal>
 </template>

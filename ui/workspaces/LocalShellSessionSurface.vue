@@ -10,13 +10,15 @@ import {
   createTerminalCopyInterruptHandler,
   getDefaultTerminalConfig,
   KeyboardKey,
+  KokoTerminalScrollToBottom,
   observeAppTerminalTheme,
   registerLocalShellTerminalSession,
   syncXtermBackground,
   unregisterLocalShellTerminalSession,
   useKokoHostAdapter,
   watchTerminalAlarms,
-  watchTerminalHighlights
+  watchTerminalHighlights,
+  watchTerminalNotifications
 } from "#koko";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 import { desktopLocalShell } from "~/shared/desktop/bridge";
@@ -70,6 +72,9 @@ async function start() {
   terminal.value = instance;
   track(watchTerminalHighlights(instance, () => terminalHighlightRules.value));
   track(observeAppTerminalTheme(() => applyXtermTheme(instance, appTerminalTheme())));
+  track(
+    watchTerminalNotifications(instance, (notification) => hostAdapter.notifyTerminal?.(props.tab.id, notification))
+  );
   const alarmHost = hostAdapter.terminalAlarms;
   const alarms =
     alarmHost &&
@@ -222,7 +227,10 @@ defineExpose({ focus });
 </script>
 
 <template>
-  <div ref="containerRef" class="local-shell-terminal h-full min-h-0 w-full" />
+  <div class="relative h-full min-h-0 w-full">
+    <div ref="containerRef" class="local-shell-terminal h-full min-h-0 w-full" />
+    <KokoTerminalScrollToBottom :terminal="terminal" />
+  </div>
 </template>
 
 <style scoped>

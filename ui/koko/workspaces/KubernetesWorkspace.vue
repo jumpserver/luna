@@ -5,6 +5,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { writeText } from "clipboard-polyfill";
 import { withBase } from "ufo";
+import KokoTerminalScrollToBottom from "#koko/components/Terminal/ScrollToBottom.vue";
 import {
   KubernetesTerminalMessageType,
   KubernetesTerminalSocketFailureCode
@@ -109,6 +110,7 @@ const connectionError = ref("");
 const connectorConnected = ref(false);
 const terminalTabs = ref<TerminalTab[]>([]);
 const activeTabId = ref("");
+const activeTerminal = shallowRef<Terminal | null>(null);
 const globalTerminalId = ref("");
 
 const terminals = new Map<
@@ -165,6 +167,7 @@ function registerTerminalAiSession(k8sId: string, terminalId: number) {
 
 function syncActiveTerminalSession() {
   const k8sId = activeTabId.value;
+  activeTerminal.value = terminals.get(k8sId)?.terminal ?? null;
   setActiveKokoTerminalAiTarget(props.tab.id, k8sId || null);
   unregisterKokoTerminalSession(props.tab.id);
   if (!k8sId) return;
@@ -886,6 +889,7 @@ onUnmounted(() => {
             class="kubernetes-terminal absolute inset-0"
             :class="activeTabId === item.id ? '' : 'pointer-events-none invisible'"
           />
+          <KokoTerminalScrollToBottom :terminal="activeTerminal" />
           <div
             v-if="!terminalTabs.length && !connectingOverlay"
             class="grid h-full place-items-center p-6 text-sm text-(--app-muted)"

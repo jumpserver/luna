@@ -4,6 +4,7 @@ import type { SftpFileEntry, useSftpFileManager } from "#koko/composables/sftp/u
 import { joinSftpPath } from "#koko/composables/sftp/core/codec";
 import { sftpCanUpload, sftpOperationErrorMessage } from "#koko/composables/sftp/protocol";
 import { SFTP_ENTRY_NAME_MAX_LENGTH, sftpEntryNameError } from "./sftpEntryName";
+import { useSftpArchiveDownload } from "./useSftpArchiveDownload";
 
 interface UseSftpRemotePaneActionsOptions {
   manager: ReturnType<typeof useSftpFileManager>;
@@ -29,8 +30,9 @@ export function useSftpRemotePaneActions(options: UseSftpRemotePaneActionsOption
   const promptTarget = ref<SftpFileEntry | null>(null);
   const promptKind = ref<"folder" | "file">("folder");
   const alertOpen = ref(false);
-  const alertTarget = ref<{ kind: "delete" | "download"; entries: SftpFileEntry[] } | null>(null);
+  const alertTarget = ref<{ kind: "delete" | "download" | "archive"; entries: SftpFileEntry[] } | null>(null);
   const t = options.translate;
+  const archive = useSftpArchiveDownload({ manager: options.manager, translate: t });
 
   const promptTitle = computed(() =>
     promptTarget.value
@@ -61,6 +63,7 @@ export function useSftpRemotePaneActions(options: UseSftpRemotePaneActionsOption
   );
   const alertDescription = computed(() => {
     if (!alertTarget.value) return "";
+    if (alertTarget.value.kind === "archive") return t("koko.fileManagement.archiveDownloadConfirm");
     if (alertTarget.value.kind !== "delete") return t("koko.fileManagement.downloadFolderConfirm");
     const entries = alertTarget.value.entries;
     return entries.length === 1
@@ -124,6 +127,12 @@ export function useSftpRemotePaneActions(options: UseSftpRemotePaneActionsOption
     const entries = options.selectedEntries.value.filter((entry) => entry.name !== "..");
     const entry = entries[0];
     if (!entry) return;
+    if (archive.available.value && (entries.length > 1 || entry.is_dir)) {
+      options.hideContextMenu();
+      alertTarget.value = { kind: "archive", entries };
+      void archive.prepare().then(() => (alertOpen.value = true));
+      return;
+    }
     if (entries.length !== 1 || !entry.is_dir) return options.requestDownload();
     options.hideContextMenu();
     alertTarget.value = { kind: "download", entries: [entry] };
@@ -215,6 +224,12 @@ export function useSftpRemotePaneActions(options: UseSftpRemotePaneActionsOption
     const target = alertTarget.value;
     const entry = target?.entries[0];
     if (!target || !entry) return;
+    if (target.kind === "archive") {
+      if (await archive.findConflicts(target.entries)) return;
+      alertOpen.value = false;
+      await archive.start(target.entries);
+      return;
+    }
     if (target.kind === "download") {
       if (
         await runFileOperation(
@@ -260,6 +275,7 @@ export function useSftpRemotePaneActions(options: UseSftpRemotePaneActionsOption
     alertTarget,
     alertTitle,
     alertDescription,
+    archive,
     contextMenuItems,
     createFolder,
     createFile,

@@ -172,6 +172,8 @@ export interface SftpFileEditorCapability {
 export interface SftpCapabilities {
   schema_version: number;
   transfer_binary?: boolean;
+  /** Koko streams one zip for several paths (`download` with `paths`). */
+  download_archive?: boolean;
   file_editor: SftpFileEditorCapability;
 }
 
@@ -236,6 +238,11 @@ export interface SftpFileOperations {
   removePath: (path: string) => Promise<void>;
   downloadEntry: (entry: SftpFileEntry) => Promise<void>;
   downloadPath: (path: string, isDir: boolean) => Promise<void>;
+  /** Streams one zip of `paths`; `write` receives it in order (else it is saved in the browser). Resolves to its name. */
+  downloadArchive: (
+    paths: string[],
+    options?: { onProgress?: (receivedBytes: number) => void; write?: (chunk: Uint8Array) => Promise<void> }
+  ) => Promise<string>;
   readFile: (entry: SftpFileEntry, targetPath?: string) => Promise<Blob>;
   uploadFile: (file: File, targetPath?: string) => Promise<void>;
   uploadBlob: (fileName: string, blob: Blob, targetPath?: string) => Promise<void>;
@@ -321,6 +328,7 @@ export function parseSftpCapabilities(data?: string): SftpCapabilities | null {
     return {
       schema_version: schemaVersion,
       transfer_binary: capability.transfer_binary === true,
+      download_archive: capability.download_archive === 1,
       file_editor: {
         enabled: editor.enabled,
         read: editor.read,

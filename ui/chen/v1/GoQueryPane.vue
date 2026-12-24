@@ -887,12 +887,20 @@ defineExpose({
       data-chen-query-toolbar
       class="flex h-[var(--workspace-action-bar-height)] shrink-0 items-center overflow-x-auto whitespace-nowrap border-b border-default px-3 [&>*]:shrink-0"
     >
-      <span v-if="querySource?.bound" class="me-2 inline-flex max-w-80 items-center gap-1.5 border-e border-default pe-2 text-xs">
-        <span class="font-medium">{{ querySource.label }}</span>
-        <span class="truncate text-muted" :title="[querySource.target, query.console?.id].filter(Boolean).join(' · ')">
-          {{ querySource.target }}<template v-if="query.console"> · {{ query.console.id.slice(0, 8) }}</template>
+      <UTooltip
+        v-if="querySource?.bound"
+        :text="[querySource.target, query.console?.id].filter(Boolean).join(' · ')"
+        :content="{ align: 'start' }"
+        :ui="{ content: 'h-auto max-w-[min(28rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+      >
+        <span
+          tabindex="0"
+          class="me-2 inline-flex max-w-80 cursor-help items-center gap-1.5 border-e border-default pe-2 text-xs focus-visible:outline-primary"
+        >
+          <span class="shrink-0 font-medium">{{ querySource.label }}</span>
+          <span class="truncate text-muted">{{ querySource.target }}</span>
         </span>
-      </span>
+      </UTooltip>
       <UButton
         v-if="querySource?.bound"
         size="xs"

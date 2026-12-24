@@ -15,7 +15,9 @@ export const shortcutDefinitions = [
   { id: "terminalSearch", default: "Mod+Alt+KeyF", macDefault: "Mod+KeyF", scope: "terminal" },
   // Ctrl+R stays with the shell's own reverse search.
   { id: "terminalHistorySearch", default: "Mod+Alt+KeyR", scope: "terminal" },
-  { id: "newSession", default: "Mod+KeyT", scope: "application", desktopOnly: true }
+  { id: "newSession", default: "Mod+KeyT", scope: "application", desktopOnly: true },
+  // Browsers own Mod+Shift+T for their own closed tabs; the desktop client can take it.
+  { id: "reopenClosedTab", default: "Alt+Shift+KeyT", desktopDefault: "Mod+Shift+KeyT", scope: "application" }
 ] as const;
 
 export type ShortcutId = (typeof shortcutDefinitions)[number]["id"];
@@ -135,7 +137,6 @@ export function isReservedShortcut(binding: string, id: ShortcutId, environment:
     `${primary}+KeyS`,
     `${primary}+Shift+KeyS`,
     `${primary}+KeyP`,
-    `${primary}+Shift+KeyT`,
     `${primary}+Backslash`,
     `${primary}+Comma`,
     `${primary}+Shift+Comma`,
@@ -166,6 +167,7 @@ export function isReservedShortcut(binding: string, id: ShortcutId, environment:
   if (key === `${primary}+KeyL`) return !environment.desktop || id !== "lockClient";
   if (key === `${primary}+KeyW`) return !environment.desktop || id !== "closeTab";
   if (key === `${primary}+KeyT`) return !environment.desktop || id !== "newSession";
+  if (key === `${primary}+Shift+KeyT`) return !environment.desktop || id !== "reopenClosedTab";
   // Digits remain a group; 1/2 also belong to the embedded editor's pane selector.
   return key.startsWith(`${primary}+`) && /^Digit[1-9]$/.test(key.slice(primary.length + 1));
 }

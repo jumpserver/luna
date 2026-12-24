@@ -244,7 +244,9 @@
     "LocalShell": "Shell cục bộ",
     "LocalShellHint": "Mở terminal cục bộ",
     "SearchResults": "Kết quả tìm kiếm",
-    "NoMatchingAssets": "Không có tài sản phù hợp"
+    "NoMatchingAssets": "Không có tài sản phù hợp",
+    "RecentlyClosed": "Đã đóng gần đây",
+    "PaneCount": "{count} khung"
   },
   "Auth": {
     "SignInTitle": "Đăng nhập từ trình duyệt để tiếp tục",
@@ -383,23 +385,34 @@
     "FavoriteMultiple": "Thêm vào mục yêu thích hàng loạt",
     "FavoriteSelected": "Yêu thích mục đã chọn",
     "SelectedCount": "Đã chọn {count}",
-    "BatchConnectionLimit": "Bạn có thể kết nối tối đa {limit} tài sản cùng lúc. Hãy bỏ chọn ít nhất {excess} tài sản rồi thử lại.",
+    "BatchConnectionLimit": "Bạn có thể chọn tối đa {limit} tài sản để kết nối hàng loạt.",
     "MultiOpenNoConnectable": "Không có tài sản nào đã chọn có giao thức kết nối khả dụng",
     "MultiOpenSkipped": "Đã bỏ qua {count} tài sản không có giao thức kết nối khả dụng hoặc không tải được",
     "MultiFavoriteSuccess": "Đã thêm {count} tài sản vào mục yêu thích",
     "MultiFavoritePartial": "Đã yêu thích {success} tài sản; {failed} thất bại",
-    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích"
+    "MultiFavoriteFailed": "Không thể thêm các tài sản đã chọn vào mục yêu thích",
+    "AllTypes": "Tất cả các loại"
   },
   "Operation": {
     "Search": "Tìm kiếm"
   },
   "Sidebar": {
-    "ManageSections": "Quản lý phần",
+    "ManageSections": "Hiển thị các phần",
     "ShowSection": "Hiện {section}",
     "AtLeastOneSection": "Giữ ít nhất một phần hiển thị",
     "Collapse": "Thu gọn thanh bên",
     "Expand": "Mở rộng thanh bên",
-    "SearchAssetsHint": "Nhập tên, địa chỉ hoặc từ khóa để tìm tài sản"
+    "SearchTarget": "Phạm vi tìm kiếm",
+    "SearchTargetAssets": "Tài sản",
+    "SearchTargetNodes": "Nút",
+    "SearchAssets": "Tìm tài sản",
+    "SearchAssetsAndNodes": "Tìm nút và tài sản",
+    "AssetSearchFields": "Tìm theo tên, địa chỉ hoặc ghi chú của tài sản, bao gồm cả tên và ghi chú bạn đã tùy chỉnh.",
+    "NodeSearchFields": "Tìm theo tên nút hoặc tên thư mục yêu thích. Chọn để xem kết quả theo phân cấp nút, bỏ chọn để xem danh sách tài sản không phân cấp.",
+    "AssetSearchLimit": "Hiển thị tối đa {limit} tài sản",
+    "NodeSearchLimit": "Hiển thị tối đa {limit} nút",
+    "SearchOrganizations": "Tìm tổ chức theo tên",
+    "NoMatchingOrganizations": "Không có tổ chức phù hợp"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Xóa lịch sử cục bộ và bản nháp",
@@ -1101,7 +1114,8 @@
     "ScrollLeft": "Cuộn thẻ sang trái",
     "ScrollRight": "Cuộn thẻ sang phải",
     "SelectTab": "Chọn thẻ",
-    "SwitchTab": "Chuyển thẻ"
+    "SwitchTab": "Chuyển thẻ",
+    "ReopenClosed": "Mở lại thẻ đã đóng"
   },
   "TerminalAi": {
     "Title": "AI Terminal",
@@ -1135,9 +1149,12 @@
     "EmptyDescription": "Các dòng khớp với quy tắc cảnh báo của bạn sẽ hiện ở đây, kể cả từ các tab chạy nền.",
     "Clear": "Xóa",
     "SessionClosed": "Phiên này đã đóng",
+    "ExplainWithAi": "Giải thích bằng AI",
+    "ExplainPrompt": "Dòng cuối của kết quả đầu ra terminal này đã kích hoạt cảnh báo theo quy tắc “{rule}”. Điều này có nghĩa là gì và tôi nên kiểm tra như thế nào?",
     "Unread": "Cảnh báo chưa đọc",
     "NotificationTitle": "Cảnh báo trong {session}",
-    "NotificationBody": "Quy tắc: {rule}"
+    "NotificationBody": "Quy tắc: {rule}",
+    "UnreadNotification": "Thông báo terminal chưa đọc"
   },
   "TerminalBroadcast": {
     "EditTargets": "Quản lý đích phát đồng thời",
@@ -1155,6 +1172,7 @@
     "StoppedHint": "Một phiên không khả dụng hoặc đầu vào bị chặn. Kiểm tra từng khung trước khi tiếp tục."
   },
   "WorkspacePane": {
+    "UnreadOutput": "Đầu ra mới",
     "MovePane": "Di chuyển khung hiện tại",
     "MovePaneHint": "Kéo để di chuyển: thả ở cạnh để chia khung hoặc ở giữa để đổi chỗ. Cũng có thể dùng các phím mũi tên.",
     "EmptyTitle": "Chưa kết nối",
@@ -1507,6 +1525,8 @@
     "ClearTerminalCommandHistory": "Xóa lịch sử lệnh",
     "ClearTerminalCommandHistoryConfirm": "Xóa toàn bộ lịch sử lệnh terminal đã lưu cho trang web và tài khoản hiện tại?",
     "TerminalCommandHistoryCleared": "Đã xóa lịch sử lệnh terminal",
+    "TerminalUnreadOutput": "Đánh dấu tab có đầu ra mới",
+    "TerminalUnreadOutputDescription": "Hiển thị một chấm trên tab chạy nền khi một terminal SSH hoặc Telnet của tab đó in ra đầu ra. Chấm biến mất khi tab được hiển thị. Đầu ra trong vài giây đầu sau khi kết nối được bỏ qua và không có đầu ra nào được lưu.",
     "TerminalHighlightRules": "Quy tắc tô sáng",
     "TerminalHighlightRulesDescription": "Tô màu từ hoặc mẫu trong đầu ra terminal. Khi các kết quả khớp chồng lên nhau, quy tắc đứng trước được ưu tiên.",
     "AddTerminalRule": "Thêm quy tắc",
@@ -1648,7 +1668,15 @@
     "AssetConnectionRecordsDescription": "Xóa cài đặt tự động kết nối, mật khẩu tài sản và tùy chọn kết nối lưu trên thiết bị này.",
     "ClearAssetConnections": "Xóa thông tin kết nối tài sản?",
     "ClearAssetConnectionsConfirm": "Các lựa chọn tài khoản, mật khẩu, giao thức và phương thức kết nối đã lưu cho tài khoản hiện tại trong mọi tổ chức sẽ bị xóa. Các kết nối gần đây, phiên đang mở và thông tin xác thực cá nhân trên máy chủ sẽ được giữ lại.",
-    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản"
+    "AssetConnectionsCleared": "Đã xóa thông tin kết nối tài sản",
+    "RestoreWorkspace": "Khôi phục các thẻ trước đó khi khởi động",
+    "RestoreWorkspaceDescription": "Khôi phục các thẻ và bố cục chia màn hình cho trang và người dùng này; trong trình duyệt, khi tải lại trang này. Thẻ đang hoạt động kết nối trước, các thẻ khác kết nối khi được mở. Mật khẩu và token không bao giờ được lưu.",
+    "TerminalInputCompatibility": "Tương thích nhập liệu: gửi từng ký tự",
+    "TerminalInputCompatibilityDescription": "Hãy thử nếu nhập tiếng Trung hoặc dán đoạn ngắn bị mất ký tự.",
+    "TerminalOscNotifications": "Thông báo từ chương trình terminal",
+    "TerminalOscNotificationsDescription": "Hiển thị thông báo hệ thống khi chương trình yêu cầu qua OSC 9, 99 hoặc 777 trong lúc phiên bị ẩn hoặc cửa sổ không được chọn.",
+    "TerminalHibernate": "Giải phóng đồ họa của terminal bị ẩn",
+    "TerminalHibernateDescription": "Giải phóng trình kết xuất GPU của terminal bị ẩn quá thời gian này. Phiên vẫn kết nối và giữ nguyên đầu ra."
   },
   "ConnectMethodType": {
     "BuiltIn": "Tích hợp",
@@ -1872,6 +1900,7 @@
       "clipboardTextLimitExceeded": "Văn bản {action} vượt giới hạn {limit} ký tự",
       "splitVertically": "Chia dọc",
       "splitHorizontally": "Chia ngang",
+      "scrollToBottom": "Cuộn xuống cuối",
       "shareLink": "Liên kết",
       "verificationCode": "Mã",
       "shareLinkCopied": "Đã sao chép liên kết chia sẻ",
@@ -1892,7 +1921,8 @@
       "historySearchEmpty": "Không có lệnh phù hợp",
       "X11Display": "Màn hình X11",
       "taskManager": "Trình quản lý tác vụ",
-      "processExited": "[Tiến trình đã thoát]"
+      "processExited": "[Tiến trình đã thoát]",
+      "commandSuggestionSpec": "Cú pháp"
     },
     "drawer": {
       "general": "Chung",
@@ -2034,7 +2064,14 @@
       "distributeToTargets": "Phân phối đến {count} máy | Phân phối đến {count} máy",
       "activeTransferCloseTitle": "Đang tải lên",
       "activeTransferCloseDescription": "Đóng phiên này sẽ dừng các tác vụ truyền tệp đang dùng phiên.",
-      "activeTransferCloseConfirm": "Vẫn đóng"
+      "activeTransferCloseConfirm": "Vẫn đóng",
+      "archiveDownloadConfirm": "Tải phần đã chọn xuống thành một tệp zip?",
+      "archiveDestination": "Thư mục đích",
+      "archiveExtract": "Giải nén vào thư mục đích và khôi phục cấu trúc ban đầu",
+      "archiveConflict": "{names} đã tồn tại trong thư mục này. Hãy chọn thư mục khác hoặc hủy.",
+      "archiveDownloading": "Đang tải {name} xuống dạng zip",
+      "archiveReceived": "Đã nhận {size}",
+      "showInFolder": "Hiện trong thư mục"
     },
     "sftpTransferCenter": {
       "title": "Trung tâm truyền",
@@ -3690,11 +3727,14 @@
     "ProgramPropertyDetails": "Thuộc tính gốc",
     "ProgramLocateDraft": "Đến bản nháp định nghĩa",
     "QueryCloseIdleRetry": "Xem các kết nối đang mở",
-    "InvocationLocalSQL": "SQL của lần gọi (xem trước cục bộ)",
+    "InvocationLocalSQL": "Xem trước cục bộ",
     "InvocationHideSQL": "Thu gọn SQL",
     "InvocationRequiredValue": "Nhập giá trị thuộc kiểu này hoặc chọn rõ NULL.",
     "InvocationNoInputs": "Không có tham số đầu vào",
     "InvocationConfirm": "Xác nhận gọi",
+    "InvocationAccount": "Tài khoản thực thi",
+    "InvocationCommitFirst": "Giao dịch hiện tại sẽ được xác nhận trước khi thực thi và không thể hoàn tác.",
+    "InvocationFunctionRisk": "Hàm này có thể thay đổi dữ liệu.",
     "InvocationUnknownEffects": "Chương trình này có thể có tác dụng phụ. Hãy kiểm tra đích, đối số và giao dịch hiện tại trước khi chạy.",
     "RunRecords": "Lịch sử thực thi",
     "RunSnapshot": "Xem bản chụp",
@@ -3789,13 +3829,15 @@
       "None": "Chưa lưu bộ lọc nào.",
       "Device": "Đã lưu trên thiết bị này",
       "Session": "Chỉ phiên này",
-      "Managed": "Mục yêu thích của bạn trong tổ chức này",
+      "Managed": "Bộ lọc riêng của bạn và các bộ lọc được chia sẻ trong tổ chức này",
       "Missing": "Mục yêu thích này đã bị xóa.",
       "Delete": "Xóa mục yêu thích",
       "Remove": "Xóa “{name}”?",
       "Failure": "Không thể truy cập mục yêu thích. Hãy thử lại.",
       "Count": "{n} mục yêu thích",
-      "NoPaste": "Không cho phép dán trong kết nối này."
+      "NoPaste": "Không cho phép dán trong kết nối này.",
+      "Name": "Tên mục yêu thích (không bắt buộc)",
+      "Shared": "Đã chia sẻ"
     },
     "MongoEditor": {
       "ParentMissing": "Trường cha đã bị xóa.",
@@ -3947,7 +3989,20 @@
     "ProgramObjectExists": "Đối tượng đã tồn tại.",
     "ProgramFunctionExists": "Hàm {object} với cùng kiểu đối số đã tồn tại.",
     "ProgramProcedureExists": "Thủ tục {object} với cùng kiểu đối số đã tồn tại.",
-    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước."
+    "ProgramCommentImplicitCommit": "Khi bạn sửa chú thích, {dialect} sẽ ngầm xác nhận giao dịch hiện tại. Hãy kết thúc giao dịch và chuyển sang chế độ tự động xác nhận trước.",
+    "InvocationLocalSQLHint": "Bản xem trước dùng các đối số hiện tại. Máy chủ tạo SQL để thực thi.",
+    "MongoClearHistoryPrompt": "Xóa toàn bộ lịch sử của truy vấn hiện tại? Bạn không thể hoàn tác thao tác này.",
+    "MongoConfirmClear": "Xóa lịch sử",
+    "MongoSessionPaused": "Quản trị viên đã tạm dừng phiên. Bạn chỉ có thể xem nội dung đã tải cho đến khi phiên tiếp tục.",
+    "MongoQuery": {
+      "Project": "Trường trả về",
+      "Sort": "Sắp xếp",
+      "Collation": "So sánh chuỗi",
+      "IndexHint": "Gợi ý chỉ mục",
+      "MaxTimeMS": "Thời gian tối đa (ms)",
+      "Skip": "Bỏ qua",
+      "Limit": "Giới hạn"
+    }
   },
   "Face": {
     "Title": "Trung tâm khuôn mặt",
@@ -4221,7 +4276,8 @@
       "localShell": "Terminal cục bộ mới",
       "clipboardHistory": "Lịch sử bảng nhớ tạm",
       "lockClient": "Khóa ứng dụng khách",
-      "terminalHistorySearch": "Tìm trong lịch sử lệnh"
+      "terminalHistorySearch": "Tìm trong lịch sử lệnh",
+      "reopenClosedTab": "Mở lại phiên đã đóng"
     },
     "Scopes": {
       "workspace": "Không gian làm việc · khi có phiên đang hoạt động",

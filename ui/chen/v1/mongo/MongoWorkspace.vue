@@ -8,6 +8,7 @@ import { useChenSidebarWidth } from "../usePaneResize";
 
 const props = defineProps<{
   connected: boolean;
+  paused?: boolean;
   canCopy: boolean;
   canPaste: boolean;
   asset: string;
@@ -18,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits<{ closed: [id: string] }>();
 const { t } = useI18n();
 const { connected, canCopy, canPaste } = toRefs(props);
+const showCatalog = computed(() => connected.value || props.paused);
 const assetIcon = resolveAssetIconFromFields({ type: "mongodb" }, useRuntimeConfig().app.baseURL);
 const addressOpen = ref(false);
 const databaseInput = ref("");
@@ -82,9 +84,10 @@ const visible = computed(() => {
 });
 const requests = shallowReactive(new Map<string, AbortController>());
 const collectionErrors = reactive(new Map<string, string>());
-function clearCollections() {
+function clearCollections(keepLoaded = false) {
   for (const request of requests.values()) request.abort();
   requests.clear();
+  if (keepLoaded) return;
   loadedDatabases.clear();
   collectionErrors.clear();
 }
@@ -216,6 +219,7 @@ function focusItem(index: number) {
   nextTick(() => tree.value?.querySelectorAll<HTMLElement>('[role="treeitem"]')[index]?.focus());
 }
 function handleTreeKey(event: KeyboardEvent, item: CatalogItem, index: number) {
+  if (!connected.value) return;
   switch (event.key) {
     case "ArrowDown":
       focusItem(index + 1);
@@ -270,28 +274,31 @@ function clipboard(event: ClipboardEvent) {
     event.stopPropagation();
   }
 }
-watch(connected, (enabled) => {
-  clearCollections();
+watch([connected, () => props.paused], ([enabled, paused], [, wasPaused]) => {
   controller?.abort();
+  loading.value = false;
+  draftRevision++;
   if (!enabled) {
+    clearCollections(paused);
     addressOpen.value = false;
     decideDiscard(false);
+    if (!paused) catalog.value = [];
+    return;
   }
-  draftRevision++;
-  catalog.value = [];
-  loading.value = false;
-  if (enabled) {
-    if (props.readCatalog) void loadCatalog();
-    else
-      for (const tab of tabs.value) {
-        let db = catalog.value.find((item) => item.database === tab.database);
-        if (!db) {
-          db = { database: tab.database, collections: [] };
-          catalog.value.push(db);
-        }
-        db.collections.push(tab.collection);
+  if (wasPaused && catalog.value.length) {
+    for (const name of expanded.value) void loadCollections(name);
+    return;
+  }
+  if (props.readCatalog) void loadCatalog();
+  else
+    for (const tab of tabs.value) {
+      let db = catalog.value.find((item) => item.database === tab.database);
+      if (!db) {
+        db = { database: tab.database, collections: [] };
+        catalog.value.push(db);
       }
-  }
+      db.collections.push(tab.collection);
+    }
 });
 onMounted(async () => {
   await loadCatalog();
@@ -367,16 +374,16 @@ onBeforeUnmount(() => {
           @click="toggleSearch"
         />
       </div>
-      <div v-if="searchOpen && connected" class="border-b border-default px-2.5 py-1.5">
+      <div v-if="searchOpen && showCatalog" :inert="paused" class="border-b border-default px-2.5 py-1.5">
         <SideBarSearchInput ref="searchBox" v-model="filter" :placeholder="t('Chen.MongoFindObjects')" />
       </div>
       <p
-        v-if="loading || !connected || catalogError || !visible.length"
+        v-if="loading || !showCatalog || catalogError || !visible.length"
         role="status"
         class="px-3 py-2 text-xs text-muted"
       >
         {{
-          !connected
+          !showCatalog
             ? t("RightPanel.SessionStatusDisconnected")
             : loading
               ? t("Chen.LoadingCatalog")
@@ -394,13 +401,15 @@ onBeforeUnmount(() => {
           color="neutral"
           variant="ghost"
           :label="t('Chen.GoV1Retry')"
+          :disabled="!connected"
           @click="loadCollections(name)"
         />
       </div>
       <div
-        v-if="connected"
+        v-if="showCatalog"
         ref="tree"
         role="tree"
+        :aria-disabled="!connected"
         :aria-label="t('Chen.GoV1Objects')"
         class="app-tree min-h-0 flex-1 overflow-auto px-2 py-1 text-xs"
       >
@@ -421,7 +430,7 @@ onBeforeUnmount(() => {
           :class="{ 'bg-[var(--app-hover-soft)]': selected === key(item) }"
           :data-active="selected === key(item) ? '' : undefined"
           :style="{ paddingLeft: item.collection ? '18px' : '6px' }"
-          @click="item.collection ? activate(item) : (selected = key(item))"
+          @click="connected && (item.collection ? activate(item) : (selected = key(item)))"
           @dblclick="activate(item)"
           @keydown.self="handleTreeKey($event, item, index)"
         >
@@ -429,6 +438,7 @@ onBeforeUnmount(() => {
             v-if="!item.collection"
             class="flex size-5 shrink-0 items-center justify-center"
             tabindex="-1"
+            :disabled="!connected"
             :aria-label="t(expanded.has(item.database) ? 'Chen.GoV1Collapse' : 'Chen.GoV1Expand')"
             @click.stop="activate(item)"
             @dblclick.stop

@@ -21,7 +21,7 @@ const emits = defineEmits<{
 
 const { t } = useI18n();
 const { handleAssetConnection, displayUser, handleAssetUnfavorite } = useAssetAction();
-const { folders: favoriteFolders, load: loadFavoriteFolders, favoriteToFolder } = useFavoriteFolders();
+const { flatFavoriteFolders, loadFavoriteFolders, favoriteToFolder } = useFlatFavoriteMenu();
 interface MenuItem {
   value?: string;
   label: string;
@@ -31,11 +31,6 @@ interface MenuItem {
 }
 
 const isFavorited = computed(() => !!props.asset.isFavorite);
-const flatFavoriteFolders = computed(() => {
-  const flatten = (folders = favoriteFolders.value): Array<{ id: string; name: string }> =>
-    folders.flatMap((folder) => [{ id: folder.id, name: folder.name }, ...flatten(folder.children)]);
-  return flatten();
-});
 const hasSavedConnection = computed(() => hasReusableSavedConnection(props.asset));
 
 const menuItems = computed((): MenuItem[] => {
@@ -148,8 +143,9 @@ async function addToFolder(folderId: string | null) {
 watch(
   () => props.visible,
   (visible) => {
-    if (visible) loadFavoriteFolders();
-  }
+    if (visible) void loadFavoriteFolders();
+  },
+  { immediate: true }
 );
 
 /**

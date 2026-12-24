@@ -384,6 +384,11 @@ export const useSettingManager = () => {
     persist({ terminalCommandSuggestionsEnabled: state.terminalCommandSuggestionsEnabled });
   };
 
+  const setTerminalUnreadOutput = (enabled: boolean) => {
+    state.terminalUnreadOutput = enabled === true;
+    persist({ terminalUnreadOutput: state.terminalUnreadOutput });
+  };
+
   const setTerminalHighlightRules = (rules: TerminalHighlightRule[]) => {
     const next = rules.map((rule) => ({ ...rule }));
     state.terminalHighlightRules = next;
@@ -399,6 +404,21 @@ export const useSettingManager = () => {
   const setTerminalAlarmNotifications = (enabled: boolean) => {
     state.terminalAlarmNotifications = enabled;
     persist({ terminalAlarmNotifications: enabled });
+  };
+
+  const setTerminalOscNotifications = (enabled: boolean) => {
+    state.terminalOscNotifications = enabled;
+    persist({ terminalOscNotifications: enabled });
+  };
+
+  const setTerminalInputCompatibility = (enabled: boolean) => {
+    state.terminalInputCompatibility = enabled;
+    persist({ terminalInputCompatibility: enabled });
+  };
+
+  const setTerminalHibernateDelay = (seconds: number) => {
+    state.terminalHibernateDelay = seconds;
+    persist({ terminalHibernateDelay: seconds });
   };
 
   const setKeyboardLayoutPreference = (layout: string) => {
@@ -480,6 +500,10 @@ export const useSettingManager = () => {
       state.sessionDigitShortcuts = enabled;
       persist({ sessionDigitShortcuts: enabled });
     },
+    setRestoreWorkspaceOnStartup: (enabled: boolean) => {
+      state.restoreWorkspaceOnStartup = enabled;
+      persist({ restoreWorkspaceOnStartup: enabled });
+    },
     setLang,
     setSort,
     setTheme,
@@ -508,9 +532,13 @@ export const useSettingManager = () => {
     setTerminalCompletionSource,
     setTerminalCompletionMode,
     setTerminalCommandSuggestionsEnabled,
+    setTerminalUnreadOutput,
     setTerminalHighlightRules,
     setTerminalAlarmRules,
     setTerminalAlarmNotifications,
+    setTerminalOscNotifications,
+    setTerminalInputCompatibility,
+    setTerminalHibernateDelay,
     setKeyboardLayoutPreference,
     setRdpClientOptionPreference,
     setRdpColorQualityPreference,
@@ -536,6 +564,10 @@ export const useSettingManager = () => {
     setShowAssetAddress: (show: boolean) => {
       state.showAssetAddress = show;
       persist({ showAssetAddress: show });
+    },
+    setShowAssetNodesInSearch: (show: boolean) => {
+      state.showAssetNodesInSearch = show;
+      persist({ showAssetNodesInSearch: show });
     },
     setSidebarSections,
     resetSidebarSections

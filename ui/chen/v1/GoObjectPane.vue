@@ -279,23 +279,8 @@ function preventCopy(event: ClipboardEvent) {
       </UDropdownMenu>
     </div>
     <div v-if="section === 'triggers' && triggerCatalog && active" class="min-h-0 flex-1 overflow-auto">
-      <UButton
-        v-if="createTrigger"
-        size="xs"
-        class="m-2"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-plus"
-        :disabled="!ready"
-        :label="t('Chen.ProgramNewTrigger')"
-        @click="
-          emit('objectAction', {
-            action: 'create',
-            ref: { database: object.database, schema: object.schema, table: object.name, kind: 'trigger', name: '' }
-          })
-        "
-      />
       <GoTriggerList
+        v-slot="{ empty }"
         :api="api"
         :session-id="sessionId"
         :database="object.database"
@@ -304,7 +289,23 @@ function preventCopy(event: ClipboardEvent) {
         :ready="ready"
         :revision="revision"
         @program="emit('program', $event)"
-      />
+      >
+        <UButton
+          v-if="createTrigger"
+          size="xs"
+          :variant="empty ? 'soft' : 'ghost'"
+          :color="empty ? 'primary' : 'neutral'"
+          icon="i-lucide-plus"
+          :disabled="!ready"
+          :label="t('Chen.ProgramNewTrigger')"
+          @click="
+            emit('objectAction', {
+              action: 'create',
+              ref: { database: object.database, schema: object.schema, table: object.name, kind: 'trigger', name: '' }
+            })
+          "
+        />
+      </GoTriggerList>
     </div>
     <nav
       v-if="

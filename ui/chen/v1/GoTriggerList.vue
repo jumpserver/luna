@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ChenGoApi, GoProgramSummary } from "./api";
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "vue-i18n";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { objectKey } from "./catalogIdentity";
@@ -21,6 +21,7 @@ const items = ref<GoProgramSummary[]>([]);
 const cursor = ref<string>();
 const busy = ref(false);
 const error = ref("");
+const empty = computed(() => props.ready && !busy.value && !error.value && !items.value.length && !cursor.value);
 let controller: AbortController;
 async function load(append = false) {
   if (busy.value || !props.ready) return;
@@ -67,7 +68,12 @@ watch(
 </script>
 
 <template>
-  <div class="space-y-1 px-3 py-2 text-xs">
+  <div
+    class="px-3 py-2 text-xs"
+    :class="empty && table ? 'flex min-h-full flex-col items-center justify-center gap-2' : 'space-y-1'"
+  >
+    <p v-if="empty" role="status" class="text-muted">{{ t("Chen.GoV1EmptyCatalog") }}</p>
+    <slot :empty="empty" />
     <UButton
       v-for="item in items"
       :key="objectKey(item)"
@@ -81,7 +87,6 @@ watch(
     />
     <p v-if="error" role="alert" class="text-error">{{ error }}</p>
     <p v-else-if="busy" role="status" class="text-muted">{{ t("Chen.GoV1Loading") }}</p>
-    <p v-else-if="!items.length && ready" class="text-muted">{{ t("Chen.GoV1EmptyCatalog") }}</p>
     <UButton
       v-if="cursor || error"
       size="xs"

@@ -90,9 +90,15 @@ export interface UserSettingPersistedState {
   terminalCompletionSources: CompletionSources;
   terminalCompletionMode: "inline" | "list";
   terminalCommandSuggestionsEnabled: boolean;
+  /** Marks background tabs whose terminals print output; off by default. */
+  terminalUnreadOutput: boolean;
   terminalHighlightRules: TerminalHighlightRule[];
   terminalAlarmRules: TerminalAlarmRule[];
   terminalAlarmNotifications: boolean;
+  terminalOscNotifications: boolean;
+  terminalInputCompatibility: boolean;
+  /** Seconds a terminal stays hidden before its WebGL renderer is released; 0 keeps it. */
+  terminalHibernateDelay: number;
   keyboardLayout: string;
   rdpClientOption: string[];
   rdpColorQuality: string;
@@ -103,6 +109,7 @@ export interface UserSettingPersistedState {
   sidebarSections: SidebarSectionVisibility;
   assetTreeOrder: AssetTreeOrder;
   showAssetAddress: boolean;
+  showAssetNodesInSearch: boolean;
   sidebarAssetsOpen: boolean;
   sidebarOpenPanel: "favorites" | "snippets" | null;
   modernIsland: boolean;
@@ -110,6 +117,7 @@ export interface UserSettingPersistedState {
   debugLog: boolean;
   shortcutOverrides: ShortcutOverrides;
   sessionDigitShortcuts: boolean;
+  restoreWorkspaceOnStartup: boolean;
 }
 
 const STORE_PATH = "user-setting.json";
@@ -143,9 +151,13 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   terminalCompletionSources: {},
   terminalCompletionMode: "inline",
   terminalCommandSuggestionsEnabled: true,
+  terminalUnreadOutput: false,
   terminalHighlightRules: [],
   terminalAlarmRules: [],
   terminalAlarmNotifications: false,
+  terminalOscNotifications: false,
+  terminalInputCompatibility: false,
+  terminalHibernateDelay: 30,
   keyboardLayout: "en-us-qwerty",
   rdpClientOption: [],
   rdpColorQuality: "32",
@@ -156,12 +168,14 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   sidebarSections: DEFAULT_SIDEBAR_SECTIONS,
   assetTreeOrder: "name",
   showAssetAddress: false,
+  showAssetNodesInSearch: true,
   sidebarAssetsOpen: true,
   sidebarOpenPanel: null,
   modernIsland: false,
   uiRadius: "small",
   shortcutOverrides: {},
   sessionDigitShortcuts: true,
+  restoreWorkspaceOnStartup: false,
   debugLog: false
 };
 
@@ -187,7 +201,8 @@ const loadWebState = () => {
       sessionDigitShortcuts: parsed.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(parsed.terminalHighlightRules),
       terminalAlarmRules: normalizeTerminalAlarmRules(parsed.terminalAlarmRules),
-      terminalAlarmNotifications: parsed.terminalAlarmNotifications === true
+      terminalAlarmNotifications: parsed.terminalAlarmNotifications === true,
+      terminalUnreadOutput: parsed.terminalUnreadOutput === true
     };
   } catch {
     return DEFAULT_STATE;
@@ -233,7 +248,8 @@ export const useSettingStorage = () => {
       sessionDigitShortcuts: saved.sessionDigitShortcuts !== false,
       terminalHighlightRules: normalizeTerminalHighlightRules(saved.terminalHighlightRules),
       terminalAlarmRules: normalizeTerminalAlarmRules(saved.terminalAlarmRules),
-      terminalAlarmNotifications: saved.terminalAlarmNotifications === true
+      terminalAlarmNotifications: saved.terminalAlarmNotifications === true,
+      terminalUnreadOutput: saved.terminalUnreadOutput === true
     };
   };
 
@@ -281,7 +297,8 @@ export const useSettingStorage = () => {
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
           terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
-          terminalAlarmNotifications: next.terminalAlarmNotifications === true
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true,
+          terminalUnreadOutput: next.terminalUnreadOutput === true
         });
       };
 
@@ -314,7 +331,8 @@ export const useSettingStorage = () => {
           sessionDigitShortcuts: next.sessionDigitShortcuts !== false,
           terminalHighlightRules: normalizeTerminalHighlightRules(next.terminalHighlightRules),
           terminalAlarmRules: normalizeTerminalAlarmRules(next.terminalAlarmRules),
-          terminalAlarmNotifications: next.terminalAlarmNotifications === true
+          terminalAlarmNotifications: next.terminalAlarmNotifications === true,
+          terminalUnreadOutput: next.terminalUnreadOutput === true
         });
       }
     });

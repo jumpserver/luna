@@ -1,5 +1,5 @@
-import { SIDEBAR_SECTION_KEYS } from "~/composables/useSidebarSections";
 import { useSettingManager } from "~/composables/useSettingManager";
+import { SIDEBAR_SECTION_KEYS } from "~/composables/useSidebarSections";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 export function useSidebarSectionControls() {
@@ -34,5 +34,8 @@ export function useSidebarSectionControls() {
     }));
   });
 
-  return { effectiveSidebarSections, sectionItems };
+  const hasSearchableSection = computed(
+    () => effectiveSidebarSections.value.assets || effectiveSidebarSections.value.favorites
+  );
+  return { effectiveSidebarSections, sectionItems, hasSearchableSection };
 }

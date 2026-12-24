@@ -6,5 +6,6 @@ export interface ITerminalSettings {
   ctrlCAsCtrlZ: string;
   quickPaste: string;
   backspaceAsCtrlH: string;
+  inputCompatibility: string;
   theme: string;
 }

@@ -244,7 +244,9 @@
     "LocalShell": "Local Shell",
     "LocalShellHint": "Open a local terminal",
     "SearchResults": "Search results",
-    "NoMatchingAssets": "No matching assets"
+    "NoMatchingAssets": "No matching assets",
+    "RecentlyClosed": "Recently closed",
+    "PaneCount": "{count} panes"
   },
   "Auth": {
     "SignInTitle": "Sign in from your browser to continue",
@@ -383,23 +385,34 @@
     "FavoriteMultiple": "Batch favorite",
     "FavoriteSelected": "Favorite selected",
     "SelectedCount": "{count} selected",
-    "BatchConnectionLimit": "You can connect to up to {limit} assets at once. Deselect at least {excess} and try again.",
+    "BatchConnectionLimit": "Select up to {limit} assets for a batch connection.",
     "MultiOpenNoConnectable": "None of the selected assets have an available connection protocol",
     "MultiOpenSkipped": "Skipped {count} assets with no available connection protocol or that failed to load",
     "MultiFavoriteSuccess": "Added {count} assets to favorites",
     "MultiFavoritePartial": "Favorited {success} assets; {failed} failed",
-    "MultiFavoriteFailed": "Failed to favorite selected assets"
+    "MultiFavoriteFailed": "Failed to favorite selected assets",
+    "AllTypes": "All types"
   },
   "Operation": {
     "Search": "Search"
   },
   "Sidebar": {
-    "ManageSections": "Manage sections",
+    "ManageSections": "Show sections",
     "ShowSection": "Show {section}",
     "AtLeastOneSection": "Keep at least one section visible",
     "Collapse": "Collapse sidebar",
     "Expand": "Expand sidebar",
-    "SearchAssetsHint": "Enter a name, address, or keyword to search assets"
+    "SearchTarget": "Search targets",
+    "SearchTargetAssets": "Assets",
+    "SearchTargetNodes": "Nodes",
+    "SearchAssets": "Search assets",
+    "SearchAssetsAndNodes": "Search nodes and assets",
+    "AssetSearchFields": "Search by asset name, address or comment, including your custom names and comments.",
+    "NodeSearchFields": "Search by node or favorite folder name. Check to show results in the node hierarchy. Uncheck to list assets without grouping.",
+    "AssetSearchLimit": "Up to {limit} assets",
+    "NodeSearchLimit": "Up to {limit} nodes",
+    "SearchOrganizations": "Search organizations by name",
+    "NoMatchingOrganizations": "No matching organizations"
   },
   "RightPanel": {
     "AIClearLocalHistory": "Clear local history and draft",
@@ -1101,7 +1114,8 @@
     "CloseAll": "Close All Tabs",
     "CloseOther": "Close Other Tabs",
     "CloseLeft": "Close Left Tabs",
-    "CloseRight": "Close Right Tabs"
+    "CloseRight": "Close Right Tabs",
+    "ReopenClosed": "Reopen Closed Tab"
   },
   "TerminalAi": {
     "Title": "Terminal AI",
@@ -1135,9 +1149,12 @@
     "EmptyDescription": "Lines that match your alarm rules appear here, including those from background tabs.",
     "Clear": "Clear",
     "SessionClosed": "This session is closed",
+    "ExplainWithAi": "Explain with AI",
+    "ExplainPrompt": "The last line of this terminal output raised an alarm for the rule “{rule}”. What does it mean, and how can I troubleshoot it?",
     "Unread": "Unread alarms",
     "NotificationTitle": "Alarm in {session}",
-    "NotificationBody": "Rule: {rule}"
+    "NotificationBody": "Rule: {rule}",
+    "UnreadNotification": "Unread terminal notification"
   },
   "TerminalBroadcast": {
     "EditTargets": "Manage broadcast targets",
@@ -1155,6 +1172,7 @@
     "StoppedHint": "A session is unavailable or input was blocked. Check each pane before resuming."
   },
   "WorkspacePane": {
+    "UnreadOutput": "New output",
     "MovePane": "Move current pane",
     "MovePaneHint": "Drag to move. Drop at an edge to split, or in the center to swap. Arrow keys also move this pane.",
     "EmptyTitle": "Not connected",
@@ -1508,6 +1526,8 @@
     "ClearTerminalCommandHistory": "Clear command history",
     "ClearTerminalCommandHistoryConfirm": "Clear all terminal command history saved for the current site and account?",
     "TerminalCommandHistoryCleared": "Terminal command history cleared",
+    "TerminalUnreadOutput": "Mark tabs with new output",
+    "TerminalUnreadOutputDescription": "Show a dot on a background tab when one of its SSH or Telnet terminals prints output. Showing the tab clears the dot. Output in the first few seconds after connecting is ignored, and no output is stored.",
     "TerminalHighlightRules": "Highlight rules",
     "TerminalHighlightRulesDescription": "Color words or patterns in terminal output. Where matches overlap, the rule listed first wins.",
     "AddTerminalRule": "Add rule",
@@ -1648,7 +1668,15 @@
     "AssetConnectionRecordsDescription": "Clear auto-connect settings, asset passwords and connection preferences saved on this device.",
     "ClearAssetConnections": "Clear saved asset connections?",
     "ClearAssetConnectionsConfirm": "This clears saved account choices, passwords, protocols and connection methods for your current account across all organizations. Recent connections, open sessions and personal credentials on the server are unaffected.",
-    "AssetConnectionsCleared": "Saved asset connections cleared"
+    "AssetConnectionsCleared": "Saved asset connections cleared",
+    "RestoreWorkspace": "Restore previous tabs on startup",
+    "RestoreWorkspaceDescription": "Reopens your tabs and split layouts for this site and user; in a browser, when this page reloads. The active tab connects first and other tabs connect when opened. Passwords and tokens are never saved.",
+    "TerminalInputCompatibility": "Input compatibility: send character by character",
+    "TerminalInputCompatibilityDescription": "Try this if Chinese input or short pastes lose characters.",
+    "TerminalOscNotifications": "Notifications from terminal programs",
+    "TerminalOscNotificationsDescription": "Show a system notification when a program requests one with OSC 9, 99 or 777 while its session is hidden or the window is not focused.",
+    "TerminalHibernate": "Release hidden terminal graphics",
+    "TerminalHibernateDescription": "Release the GPU renderer of a terminal that stays hidden this long. The session stays connected and keeps its output."
   },
   "ConnectMethodType": {
     "BuiltIn": "Built-in",
@@ -2051,6 +2079,7 @@
       "clipboardTextLimitExceeded": "{action} text exceeds the {limit}-character limit",
       "splitVertically": "Split vertically",
       "splitHorizontally": "Split horizontally",
+      "scrollToBottom": "Scroll to bottom",
       "shareLink": "Link",
       "verificationCode": "Code",
       "shareLinkCopied": "Share link copied",
@@ -2069,7 +2098,8 @@
       "historySearchEmpty": "No matching commands",
       "X11Display": "X11 display",
       "taskManager": "Task Manager",
-      "processExited": "[Process exited]"
+      "processExited": "[Process exited]",
+      "commandSuggestionSpec": "Syntax"
     },
     "drawer": {
       "general": "General",
@@ -2211,7 +2241,14 @@
       "distributeToTargets": "Distribute to {count} machine | Distribute to {count} machines",
       "activeTransferCloseTitle": "Uploads in progress",
       "activeTransferCloseDescription": "Closing this session will stop file transfers that use it.",
-      "activeTransferCloseConfirm": "Close anyway"
+      "activeTransferCloseConfirm": "Close anyway",
+      "archiveDownloadConfirm": "Download the selection as one zip archive?",
+      "archiveDestination": "Destination folder",
+      "archiveExtract": "Extract into the destination folder and restore the original layout",
+      "archiveConflict": "{names} already exists in this folder. Choose another folder or cancel.",
+      "archiveDownloading": "Downloading {name} as a zip",
+      "archiveReceived": "{size} received",
+      "showInFolder": "Show in folder"
     },
     "sftpTransferCenter": {
       "title": "Transfer center",
@@ -3873,11 +3910,14 @@
     "ProgramPropertyDetails": "Raw properties",
     "ProgramLocateDraft": "Go to definition draft",
     "QueryCloseIdleRetry": "View open connections",
-    "InvocationLocalSQL": "Invocation SQL (local preview)",
+    "InvocationLocalSQL": "Local preview",
     "InvocationHideSQL": "Hide SQL",
     "InvocationRequiredValue": "Enter a value of this type or explicitly select NULL.",
     "InvocationNoInputs": "No input parameters",
     "InvocationConfirm": "Confirm invocation",
+    "InvocationAccount": "Run as",
+    "InvocationCommitFirst": "The current transaction will be committed first. This cannot be rolled back.",
+    "InvocationFunctionRisk": "This function may change data.",
     "InvocationUnknownEffects": "This routine may have side effects. Check the target, arguments and current transaction before executing.",
     "RunRecords": "Execution history",
     "RunSnapshot": "View snapshot",
@@ -3972,13 +4012,15 @@
       "None": "No saved filters.",
       "Device": "Saved on this device",
       "Session": "This session only",
-      "Managed": "Your favorites in this organization",
+      "Managed": "Your private filters and filters shared in this organization",
       "Missing": "This favorite has been deleted.",
       "Delete": "Delete favorite",
       "Remove": "Delete “{name}”?",
       "Failure": "Unable to access favorites. Please retry.",
       "Count": "{n} favorites",
-      "NoPaste": "Pasting is disabled for this connection."
+      "NoPaste": "Pasting is disabled for this connection.",
+      "Name": "Favorite name (optional)",
+      "Shared": "Shared"
     },
     "MongoEditor": {
       "ParentMissing": "The parent field no longer exists.",
@@ -4130,7 +4172,20 @@
     "ProgramObjectExists": "The object already exists.",
     "ProgramFunctionExists": "Function {object} already exists with the same argument types.",
     "ProgramProcedureExists": "Procedure {object} already exists with the same argument types.",
-    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first."
+    "ProgramCommentImplicitCommit": "{dialect} implicitly commits the current transaction when you edit a comment. End the transaction and switch to autocommit mode first.",
+    "InvocationLocalSQLHint": "This preview uses the current arguments. The server generates the SQL used for execution.",
+    "MongoClearHistoryPrompt": "Clear all history for the current query? This cannot be undone.",
+    "MongoConfirmClear": "Clear history",
+    "MongoSessionPaused": "An administrator has paused this session. You can view existing content and continue working when the session resumes.",
+    "MongoQuery": {
+      "Project": "Project",
+      "Sort": "Sort",
+      "Collation": "Collation",
+      "IndexHint": "Index Hint",
+      "MaxTimeMS": "Max Time MS",
+      "Skip": "Skip",
+      "Limit": "Limit"
+    }
   },
   "ClientCompatibility": {
     "Title": "Compatibility notice",
@@ -4221,7 +4276,8 @@
       "localShell": "New local terminal",
       "clipboardHistory": "Clipboard history",
       "lockClient": "Lock client",
-      "terminalHistorySearch": "Search command history"
+      "terminalHistorySearch": "Search command history",
+      "reopenClosedTab": "Reopen closed session"
     },
     "Scopes": {
       "workspace": "Workspace · when a session is active",

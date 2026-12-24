@@ -125,11 +125,14 @@ export function createMongoSource(
   api: ChenGoApi,
   sessionId: string,
   operations: readonly string[],
-  approve?: RequestMongoApproval
+  approve?: RequestMongoApproval,
+  assertReady?: () => void
 ) {
   async function call(operation: MongoOperation, body: object, signal?: AbortSignal): Promise<MongoResponse> {
     const confirmation: { confirm_warnings?: boolean; submit_review?: boolean } = {};
     for (;;) {
+      // A pause may arrive between a preview or confirmation and the actual request.
+      assertReady?.();
       try {
         return await api.mongoOperation<MongoResponse>(sessionId, operation, { ...body, ...confirmation }, signal);
       } catch (error) {
