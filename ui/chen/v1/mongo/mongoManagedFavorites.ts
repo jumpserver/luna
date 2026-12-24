@@ -4,19 +4,28 @@ import { parseSessionDate } from "~/utils/replayWallClock";
 import { favoritePageSize } from "./mongoFavorites";
 import type { MongoFavorite, MongoFavoriteScope, MongoFavoriteStore } from "./mongoFavorites";
 
-const query = { module: "mongodb_filter", only_mine: true };
+const query = { module: "mongodb_filter" };
 
 interface FilterSnippet {
   id: string;
   content: string;
   name: string;
   date_created: string;
+  is_owner: boolean;
+  scope: string | { value: string };
 }
 
 function favorite(raw: FilterSnippet): MongoFavorite {
   const created = parseSessionDate(raw.date_created.replaceAll("/", "-"));
   if (!created) throw new Error("Invalid favorite creation time");
-  return { id: raw.id, filter: raw.content, name: raw.name, createdAt: created.utcMs };
+  return {
+    id: raw.id,
+    filter: raw.content,
+    name: raw.name,
+    createdAt: created.utcMs,
+    isOwner: raw.is_owner === true,
+    shared: (typeof raw.scope === "string" ? raw.scope : raw.scope?.value) === "public"
+  };
 }
 
 function detailPath(id: string) {
@@ -59,12 +68,12 @@ export const managedMongoFavorites: MongoFavoriteStore = {
     const record = await existing(managedRequest<FilterSnippet>(scope, { method: "GET", path: detailPath(id), query }));
     return record && favorite(record);
   },
-  async save(scope, filter, name = "") {
+  async save(scope, filter, name = "", shared = false) {
     await managedRequest(scope, {
       method: "POST",
       path,
       query,
-      body: { module: query.module, scope: "private", name, content: filter }
+      body: { module: query.module, scope: shared ? "public" : "private", name, content: filter }
     });
   },
   async rename(scope, id, name) {

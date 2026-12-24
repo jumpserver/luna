@@ -4014,14 +4014,15 @@
       "None": "No saved filters.",
       "Device": "Saved on this device",
       "Session": "This session only",
-      "Managed": "Your favorites in this organization",
+      "Managed": "Your private filters and filters shared in this organization",
       "Missing": "This favorite has been deleted.",
       "Delete": "Delete favorite",
       "Remove": "Delete “{name}”?",
       "Failure": "Unable to access favorites. Please retry.",
       "Count": "{n} favorites",
       "NoPaste": "Pasting is disabled for this connection.",
-      "Name": "Favorite name (optional)"
+      "Name": "Favorite name (optional)",
+      "Shared": "Shared"
     },
     "MongoEditor": {
       "ParentMissing": "The parent field no longer exists.",

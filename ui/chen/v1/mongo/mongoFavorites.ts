@@ -12,6 +12,8 @@ export interface MongoFavorite {
   name: string;
   filter: string;
   createdAt: number;
+  isOwner?: boolean;
+  shared?: boolean;
 }
 
 export const favoritePageSize = 10;
@@ -25,7 +27,7 @@ type MaybePromise<T> = T | Promise<T>;
 export interface MongoFavoriteStore {
   list: (scope: MongoFavoriteScope, page: number) => MaybePromise<FavoritePage>;
   find: (scope: MongoFavoriteScope, id: string) => MaybePromise<MongoFavorite | undefined>;
-  save: (scope: MongoFavoriteScope, filter: string, name?: string) => MaybePromise<void>;
+  save: (scope: MongoFavoriteScope, filter: string, name?: string, shared?: boolean) => MaybePromise<void>;
   rename: (scope: MongoFavoriteScope, id: string, name: string) => MaybePromise<boolean>;
   remove: (scope: MongoFavoriteScope, id: string) => MaybePromise<boolean>;
 }
