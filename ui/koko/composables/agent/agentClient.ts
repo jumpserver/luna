@@ -256,7 +256,12 @@ export class AgentClient {
             assistant: manifest.profile,
             profile: manifest.profile,
             surface,
-            metadata: { resource_session_id: manifest.resourceSessionId }
+            metadata: {
+              resource_session_id: manifest.resourceSessionId,
+              ...(manifest.profile === "sql" && manifest.coreSessionId
+                ? { core_session_id: manifest.coreSessionId }
+                : {})
+            }
           }
         });
     let panel: KaelPanel | null = null;

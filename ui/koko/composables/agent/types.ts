@@ -28,6 +28,7 @@ export interface AgentMcpManifest {
   profile: AgentDomain;
   context?: Record<string, unknown>;
   resourceSessionId: string;
+  coreSessionId?: string;
   revision: number;
   tools: AgentMcpTool[];
 }
@@ -179,6 +180,7 @@ export interface KokoMcpManifestFrame extends KokoMcpFrameBase {
   type: "mcp.manifest";
   data: {
     profile: AgentDomain;
+    core_session_id?: string;
     context?: Record<string, unknown>;
     revision: number;
     tools: AgentMcpTool[];
@@ -275,6 +277,7 @@ export function parseKokoMcpFrame(value: unknown): KokoMcpFrame | null {
       resource_session_id: resourceSessionId,
       data: {
         profile: manifest.profile,
+        ...(typeof manifest.core_session_id === "string" ? { core_session_id: manifest.core_session_id } : {}),
         ...(isRecord(manifest.context) ? { context: manifest.context } : {}),
         revision,
         tools: manifest.tools as AgentMcpTool[]
@@ -323,6 +326,7 @@ export function manifestFromFrame(frame: KokoMcpManifestFrame): AgentMcpManifest
     profile: frame.data.profile,
     ...(frame.data.context ? { context: frame.data.context } : {}),
     resourceSessionId: frame.resource_session_id,
+    ...(frame.data.core_session_id ? { coreSessionId: frame.data.core_session_id } : {}),
     revision: frame.data.revision,
     tools: frame.data.tools
   };
