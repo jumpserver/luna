@@ -4014,14 +4014,15 @@
       "None": "Aucun filtre enregistré.",
       "Device": "Enregistré sur cet appareil",
       "Session": "Cette session uniquement",
-      "Managed": "Vos favoris dans cette organisation",
+      "Managed": "Vos filtres privés et les filtres partagés dans cette organisation",
       "Missing": "Ce favori a été supprimé.",
       "Delete": "Supprimer le favori",
       "Remove": "Supprimer « {name} » ?",
       "Failure": "Accès aux favoris impossible. Réessayez.",
       "Count": "{n} favoris",
       "NoPaste": "Le collage est désactivé pour cette connexion.",
-      "Name": "Nom du favori (facultatif)"
+      "Name": "Nom du favori (facultatif)",
+      "Shared": "Partagé"
     },
     "MongoEditor": {
       "ParentMissing": "Le champ parent n’existe plus.",

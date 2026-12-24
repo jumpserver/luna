@@ -3831,14 +3831,15 @@
       "None": "No hay filtros guardados.",
       "Device": "Guardado en este dispositivo",
       "Session": "Solo esta sesión",
-      "Managed": "Sus favoritos en esta organización",
+      "Managed": "Tus filtros privados y los compartidos en esta organización",
       "Missing": "Se ha eliminado este favorito.",
       "Delete": "Eliminar favorito",
       "Remove": "¿Eliminar «{name}»?",
       "Failure": "No se puede acceder a los favoritos. Reintente.",
       "Count": "{n} favoritos",
       "NoPaste": "Esta conexión no permite pegar.",
-      "Name": "Nombre del favorito (opcional)"
+      "Name": "Nombre del favorito (opcional)",
+      "Shared": "Compartido"
     },
     "MongoEditor": {
       "ParentMissing": "El campo principal ya no existe.",

@@ -3831,14 +3831,15 @@
       "None": "尚未收藏任何篩選條件。",
       "Device": "儲存在此裝置",
       "Session": "僅本次工作階段",
-      "Managed": "目前組織的個人收藏",
+      "Managed": "目前組織內的個人收藏與共用收藏",
       "Missing": "此收藏已刪除。",
       "Delete": "刪除收藏",
       "Remove": "刪除收藏「{name}」？",
       "Failure": "無法讀寫收藏，請重試。",
       "Count": "{n} 筆收藏",
       "NoPaste": "目前連線不允許貼上。",
-      "Name": "收藏名稱（選填）"
+      "Name": "收藏名稱（選填）",
+      "Shared": "已共用"
     },
     "MongoEditor": {
       "ParentMissing": "父欄位已移除。",
