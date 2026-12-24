@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  adaptWatermarkColor,
   buildWatermarkViewer,
   interpolateWatermark,
   isWatermarkSettingEnabled,
   resolveWatermarkTemplate,
-  shouldShowAppWatermark,
-  softenWatermarkColor
+  shouldShowAppWatermark
 } from "~/utils/watermark";
 
 describe("resolveWatermarkTemplate", () => {
@@ -96,14 +96,33 @@ describe("buildWatermarkViewer", () => {
   });
 });
 
-describe("softenWatermarkColor", () => {
-  it("clamps opaque rgb and hex colors to a light overlay alpha", () => {
-    expect(softenWatermarkColor("rgba(255, 255, 255, 0.4)")).toBe("rgba(255, 255, 255, 0.1)");
-    expect(softenWatermarkColor("#fff")).toBe("rgba(255, 255, 255, 0.1)");
-    expect(softenWatermarkColor("#cccccc")).toBe("rgba(204, 204, 204, 0.1)");
+describe("adaptWatermarkColor", () => {
+  const alphaOf = (color: string) => Number(color.match(/,\s*([\d.]+)\)$/)?.[1]);
+
+  it("keeps a visible light-mode colour untouched", () => {
+    expect(adaptWatermarkColor("rgba(184, 184, 184, 0.8)", "light")).toBe("rgba(184, 184, 184, 0.8)");
+    expect(adaptWatermarkColor("#cccccc", "light")).toBe("#cccccc");
   });
 
-  it("keeps colors that are already at or below the max alpha", () => {
-    expect(softenWatermarkColor("rgba(255,255,255,0.08)")).toBe("rgba(255, 255, 255, 0.08)");
+  it("raises faint light-mode colours to the visibility floor", () => {
+    const adapted = adaptWatermarkColor("rgba(184, 184, 184, 0.3)", "light");
+    expect(adapted).toMatch(/^rgba\(184, 184, 184, 0\.\d+\)$/);
+    expect(alphaOf(adapted)).toBeGreaterThan(0.3);
+  });
+
+  it("keeps the dark-mode watermark visible instead of clamping it to 0.1", () => {
+    const adapted = adaptWatermarkColor("rgba(184, 184, 184, 0.8)", "dark");
+    expect(adapted).toMatch(/^rgba\(184, 184, 184, 0\.\d+\)$/);
+    expect(alphaOf(adapted)).toBeGreaterThan(0.15);
+    expect(alphaOf(adapted)).toBeLessThan(0.8);
+  });
+
+  it("inverts dark configured colours on dark surfaces", () => {
+    expect(adaptWatermarkColor("rgba(0, 0, 0, 0.15)", "dark")).toMatch(/^rgba\(255, 255, 255, /);
+  });
+
+  it("passes unknown colour formats through untouched", () => {
+    expect(adaptWatermarkColor("red", "dark")).toBe("red");
+    expect(adaptWatermarkColor("", "light")).toBe("");
   });
 });

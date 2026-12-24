@@ -5,19 +5,20 @@ import { getPublicSettings, getUserProfile } from "~/composables/useApiRequest";
 import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import {
+  adaptWatermarkColor,
   buildWatermarkViewer,
   interpolateWatermark,
   isWatermarkSettingEnabled,
   resolveWatermarkTemplate,
-  shouldShowAppWatermark,
-  softenWatermarkColor
+  shouldShowAppWatermark
 } from "~/utils/watermark";
 
 const TIME_TICK_MS = 60_000;
 
-// ponytail: one window-level overlay only; per-pane asset watermarks and theme-aware color fallbacks are the upgrade path.
+// ponytail: one window-level overlay only; per-pane asset watermarks are the upgrade path.
 export function useAppWatermark() {
   const route = useRoute();
+  const colorMode = useColorMode();
   const userInfoStore = useUserInfoStore();
   const { loggedIn, currentUser } = storeToRefs(userInfoStore);
   const { authReady } = useAuthSession();
@@ -73,7 +74,10 @@ export function useAppWatermark() {
     height: Math.max(Number(settings.value?.SECURITY_WATERMARK_HEIGHT) || 200, 240),
     rotate: Number(settings.value?.SECURITY_WATERMARK_ROTATE) || 22,
     fontSize: `${Number(settings.value?.SECURITY_WATERMARK_FONT_SIZE) || 15}px`,
-    fontColor: softenWatermarkColor(String(settings.value?.SECURITY_WATERMARK_COLOR || "rgba(255,255,255,0.08)")),
+    fontColor: adaptWatermarkColor(
+      String(settings.value?.SECURITY_WATERMARK_COLOR || "rgba(184, 184, 184, 0.8)"),
+      colorMode.value === "dark" ? "dark" : "light"
+    ),
     fontFamily: "JetBrains Mono, SF Mono, Menlo, monospace",
     globalAlpha: 1,
     // ponytail: body-wide mutation protection can freeze reactive pages; use a scoped, debounced observer if

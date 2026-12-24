@@ -18,25 +18,34 @@ export function interpolateWatermark(template: string, fields: WatermarkFields) 
   });
 }
 
-const MAX_WATERMARK_ALPHA = 0.1;
+type Rgb = [number, number, number];
 
-function clampAlpha(alpha: number, maxAlpha = MAX_WATERMARK_ALPHA) {
-  if (!Number.isFinite(alpha) || alpha < 0) return maxAlpha;
-  return Math.min(alpha, maxAlpha);
+const LIGHT_SURFACE: Rgb = [255, 255, 255];
+// Matches the dark console panel so dark themes share one reference surface.
+const DARK_SURFACE: Rgb = [29, 30, 31];
+// Floor for light mode: faint configured colours are raised to this contrast so
+// the watermark stays visible across monitors and colour profiles.
+const LIGHT_MIN_CONTRAST = 1.5;
+
+interface ParsedWatermarkColor {
+  rgb: Rgb;
+  alpha: number;
 }
 
 function hexByte(part: string) {
   return Number.parseInt(part.length === 1 ? `${part}${part}` : part, 16);
 }
 
-export function softenWatermarkColor(color: string, maxAlpha = MAX_WATERMARK_ALPHA) {
+function parseWatermarkColor(color: string): ParsedWatermarkColor | null {
   const value = color.trim();
-  if (!value) return `rgba(255, 255, 255, ${maxAlpha})`;
+  if (!value) return null;
 
   const rgba = value.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/i);
   if (rgba) {
+    const channels = [rgba[1], rgba[2], rgba[3]].map(Number) as Rgb;
     const alpha = rgba[4] == null || rgba[4] === "" ? 1 : Number(rgba[4]);
-    return `rgba(${Number(rgba[1])}, ${Number(rgba[2])}, ${Number(rgba[3])}, ${clampAlpha(alpha, maxAlpha)})`;
+    if (channels.some((channel) => !Number.isFinite(channel)) || !Number.isFinite(alpha)) return null;
+    return { rgb: channels, alpha: Math.min(1, Math.max(0, alpha)) };
   }
 
   const hex = value.match(/^#([0-9a-f]{3,8})$/i)?.[1];
@@ -45,12 +54,77 @@ export function softenWatermarkColor(color: string, maxAlpha = MAX_WATERMARK_ALP
       hex.length <= 4
         ? [hex[0] || "0", hex[1] || "0", hex[2] || "0", hex[3]]
         : [hex.slice(0, 2), hex.slice(2, 4), hex.slice(4, 6), hex.length === 8 ? hex.slice(6, 8) : undefined];
-    const r = hexByte(parts[0] || "0");
-    const g = hexByte(parts[1] || "0");
-    const b = hexByte(parts[2] || "0");
+    const rgb = [parts[0] || "0", parts[1] || "0", parts[2] || "0"].map(hexByte) as Rgb;
     const alpha = parts[3] ? hexByte(parts[3]) / 255 : 1;
-    return `rgba(${r}, ${g}, ${b}, ${clampAlpha(alpha, maxAlpha)})`;
+    return { rgb, alpha };
   }
 
-  return value;
+  return null;
+}
+
+function luminance(rgb: Rgb) {
+  const [r, g, b] = rgb.map((channel) => {
+    const value = channel / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+}
+
+function contrastRatio(first: Rgb, second: Rgb) {
+  const a = luminance(first);
+  const b = luminance(second);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+function composite(rgb: Rgb, alpha: number, surface: Rgb): Rgb {
+  return rgb.map((channel, index) => channel * alpha + (surface[index] ?? 0) * (1 - alpha)) as Rgb;
+}
+
+function contrastOn(rgb: Rgb, alpha: number, surface: Rgb) {
+  return contrastRatio(composite(rgb, alpha, surface), surface);
+}
+
+// Smallest painted alpha that reaches `target` contrast, or null if even a
+// fully opaque glyph cannot.
+function alphaForContrast(rgb: Rgb, surface: Rgb, target: number) {
+  if (contrastOn(rgb, 1, surface) < target) return null;
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (low + high) / 2;
+    if (contrastOn(rgb, mid, surface) >= target) {
+      high = mid;
+    } else {
+      low = mid;
+    }
+  }
+  return high;
+}
+
+function toRgba(rgb: Rgb | number[], alpha: number) {
+  return `rgba(${rgb.map((channel) => Math.round(channel)).join(", ")}, ${Number(alpha.toFixed(3))})`;
+}
+
+/**
+ * Keeps the configured alpha as the only transparency, raises faint colours to
+ * a light-mode visibility floor, and rescales the alpha on dark surfaces so the
+ * watermark stays as subtle as the light one instead of disappearing. Dark
+ * configured colours are inverted on dark surfaces rather than lost.
+ */
+export function adaptWatermarkColor(color: string, mode: "light" | "dark" = "light") {
+  const parsed = parseWatermarkColor(color);
+  if (!parsed) return color;
+
+  const { rgb, alpha } = parsed;
+  const lightAlpha = Math.max(alpha, alphaForContrast(rgb, LIGHT_SURFACE, LIGHT_MIN_CONTRAST) ?? 1);
+  if (mode !== "dark") {
+    if (lightAlpha <= alpha) return color;
+    return toRgba(rgb, lightAlpha);
+  }
+
+  const target = contrastOn(rgb, lightAlpha, LIGHT_SURFACE);
+  const darkerThanSurface = contrastRatio(rgb, [0, 0, 0]) <= contrastRatio(DARK_SURFACE, [0, 0, 0]);
+  const channels = darkerThanSurface ? (rgb.map((channel) => 255 - channel) as Rgb) : rgb;
+  const painted = alphaForContrast(channels, DARK_SURFACE, target) ?? 1;
+  return toRgba(channels, painted);
 }
