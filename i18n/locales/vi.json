@@ -3831,14 +3831,15 @@
       "None": "Chưa lưu bộ lọc nào.",
       "Device": "Đã lưu trên thiết bị này",
       "Session": "Chỉ phiên này",
-      "Managed": "Mục yêu thích của bạn trong tổ chức này",
+      "Managed": "Bộ lọc riêng của bạn và các bộ lọc được chia sẻ trong tổ chức này",
       "Missing": "Mục yêu thích này đã bị xóa.",
       "Delete": "Xóa mục yêu thích",
       "Remove": "Xóa “{name}”?",
       "Failure": "Không thể truy cập mục yêu thích. Hãy thử lại.",
       "Count": "{n} mục yêu thích",
       "NoPaste": "Không cho phép dán trong kết nối này.",
-      "Name": "Tên mục yêu thích (không bắt buộc)"
+      "Name": "Tên mục yêu thích (không bắt buộc)",
+      "Shared": "Đã chia sẻ"
     },
     "MongoEditor": {
       "ParentMissing": "Trường cha đã bị xóa.",

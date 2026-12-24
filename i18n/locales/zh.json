@@ -4008,14 +4008,15 @@
       "None": "暂无收藏的筛选条件。",
       "Device": "保存在此设备",
       "Session": "仅本次会话",
-      "Managed": "当前组织的个人收藏",
+      "Managed": "当前组织内的个人收藏和共享收藏",
       "Missing": "该收藏已删除。",
       "Delete": "删除收藏",
       "Remove": "删除收藏「{name}」？",
       "Failure": "无法读写收藏，请重试。",
       "Count": "{n} 条收藏",
       "NoPaste": "当前连接不允许粘贴。",
-      "Name": "收藏名称（可选）"
+      "Name": "收藏名称（可选）",
+      "Shared": "已共享"
     },
     "MongoEditor": {
       "ParentMissing": "父字段已被移除。",

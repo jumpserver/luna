@@ -36,7 +36,7 @@ const orgHint = computed(() =>
 );
 const usable = computed(() => props.available && !orgHint.value && !!props.scope?.userId && !!props.scope.connectionId);
 const open = ref(false);
-const saveDraft = ref<{ filter: string; name: string }>();
+const saveDraft = ref<{ filter: string; name: string; shared: boolean }>();
 const rows = ref<MongoFavorite[]>([]);
 const total = ref(0);
 const page = ref(1);
@@ -159,14 +159,14 @@ async function perform(
 
 function save() {
   if (!usable.value || !props.canSave || busy.value) return;
-  saveDraft.value = { filter: props.filter, name: "" };
+  saveDraft.value = { filter: props.filter, name: "", shared: false };
 }
 
 function confirmSave() {
   const draft = saveDraft.value;
   if (!draft || !props.canSave) return;
   return perform(async (source, scope, current) => {
-    await source.save(scope, draft.filter, draft.name.trim());
+    await source.save(scope, draft.filter, draft.name.trim(), draft.shared);
     if (!current()) return;
     saveDraft.value = undefined;
     toast.add({ title: t("Chen.SaveSucceeded"), color: "success" });
@@ -189,8 +189,12 @@ async function insert(entry: MongoFavorite) {
   });
 }
 
+function isOwner(entry: MongoFavorite) {
+  return props.storage !== "managed" || entry.isOwner === true;
+}
+
 function startRename(entry: MongoFavorite) {
-  if (!props.canSave || !usable.value || busy.value) return;
+  if (!isOwner(entry) || !props.canSave || !usable.value || busy.value) return;
   newName.value = displayName(entry);
   editing.value = entry.id;
   error.value = "";
@@ -198,7 +202,7 @@ function startRename(entry: MongoFavorite) {
 
 function rename(entry: MongoFavorite) {
   const name = newName.value.trim();
-  if (!props.canSave || !name || entry.id !== editing.value) return;
+  if (!isOwner(entry) || !props.canSave || !name || entry.id !== editing.value) return;
   return perform(async (source, scope, current) => {
     const found = await source.rename(scope, entry.id, name);
     if (!current()) return;
@@ -209,12 +213,12 @@ function rename(entry: MongoFavorite) {
 }
 
 function requestDelete(entry: MongoFavorite) {
-  if (props.canSave && usable.value && !busy.value) deleting.value = entry;
+  if (isOwner(entry) && props.canSave && usable.value && !busy.value) deleting.value = entry;
 }
 
 function remove() {
   const target = deleting.value;
-  if (!props.canSave || !target) return;
+  if (!target || !isOwner(target) || !props.canSave) return;
   return perform(async (source, scope, current) => {
     const found = await source.remove(scope, target.id);
     if (!current()) return;
@@ -267,6 +271,13 @@ defineExpose({ save, show });
         <UFormField :label="t('Chen.MongoFavorites.Name')">
           <UInput v-model="saveDraft.name" class="w-full" autofocus :maxlength="128" :disabled="busy" />
         </UFormField>
+        <UCheckbox
+          v-if="storage === 'managed'"
+          v-model="saveDraft.shared"
+          :disabled="busy"
+          :label="t('Chen.ShareSqlWithEveryone')"
+          class="mt-3"
+        />
       </form>
     </template>
     <template #footer>
@@ -331,7 +342,12 @@ defineExpose({ save, show });
                   @keydown.enter.prevent="rename(entry)"
                   @keydown.esc.stop.prevent="editing = null"
                 />
-                <template v-else>{{ displayName(entry) }}</template>
+                <div v-else class="flex items-center gap-2">
+                  <span class="truncate">{{ displayName(entry) }}</span>
+                  <UBadge v-if="entry.shared" size="xs" color="neutral" variant="subtle" class="shrink-0">
+                    {{ t("Chen.MongoFavorites.Shared") }}
+                  </UBadge>
+                </div>
               </td>
               <td class="truncate px-3 py-2 font-mono text-xs text-muted" :title="entry.filter || '{}'">
                 {{ entry.filter || "{}" }}
@@ -369,6 +385,7 @@ defineExpose({ save, show });
                     @click="insert(entry)"
                   />
                   <UButton
+                    v-if="isOwner(entry)"
                     size="xs"
                     color="neutral"
                     variant="ghost"
@@ -379,6 +396,7 @@ defineExpose({ save, show });
                     @click="startRename(entry)"
                   />
                   <UButton
+                    v-if="isOwner(entry)"
                     size="xs"
                     color="error"
                     variant="ghost"
