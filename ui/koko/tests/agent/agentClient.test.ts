@@ -2,6 +2,7 @@ import type { AgentHttpRequest } from "#koko/composables/agent/agentClient";
 import { expect, it, vi } from "vitest";
 import { reactive } from "vue";
 import { AgentClient, AgentHttpError } from "#koko/composables/agent/agentClient";
+import { manifestFromFrame, parseKokoMcpFrame } from "#koko/composables/agent/types";
 
 const runtime = vi.hoisted(() => ({ desktop: false }));
 const desktop = vi.hoisted(() => ({ invoke: vi.fn() }));
@@ -170,6 +171,28 @@ it("creates a capability conversation, panel, context, and atomic registration s
     ]
   });
   client.dispose();
+});
+
+it("keeps the SQL editor binding separate from the Core audit session", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests));
+  const coreSessionId = "6173ff44-ea89-420f-af44-2a150ca13aef";
+  const frame = parseKokoMcpFrame({
+    type: "mcp.manifest",
+    version: 1,
+    resource_session_id: "ses_editor",
+    data: { profile: "sql", core_session_id: coreSessionId, revision: 1, tools: [] }
+  });
+  if (frame?.type !== "mcp.manifest") throw new Error("Expected SQL manifest");
+  try {
+    await client.createSession(manifestFromFrame(frame), "auto");
+    expect(requests[1]?.body).toMatchObject({
+      metadata: { resource_session_id: "ses_editor", core_session_id: coreSessionId }
+    });
+    expect(requests[2]?.body).toMatchObject({ client_instance_id: "ses_editor" });
+  } finally {
+    client.dispose();
+  }
 });
 
 it("forwards the executor command policy without marking every shell call read-only", async () => {
