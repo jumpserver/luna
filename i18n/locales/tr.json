@@ -4014,14 +4014,15 @@
       "None": "Kayıtlı filtre yok.",
       "Device": "Bu cihazda kayıtlı",
       "Session": "Yalnızca bu oturum",
-      "Managed": "Bu kuruluştaki favorileriniz",
+      "Managed": "Özel filtreleriniz ve bu kuruluşta paylaşılan filtreler",
       "Missing": "Bu favori silinmiş.",
       "Delete": "Favoriyi sil",
       "Remove": "“{name}” silinsin mi?",
       "Failure": "Favorilere erişilemiyor. Lütfen tekrar deneyin.",
       "Count": "{n} favori",
       "NoPaste": "Bu bağlantıda yapıştırma devre dışı.",
-      "Name": "Favori adı (isteğe bağlı)"
+      "Name": "Favori adı (isteğe bağlı)",
+      "Shared": "Paylaşılan"
     },
     "MongoEditor": {
       "ParentMissing": "Üst alan artık mevcut değil.",
