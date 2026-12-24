@@ -59,12 +59,12 @@ export const managedMongoFavorites: MongoFavoriteStore = {
     const record = await existing(managedRequest<FilterSnippet>(scope, { method: "GET", path: detailPath(id), query }));
     return record && favorite(record);
   },
-  async save(scope, filter) {
+  async save(scope, filter, name = "") {
     await managedRequest(scope, {
       method: "POST",
       path,
       query,
-      body: { module: query.module, scope: "private", name: "", content: filter }
+      body: { module: query.module, scope: "private", name, content: filter }
     });
   },
   async rename(scope, id, name) {

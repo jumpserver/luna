@@ -29,6 +29,7 @@ const props = defineProps<{
   allowed: boolean;
   disabled: boolean;
   canPaste: boolean;
+  compact?: boolean;
 }>();
 const emit = defineEmits<{
   draft: [value: ProgramInvokeDraft];
@@ -73,7 +74,8 @@ async function focusArgument(index = lastInput) {
 }
 const error = ref("");
 const preview = ref<GoProgramPlan | null>(null);
-const preparing = ref(false);
+const inlinePlan = ref<GoProgramPlan | null>(null);
+const preparing = ref<"preview" | "execute" | null>(null);
 const expired = ref(false);
 // Previewing an expired plan again keeps the confirmation open instead of sending the user back to the panel.
 const repreviewing = ref(false);
@@ -84,9 +86,11 @@ function invalidate() {
   controller?.abort();
   controller = undefined;
   clearTimeout(expiryTimer);
-  preparing.value = false;
+  preparing.value = null;
   repreviewing.value = false;
   preview.value = null;
+  inlinePlan.value = null;
+  if (props.compact) showSQL.value = false;
   expired.value = false;
   confirmImplicit.value = false;
   error.value = "";
@@ -124,7 +128,13 @@ function updateColumn(index: number, value?: ResultColumn) {
   else resultColumns.splice(index, 1);
   emit("draft", { ...props.draft, resultColumns });
 }
-async function prepare() {
+function togglePreview() {
+  if (!props.compact) showSQL.value = !showSQL.value;
+  else if (showSQL.value) showSQL.value = false;
+  else if (inlinePlan.value && Date.parse(inlinePlan.value.expires_at) > Date.now()) showSQL.value = true;
+  else void prepare(true);
+}
+async function prepare(previewOnly = false) {
   if (!props.allowed) {
     emit("choose");
     return;
@@ -134,13 +144,16 @@ async function prepare() {
   if (invalidArgument.value >= 0) { await focusArgument(invalidArgument.value); return; }
   if (!request.value) { error.value = t("Chen.ProgramSignatureChanged"); return; }
   const again = expired.value && !!preview.value;
+  const cached = inlinePlan.value;
   invalidate();
   const current = new AbortController();
   controller = current;
-  preparing.value = true;
+  preparing.value = previewOnly ? "preview" : "execute";
   repreviewing.value = again;
   try {
-    const plan = await props.api.previewProgram(props.consoleId, request.value, current.signal);
+    const plan = cached && Date.parse(cached.expires_at) > Date.now()
+      ? cached
+      : await props.api.previewProgram(props.consoleId, request.value, current.signal);
     if (current.signal.aborted) return;
     if (!sameProgramRef(props.detail.ref, plan.ref)) {
       error.value = t("Chen.ProgramDefinitionChanged");
@@ -150,8 +163,18 @@ async function prepare() {
       error.value = t("Chen.ProgramExpired");
       return;
     }
-    preview.value = plan;
     const delay = Date.parse(plan.expires_at) - Date.now();
+    if (previewOnly) {
+      if (!(delay > 0)) {
+        error.value = t("Chen.ProgramExpired");
+        return;
+      }
+      inlinePlan.value = plan;
+      showSQL.value = true;
+      expiryTimer = setTimeout(invalidate, delay);
+      return;
+    }
+    preview.value = plan;
     expired.value = !(delay > 0);
     if (!expired.value && props.dialect === "mysql" && plan.ref.kind === "function" &&
       !plan.requires_implicit_commit && plan.invoke_effect === "verified_calculation") {
@@ -163,11 +186,14 @@ async function prepare() {
         expired.value = true;
       }, delay);
   } catch (cause) {
-    if (!current.signal.aborted) { error.value = chenErrorText(cause, t); emit("preflightError", cause); }
+    if (!current.signal.aborted) {
+      error.value = chenErrorText(cause, t);
+      if (!previewOnly) emit("preflightError", cause);
+    }
   } finally {
     if (controller === current) {
       controller = undefined;
-      preparing.value = false;
+      preparing.value = null;
       repreviewing.value = false;
     }
   }
@@ -187,19 +213,33 @@ defineExpose({ prepare, focusArgument });
 
 <template>
   <div
-    class="min-h-0 flex-1 space-y-3 overflow-auto px-3 py-2 text-xs"
+    class="min-w-0 px-3 text-xs"
+    :class="compact ? 'space-y-2 py-3' : 'min-h-0 flex-1 space-y-3 overflow-auto py-2'"
     @paste.capture="(event) => !canPaste && event.preventDefault()"
   >
-    <p class="break-all font-medium">{{ detail.ref.schema }}.{{ detail.ref.name }}({{ (detail.parameters || []).map((p) => [p.mode, p.name, programParameterType(p)].filter(Boolean).join(" ")).join(", ") }})</p>
+    <h3 v-if="compact" class="flex min-h-5 items-center font-medium text-highlighted">{{ t("Chen.ProgramInvocationParameters") }}</h3>
+    <div v-else class="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <h3 class="font-medium wrap-anywhere text-highlighted">
+        {{ detail.ref.schema }}.{{ detail.ref.name }}({{ (detail.parameters || []).map((p) => [p.mode, p.name, programParameterType(p)].filter(Boolean).join(" ")).join(", ") }})
+      </h3>
+      <span v-if="dialect === 'mysql' && detail.ref.kind === 'function' && detail.properties.return_type" class="text-muted">
+        {{ t("Chen.ProgramProperty.return_type") }} · {{ detail.properties.return_type }}
+      </span>
+      <UTooltip
+        v-if="consoleId"
+        :text="[t('Chen.RunSession'), consoleId, t(manual ? 'Chen.Transaction.Manual' : 'Chen.Transaction.Auto')].join(' · ')"
+        :ui="{ content: 'h-auto max-w-[min(28rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+      >
+        <UButton size="xs" color="neutral" variant="ghost" icon="i-lucide-info" :aria-label="t('Chen.RunSession')" />
+      </UTooltip>
+    </div>
     <p v-if="!inputs.length" class="text-muted">{{ t("Chen.InvocationNoInputs") }}</p>
-    <p v-if="dialect === 'mysql' && detail.ref.kind === 'function' && detail.properties.return_type" class="text-muted">
-      {{ t("Chen.ProgramProperty.return_type") }} · {{ detail.properties.return_type }}
-    </p>
     <p v-if="signatureChanged" role="status" class="text-warning">{{ t("Chen.ProgramSignatureChanged") }}</p>
     <div v-for="(p, index) in inputs" :key="p.position" class="flex flex-wrap items-center gap-2">
       <template v-if="draft?.arguments[index]">
-        <span class="min-w-36 font-medium">
-          {{ p.name || `$${p.position}` }} · {{ p.mode }} · {{ programParameterType(p) }}
+        <span class="max-w-full wrap-anywhere" :class="compact ? 'w-28' : 'w-36'">
+          <span class="font-medium">{{ p.name || `$${p.position}` }}</span>
+          <span class="text-muted"> · {{ p.mode }} · {{ programParameterType(p) }}</span>
         </span>
         <USelect
           :model-value="draft.arguments[index]!.mode"
@@ -279,42 +319,74 @@ defineExpose({ prepare, focusArgument });
       />
     </template>
     <p v-if="error" role="alert" class="whitespace-pre-wrap text-error">{{ error }}</p>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="flex flex-wrap items-center justify-end gap-2">
+      <UTooltip
+        :disabled="compact"
+        :text="t('Chen.InvocationLocalSQLHint')"
+        :ui="{ content: 'h-auto max-w-[min(24rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+      >
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-code"
+          :aria-expanded="showSQL"
+          :label="t(showSQL ? 'Chen.InvocationHideSQL' : 'Chen.SqlPreview')"
+          :loading="preparing === 'preview'"
+          :disabled="compact && (disabled || !!preparing || !draft)"
+          @click="togglePreview"
+        />
+      </UTooltip>
       <UButton
         size="xs"
         icon="i-lucide-play"
         :label="t('Chen.ProgramExecute')"
-        :loading="preparing"
-        :disabled="disabled || preparing || !draft"
-        @click="prepare"
+        :loading="preparing === 'execute'"
+        :disabled="disabled || !!preparing || !draft"
+        @click="prepare()"
       />
-      <UButton
-        size="xs"
-        variant="ghost"
-        icon="i-lucide-code"
-        :aria-expanded="showSQL"
-        :label="t(showSQL ? 'Chen.InvocationHideSQL' : 'Chen.SqlPreview')"
-        @click="showSQL = !showSQL"
-      />
-      <span class="break-all text-muted">
-        {{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t("Chen.RunSession") }} {{ consoleId }} ·
-        {{ t(manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}
-      </span>
     </div>
-    <section v-if="showSQL" class="space-y-1">
-      <h4>{{ t("Chen.InvocationLocalSQL") }}</h4>
-      <pre class="overflow-auto whitespace-pre-wrap rounded border border-default p-2">{{ logicalSQL }}</pre>
+    <section v-if="showSQL" class="space-y-2 border-t border-default pt-3">
+      <h4 v-if="!compact" class="font-medium">{{ t("Chen.InvocationLocalSQL") }}</h4>
+      <pre class="max-h-48 overflow-auto rounded bg-elevated p-3 font-ui-mono text-xs whitespace-pre-wrap wrap-anywhere">{{ compact ? inlinePlan?.sql : logicalSQL }}</pre>
     </section>
-    <UModal :open="!!preview || repreviewing" :title="t('Chen.InvocationConfirm')" @update:open="(open) => !open && invalidate()">
+    <UModal
+      :open="!!preview || repreviewing"
+      :title="t('Chen.InvocationConfirm')"
+      :ui="{ overlay: compact ? 'z-50' : '', content: compact ? 'z-50' : '', footer: 'flex-wrap justify-end gap-2' }"
+      @update:open="(open) => !open && invalidate()"
+    >
+      <template v-if="compact" #title>
+        <span class="flex flex-wrap items-baseline gap-x-3 pr-6">
+          {{ t("Chen.InvocationConfirm") }}
+          <code class="font-ui-mono text-sm font-medium wrap-anywhere">{{ detail.ref.schema }}.{{ detail.ref.name }}</code>
+        </span>
+      </template>
       <template #body>
         <div v-if="preview" class="space-y-3 text-sm">
-          <p class="break-all font-medium">
-            {{ detail.ref.schema }}.{{ detail.ref.name }} · {{ t("Chen.RunSession") }} {{ consoleId }} ·
-            {{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}
-          </p>
-          <p v-if="preview.execution_user">{{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}</p>
-          <pre class="overflow-auto whitespace-pre-wrap">{{ preview.sql }}</pre>
-          <p v-if="preview.invoke_effect !== 'verified_calculation'">{{ t("Chen.InvocationUnknownEffects") }}</p>
+          <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1" :class="{ 'text-xs': compact }">
+            <span v-if="!compact" class="font-medium wrap-anywhere text-highlighted">{{ detail.ref.schema }}.{{ detail.ref.name }}</span>
+            <span v-else-if="preview.execution_user" class="text-muted">
+              {{ t("Chen.InvocationAccount") }} <code class="font-ui-mono wrap-anywhere text-default">{{ preview.execution_user }}</code>
+            </span>
+            <span class="text-muted" :class="{ 'order-last': compact }">{{ t(preview.manual ? "Chen.Transaction.Manual" : "Chen.Transaction.Auto") }}</span>
+            <UTooltip
+              v-if="consoleId"
+              :text="consoleId"
+              :ui="{ content: 'z-50 h-auto max-w-[min(24rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+            >
+              <span tabindex="0" class="text-muted">{{ t("Chen.RunSession") }} <code class="font-ui-mono">{{ consoleId.slice(0, 8) }}</code></span>
+            </UTooltip>
+          </div>
+          <p v-if="!compact && preview.execution_user" class="wrap-anywhere">{{ t("Chen.ProgramExecutionUser", { user: preview.execution_user }) }}</p>
+          <pre class="max-h-[50vh] overflow-auto rounded bg-elevated p-3 font-ui-mono whitespace-pre-wrap wrap-anywhere" :class="compact ? 'text-sm text-highlighted' : 'text-xs'">{{ preview.sql }}</pre>
+          <template v-if="preview.invoke_effect !== 'verified_calculation'">
+            <p v-if="compact" class="flex items-center gap-1.5 text-xs text-warning">
+              <UIcon name="i-lucide-triangle-alert" class="size-4 shrink-0" />
+              {{ t("Chen.InvocationFunctionRisk") }}
+            </p>
+            <p v-else class="text-warning">{{ t("Chen.InvocationUnknownEffects") }}</p>
+          </template>
           <p v-if="detail.ref.kind === 'procedure'">
             {{
               t(
@@ -335,7 +407,7 @@ defineExpose({ prepare, focusArgument });
                   ? 'Chen.InvocationImplicitIdle'
                   : !preview.transaction_state || preview.transaction_state === 'unknown'
                     ? 'Chen.InvocationImplicitUnknown'
-                    : 'Chen.Transaction.ImplicitDescription'
+                    : compact ? 'Chen.InvocationCommitFirst' : 'Chen.Transaction.ImplicitDescription'
               )
             "
           />
@@ -343,13 +415,13 @@ defineExpose({ prepare, focusArgument });
         </div>
       </template>
       <template #footer>
-        <UButton variant="ghost" :label="t('Common.Cancel')" @click="invalidate" />
+        <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="invalidate" />
         <UButton
           v-if="expired || repreviewing"
           icon="i-lucide-refresh-cw"
           :label="t('Chen.GoV1Preview')"
           :loading="repreviewing"
-          @click="prepare"
+          @click="prepare()"
         />
         <UButton
           v-else

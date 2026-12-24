@@ -3729,11 +3729,14 @@
     "ProgramPropertyDetails": "Propiedades originales",
     "ProgramLocateDraft": "Ir al borrador de la definición",
     "QueryCloseIdleRetry": "Ver conexiones abiertas",
-    "InvocationLocalSQL": "SQL de la llamada (vista previa local)",
+    "InvocationLocalSQL": "Vista previa local",
     "InvocationHideSQL": "Ocultar SQL",
     "InvocationRequiredValue": "Introduzca un valor de este tipo o seleccione NULL de forma explícita.",
     "InvocationNoInputs": "Sin parámetros de entrada",
     "InvocationConfirm": "Confirmar llamada",
+    "InvocationAccount": "Ejecutar como",
+    "InvocationCommitFirst": "Primero se confirmará la transacción actual. No se podrá revertir.",
+    "InvocationFunctionRisk": "Esta función puede modificar datos.",
     "InvocationUnknownEffects": "La rutina puede tener efectos secundarios. Compruebe el destino, los argumentos y la transacción actual antes de ejecutarla.",
     "RunRecords": "Historial de ejecución",
     "RunSnapshot": "Ver instantánea",
@@ -3834,7 +3837,8 @@
       "Remove": "¿Eliminar «{name}»?",
       "Failure": "No se puede acceder a los favoritos. Reintente.",
       "Count": "{n} favoritos",
-      "NoPaste": "Esta conexión no permite pegar."
+      "NoPaste": "Esta conexión no permite pegar.",
+      "Name": "Nombre del favorito (opcional)"
     },
     "MongoEditor": {
       "ParentMissing": "El campo principal ya no existe.",
@@ -3986,7 +3990,20 @@
     "ProgramObjectExists": "El objeto ya existe.",
     "ProgramFunctionExists": "Ya existe la función {object} con los mismos tipos de argumentos.",
     "ProgramProcedureExists": "Ya existe el procedimiento {object} con los mismos tipos de argumentos.",
-    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática."
+    "ProgramCommentImplicitCommit": "Al modificar un comentario, {dialect} confirma implícitamente la transacción actual. Primero finaliza la transacción y activa la confirmación automática.",
+    "InvocationLocalSQLHint": "La vista previa usa los argumentos actuales. El servidor genera el SQL que se ejecutará.",
+    "MongoClearHistoryPrompt": "¿Borrar todo el historial de la consulta actual? Esta acción no se puede deshacer.",
+    "MongoConfirmClear": "Borrar historial",
+    "MongoSessionPaused": "El administrador ha pausado la sesión. Solo puedes ver el contenido cargado hasta que se reanude.",
+    "MongoQuery": {
+      "Project": "Campos devueltos",
+      "Sort": "Orden",
+      "Collation": "Intercalación",
+      "IndexHint": "Índice sugerido",
+      "MaxTimeMS": "Tiempo máximo (ms)",
+      "Skip": "Omitir",
+      "Limit": "Límite"
+    }
   },
   "Face": {
     "Title": "Centro de reconocimiento facial",

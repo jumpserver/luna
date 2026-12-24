@@ -17,7 +17,7 @@ import type { ProgramBottomPanel, ProgramInvokeDraft } from "./programInvocation
 import type { ProgramRunRecord } from "./programRunRecord";
 import type { ProgramWorkspaceTab, QueryWorkspaceTab } from "./workspace";
 import type { ChenLogConsoleEntry } from "~/chen/types";
-import { useElementSize } from "@vueuse/core";
+import { createReusableTemplate, useElementSize } from "@vueuse/core";
 import { computed, nextTick, ref, useId, useTemplateRef, watch } from "vue";
 import { useI18n } from "vue-i18n";
 
@@ -101,27 +101,37 @@ watch(editor, (value) => {
   }
 }, { flush: "post" });
 defineExpose({ focusDefinition });
+const title = computed(() => props.object.signature || props.object.label);
+const titleElement = useTemplateRef<HTMLElement>("titleElement");
+const { width: titleWidth } = useElementSize(titleElement);
+const titleClipped = ref(false);
+watch([title, () => titleElement.value && titleWidth.value], () => {
+  const el = titleElement.value;
+  titleClipped.value = !!el && el.scrollWidth > el.clientWidth;
+}, { flush: "post" });
 const primaryPaneId = useId();
 const split = useTemplateRef<HTMLElement>("split");
 const { height } = useElementSize(split);
-const editorRatio = ref(58);
-const editorResize = usePaneResize({
-  axis: "y",
-  value: editorRatio,
-  min: 20,
-  max: 80,
-  defaultValue: 58,
-  step: 2,
-  pixelsPerUnit: () => height.value / 100,
-  enabled: () => !!props.panel
-});
+const compactFunction = computed(() => !!props.query && props.dialect === "mysql" &&
+  props.object.ref.kind === "function" && !props.createState);
+const callBody = useTemplateRef<HTMLElement>("callBody");
+const callBar = useTemplateRef<HTMLElement>("callBar");
+const { height: bodyHeight } = useElementSize(callBody);
+const { height: barHeight } = useElementSize(callBar, undefined, { box: "border-box" });
 const detail = ref<GoProgramDetail>();
 const invokePanel = useTemplateRef<InstanceType<typeof GoProgramInvokePanel>>("invokePanel");
 const records = computed(() => (props.query?.runs || []).filter((record) => record.source === "invoke"));
 const selectedRun = ref("");
 const liveGrid = ref("");
 const parametersOpened = ref(false);
-watch(() => props.panel, (panel) => { if (panel === "parameters") parametersOpened.value = true; }, { immediate: true });
+watch(() => props.panel, (value) => {
+  if (value === "parameters") parametersOpened.value = true;
+  if (compactFunction.value && value !== "logs") selectedRun.value = "";
+}, { immediate: true });
+// A tree action can open the panel before the routine metadata and its inputs have loaded.
+watch([invokePanel, () => props.panel], ([form, active]) => {
+  if (compactFunction.value && active === "parameters" && props.visible !== false) void form?.focusArgument(0);
+}, { flush: "post" });
 const record = computed(() => records.value.find((item) => item.key === selectedRun.value) || records.value[0]);
 const canOpenLiveGrid = computed(() => !selectedRun.value && !!record.value?.executionId &&
   record.value.status === "succeeded" && record.value.executionId === props.query?.execution?.id &&
@@ -144,18 +154,46 @@ const showRecord = computed(() => {
 });
 const reusable = computed(() => !!record.value?.draft && !!detail.value &&
   programInvocationSignature(detail.value) === record.value.parametersKey);
+const historical = computed(() => {
+  const run = record.value;
+  return !!selectedRun.value || (!!run && (run.consoleId !== props.query?.console?.id ||
+    (run.revision !== undefined && run.revision !== props.query?.console?.transaction?.revision)));
+});
+const scalarResult = computed(() => {
+  const run = record.value;
+  if (!compactFunction.value || !showRecord.value || historical.value || run?.status !== "succeeded" ||
+    !run.scalar || !run.draft || run.sets.length !== 1 || run.truncated) return false;
+  const set = run.sets[0];
+  const page = set?.page;
+  return set?.titleKey === "Chen.ProgramResult.function_return" && !!page && !page.truncated &&
+    page.total_rows === 1 && page.columns.length === 1 && page.rows.length === 1 && page.rows[0]?.length === 1;
+});
+function showHistory() {
+  selectedRun.value = "";
+  emit("panel", "logs");
+}
+function showGrid() {
+  if (!record.value || !canOpenLiveGrid.value) return;
+  liveGrid.value = record.value.key;
+  emit("panel", "results");
+}
 function showSnapshot(run: ProgramRunRecord) {
   selectedRun.value = run.key;
-  emit("panel", "results");
+  if (!compactFunction.value) emit("panel", "results");
 }
 function restoreRunDraft() {
   if (!record.value?.draft || !reusable.value) return false;
   emit("invokeDraft", copyInvokeDraft(record.value.draft));
+  if (compactFunction.value) {
+    selectedRun.value = "";
+    liveGrid.value = "";
+  }
   emit("panel", "parameters");
   return true;
 }
 async function reuseRun(index?: number) {
   if (!restoreRunDraft()) return;
+  if (compactFunction.value && index === undefined) return;
   await nextTick();
   await invokePanel.value?.focusArgument(index ?? 0);
 }
@@ -189,6 +227,7 @@ const mysqlRoutine = computed(() => editsSource.value && isMySQLRoutine(props.di
 const triggerEditor = computed(() => editsSource.value && props.object.ref.kind === "trigger");
 const mysqlTrigger = computed(() => triggerEditor.value && props.dialect === "mysql");
 const mysqlSourceEditor = computed(() => mysqlRoutine.value || mysqlTrigger.value);
+const [DefineEditComment, EditComment] = createReusableTemplate();
 const canEditComment = computed(
   () =>
     mysqlRoutine.value &&
@@ -215,11 +254,6 @@ const stale = computed(
     definition.value.version !== props.source.baseline?.version
 );
 const hasPanel = computed(() => editsSource.value && !!props.query);
-const gridRows = computed(() => {
-  if (!hasPanel.value) return "minmax(0, 1fr)";
-  if (!props.panel) return "minmax(0, 1fr) auto";
-  return `minmax(0, ${editorRatio.value}fr) 1px minmax(0, ${100 - editorRatio.value}fr)`;
-});
 const blocking = computed(() => !!props.actionBusy);
 const commentDisabledReason = computed(() => {
   if (!props.ready || !props.consoleId) return t("Chen.DatabaseSessionNotReady");
@@ -239,14 +273,48 @@ const canInvoke = computed(
     (mysqlRoutine.value || isPostgresRoutine(props.dialect, props.object.ref.kind)) &&
     (props.createState === "draft" || (!props.createState && detail.value?.actions.includes("invoke")))
 );
+// Keep the owning console's result state intact while displaying a scalar alongside the draft.
+const panel = computed(() => props.panel === "results" && scalarResult.value && parametersOpened.value && canInvoke.value
+  ? "parameters" : props.panel);
+const userRatio = ref<number>();
+const editorRatio = computed({
+  get() {
+    if (userRatio.value !== undefined) return userRatio.value;
+    if (!compactFunction.value || panel.value !== "parameters" || !height.value) return 58;
+    const required = Math.max(116, Math.ceil(bodyHeight.value)) + barHeight.value + 1;
+    return Math.min(90, Math.max(30, 100 - required * 100 / height.value));
+  },
+  set(value: number) { userRatio.value = value; }
+});
+const editorResize = usePaneResize({
+  axis: "y",
+  value: editorRatio,
+  min: 20,
+  max: () => compactFunction.value ? 90 : 80,
+  defaultValue: 58,
+  step: 2,
+  pixelsPerUnit: () => height.value / 100,
+  enabled: () => !!props.panel
+});
+const gridRows = computed(() => {
+  if (!hasPanel.value) return "minmax(0, 1fr)";
+  if (!props.panel) return "minmax(0, 1fr) auto";
+  return `minmax(0, ${editorRatio.value}fr) 1px minmax(0, ${100 - editorRatio.value}fr)`;
+});
 function chooseInvocation() {
   if (props.ready && !blocking.value && canInvoke.value) emit("objectAction", { ...request.value, action: "invoke" });
 }
 async function selectParameters() {
+  if (compactFunction.value) {
+    selectedRun.value = "";
+    liveGrid.value = "";
+  }
   if (props.invokeAllowed && !props.createState) {
+    const alreadyOpen = props.panel === "parameters";
     emit("panel", "parameters");
+    if (compactFunction.value && !alreadyOpen) return;
     await nextTick();
-    await invokePanel.value?.focusArgument();
+    await invokePanel.value?.focusArgument(compactFunction.value ? 0 : undefined);
   } else chooseInvocation();
 }
 const confirmDiscard = ref(false);
@@ -307,6 +375,13 @@ const visibleProperties = computed(() => {
     })
   );
 });
+const routineComment = computed(() => {
+  const fields = visibleProperties.value;
+  const value = fields.routine_comment ?? fields.comment;
+  return typeof value === "string" ? value : "";
+});
+const showParameterDefault = computed(() => !compactFunction.value ||
+  !!definition.value?.default_positions?.length || detail.value?.parameters?.some((p) => p.has_default || p.default !== undefined));
 const propertySummary = computed(() => {
   const { database, schema, kind, table, name } = props.object.ref;
   const fields = visibleProperties.value;
@@ -314,10 +389,12 @@ const propertySummary = computed(() => {
   const add = (label: string, value: string | number | undefined) => {
     if (value !== undefined && value !== "") result.push({ label, value });
   };
-  add(t("Chen.Name"), name);
-  add(t("Chen.Database"), database);
-  if (schema && schema !== database) add(t("Chen.Schema"), schema);
-  add(t("Chen.Type"), t(`Chen.ProgramKind.${kind}`));
+  if (!compactFunction.value) {
+    add(t("Chen.Name"), name);
+    add(t("Chen.Database"), database);
+    if (schema && schema !== database) add(t("Chen.Schema"), schema);
+    add(t("Chen.Type"), t(`Chen.ProgramKind.${kind}`));
+  }
   if (kind === "trigger") add(t("Chen.Table"), table);
   else {
     const parameters = detail.value?.parameters;
@@ -325,14 +402,14 @@ const propertySummary = computed(() => {
       (parameters && fields.parameters_available !== false
         ? `${name}(${parameters.map((p) => `${p.mode} ${p.name || ""} ${p.data_type}`.replace(/ +/g, " ").trim()).join(", ")})`
         : undefined);
-    add(t("Chen.ProgramSignatureLabel"), signature);
+    if (compactFunction.value && !signature) add(t("Chen.Name"), name);
+    else add(t("Chen.ProgramSignatureLabel"), signature);
   }
   if (kind === "function") {
     const returns = fields.return_type ?? detail.value?.properties.dtd_identifier ?? detail.value?.properties.data_type;
     if (typeof returns === "string") add(t("Chen.ProgramProperty.return_type"), returns);
   }
-  const comment = fields.comment ?? fields.routine_comment;
-  if (typeof comment === "string") add(t("Chen.Comment"), comment);
+  if (!compactFunction.value) add(t("Chen.Comment"), routineComment.value);
   return result;
 });
 const detailProperties = computed(() => editsSource.value
@@ -349,7 +426,7 @@ const actions = computed(() =>
         (action !== "editComment" || !editsSource.value) &&
         (action !== "invoke" || !editsSource.value)
     ),
-    props.ready,
+    props.ready && (!compactFunction.value || (!reading.value && !blocking.value)),
     t,
     (intent) => emit("objectAction", intent)
   )
@@ -357,6 +434,10 @@ const actions = computed(() =>
 const copyableDefinition = computed(() => {
   const value = definition.value;
   return props.canCopy && (value?.status === "complete" || value?.status === "truncated") ? value.text : undefined;
+});
+const definitionHelp = computed(() => {
+  const source = [t("Chen.GoPlanSourceSQL"), mysqlDefinition.value?.source].filter(Boolean).join(" · ");
+  return [source, t("Chen.ProgramMySQLRoutineDefinitionHelp")].join(" — ");
 });
 async function copyDefinition() {
   if (!copyableDefinition.value) return;
@@ -564,7 +645,7 @@ watch(
 
 <template>
   <section
-    class="flex min-h-0 flex-1 flex-col text-xs"
+    class="@container flex min-h-0 min-w-0 flex-1 flex-col text-xs"
     :class="{ 'select-none': !canCopy }"
     @cut.capture="(event) => !canCopy && event.preventDefault()"
     @copy="
@@ -573,21 +654,64 @@ watch(
       }
     "
   >
+    <DefineEditComment>
+      <UTooltip
+        :disabled="!commentDisabledReason"
+        :text="commentDisabledReason"
+        :delay-duration="150"
+        :ui="{ content: 'h-auto max-w-[min(24rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+      >
+        <span
+          class="inline-flex shrink-0 rounded-md"
+          :class="{ 'comment-disabled': commentDisabledReason }"
+          :tabindex="commentDisabledReason ? 0 : undefined"
+        >
+          <UButton
+            size="xs"
+            :color="compactFunction ? 'primary' : 'neutral'"
+            variant="ghost"
+            icon="i-lucide-pencil"
+            class="disabled:pointer-events-none"
+            :label="t('Chen.ProgramEditComment')"
+            :disabled="!!commentDisabledReason"
+            @click="emit('objectAction', { ...request, action: 'edit' })"
+          />
+        </span>
+      </UTooltip>
+    </DefineEditComment>
+    <div v-if="editsSource && !compactFunction" class="shrink-0 border-b border-default px-2 py-1">
+      <slot name="sections" />
+    </div>
     <header
-      class="flex min-h-(--workspace-sub-tab-height) shrink-0 items-center gap-1 overflow-x-auto whitespace-nowrap border-b border-default px-3 [&>button]:shrink-0"
+      class="flex min-h-(--workspace-sub-tab-height) shrink-0 items-center gap-1 border-b border-default px-3 py-1 whitespace-nowrap"
+      :class="compactFunction ? 'overflow-x-auto [&>button]:shrink-0' : 'flex-wrap justify-end'"
     >
-      <UIcon
-        :name="object.ref.kind === 'trigger' ? 'i-lucide-zap' : 'i-lucide-braces'"
-        class="size-4 shrink-0 text-muted"
-      />
-      <div class="min-w-24 flex-1">
-        <h2 class="truncate font-medium" :title="object.signature || object.label">
-          {{ object.signature || object.label }}
-        </h2>
-        <p class="truncate text-muted">
+      <div v-if="compactFunction" class="mr-auto flex shrink-0 items-center gap-1">
+        <slot name="sections" />
+        <GoProgramHelp
+          v-if="section === 'definition' && mysqlDefinition"
+          :label="t('Chen.Definition')"
+          :text="definitionHelp"
+        />
+      </div>
+      <div v-else class="mr-auto flex min-w-32 flex-1 items-center gap-1 @max-xl:basis-full">
+        <UIcon
+          :name="object.ref.kind === 'trigger' ? 'i-lucide-zap' : 'i-lucide-braces'"
+          class="size-4 shrink-0 text-muted"
+        />
+        <UTooltip
+          :text="title"
+          :disabled="!titleClipped"
+          :ui="{ content: 'h-auto max-w-[min(32rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
+        >
+          <h2 ref="titleElement" class="min-w-0 truncate font-medium text-highlighted" :tabindex="titleClipped ? 0 : undefined">
+            {{ title }}
+          </h2>
+        </UTooltip>
+        <span class="ml-1 max-w-1/2 shrink-0 truncate text-muted" data-overflow-tooltip>
           {{ [object.ref.database !== object.ref.schema && object.ref.database, object.ref.schema,
               object.ref.table, t(`Chen.ProgramKind.${object.ref.kind}`)].filter(Boolean).join(" · ") }}
-        </p>
+        </span>
       </div>
       <UButton
         v-if="(canEdit || createState === 'draft') && section === 'definition'"
@@ -614,31 +738,19 @@ watch(
         :label="t('Chen.Reset')"
         @click="confirmDiscard = true"
       />
-      <UTooltip
-        v-if="mysqlRoutine && !createState && section === 'properties' && detail"
-        :text="commentDisabledReason"
-        :delay-duration="150"
-        :ui="{ content: 'h-auto max-w-[min(24rem,calc(100vw-2rem))]', text: 'whitespace-normal wrap-anywhere' }"
-      >
-        <span
-          class="inline-flex shrink-0 rounded-md"
-          :class="{ 'comment-disabled': commentDisabledReason }"
-          :tabindex="commentDisabledReason ? 0 : undefined"
-        >
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-pencil"
-            class="disabled:pointer-events-none"
-            :label="t('Chen.ProgramEditComment')"
-            :disabled="!!commentDisabledReason"
-            @click="emit('objectAction', { ...request, action: 'edit' })"
-          />
-        </span>
-      </UTooltip>
+      <EditComment v-if="mysqlRoutine && !compactFunction && !createState && section === 'properties' && detail" />
       <UButton
-        v-if="canInvoke"
+        v-if="compactFunction && section === 'definition' && copyableDefinition"
+        size="xs"
+        color="neutral"
+        variant="ghost"
+        icon="i-lucide-copy"
+        :label="t('Common.Copy')"
+        :title="t('Chen.GoPlanSourceSQL')"
+        @click="copyDefinition"
+      />
+      <UButton
+        v-if="!compactFunction && canInvoke"
         size="xs"
         color="neutral"
         variant="ghost"
@@ -670,13 +782,13 @@ watch(
         @click="editor?.format()"
       />
       <GoTransactionControls
-        v-if="hasPanel"
+        v-if="hasPanel && (!compactFunction || (detail && !canInvoke))"
         :transaction="query?.console?.transaction"
         :disabled="!ready || blocking"
         @action="emit('transaction', $event)"
       />
       <UButton
-        v-for="action in actions"
+        v-for="action in compactFunction ? [] : actions"
         :key="action.label"
         :label="action.label"
         :icon="action.icon"
@@ -697,9 +809,19 @@ watch(
         :disabled="!ready || (hasPanel && blocking)"
         @click="refreshCatalog"
       />
+      <UDropdownMenu v-if="compactFunction && actions.length" :items="actions" :content="{ align: 'end' }">
+        <UButton
+          size="xs"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-ellipsis"
+          :aria-label="t('Common.More')"
+          :title="t('Common.More')"
+        />
+      </UDropdownMenu>
     </header>
-    <div ref="split" class="grid min-h-0 flex-1" :style="{ gridTemplateRows: gridRows }">
-      <div :id="primaryPaneId" class="flex min-h-0 flex-col gap-3 overflow-auto px-4 py-3">
+    <div ref="split" class="isolate grid min-h-0 flex-1" :style="{ gridTemplateRows: gridRows }">
+      <div :id="primaryPaneId" class="flex min-h-0 min-w-0 flex-col gap-3 overflow-auto px-4 py-3">
         <p v-if="!ready" role="status" class="text-warning">{{ t("Chen.GoV1CatalogStale") }}</p>
         <p v-else-if="detailError" role="alert" class="text-error">{{ detailError }}</p>
         <p v-else-if="!createState && !detail" role="status" class="text-muted">{{ t("Chen.GoV1Loading") }}</p>
@@ -718,7 +840,7 @@ watch(
           />
         </div>
         <p
-          v-if="mysqlRoutine && !createState && section === 'properties' && detail && !reading && !canEditComment"
+          v-if="mysqlRoutine && !compactFunction && !createState && section === 'properties' && detail && !reading && !canEditComment"
           class="text-muted"
         >
           {{ t("Chen.ProgramMySQLRoutineCommentUnavailable") }}
@@ -730,21 +852,36 @@ watch(
             (!editsSource || section === 'properties')
           "
         >
-          <dl v-if="editsSource" class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5">
+          <dl
+            v-if="editsSource"
+            class="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-5 gap-y-1.5"
+            :class="{ 'items-center leading-5': compactFunction }"
+          >
             <template v-for="field in propertySummary" :key="field.label">
               <dt class="text-muted">{{ field.label }}</dt>
-              <dd class="whitespace-pre-wrap break-words">{{ field.value }}</dd>
+              <dd class="whitespace-pre-wrap wrap-anywhere" :class="{ 'font-ui-mono text-highlighted': compactFunction }">{{ field.value }}</dd>
+            </template>
+            <template v-if="compactFunction && detail">
+              <dt class="self-start pt-0.5 text-muted">{{ t("Chen.Comment") }}</dt>
+              <dd class="flex flex-wrap items-start gap-x-2">
+                <span class="min-w-0 pt-0.5 whitespace-pre-wrap wrap-anywhere" :class="{ 'text-muted': !routineComment }">{{ routineComment || "—" }}</span>
+                <EditComment />
+              </dd>
             </template>
           </dl>
           <p v-if="editsSource && definition?.status === 'restricted'" class="text-muted">
             {{ t(definitionStatusMessage('restricted')) }}
           </p>
-          <table v-if="detail?.parameters?.length" class="w-full border-collapse text-left">
+          <table
+            v-if="detail?.parameters?.length"
+            class="w-full border-collapse text-left"
+            :class="{ '[&_td:first-child]:pl-0 [&_th:first-child]:pl-0 [&_td]:py-1.5 [&_td]:wrap-anywhere': compactFunction }"
+          >
             <caption class="mb-2 text-left font-medium">{{ t("Chen.ProgramParameters") }}</caption>
             <thead class="border-b border-default text-muted">
               <tr>
                 <th
-                  v-for="key in ['Name', 'ProgramMode', 'GoV1DataType', 'Default']"
+                  v-for="key in ['Name', 'ProgramMode', 'GoV1DataType', ...(showParameterDefault ? ['Default'] : [])]"
                   :key="key"
                   scope="col"
                   class="px-2 py-1 font-medium"
@@ -758,7 +895,7 @@ watch(
                 <td class="px-2 py-1">{{ parameter.name || `#${parameter.position}` }}</td>
                 <td class="px-2 py-1">{{ parameter.mode }}</td>
                 <td class="px-2 py-1">{{ programParameterType(parameter) }}</td>
-                <td class="px-2 py-1">
+                <td v-if="showParameterDefault" class="px-2 py-1">
                   {{ parameterDefault(parameter) }}
                 </td>
               </tr>
@@ -840,8 +977,11 @@ watch(
           @save-definition="save"
           @cancel="emit('cancel')"
         />
-        <section v-else-if="!createState && (!editsSource || section === 'definition')">
-          <div class="mb-2 flex items-center gap-2">
+        <section
+          v-else-if="!createState && (!editsSource || section === 'definition')"
+          :class="{ 'flex min-h-0 min-w-0 flex-1 flex-col': compactFunction }"
+        >
+          <div v-if="!compactFunction" class="mb-2 flex items-center gap-2">
             <h3 class="font-medium">{{ mysqlDefinition?.source || t("Chen.Definition") }}</h3>
             <GoProgramHelp
               v-if="mysqlRoutine"
@@ -917,7 +1057,24 @@ watch(
                 </dl>
               </details>
               <p v-if="!mysqlSourceEditor && definition.source" class="text-muted">{{ definition.source }}</p>
-              <pre class="mt-1 whitespace-pre-wrap break-words rounded border border-default p-3">{{
+              <!-- A read-only server definition never needs query analysis when this tab becomes visible again. -->
+              <MonacoSqlEditor
+                v-if="compactFunction"
+                mode="definition"
+                read-only
+                class="min-h-24 flex-1"
+                :visible="visible !== false"
+                :online="false"
+                :model-value="definition.text ?? ''"
+                :api="api"
+                :console-id="consoleId || ''"
+                :dialect="dialect"
+                :can-copy="canCopy"
+                :can-paste="false"
+                :can-cancel="executionCanCancel(query?.execution, canCancel)"
+                @cancel="emit('cancel')"
+              />
+              <pre v-else class="mt-1 whitespace-pre-wrap break-words rounded border border-default p-3 font-ui-mono">{{
                 definition.text
               }}</pre>
             </template>
@@ -932,26 +1089,30 @@ watch(
         tabindex="0"
         :aria-label="t('Chen.ResizeSqlEditorResults')"
         :aria-valuemin="20"
-        :aria-valuemax="80"
+        :aria-valuemax="compactFunction ? 90 : 80"
         :aria-valuenow="Math.round(editorRatio)"
         :title="t('Chen.GoV1ResizeHint')"
         class="relative z-10 cursor-row-resize touch-none bg-default outline-none hover:bg-primary focus-visible:bg-primary"
         v-on="editorResize.listeners"
+        @dblclick="userRatio = undefined"
+        @keydown.enter="userRatio = undefined"
       >
         <span class="absolute -inset-y-1.5 inset-x-0" />
       </div>
       <section v-if="hasPanel" class="flex min-h-0 flex-col">
-        <nav class="flex min-h-(--workspace-sub-tab-height) shrink-0 items-center gap-1 border-y border-default px-2">
+        <nav ref="callBar" class="flex min-h-(--workspace-sub-tab-height) shrink-0 flex-wrap items-center gap-1 border-y border-default px-2">
           <UButton
             v-if="canInvoke && !createState"
             size="xs"
             color="neutral"
             :variant="panel === 'parameters' ? 'soft' : 'ghost'"
             :aria-pressed="panel === 'parameters'"
-            :label="t('Chen.ProgramInvocationParameters')"
+            :icon="compactFunction ? 'i-lucide-play' : undefined"
+            :label="t(compactFunction ? 'Chen.ProgramAction.invoke' : 'Chen.ProgramInvocationParameters')"
             @click="selectParameters"
           />
           <UButton
+            v-if="!compactFunction || panel === 'results' || (record && !scalarResult && !historical)"
             size="xs"
             color="neutral"
             :variant="panel === 'results' ? 'soft' : 'ghost'"
@@ -965,11 +1126,23 @@ watch(
             :variant="panel === 'logs' ? 'soft' : 'ghost'"
             :aria-pressed="panel === 'logs'"
             :label="t(usesInvocationRecords ? 'Chen.RunRecords' : 'Chen.LogConsole')"
-            @click="emit('panel', 'logs')"
+            :icon="compactFunction ? (selectedRun ? 'i-lucide-arrow-left' : 'i-lucide-history') : undefined"
+            @click="showHistory"
           />
+          <div v-if="compactFunction && canInvoke && panel === 'parameters'" class="ml-auto flex items-center gap-2">
+            <template v-if="consoleId && query?.console?.id === consoleId">
+              <span class="text-muted">{{ t("Chen.RunSession") }} <code class="font-ui-mono">{{ consoleId.slice(0, 8) }}</code></span>
+              <GoProgramHelp :label="t('Chen.RunSession')" :text="consoleId" />
+            </template>
+            <GoTransactionControls
+              :transaction="query?.console?.transaction"
+              :disabled="!ready || blocking"
+              @action="emit('transaction', $event)"
+            />
+          </div>
           <UButton
             v-if="panel"
-            class="ml-auto"
+            :class="{ 'ml-auto': !compactFunction || panel !== 'parameters' }"
             size="xs"
             color="neutral"
             variant="ghost"
@@ -979,48 +1152,63 @@ watch(
             @click="emit('panel', null)"
           />
         </nav>
-        <GoProgramInvokePanel
-          v-if="parametersOpened && detail && canInvoke && !createState"
-          v-show="panel === 'parameters'"
-          ref="invokePanel"
-          :api="api"
-          :manual="query?.console?.transaction?.manual"
-          :console-id="consoleId"
-          :revision="query?.console?.transaction?.revision"
-          :source-text="source.draft"
-          :dialect="dialect"
-          :definition-version="definition?.status === 'complete' ? definition.version : undefined"
-          :detail="detail"
-          :draft="invokeDraft"
-          :allowed="!!invokeAllowed"
-          :can-paste="canPaste"
-          :disabled="!ready || reading || blocking"
-          @preflight-error="emit('preflightError', $event)"
-          @choose="chooseInvocation"
-          @draft="emit('invokeDraft', $event)"
-          @invoke="(plan, request, signature, confirmed) => emit('invoke', plan, request, signature, confirmed)"
-        />
-        <div v-if="panel === 'results'" class="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div :class="compactFunction && panel === 'parameters' ? 'min-h-0 flex-1 overflow-auto' : 'contents'">
+          <div
+            ref="callBody"
+            :class="compactFunction && panel === 'parameters'
+              ? ['grid min-w-0 items-start', scalarResult && '@3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]']
+              : 'contents'"
+          >
+            <GoProgramInvokePanel
+              v-if="parametersOpened && detail && canInvoke && !createState"
+              v-show="panel === 'parameters'"
+              ref="invokePanel"
+              :compact="compactFunction"
+              :api="api"
+              :manual="query?.console?.transaction?.manual"
+              :console-id="consoleId"
+              :revision="query?.console?.transaction?.revision"
+              :source-text="source.draft"
+              :dialect="dialect"
+              :definition-version="definition?.status === 'complete' ? definition.version : undefined"
+              :detail="detail"
+              :draft="invokeDraft"
+              :allowed="!!invokeAllowed"
+              :can-paste="canPaste"
+              :disabled="!ready || reading || blocking"
+              @preflight-error="emit('preflightError', $event)"
+              @choose="chooseInvocation"
+              @draft="emit('invokeDraft', $event)"
+              @invoke="(plan, request, signature, confirmed) => emit('invoke', plan, request, signature, confirmed)"
+            />
+            <GoRunSnapshot
+              v-if="panel === 'parameters' && scalarResult && record"
+              compact
+              class="border-t border-default @3xl:border-t-0 @3xl:border-l"
+              :record="record"
+              :can-copy="canCopy"
+              :live-grid="canOpenLiveGrid"
+              @grid="showGrid"
+            />
+          </div>
+        </div>
+        <div v-if="panel === 'results' || (compactFunction && panel === 'logs' && selectedRun)" class="flex min-h-0 flex-1 flex-col overflow-hidden">
           <GoRunSnapshot
             v-if="record && showRecord"
             :record="record"
             :can-copy="canCopy"
-            :historical="
-              !!selectedRun ||
-              record.consoleId !== query?.console?.id ||
-              (record.revision !== undefined && record.revision !== query?.console?.transaction?.revision)
-            "
+            :historical="historical"
             :reusable="reusable"
             :runnable="ready && !!invokeAllowed && !actionBusy"
             :live-grid="canOpenLiveGrid"
-            @grid="liveGrid = record.key"
+            @grid="showGrid"
             @reuse="reuseRun()"
             @locate="reuseRun"
             @rerun="rerun"
           />
           <slot v-else name="results" />
         </div>
-        <GoRunHistory v-if="panel === 'logs' && usesInvocationRecords" :records="records" :can-copy="canCopy" @select="showSnapshot" />
+        <GoRunHistory v-else-if="panel === 'logs' && usesInvocationRecords" :records="records" :can-copy="canCopy" @select="showSnapshot" />
         <LogConsolePanel
           v-else-if="panel === 'logs'"
           embedded

@@ -25,13 +25,13 @@ type MaybePromise<T> = T | Promise<T>;
 export interface MongoFavoriteStore {
   list: (scope: MongoFavoriteScope, page: number) => MaybePromise<FavoritePage>;
   find: (scope: MongoFavoriteScope, id: string) => MaybePromise<MongoFavorite | undefined>;
-  save: (scope: MongoFavoriteScope, filter: string) => MaybePromise<void>;
+  save: (scope: MongoFavoriteScope, filter: string, name?: string) => MaybePromise<void>;
   rename: (scope: MongoFavoriteScope, id: string, name: string) => MaybePromise<boolean>;
   remove: (scope: MongoFavoriteScope, id: string) => MaybePromise<boolean>;
 }
 
-function createEntry(filter: string): MongoFavorite {
-  return { id: newChenRequestId(), name: "", filter, createdAt: Date.now() };
+function createEntry(filter: string, name = ""): MongoFavorite {
+  return { id: newChenRequestId(), name, filter, createdAt: Date.now() };
 }
 
 function pageNumber(total: number, requested: number) {
@@ -57,8 +57,8 @@ export function createMongoSessionFavorites(): MongoFavoriteStore {
       return { entries: values.slice(start, start + favoritePageSize), total: values.length, page };
     },
     find: (scope, id) => collection(scope).get(id),
-    save(scope, filter) {
-      const entry = createEntry(filter);
+    save(scope, filter, name) {
+      const entry = createEntry(filter, name);
       collection(scope).set(entry.id, entry);
     },
     rename(scope, id, name) {
@@ -156,8 +156,8 @@ export const deviceMongoFavorites: MongoFavoriteStore = {
   find(scope, id) {
     return transaction("readonly", async (store) => parseFavorite(await request(store.get(primaryKey(scope, id)))));
   },
-  save(scope, filter) {
-    const value = { ...scope, ...createEntry(filter) };
+  save(scope, filter, name) {
+    const value = { ...scope, ...createEntry(filter, name) };
     return transaction("readwrite", async (store) => {
       await request(store.add(value));
     });

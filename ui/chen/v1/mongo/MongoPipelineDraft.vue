@@ -17,6 +17,7 @@ import { isMongoFieldInvalid } from "./mongoQuery";
 const props = withDefaults(
   defineProps<{
     connected: boolean;
+    paused?: boolean;
     active?: boolean;
     execute?: MongoPipelineExecute;
     explain?: MongoPipelineExplain;
@@ -119,12 +120,13 @@ const preview = shallowRef<MongoPipelinePage>();
 const previewBusy = ref(false);
 const previewError = ref("");
 watch(
-  [previewRequest, previewOn, () => props.active, () => props.connected, () => props.execute],
+  [previewRequest, previewOn, () => props.active, () => props.connected, () => props.execute, () => props.paused],
   ([request, enabled, active, connected, execute], _, cleanup) => {
+    previewBusy.value = false;
+    if (props.paused) return;
     preview.value = undefined;
     previewField.value = undefined;
     previewError.value = "";
-    previewBusy.value = false;
     if (!active || !enabled || !connected || !execute || !request) return;
     const controller = new AbortController();
     previewBusy.value = true;
@@ -257,23 +259,20 @@ function explain() {
   if (!props.connected || !props.active || !request || !execute) return;
   void explainPanel.value?.open((signal) => execute(request, signal));
 }
-watch(
-  () => props.connected,
-  (connected) => {
-    if (connected) return;
-    stop();
-    result.value = undefined;
-    rawError.value = "";
-    fieldError.value = undefined;
-    status.value = "idle";
-  },
-  { flush: "sync" }
-);
+watch([() => props.connected, () => props.paused], ([connected, paused]) => {
+  if (connected) return;
+  stop();
+  if (paused) return;
+  result.value = undefined;
+  rawError.value = "";
+  fieldError.value = undefined;
+  status.value = "idle";
+});
 onBeforeUnmount(stop);
 </script>
 <template>
   <section ref="host" class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-auto" data-mongo-pipeline>
-    <header class="flex flex-wrap items-center gap-1.5 border-b border-default px-3 py-1.5 text-xs">
+    <header :inert="paused" class="flex flex-wrap items-center gap-1.5 border-b border-default px-3 py-1.5 text-xs">
       <strong class="mr-1 font-semibold">{{ t("Chen.MongoEditor.Pipeline") }}</strong>
       <div
         class="inline-flex rounded border border-default p-0.5"
@@ -324,7 +323,11 @@ onBeforeUnmount(stop);
         />
       </div>
     </header>
-    <div v-show="optionsOpen" class="flex flex-wrap items-center gap-3 border-b border-default px-3 py-2 text-xs">
+    <div
+      v-show="optionsOpen"
+      :inert="paused"
+      class="flex flex-wrap items-center gap-3 border-b border-default px-3 py-2 text-xs"
+    >
       <label class="flex min-w-44 flex-1 items-center gap-2">
         {{ t("Chen.MongoEditor.Collation") }}
         <UInput
@@ -356,7 +359,7 @@ onBeforeUnmount(stop);
       </p>
     </div>
     <div class="pipeline-edit">
-      <div class="min-w-0 space-y-2 p-3">
+      <div :inert="paused" class="min-w-0 space-y-2 p-3">
         <template v-if="mode === 'stages'">
           <section
             v-for="(row, i) in rows"
@@ -456,7 +459,7 @@ onBeforeUnmount(stop);
         <p class="mb-2 text-muted">
           {{ t("Chen.MongoEditor.SampleLimit") }}
         </p>
-        <p v-if="!connected || !execute" class="text-muted">
+        <p v-if="(!connected && !paused) || !execute" class="text-muted">
           {{ t("Chen.MongoEditor.SampleUnavailable") }}
         </p>
         <p v-else-if="disabledStage" role="status" class="text-muted">
@@ -504,7 +507,7 @@ onBeforeUnmount(stop);
             variant="ghost"
             icon="i-lucide-chevron-left"
             :aria-label="t('Chen.PreviousPage')"
-            :disabled="page === 0"
+            :disabled="!connected || page === 0"
             @click="turn(-1)"
           />
           <span>{{ page + 1 }}</span>
@@ -514,7 +517,7 @@ onBeforeUnmount(stop);
             variant="ghost"
             icon="i-lucide-chevron-right"
             :aria-label="t('Chen.NextPage')"
-            :disabled="!result?.nextCursor"
+            :disabled="!connected || !result?.nextCursor"
             @click="turn(1)"
           />
         </template>
