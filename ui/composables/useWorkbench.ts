@@ -1,16 +1,13 @@
-import type { TaskTarget } from "~/utils/workbenchRoutes";
 import { getUserPermissions } from "~/composables/useApiRequest";
-import { useJobSpaces } from "~/composables/useJobSpaces";
 import { workspacePublicSettings as settings } from "~/composables/useWorkspaceFeatures";
 import { desktopOpener } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { commandAccess, jobAccess, jobSections, taskSection, taskTarget } from "~/utils/workbenchRoutes";
+import { jobConsoleLink, taskTarget } from "~/utils/workbenchRoutes";
 
 export const workbenchIcons = {
   home: "i-lucide-house",
   assets: "i-lucide-house",
   files: "i-lucide-folder-kanban",
-  jobs: "i-lucide-square-terminal",
   tickets: "i-lucide-tickets",
   assetList: "i-lucide-list",
   credentials: "i-lucide-key-round",
@@ -44,9 +41,6 @@ export function provideWorkbench(visible: Ref<boolean>) {
   const scope = computed(() => (sessionReady.value ? context.value : ""));
   const allowed = computed(() => {
     const has = (perm: string) => permissions.value.has(perm);
-    const jobs = currentUser.value?.commandExecutionEnabled && has("rbac.view_workbench");
-    const quick = jobs && (has("rbac.view_filemanager") || commandAccess(permissions.value));
-    const history = jobs && has("ops.view_jobexecution");
     return {
       home: true,
       assetList: has("perms.view_myassets"),
@@ -55,9 +49,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
       logins: true,
       sessions: true,
       console: has("rbac.view_console"),
-      jobs: Boolean(jobs && jobSections(t).some(([, , , rule]) => rule && jobAccess(permissions.value, rule))),
-      history: Boolean(history),
-      quick: Boolean(quick),
+      jobs: Boolean(currentUser.value?.commandExecutionEnabled && has("rbac.view_workbench")),
       tickets: Boolean(canRequestConnection.value && has("tickets.view_ticket")),
       tools: Boolean(settings.value?.TOOL_USER_ENABLED && has("rbac.view_systemtools") && has("rbac.view_workbench"))
     };
@@ -91,7 +83,6 @@ export function provideWorkbench(visible: Ref<boolean>) {
     home: t("Workbench.Home"),
     assets: t("Menu.MyAssets"),
     files: t("FileTransfer.Title"),
-    jobs: t("Workbench.Jobs"),
     tickets: t("Workbench.Tickets"),
     tools: t("Workbench.Tools"),
     assetList: t("Workbench.AssetList"),
@@ -123,46 +114,22 @@ export function provideWorkbench(visible: Ref<boolean>) {
       addErrorToast({ title: t("Common.OperationFailed"), error });
     }
   };
-  const openLina = (path: string) => {
-    if (path.startsWith("/jobs/") && orgId.value)
-      path += `${path.includes("?") ? "&" : "?"}oid=${encodeURIComponent(orgId.value)}`;
-    return openSitePage(path.startsWith("/workbench/") ? `/ui/?surface=luna#${path}` : `/ui/#${path}`);
-  };
-  const jobSpaces = useJobSpaces(
-    scope,
-    computed(() => allowed.value.jobs),
-    orgId
-  );
-  const lastTasks = { jobs: "", tickets: "" };
-  const currentTask = computed(() => activeTab.value?.task);
-  watch([() => currentTask.value?.space, jobSpaces.spaces], ([id]) => {
-    if (id) void jobSpaces.resolveSpace(id);
-  });
-  const sections = computed(() => jobSections(t).filter(([, , , rules]) => jobAccess(permissions.value, rules)));
-  const spaceName = (id: string) =>
-    id === "personal" ? t("Jobs.Personal") : jobSpaces.findSpace(id)?.name || t("Jobs.Space");
+  const openLina = (path: string) =>
+    openSitePage(path.startsWith("/workbench/") ? `/ui/?surface=luna#${path}` : `/ui/#${path}`);
+  const lastTicket = ref("");
   watch(activeTab, (tab) => {
-    if (tab?.page === "jobs" || tab?.page === "tickets") lastTasks[tab.page] = tab.id;
+    if (tab?.page === "tickets") lastTicket.value = tab.id;
   });
-  async function openTask(path: string, assets?: TaskTarget["assets"]) {
-    const target = taskTarget(path, currentTask.value?.space);
-    if (!target) return;
-    const page = target.space ? "jobs" : "tickets";
-    if (!allowed.value[page]) return;
-    if (assets?.length) target.assets = assets.map(({ id, name, address }) => ({ id, name, address }));
+  async function openTask(path: string) {
+    const target = taskTarget(path);
+    if (!target || !allowed.value.tickets) return;
     if (activeWorkspaceMode.value !== "assets") await navigateTo(localePath({ path: "/" }));
-    if (page === "jobs") setCollapse(narrow.value);
-    const label = target.path.startsWith("/tickets/tickets/")
+    const title = target.path.startsWith("/tickets/tickets/")
       ? target.path.split("?")[0]?.endsWith("/create")
-        ? t("Jobs.OpenTicket")
-        : t("Jobs.TicketDetail")
-      : jobSections(t).find(([key]) => key === taskSection(target.path))?.[2];
-    const title = label || labels.value[page];
-    openPage(
-      page,
-      target.space && target.space !== "personal" ? `${title} · ${spaceName(target.space)}` : title,
-      target
-    );
+        ? t("TicketCenter.OpenTicket")
+        : t("TicketCenter.TicketDetail")
+      : labels.value.tickets;
+    openPage("tickets", title, target);
   }
   const route = useRoute();
   const router = useRouter();
@@ -175,19 +142,6 @@ export function provideWorkbench(visible: Ref<boolean>) {
         return;
       }
       if (consumedLink === link) return;
-      const oid = route.query.oid;
-      if (taskTarget(link)?.space && typeof oid === "string" && oid && oid !== orgId.value) {
-        const destination = user.currentOrganizations.find((org) => org.id === oid);
-        if (destination && currentUser.value?.xpackLicenseValid !== false) {
-          user.setCurrentOrg(destination);
-        } else {
-          consumedLink = link;
-          addErrorToast({ title: t("Common.OperationFailed") });
-          void router.replace({ query: {} });
-          void select("home");
-        }
-        return;
-      }
       if (!loadedPermissions.value || !settings.value) return;
       consumedLink = link;
       const item = {
@@ -204,7 +158,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
         void select(access[name] ? name : "home");
       } else {
         const target = taskTarget(link);
-        if (target && access[target.space ? "jobs" : "tickets"]) void openTask(link);
+        if (target && access.tickets) void openTask(link);
         else void select("home");
       }
       const query = { ...route.query };
@@ -231,31 +185,25 @@ export function provideWorkbench(visible: Ref<boolean>) {
       return;
     }
     if (!allowed.value[item]) return;
-    if (item === "jobs" || item === "tickets") {
+    if (item === "tickets") {
       const existing =
-        tabs.value.find((tab) => tab.id === lastTasks[item]) || tabs.value.find((tab) => tab.page === item);
-      if (existing) {
-        if (item === "jobs") setCollapse(narrow.value);
-        return setActiveSession(existing.id);
-      }
-      return openTask(item === "jobs" ? "/jobs/overview" : "/tickets/assigned-tickets");
+        tabs.value.find((tab) => tab.id === lastTicket.value) || tabs.value.find((tab) => tab.page === item);
+      if (existing) return setActiveSession(existing.id);
+      return openTask("/tickets/assigned-tickets");
     }
     if (narrow.value) setCollapse(true);
     openPage(item, labels.value[item]);
   }
   const workbench = {
-    ...jobSpaces,
     orgId,
     openTask,
-    currentTask,
-    spaceName,
-    sections,
     permissions,
     select,
     active,
     allowed,
     labels,
     openLina,
+    openJobConsole: () => openSitePage(jobConsoleLink(orgId.value)),
     openMfa: () => openSitePage("/core/auth/profile/mfa/"),
     scope,
     settings

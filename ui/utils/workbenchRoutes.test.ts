@@ -1,32 +1,29 @@
 import { describe, expect, it } from "vitest";
-import { taskTarget, editorLink, ticketPath, spaceRef, spaceAllows, jobHeaders, jobAccess } from "./workbenchRoutes";
-const team = "565240a4-5845-4331-9f6c-6e1c95c30aa4";
+import { editorLink, jobConsoleLink, taskTarget, ticketPath } from "./workbenchRoutes";
+
 describe("luna workbench routing", () => {
-  it("isolates workspace headers and actions", () => {
-    const row = { id: team, type: { value: "team" }, name: "team", my_actions: [{ value: "view" }, "run"] };
-    expect(jobHeaders(spaceRef(row))).toEqual({ "X-JMS-WORKSPACE": team });
-    expect(jobHeaders(spaceRef({ ...row, type: "personal" }))).toEqual({});
-    expect(spaceAllows(row, "run")).toBe(true);
-    expect(spaceAllows(row, "view")).toBe(true);
-    expect(spaceAllows(row, "edit")).toBe(false);
-    expect(jobAccess(new Set(["ops.add_jobexecution"]), "add_jobexecution|filemanager")).toBe(false);
-    expect(jobAccess(new Set(["rbac.view_filemanager"]), "add_jobexecution|filemanager")).toBe(true);
-    expect(jobAccess(new Set(["ops.view_project"]), "view_script|view_project")).toBe(true);
+  it("opens the standalone Lina job console without overriding the workspace", () => {
+    expect(jobConsoleLink("org-1")).toBe("/ui/#/jobs/overview?oid=org-1");
+    expect(jobConsoleLink("")).toBe("/ui/#/jobs/overview");
   });
-  it("keeps workspace choice across navigation without exposing it to tickets", () => {
-    expect(taskTarget("/jobs/executions", team)?.space).toBe(team);
-    expect(taskTarget("/jobs/executions?workspace=personal", team)?.space).toBe("personal");
-    const ticket = taskTarget(ticketPath({ id: "1", type: { value: "login_confirm" } }, "org1"), team)!;
-    expect(ticket.space).toBeUndefined();
+  it("keeps the ticket organization and drops job workspace context", () => {
+    const path = ticketPath({ id: "1", type: { value: "login_confirm" } }, "org1");
+    const ticket = taskTarget(`${path}&workspace=personal`)!;
     expect(editorLink(ticket, "org2")).toBe("/ui/?surface=luna#/tickets/tickets/login-confirm/1?oid=org1");
   });
-  it("preserves drawer parameters and pins the editor to its own organization", () => {
-    const target = taskTarget(`/jobs/scripts?drawer=AdhocDetail&drawerId=123&drawerTab=code&workspace=${team}`)!;
+  it("preserves ticket drawer parameters and defaults to the current organization", () => {
+    const target = taskTarget("/tickets/my-tickets?drawer=TicketDetail&drawerId=123")!;
     expect(editorLink(target, "org")).toBe(
-      `/ui/?surface=luna#/jobs/scripts?drawer=AdhocDetail&drawerId=123&drawerTab=code&workspace=${team}&oid=org`
+      "/ui/?surface=luna#/tickets/my-tickets?drawer=TicketDetail&drawerId=123&oid=org"
     );
   });
   it.each([
+    "/jobs/overview",
+    "/jobs/quick-job?tab=file&workspace=personal",
+    "/jobs/executions/123",
+    "/jobs/scripts",
+    "/tickets/tickets/../workflows",
+    "/tickets/tickets/%2e%2e/workflows",
     "https://site.example",
     "//site.example",
     "/jobs/scripts/../settings",

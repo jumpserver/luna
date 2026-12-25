@@ -97,7 +97,6 @@ export interface WorkspaceTabGroup {
 
 export type WorkbenchPage =
   | "home"
-  | "jobs"
   | "tickets"
   | "assetList"
   | "credentials"
@@ -858,7 +857,6 @@ export const useWorkspaceTabs = () => {
     const index = tabs.value.findIndex((item) => item.id === tab.id);
     if (index === -1) return false;
     if (remember && !tab.page) rememberClosedTab(tab, index);
-    if (tab.page) sessionCloseGuards.delete(tab.id);
 
     for (const pane of tab.panes) {
       pendingPaneTarget.value = pendingPaneTarget.value?.paneId === pane.id ? null : pendingPaneTarget.value;
@@ -880,10 +878,6 @@ export const useWorkspaceTabs = () => {
   }
 
   async function closeReviewedTabs(targets: WorkspaceSessionTab[], remove: () => boolean) {
-    // Workbench pages have no connector panes. Their editors register on the tab itself.
-    for (const tab of targets) {
-      if (tab.page && sessionCloseGuards.has(tab.id) && !(await canCloseWorkspaceSession(tab.id))) return false;
-    }
     const panes = targets.flatMap((tab) =>
       tab.panes.map((pane) => ({ tab, pane, guard: sessionCloseGuards.get(pane.id) }))
     );
@@ -1433,9 +1427,7 @@ export const useWorkspaceTabs = () => {
   };
 
   const openPage = (page: WorkbenchPage, title: string, task?: TaskTarget) => {
-    const id = task
-      ? JSON.stringify([page, task.space, task.path, task.assets?.map((item) => item.id)])
-      : `page:${page}`;
+    const id = task ? JSON.stringify([page, task.path]) : `page:${page}`;
     if (!tabs.value.some((tab) => tab.id === id)) {
       tabs.value.push({
         ...blankSurface(),

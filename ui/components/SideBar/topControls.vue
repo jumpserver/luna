@@ -1,9 +1,7 @@
 <script setup lang="ts">
 const { t } = useI18n();
-const { select, active, labels, allowed } = useWorkbench();
-const modes = computed(() =>
-  (["assets", "files", "jobs"] as const).filter((mode) => mode !== "jobs" || allowed.value.jobs)
-);
+const { select, active, labels } = useWorkbench();
+const modes = ["assets", "files"] as const;
 const { isMacOS } = usePlatform();
 const { collapse, setCollapse } = useSettingManager();
 const isNarrowScreen = useMediaQuery("(max-width: 767px)");

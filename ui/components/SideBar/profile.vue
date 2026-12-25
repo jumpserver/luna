@@ -443,6 +443,21 @@ onBeforeUnmount(() => {
             "
           />
           <UButton
+            v-if="workbench.allowed.value.jobs"
+            size="sm"
+            block
+            class="justify-start"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-square-terminal"
+            trailing-icon="i-lucide-arrow-up-right"
+            :label="t('Workbench.Jobs')"
+            @click="
+              profileOpen = false;
+              workbench.openJobConsole();
+            "
+          />
+          <UButton
             v-if="workbench.allowed.value.console"
             size="sm"
             block

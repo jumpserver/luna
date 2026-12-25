@@ -45,15 +45,6 @@ const shortcuts = computed(() => [
     ? [{ name: labels.value.assetList, icon: workbenchIcons.assetList, click: () => select("assetList") }]
     : []),
   { name: t("Menu.FileManager"), icon: workbenchIcons.files, click: () => select("files") },
-  ...(allowed.value.quick
-    ? [
-        {
-          name: t("Workbench.QuickRun"),
-          icon: workbenchIcons.jobs,
-          click: () => openTask("/jobs/quick-job?workspace=personal")
-        }
-      ]
-    : []),
   ...(allowed.value.tickets
     ? [
         {
@@ -127,7 +118,7 @@ const home = computed(() => props.page === "home");
           </details>
           <div v-if="scope && active === 'home'" :key="scope" class="activity-grid grid items-start gap-3">
             <div class="grid min-w-0 gap-3">
-              <WorkspaceWorkbenchActivity v-if="allowed.tickets" kind="tickets" compact />
+              <WorkspaceWorkbenchActivity v-if="allowed.tickets" />
               <WorkspaceAccountHistory page="sessions" compact />
               <section class="workbench-section">
                 <div class="workbench-heading">
@@ -164,7 +155,6 @@ const home = computed(() => props.page === "home");
                   />
                 </div>
               </section>
-              <WorkspaceWorkbenchActivity v-if="allowed.history" kind="jobs" compact />
             </div>
             <div class="grid min-w-0 gap-3">
               <WorkspaceWorkbenchAccount />

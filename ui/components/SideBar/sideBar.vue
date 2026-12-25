@@ -45,7 +45,7 @@ const {
   submitAssetRename,
   updateRenameModal
 } = useSidebarAssetActions();
-const { allowed, labels, select, active } = useWorkbench();
+const { allowed, labels, select } = useWorkbench();
 useEventBus().on("workspaceAssetDetails", openAssetDetails);
 useEventBus().on("workspaceBatchConnect", handleOpenMultipleAssets);
 
@@ -314,7 +314,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           <HeaderOrganizationSelector :selectable="shouldShowOrganizationSelector" />
         </div>
 
-        <div v-if="active !== 'jobs'" class="flex shrink-0 items-center gap-[2px]">
+        <div class="flex shrink-0 items-center gap-[2px]">
           <UTooltip v-if="allowed.assetList" :text="labels.assetList">
             <UButton
               color="neutral"
@@ -377,12 +377,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           </UDropdownMenu>
         </div>
       </div>
-      <div
-        v-if="active !== 'jobs' && showAssetSearch"
-        class="pt-1 pb-3"
-        data-asset-search
-        @keydown.esc="closeAssetSearch"
-      >
+      <div v-if="showAssetSearch" class="pt-1 pb-3" data-asset-search @keydown.esc="closeAssetSearch">
         <SideBarSearchInput
           ref="assetSearchInputRef"
           v-model="sidebarSearch"
@@ -415,12 +410,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       />
     </div>
 
-    <SideBarJobMenu v-if="loggedIn && active === 'jobs'" :collapsed="visuallyCollapsed" />
-    <div
-      v-if="loggedIn && activeWorkspaceMode !== 'tools'"
-      v-show="active !== 'jobs'"
-      class="flex min-h-0 flex-1 flex-col"
-    >
+    <div v-else-if="loggedIn" class="flex min-h-0 flex-1 flex-col">
       <div v-if="showAssetSection" v-show="!sidebarSearch.trim()" class="contents">
         <SideBarAssetTree
           v-model:tree-kind="assetTreeKind"

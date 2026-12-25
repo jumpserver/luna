@@ -7,11 +7,7 @@ import {
   SCRIPT_AI_MODULES,
   unregisterScriptAiSession
 } from "~/composables/useScriptAiSessions";
-import {
-  normalizeSnippetVariableDefinitions,
-  serializeSnippetVariableDefinitions,
-  validScriptVariables
-} from "~/utils/snippetVariables";
+import { normalizeSnippetVariableDefinitions, serializeSnippetVariableDefinitions } from "~/utils/snippetVariables";
 
 const props = defineProps<{ tab: WorkspaceSessionTab }>();
 const { t } = useI18n();
@@ -43,9 +39,19 @@ const moduleItems = [
   { label: "Oracle", value: "oracle" },
   { label: "Dameng", value: "dameng" }
 ];
-const snapshot = computed(() => JSON.stringify([name.value, args.value, module.value, comment.value, variables.value]));
+const snapshot = computed(() =>
+  JSON.stringify([name.value, args.value, module.value, comment.value, variables.value])
+);
 const dirty = computed(() => snapshot.value !== savedSnapshot.value);
-const variablesValid = computed(() => validScriptVariables(variables.value));
+const variablesValid = computed(() => {
+  const names = new Set<string>();
+  return variables.value.every((variable) => {
+    const key = variable.varName.trim().replace(/^jms_/, "");
+    if (!variable.name.trim() || !/^[a-z_]\w{0,127}$/i.test(key) || names.has(key)) return false;
+    names.add(key);
+    return variable.type !== "select" || Boolean(variable.options.trim());
+  });
+});
 savedSnapshot.value = snapshot.value;
 
 watch(snapshot, () => {

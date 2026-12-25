@@ -91,7 +91,7 @@ async function decide(operation: "approve" | "reject") {
 <template>
   <UModal
     open
-    :title="ticket?.title || t('Jobs.Approval')"
+    :title="ticket?.title || t('TicketCenter.Approval')"
     :description="ticket?.org_name"
     :dismissible="!busy"
     @update:open="!$event && !busy && emit('close')"
@@ -99,7 +99,7 @@ async function decide(operation: "approve" | "reject") {
     <template #body>
       <div v-if="ticket" class="space-y-3">
         <p class="text-sm text-muted">
-          {{ ticket.type.label }} · {{ t("Jobs.Applicant") }} · {{ ticket.applicant?.name }}
+          {{ ticket.type.label }} · {{ t("TicketCenter.Applicant") }} · {{ ticket.applicant?.name }}
         </p>
         <dl v-for="field in ticket.request_items" :key="field.name">
           <dt class="text-xs text-muted">{{ field.label }}</dt>
@@ -109,8 +109,8 @@ async function decide(operation: "approve" | "reject") {
           v-if="ready"
           v-model="comment"
           :maxlength="4096"
-          :placeholder="t('Jobs.Comment')"
-          :aria-label="t('Jobs.Comment')"
+          :placeholder="t('TicketCenter.Comment')"
+          :aria-label="t('TicketCenter.Comment')"
           class="w-full"
         />
       </div>
@@ -119,7 +119,7 @@ async function decide(operation: "approve" | "reject") {
     <template #footer>
       <UButton
         v-if="ticket"
-        :label="t('Jobs.TicketDetail')"
+        :label="t('TicketCenter.TicketDetail')"
         variant="ghost"
         color="neutral"
         class="mr-auto"
@@ -127,8 +127,14 @@ async function decide(operation: "approve" | "reject") {
         @click="details"
       />
       <template v-if="ready">
-        <UButton :label="t('Jobs.Reject')" color="error" variant="outline" :disabled="busy" @click="decide('reject')" />
-        <UButton :label="t('Jobs.Approve')" :disabled="busy" @click="decide('approve')" />
+        <UButton
+          :label="t('TicketCenter.Reject')"
+          color="error"
+          variant="outline"
+          :disabled="busy"
+          @click="decide('reject')"
+        />
+        <UButton :label="t('TicketCenter.Approve')" :disabled="busy" @click="decide('approve')" />
       </template>
     </template>
   </UModal>

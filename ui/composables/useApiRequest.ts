@@ -372,7 +372,6 @@ export async function webApiRequest<T>(
   const query = buildWebQuery(request);
   const url = [withWebSitePrefix(request.path), query].filter(Boolean).join("?");
   const hasBody = request.body !== undefined;
-  const form = request.body instanceof FormData ? request.body : undefined;
   const mutating = !["GET", "OPTIONS"].includes(request.method);
   const response = await fetch(url, {
     ...options,
@@ -384,9 +383,9 @@ export async function webApiRequest<T>(
       Accept: "application/json",
       ...(mutating ? getWebApiMutationHeaders(request.orgId) : getWebApiHeaders(request.orgId)),
       ...request.headers,
-      ...(hasBody && !form ? { "Content-Type": "application/json" } : {})
+      ...(hasBody ? { "Content-Type": "application/json" } : {})
     },
-    body: form ?? (hasBody ? JSON.stringify(request.body) : undefined)
+    body: hasBody ? JSON.stringify(request.body) : undefined
   });
 
   const text = await response.text();

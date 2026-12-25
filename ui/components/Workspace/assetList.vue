@@ -4,7 +4,7 @@ import { getAuthorizedAssets } from "~/composables/useApiRequest";
 import { BATCH_CONNECTION_LIMIT } from "~/composables/useAssetTree";
 import { transformAssetDetail } from "~/utils";
 const { t } = useI18n();
-const { allowed, select, openTask } = useWorkbench();
+const { allowed, select } = useWorkbench();
 const bus = useEventBus();
 const toast = useToast();
 const resolveAssetIcon = useAssetIcon();
@@ -116,14 +116,6 @@ function connectSelected() {
           :label="t('Tree.OpenMultiple')"
           :disabled="[...selected.values()].some((item) => !item.isActive)"
           @click="connectSelected"
-        />
-        <UButton
-          v-if="allowed.quick"
-          size="sm"
-          variant="outline"
-          icon="i-lucide-square-terminal"
-          :label="t('Workbench.QuickRun')"
-          @click="openTask('/jobs/quick-job?workspace=personal', [...selected.values()])"
         />
         <UFieldGroup>
           <UButton
