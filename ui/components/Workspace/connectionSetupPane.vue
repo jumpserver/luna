@@ -514,6 +514,7 @@ onMounted(loadAsset);
           "
           :pane-id="tab.id"
           :stage="tab.connectionProgress"
+          :diagnosis="tab.connectionDiagnosis"
           :error="tab.status === 'connecting' ? undefined : tab.connectionFailure"
           @cancel="cancelFromOverlay"
           @edit="cancelFromOverlay"

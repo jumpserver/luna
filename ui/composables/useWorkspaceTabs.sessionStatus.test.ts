@@ -144,6 +144,18 @@ describe("workspace session disconnect status", () => {
     expect(pane.connectionFailureDismissible).toBeUndefined();
   });
 
+  it("drops the SVNC diagnosis from both pane and tab on retry", () => {
+    const pane = tabs.openSetupSession(asset);
+    tabs.startSessionConnection(pane.id, { protocol: "svnc", account: "desktop" });
+    const diagnosis = { code: "SVNC-1001", stage: "Network", time: "2026-01-02T03:04:05.000Z" };
+    tabs.markSessionDisconnected(pane.id, "Connection failed", { diagnosis, dismissible: true });
+    expect(pane.connectionDiagnosis).toEqual(diagnosis);
+    expect(tabs.activeTab.value?.connectionDiagnosis).toEqual(diagnosis);
+    tabs.markSessionConnecting(pane.id);
+    expect(pane.connectionDiagnosis).toBeUndefined();
+    expect(tabs.activeTab.value?.connectionDiagnosis).toBeUndefined();
+  });
+
   it("increments the connection attempt before a new request can update the pane", () => {
     const pane = tabs.openSetupSession(asset);
 

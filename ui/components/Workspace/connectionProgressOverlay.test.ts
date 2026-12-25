@@ -171,6 +171,46 @@ function expectWithin(inner: DOMRect, outer: DOMRect) {
 }
 
 describe("workspace connection progress overlay", () => {
+  it.skipIf(typeof document === "undefined")("keeps SVNC diagnostics collapsed until requested and resets on retry", async () => {
+    const component = compileComponent(overlay, {
+      ...Vue,
+      useI18n: i18n,
+      useAclDialog: () => ({ findScopeGroup: () => undefined }),
+      useAclDialogPresentation: () => ({ description: Vue.ref(""), isReview: Vue.ref(false) })
+    });
+    const host = document.createElement("div");
+    const props = Vue.reactive({
+      stage: "session",
+      error: "Cannot reach the host",
+      diagnosis: { code: "SVNC-1001", stage: "Network", time: "07:20:43 UTC" },
+      onReconnect: vi.fn()
+    });
+    const app = Vue.createApp({ render: () => Vue.h(component, props) });
+    app.component("UButton", button);
+    app.component("UIcon", { render: () => Vue.h("svg") });
+    app.mount(host);
+    try {
+      const toggle = host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
+      const details = host.querySelector("dl")!.parentElement!;
+      expect(host.querySelector("h2")?.textContent).toBe(props.error);
+      expect(host.textContent).toContain("SvncError.Hint.SVNC-1001");
+      expect(toggle.getAttribute("aria-controls")).toBe(details.id);
+      expect(details.style.display).toBe("none");
+      toggle.click();
+      await Vue.nextTick();
+      expect(details.style.display).not.toBe("none");
+      expect(details.textContent).toContain("SVNC-1001");
+      host.querySelector<HTMLButtonElement>("button[icon='i-lucide-rotate-ccw']")!.click();
+      expect(props.onReconnect).toHaveBeenCalledOnce();
+      props.diagnosis = { ...props.diagnosis, time: "07:20:45 UTC" };
+      await Vue.nextTick();
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(details.textContent).not.toContain("07:20:43");
+    } finally {
+      app.unmount();
+    }
+  });
+
   it("allows post-connection failures to reveal the underlying connector output", () => {
     expect(overlay).toContain("dismissible?: boolean");
     expect(overlay).toContain('v-show="!dismissed"');

@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import type { WorkspaceConnectionProgressStage } from "~/composables/workspaceConnectionProgress";
+import type { ConnectionDiagnosis, WorkspaceConnectionProgressStage } from "~/composables/workspaceConnectionProgress";
 import AclPaneHost from "~/components/Workspace/aclPaneHost.vue";
 import { isFaceLiveHostMessage } from "~/utils/faceLive";
 
 const props = defineProps<{
   dismissible?: boolean;
+  diagnosis?: ConnectionDiagnosis;
   error?: string;
   paneId?: string;
   stage: WorkspaceConnectionProgressStage;
@@ -36,6 +37,41 @@ const detailReason = computed(() => {
   return detail.startsWith("AclDialog.") ? t(detail) : detail;
 });
 const copy = computed(() => overlayError.value || (waiting.value ? description.value : "") || detailReason.value);
+const diagnosticRows = computed(() => {
+  const d = props.diagnosis;
+  if (!d || !props.error || group.value) return [];
+  const rows = [
+    [t("SvncError.Code"), d.code],
+    [t("SvncError.Stage"), t(`SvncError.${d.stage}`)],
+    [t("SvncError.Time"), d.time]
+  ];
+  if (d.sessionId) rows.push([t("SvncError.Session"), d.sessionId]);
+  return rows;
+});
+const diagnosisId = useId();
+const expanded = ref(false);
+const hint = computed(() => (props.diagnosis ? t(`SvncError.Hint.${props.diagnosis.code}`) : ""));
+const copyStatus = ref("Copy");
+watch(
+  () => props.diagnosis,
+  () => {
+    expanded.value = false;
+    copyStatus.value = "Copy";
+    dismissed.value = false;
+  }
+);
+
+async function copyDiagnostics() {
+  const current = props.diagnosis;
+  const text = ["JumpServer Web", props.error, hint.value, ...diagnosticRows.value.map((row) => row.join(": "))].join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    if (props.diagnosis === current) copyStatus.value = "Copied";
+  } catch {
+    if (props.diagnosis === current) copyStatus.value = "Manual";
+  }
+}
+
 const showFaceStart = computed(
   () => waiting.value && waitingFace.value && ["ready", "failed"].includes(item.value?.status || "")
 );
@@ -176,10 +212,76 @@ async function reconnect() {
     v-show="!dismissed"
     :role="failed ? 'alert' : 'status'"
     aria-live="polite"
-    class="connection-progress-overlay absolute inset-0 z-20 grid place-items-center overflow-y-auto bg-[color-mix(in_srgb,var(--workspace-surface-background)_80%,transparent)] p-6 backdrop-blur-sm"
-    :class="{ 'connection-progress-overlay--face': group?.faceUrl }"
+    class="connection-progress-overlay absolute inset-0 z-20 grid place-items-center overflow-y-auto"
+    :class="[
+      { 'connection-progress-overlay--face': group?.faceUrl },
+      diagnosticRows.length
+        ? 'grid-cols-1 bg-[var(--workspace-surface-background)] p-4'
+        : 'bg-[color-mix(in_srgb,var(--workspace-surface-background)_80%,transparent)] p-6 backdrop-blur-sm'
+    ]"
   >
     <div
+      v-if="diagnosticRows.length"
+      class="m-auto flex w-full max-w-sm min-w-0 flex-col items-center text-center"
+    >
+      <UButton
+        v-if="dismissible"
+        icon="i-lucide-x"
+        color="neutral"
+        variant="ghost"
+        :aria-label="t('Common.Close')"
+        class="absolute top-2 right-2"
+        @click="dismiss"
+      />
+      <span class="relative mb-4 flex text-(--app-text-secondary)" aria-hidden="true">
+        <UIcon name="i-lucide-monitor" class="size-11" />
+        <UIcon name="i-lucide-x" class="absolute right-0 bottom-0 size-5 bg-[var(--workspace-surface-background)] text-error" />
+      </span>
+      <h2 class="text-base font-semibold wrap-anywhere text-highlighted">{{ copy }}</h2>
+      <p class="mt-1.5 text-sm leading-5 text-pretty wrap-anywhere text-(--app-text-secondary)">{{ hint }}</p>
+      <div class="mt-5 flex flex-wrap justify-center gap-2.5">
+        <UButton color="primary" icon="i-lucide-rotate-ccw" class="min-h-8 px-3 text-sm" @click="reconnect">
+          {{ t("WorkspacePane.Reconnect") }}
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          class="min-h-8 px-3 text-sm"
+          :trailing-icon="expanded ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+          :aria-controls="diagnosisId"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        >
+          {{ t("SvncError.Title") }}
+        </UButton>
+        <UButton v-if="stageIndex === 0" color="neutral" variant="outline" @click="editConnection">
+          {{ t("ConnectionSetup.BackToForm") }}
+        </UButton>
+      </div>
+      <div v-show="expanded" :id="diagnosisId" class="mt-5 w-full max-w-[350px] border-t border-default pt-4 text-left text-xs">
+        <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 leading-[18px] select-text">
+          <template v-for="([label, value], index) in diagnosticRows" :key="label">
+            <dt class="text-(--app-text-secondary)">{{ label }}</dt>
+            <dd class="flex flex-wrap items-center justify-between gap-x-2 wrap-anywhere tabular-nums" :class="{ 'font-semibold': !index }">
+              {{ value }}
+              <UButton
+                v-if="!index"
+                class="-my-1.5 min-h-7 px-1.5 text-xs"
+                icon="i-lucide-copy"
+                :aria-label="t('SvncError.Copy')"
+                variant="ghost"
+                @click="copyDiagnostics"
+              >
+                {{ copyStatus === "Copied" ? t("SvncError.Copied") : t("Common.Copy") }}
+              </UButton>
+            </dd>
+          </template>
+        </dl>
+        <p v-if="copyStatus === 'Manual'" class="mt-2 text-(--app-text-secondary)">{{ t("SvncError.Manual") }}</p>
+      </div>
+    </div>
+    <div
+      v-else
       class="relative m-auto w-full max-w-lg"
       :class="[
         { 'connection-progress-card--face': group?.faceUrl },
