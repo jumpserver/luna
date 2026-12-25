@@ -17,8 +17,8 @@ import { withLionWsUrl } from "@/lion/utils/base";
 import { getCurrentConnectParams } from "@/lion/utils/common";
 import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
-import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import { getUploadErrorMessage } from "@/lion/utils/status";
+import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
 import {
   closeLionUploads,
@@ -37,7 +37,7 @@ const emit = defineEmits<{
   disconnected: [message: string, details?: GuacamoleConnectionErrorDetails, dismissible?: boolean];
 }>();
 
-const { activePaneId, setActivePane, tabs } = useWorkspaceTabs();
+const { activePaneId, closePane, setActivePane, tabs } = useWorkspaceTabs();
 const isInputActive = () => !props.tabId || activePaneId.value === props.tabId;
 const activateInputPane = () => {
   if (props.tabId) setActivePane(props.tabId);
@@ -63,6 +63,8 @@ const {
   connectionError,
   connectionErrorDetails,
   connectStatusLabel,
+  confirmationSeconds,
+  screenOnly,
   onlineUsersMap,
   disconnectGuaclient,
   sendTextToRemote,
@@ -416,10 +418,11 @@ const handleDownloadFile = async (file: { name: string; streamName?: GuacamoleFi
 };
 
 const fitPercentage = computed(() => Math.round(scale.value * 100));
+const confirmationCancelled = ref(false);
 
 watch([connectStatus, connectionError], ([status]) => {
   if (status === 3) emit("connected");
-  else if (status === 5 && !disposed) {
+  else if (status === 5 && !disposed && !confirmationCancelled.value) {
     emit("disconnected", connectionError.value || t("GuacamoleErrDisconnected"), connectionErrorDetails.value, true);
   }
 });
@@ -443,7 +446,24 @@ const shareAdapter = useLionSessionShareAdapter({
   refreshTicket: refreshConnectTicket
 });
 
+const confirmationAsset = computed(() => {
+  const asset = sessionObject.value?.asset;
+  return (typeof asset === "string" ? asset : asset?.name) || pane?.assetName;
+});
+
+function cancelConfirmation() {
+  if (props.tabId) {
+    void closePane(props.tabId);
+    return;
+  }
+  confirmationCancelled.value = true;
+  disconnectGuaclient();
+  connectionErrorDetails.value = undefined;
+  connectStatus.value = 5;
+}
+
 const controller = {
+  confirmationSeconds,
   actionPermission: action_permission,
   disconnected,
   autoFit,
@@ -478,7 +498,7 @@ const controller = {
 };
 
 const standaloneDiagnosis = computed(() => {
-  if (props.tabId || connectStatus.value !== 5) return;
+  if (props.tabId || connectStatus.value !== 5) return undefined;
   return svncDiagnosis(String(sessionObject.value?.protocol || ""), connectionErrorDetails.value);
 });
 const standaloneId = useId();
@@ -501,7 +521,38 @@ watch(
 
 <template>
   <div class="relative flex h-full w-full min-h-0 flex-col">
-    <div v-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-default/80">
+    <div v-if="loading && confirmationSeconds" class="absolute inset-0 z-10 overflow-auto">
+      <div class="screen-lock-surface svnc-confirmation grid-cols-1" :class="{ 'p-4!': props.tabId }">
+        <template v-if="!props.tabId">
+          <div class="screen-lock-brand">
+            <BrandLogo class="screen-lock-brand-mark" />
+            <span>JumpServer</span>
+          </div>
+          <div class="screen-lock-security-indicator">{{ t("SvncError.Confirmation") }}</div>
+        </template>
+        <div class="screen-lock-content">
+          <UCard :ui="{ root: 'screen-lock-form-card ring-0', body: 'p-5 sm:p-7' }">
+            <div class="screen-lock-stack">
+              <div class="screen-lock-heading" role="status">
+                <UIcon name="i-lucide-clock-3" class="screen-lock-status-icon" />
+                <h1>{{ t("SvncError.Waiting") }}</h1>
+              </div>
+              <dl v-if="confirmationAsset" class="screen-lock-user">
+                <dt class="screen-lock-label">{{ t("RightPanel.SessionAsset") }}</dt>
+                <dd class="screen-lock-user-value line-clamp-2" :title="confirmationAsset">{{ confirmationAsset }}</dd>
+              </dl>
+              <p role="timer" class="screen-lock-description tabular-nums">
+                {{ t("SvncError.Countdown", { seconds: confirmationSeconds }) }}
+              </p>
+              <UButton block class="screen-lock-unlock-button" @click="cancelConfirmation">
+                {{ t("SvncError.Cancel") }}
+              </UButton>
+            </div>
+          </UCard>
+        </div>
+      </div>
+    </div>
+    <div v-else-if="loading" class="absolute inset-0 z-10 flex items-center justify-center bg-default/80">
       <div class="flex flex-col items-center gap-2 text-sm text-muted">
         <UIcon name="i-lucide-loader-circle" class="size-6 animate-spin" />
         <span>{{ connectStatusLabel }}</span>
@@ -515,13 +566,44 @@ watch(
       @pointerdown.capture="activateInputPane"
     />
 
+    <UBadge
+      v-if="screenOnly && connectStatus === 3"
+      class="pointer-events-none absolute top-2 right-2 z-10"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-eye"
+    >
+      {{ t("SvncError.ViewOnly") }}
+    </UBadge>
     <WorkspaceConnectionProgressOverlay
       v-if="standaloneDiagnosis"
       stage="session"
       :diagnosis="standaloneDiagnosis"
-      :error="t('SvncError.' + standaloneDiagnosis.code)"
+      :error="t(`SvncError.${standaloneDiagnosis.code}`)"
       @reconnect="emit('reconnect')"
     />
+    <div
+      v-else-if="confirmationCancelled && connectStatus === 5"
+      class="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 bg-default text-sm text-muted"
+    >
+      <span role="status">{{ t("SvncError.Cancelled") }}</span>
+      <UButton icon="i-lucide-rotate-ccw" @click="emit('reconnect')">
+        {{ t("WorkspacePane.Reconnect") }}
+      </UButton>
+    </div>
     <slot name="footer" :session="standaloneSession" />
   </div>
 </template>
+
+<style scoped>
+.svnc-confirmation {
+  min-height: 100%;
+  background: var(--app-surface-canvas);
+}
+.svnc-confirmation :deep(.screen-lock-form-card) {
+  background: var(--app-surface-card);
+  border-color: var(--app-border-card);
+}
+</style>
+
+<style src="~/assets/css/screen-lock.css" />
