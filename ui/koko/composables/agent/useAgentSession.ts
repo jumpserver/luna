@@ -489,6 +489,22 @@ function agentToolLifecyclePresentation(event: AgentEvent, domain: AgentDomain, 
   };
 }
 
+function workspaceActionReview(event: AgentEvent) {
+  const failure = event.payload?.failure;
+  if (!isRecord(failure)) return;
+  const hasStep = (steps: unknown, tool: string) =>
+    Array.isArray(steps) && steps.some((step) => isRecord(step) && step.tool_name === tool);
+  const checkDesktopModel =
+    event.type === "run.failed" &&
+    event.payload?.error_code === "model_invalid_request" &&
+    hasStep(failure.completed_steps, "desktop_read_screen");
+  const desktopCompleted = hasStep(failure.completed_steps, "desktop_act");
+  const desktopUnconfirmed = hasStep(failure.uncertain_steps, "desktop_act");
+  const reconnectUnconfirmed = hasStep(failure.uncertain_steps, "reconnect_session");
+  if (checkDesktopModel || desktopCompleted || desktopUnconfirmed || reconnectUnconfirmed)
+    return { checkDesktopModel, desktopCompleted, desktopUnconfirmed, reconnectUnconfirmed };
+}
+
 export function agentEventToUiMessage(
   event: AgentEvent,
   domain: AgentDomain,
@@ -570,14 +586,18 @@ export function agentEventToUiMessage(
   if (event.type === "run.cancelled" && payload.cancel_reason === "tool_result_failed") {
     additionalParts.push({ type: "data-agent-notice", data: { code: "tool_result_failed" } });
   }
-  if (event.type === "run.failed") {
-    part = {
-      type: "data-error",
-      data:
-        domain === "workspace" && desktopModelErrorKey(payload.error_code)
-          ? { code: payload.error_code }
-          : { ...payload, code: payload.error_code || "run_failed", message: payload.reason || "Agent run failed" }
-    };
+  if (event.type === "run.failed" || event.type === "run.interrupted" || event.type === "run.cancelled") {
+    const review = domain === "workspace" ? workspaceActionReview(event) : undefined;
+    if (event.type === "run.failed") {
+      const code = String(payload.error_code || "run_failed");
+      const data =
+        domain === "workspace" && (code.startsWith("model_") || desktopModelErrorKey(code))
+          ? { code }
+          : { ...payload, code, message: payload.reason || "Agent run failed" };
+      part = { type: "data-error", data: review ? { ...data, review } : data };
+    } else if (review) {
+      additionalParts.push({ type: "data-agent-notice", data: { code: event.type, review } });
+    }
   }
   if (event.type === "approval.requested") {
     part = approvalPresentation(

@@ -56,7 +56,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-function panelRecoveryHarness() {
+function panelRecoveryHarness(domain: AgentDomain = "terminal") {
   const streams: AgentSseOptions[] = [];
   const stop = vi.fn();
   const onMessage = vi.fn();
@@ -80,7 +80,7 @@ function panelRecoveryHarness() {
   const onHistoryReset = vi.fn();
   const onUnavailable = vi.fn();
   const controller = useAgentSession({
-    domain: "terminal",
+    domain,
     client: client as unknown as AgentClient,
     relay: new AgentToolRelay({ resourceSessionId: () => "resource-1", sendFrame: vi.fn() }),
     messageMetadata: () => ({}),
@@ -2229,6 +2229,65 @@ it("forwards an MCP error response as a completed tool result", async () => {
   expect(onUnavailable).not.toHaveBeenCalled();
   await expect(controller.actions.receiveKokoFrame(errorResponse)).resolves.toBe(false);
   controller.actions.dispose();
+});
+
+it("reports confirmed desktop actions and restores unconfirmed actions from workspace history", async () => {
+  const { client, controller, streams, onMessage } = panelRecoveryHarness("workspace");
+  await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+  const stream = streams[0]!;
+  stream.onEvent({
+    type: "run.failed",
+    seq: 1,
+    payload: {
+      error_code: "model_invalid_request",
+      reason: "PRIVATE INPUT",
+      failure: { completed_steps: [{ tool_name: "desktop_act", status: "success" }] }
+    }
+  });
+  expect(onMessage.mock.calls.at(-1)![0].parts).toEqual([
+    {
+      type: "data-error",
+      data: {
+        code: "model_invalid_request",
+        review: {
+          checkDesktopModel: false,
+          desktopCompleted: true,
+          desktopUnconfirmed: false,
+          reconnectUnconfirmed: false
+        }
+      }
+    }
+  ]);
+  client.history.mockResolvedValueOnce({
+    events: [
+      {
+        type: "run.interrupted",
+        seq: 2,
+        payload: {
+          failure: {
+            completed_steps: [{ tool_name: "desktop_read_screen" }],
+            uncertain_steps: [{ tool_name: "desktop_act" }, { tool_name: "reconnect_session" }]
+          }
+        }
+      }
+    ],
+    next_cursor: 2,
+    has_more: false
+  });
+  await stream.onCursorExpired!(1);
+  expect(onMessage.mock.calls.at(-1)![0].parts).toContainEqual({
+    type: "data-agent-notice",
+    data: {
+      code: "run.interrupted",
+      review: {
+        checkDesktopModel: false,
+        desktopCompleted: false,
+        desktopUnconfirmed: true,
+        reconnectUnconfirmed: true
+      }
+    }
+  });
+  await controller.actions.dispose();
 });
 
 it("presents a stable workspace model error without exposing provider input or diagnostics", () => {

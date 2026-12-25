@@ -4,6 +4,7 @@ const providerCodes = [
   "desktop_model_image_rejected",
   "desktop_model_image_unverified",
   "desktop_model_target_unverified",
+  "desktop_model_confirmation_unverified",
   "desktop_model_responses_unavailable",
   "desktop_model_endpoint_unverified",
   "desktop_model_check_unavailable",
@@ -28,7 +29,8 @@ export function desktopModelErrorKey(code: unknown) {
   return isDesktopModelCode(code) &&
     code !== "desktop_model_ready" &&
     code !== "desktop_model_endpoint_unverified" &&
-    code !== "desktop_model_target_unverified"
+    code !== "desktop_model_target_unverified" &&
+    code !== "desktop_model_confirmation_unverified"
     ? `RightPanel.DesktopModelCheck.${code}`
     : "";
 }

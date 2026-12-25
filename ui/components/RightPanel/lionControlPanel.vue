@@ -16,6 +16,7 @@ const controller = computed(() => getLionWorkspaceSession(activeSessionId.value)
 const actionPermission = computed(() => controller.value?.actionPermission.value || {});
 const pasteDisabled = computed(
   () =>
+    controller.value?.computerUse?.isLocked() ||
     !controller.value?.hasClipboardPermission.value ||
     !actionPermission.value.enable_paste ||
     actionPermission.value.clipboard_policy?.paste?.enabled === false

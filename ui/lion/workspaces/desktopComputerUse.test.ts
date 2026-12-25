@@ -10,7 +10,7 @@ beforeEach(() => {
       createElement: () => ({
         width: 0,
         height: 0,
-        getContext: () => ({ drawImage() {} }),
+        getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }),
         toBlob: (done: (image: Blob) => void) => done(new Blob(["frame"], { type: "image/jpeg" }))
       })
     });
@@ -22,6 +22,7 @@ function desktop(textInput: "clipboard" | "keys" = "clipboard") {
   const size = { width: 3840, height: 2160 };
   const display = {
     flush: (ready: () => void) => ready(),
+    getDefaultLayer: () => ({ children: {}, getCanvas: () => document.createElement("canvas") }),
     getWidth: () => size.width,
     getHeight: () => size.height,
     flatten: () => {
@@ -149,10 +150,38 @@ describe("connected desktop computer use", () => {
     expect(d.sendKeyEvent).not.toHaveBeenCalled();
   });
 
+  it("checks the entire chord before sending keys and applies the Meta policy to Win", async () => {
+    const d = desktop();
+    d.size.width = d.size.height = 64;
+    const press = async (keys: string[]) => {
+      const frame = await d.controller.capture(d.signal);
+      return d.controller.act(frame.frameId, { kind: "key", keys }, d.signal);
+    };
+    await expect(press(["a", "b"])).rejects.toThrow("Invalid desktop key chord");
+    await expect(press(["a", "Ctrl"])).rejects.toThrow("Invalid desktop key chord");
+    await expect(press(["Win", "Meta"])).rejects.toThrow("Duplicate desktop key");
+    d.allowKey.mockReturnValueOnce(true).mockReturnValueOnce(false);
+    await expect(press(["Win", "p"])).rejects.toThrow("blocked");
+    expect(d.allowKey).toHaveBeenLastCalledWith(0x70, new Set([0xffe7, 0x70]));
+    expect(d.sendKeyEvent).not.toHaveBeenCalled();
+
+    await press(["Win", "Left"]);
+    await press(["Return"]);
+    expect(d.sendKeyEvent.mock.calls).toEqual([
+      [1, 0xffe7],
+      [1, 0xff51],
+      [0, 0xff51],
+      [0, 0xffe7],
+      [1, 0xff0d],
+      [0, 0xff0d]
+    ]);
+  });
+
   it("releases the mouse immediately on human takeover and invalidates the interrupted frame", async () => {
     const d = desktop();
     const frame = await d.controller.capture(d.signal);
     const action = d.controller.act(frame.frameId, { kind: "drag", x: 20, y: 20, to_x: 800, to_y: 800 }, d.signal);
+    await Promise.resolve();
     expect(d.sendMouse).toHaveBeenCalledTimes(1);
     const revision = d.controller.getInputRevision();
     d.controller.interrupt();
@@ -169,6 +198,7 @@ describe("connected desktop computer use", () => {
     const d = desktop("keys");
     const frame = await d.controller.capture(d.signal);
     const after = d.controller.act(frame.frameId, { kind: "type_text", text: "文" }, d.signal);
+    await Promise.resolve();
     const key = 0x01000000 + "文".charCodeAt(0);
     expect(d.sendKeyEvent.mock.calls).toEqual([
       [1, key],
@@ -183,6 +213,7 @@ describe("connected desktop computer use", () => {
     const text = "中文🍎";
     const frame = await d.controller.capture(d.signal);
     const after = d.controller.act(frame.frameId, { kind: "type_text", text }, d.signal);
+    await Promise.resolve();
     expect(d.createClipboardStream).toHaveBeenCalledWith("text/plain");
     expect(d.stream.sendBlob).toHaveBeenCalledWith(btoa(String.fromCharCode(...new TextEncoder().encode(text))));
     d.stream.onack?.(new Guacamole.Status(Guacamole.Status.Code.SUCCESS));
@@ -202,56 +233,67 @@ describe("connected desktop computer use", () => {
     const d = desktop();
     let frame = await d.controller.capture(d.signal);
     const rejected = d.controller.act(frame.frameId, { kind: "type_text", text: "test" }, d.signal);
+    await Promise.resolve();
     d.stream.onack?.(new Guacamole.Status(Guacamole.Status.Code.UNSUPPORTED));
     await expect(rejected).rejects.toThrow("clipboard_rejected");
     expect(d.stream.sendEnd).not.toHaveBeenCalled();
     frame = await d.controller.capture(d.signal);
     const cancel = new AbortController();
     const cancelled = d.controller.act(frame.frameId, { kind: "type_text", text: "test" }, cancel.signal);
+    await Promise.resolve();
     cancel.abort();
     await expect(cancelled).rejects.toThrow("no paste shortcut was sent");
     expect(d.stream.sendEnd).toHaveBeenCalledTimes(1);
     expect(d.sendKeyEvent).not.toHaveBeenCalled();
   });
 
-  it.runIf(typeof window !== "undefined")("reads rendered Guacamole updates around a same-tunnel click", async () => {
-    const tunnel = new Guacamole.Tunnel();
-    const client = new Guacamole.Client(tunnel);
-    const paint = (rgb: string[]) => {
-      tunnel.oninstruction?.("rect", ["0", "0", "0", "64", "64"]);
-      tunnel.oninstruction?.("cfill", ["12", "0", ...rgb, "255"]);
-      tunnel.oninstruction?.("sync", [String(performance.now())]);
-    };
-    const messages = vi.spyOn(tunnel, "sendMessage").mockImplementation((op, _x, _y, buttons) => {
-      if (op === "mouse" && buttons === 0) paint(["0", "255", "0"]);
-    });
-    async function color(image: Blob) {
-      const canvas = document.createElement("canvas");
-      const ctx = canvas.getContext("2d")!;
-      const bitmap = await createImageBitmap(image);
-      ctx.drawImage(bitmap, 0, 0);
-      bitmap.close();
-      return ctx.getImageData(10, 10, 1, 1).data;
+  it.runIf(typeof window !== "undefined")(
+    "rejects an obscured target and captures a delayed desktop update",
+    async () => {
+      const tunnel = new Guacamole.Tunnel();
+      const client = new Guacamole.Client(tunnel);
+      const paint = (rgb: string[]) => {
+        tunnel.oninstruction?.("rect", ["0", "0", "0", "64", "64"]);
+        tunnel.oninstruction?.("cfill", ["12", "0", ...rgb, "255"]);
+        tunnel.oninstruction?.("sync", [String(performance.now())]);
+      };
+      const messages = vi.spyOn(tunnel, "sendMessage").mockImplementation((op, _x, _y, buttons) => {
+        if (op === "mouse" && buttons === 0) setTimeout(paint, 400, ["0", "255", "0"]);
+      });
+      async function color(image: Blob) {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d")!;
+        const bitmap = await createImageBitmap(image);
+        ctx.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        return ctx.getImageData(10, 10, 1, 1).data;
+      }
+      const controller = createDesktopComputerUse({
+        getSession: () => ({ client, id: "existing", writable: true }),
+        allowKey: () => true,
+        allowText: () => true
+      });
+      const signal = new AbortController().signal;
+      try {
+        client.connect();
+        tunnel.oninstruction?.("size", ["0", "64", "64"]);
+        paint(["255", "0", "0"]);
+        client.getDisplay().scale(0.5);
+        const initial = await controller.capture(signal);
+        expect((await color(initial.image))[0]).toBeGreaterThan(240);
+        tunnel.oninstruction?.("rect", ["0", "27", "59", "10", "5"]);
+        tunnel.oninstruction?.("cfill", ["12", "0", "0", "0", "255", "255"]);
+        const click = { kind: "click", x: 500, y: 1000 } as const;
+        await expect(controller.act(initial.frameId, click, signal)).rejects.toThrow("Stale desktop frame");
+        expect(messages.mock.calls.some(([op]) => op === "mouse")).toBe(false);
+        const fresh = await controller.capture(signal);
+        const updated = await controller.act(fresh.frameId, click, signal);
+        expect(messages).toHaveBeenCalledWith("mouse", 32, 63, 1);
+        expect(messages).toHaveBeenCalledWith("mouse", 32, 63, 0);
+        expect((await color(updated.image))[1]).toBeGreaterThan(240);
+      } finally {
+        client.disconnect();
+      }
     }
-    const controller = createDesktopComputerUse({
-      getSession: () => ({ client, id: "existing", writable: true }),
-      allowKey: () => true,
-      allowText: () => true
-    });
-    const signal = new AbortController().signal;
-    try {
-      client.connect();
-      tunnel.oninstruction?.("size", ["0", "64", "64"]);
-      paint(["255", "0", "0"]);
-      client.getDisplay().scale(0.5);
-      const initial = await controller.capture(signal);
-      expect((await color(initial.image))[0]).toBeGreaterThan(240);
-      const updated = await controller.act(initial.frameId, { kind: "click", x: 500, y: 1000 }, signal);
-      expect(messages).toHaveBeenCalledWith("mouse", 32, 63, 1);
-      expect(messages).toHaveBeenCalledWith("mouse", 32, 63, 0);
-      expect((await color(updated.image))[1]).toBeGreaterThan(240);
-    } finally {
-      client.disconnect();
-    }
-  });
+  );
 });

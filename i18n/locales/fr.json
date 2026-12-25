@@ -505,7 +505,8 @@
       "login_required": "Reconnectez-vous à JumpServer pour effectuer cette vérification.",
       "permission_denied": "Votre compte ne peut pas lancer cette vérification. Contactez un administrateur.",
       "check_not_found": "Cette installation de Kael ne propose pas de vérification du modèle. Vérifiez que les versions de Luna et de KoKo sont compatibles.",
-      "check_rate_limited": "Trop de vérifications. Patientez un instant avant de réessayer."
+      "check_rate_limited": "Trop de vérifications. Patientez un instant avant de réessayer.",
+      "desktop_model_confirmation_unverified": "Le modèle a cliqué dans le champ et saisi correctement les chiffres de test, mais n’a pas pu confirmer le résultat. Vérifiez manuellement les actions importantes."
     },
     "LunaAiDesktopInterrupted": "Contrôle du bureau en pause. Envoyez une nouvelle demande pour reprendre.",
     "LunaAiTool_desktop_read_screen": "Lire l’écran du bureau",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "Aucune commande enregistrée sur cet actif",
     "CommandsInsert": "Coller dans la ligne de commande",
     "CommandsRun": "Exécuter",
-    "CommandsBroadcast": "Cette commande sera envoyée à {count} terminaux."
+    "CommandsBroadcast": "Cette commande sera envoyée à {count} terminaux.",
+    "LunaAiDesktopCompleted": "L’assistant a déjà effectué une action sur le bureau.",
+    "LunaAiDesktopUnconfirmed": "Une action sur le bureau a peut-être pris effet.",
+    "LunaAiReconnectUnconfirmed": "La reconnexion n’a pas pu être confirmée.",
+    "LunaAiReviewBeforeRetry": "Vérifiez l’état actuel avant de répéter une action.",
+    "LunaAiDesktopFollowupRejected": "L’assistant a lu le bureau, mais le service du modèle a refusé la requête suivante. Vérifiez d’abord la compatibilité du modèle avec le bureau.",
+    "LunaAiDesktopLocked": "L’IA contrôle le bureau",
+    "LunaAiDesktopTakeOver": "Déverrouiller et prendre le contrôle (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connecter un serveur SFTP distant",

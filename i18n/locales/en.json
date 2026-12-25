@@ -505,7 +505,8 @@
       "login_required": "Sign in to JumpServer again to run this check.",
       "permission_denied": "Your account cannot run this check. Ask an administrator about access.",
       "check_not_found": "This Kael deployment has no model check endpoint. Check that Luna and KoKo are running compatible versions.",
-      "check_rate_limited": "Too many check requests. Wait a moment and retry."
+      "check_rate_limited": "Too many check requests. Wait a moment and retry.",
+      "desktop_model_confirmation_unverified": "The model clicked the input field and entered the test digits correctly, but couldn’t confirm the result. Verify important actions manually."
     },
     "LunaAiDesktopInterrupted": "Desktop control paused. Send a new request to resume.",
     "LunaAiTool_desktop_read_screen": "Read the desktop screen",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "No commands recorded on this asset yet",
     "CommandsInsert": "Paste to Command Line",
     "CommandsRun": "Run",
-    "CommandsBroadcast": "This command will be sent to {count} terminals."
+    "CommandsBroadcast": "This command will be sent to {count} terminals.",
+    "LunaAiDesktopCompleted": "The assistant already performed an action on the desktop.",
+    "LunaAiDesktopUnconfirmed": "A desktop action may have taken effect.",
+    "LunaAiReconnectUnconfirmed": "The reconnection could not be confirmed.",
+    "LunaAiReviewBeforeRetry": "Check the current state before repeating any action.",
+    "LunaAiDesktopFollowupRejected": "The assistant read the desktop, but the model service rejected the follow-up request. Check desktop model compatibility first.",
+    "LunaAiDesktopLocked": "AI is controlling the desktop",
+    "LunaAiDesktopTakeOver": "Unlock and take control (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Connect remote SFTP",

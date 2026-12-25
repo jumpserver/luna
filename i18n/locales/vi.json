@@ -505,7 +505,8 @@
       "login_required": "Đăng nhập lại JumpServer để chạy kiểm tra.",
       "permission_denied": "Tài khoản của bạn không có quyền kiểm tra. Liên hệ quản trị viên để xác nhận quyền.",
       "check_not_found": "Bản Kael này không cung cấp chức năng kiểm tra mô hình. Hãy kiểm tra xem các phiên bản Luna và KoKo có tương thích hay không.",
-      "check_rate_limited": "Có quá nhiều yêu cầu kiểm tra. Hãy đợi một lát rồi thử lại."
+      "check_rate_limited": "Có quá nhiều yêu cầu kiểm tra. Hãy đợi một lát rồi thử lại.",
+      "desktop_model_confirmation_unverified": "Mô hình đã nhấp vào ô nhập và nhập đúng các chữ số thử nghiệm nhưng không thể xác nhận kết quả. Hãy tự kiểm tra kết quả của các thao tác quan trọng."
     },
     "LunaAiDesktopInterrupted": "Điều khiển màn hình đã tạm dừng. Gửi yêu cầu mới để tiếp tục.",
     "LunaAiTool_desktop_read_screen": "Đọc màn hình máy tính",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "Chưa có lệnh nào được ghi trên tài sản này",
     "CommandsInsert": "Dán vào dòng lệnh",
     "CommandsRun": "Chạy",
-    "CommandsBroadcast": "Lệnh này sẽ được gửi đến {count} thiết bị đầu cuối."
+    "CommandsBroadcast": "Lệnh này sẽ được gửi đến {count} thiết bị đầu cuối.",
+    "LunaAiDesktopCompleted": "Trợ lý đã thực hiện thao tác trên màn hình máy tính.",
+    "LunaAiDesktopUnconfirmed": "Có thao tác trên màn hình máy tính chưa xác nhận được kết quả.",
+    "LunaAiReconnectUnconfirmed": "Không thể xác nhận phiên đã kết nối lại hay chưa.",
+    "LunaAiReviewBeforeRetry": "Hãy kiểm tra trạng thái hiện tại trước khi lặp lại thao tác.",
+    "LunaAiDesktopFollowupRejected": "Trợ lý đã đọc màn hình máy tính nhưng dịch vụ mô hình đã từ chối yêu cầu tiếp theo. Trước tiên, hãy kiểm tra khả năng tương thích của mô hình với màn hình máy tính.",
+    "LunaAiDesktopLocked": "AI đang điều khiển màn hình",
+    "LunaAiDesktopTakeOver": "Mở khóa và tiếp quản (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Kết nối SFTP từ xa",

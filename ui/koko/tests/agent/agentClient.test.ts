@@ -103,6 +103,7 @@ it.each([
   [200, "desktop_model_image_rejected", "desktop_model_image_rejected"],
   [200, "desktop_model_image_unverified", "desktop_model_image_unverified"],
   [200, "desktop_model_target_unverified", "desktop_model_target_unverified"],
+  [200, "desktop_model_confirmation_unverified", "desktop_model_confirmation_unverified"],
   [200, "desktop_model_responses_unavailable", "desktop_model_responses_unavailable"],
   [200, "desktop_model_endpoint_unverified", "desktop_model_endpoint_unverified"],
   [200, "model_authentication", "model_authentication"],

@@ -505,7 +505,8 @@
       "login_required": "请重新登录 JumpServer 后再检查。",
       "permission_denied": "当前账号无权运行检查，请联系管理员确认权限。",
       "check_not_found": "当前 Kael 没有提供模型检查，请确认 Luna 和 KoKo 的版本兼容。",
-      "check_rate_limited": "检查请求过于频繁，请稍后重试。"
+      "check_rate_limited": "检查请求过于频繁，请稍后重试。",
+      "desktop_model_confirmation_unverified": "模型已点中输入框并正确输入测试数字，但未能确认操作后的结果。请人工核对重要操作。"
     },
     "LunaAiDesktopInterrupted": "桌面控制已暂停，发送新请求可恢复。",
     "LunaAiTool_desktop_read_screen": "读取桌面画面",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "此资产还没有记录的命令",
     "CommandsInsert": "粘贴到命令行",
     "CommandsRun": "执行",
-    "CommandsBroadcast": "此命令将发送到 {count} 个终端。"
+    "CommandsBroadcast": "此命令将发送到 {count} 个终端。",
+    "LunaAiDesktopCompleted": "助手已执行过桌面操作。",
+    "LunaAiDesktopUnconfirmed": "有桌面操作尚未确认是否生效。",
+    "LunaAiReconnectUnconfirmed": "无法确认会话是否已重新连接。",
+    "LunaAiReviewBeforeRetry": "请先检查当前状态，避免重复操作。",
+    "LunaAiDesktopFollowupRejected": "已读取桌面，但模型服务拒绝了后续请求。请先检查桌面模型兼容性。",
+    "LunaAiDesktopLocked": "AI 正在操作桌面",
+    "LunaAiDesktopTakeOver": "解锁并接管桌面（Esc）"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "连接远程 SFTP",

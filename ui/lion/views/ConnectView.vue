@@ -17,8 +17,8 @@ import { withLionWsUrl } from "@/lion/utils/base";
 import { getCurrentConnectParams } from "@/lion/utils/common";
 import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
-import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import { getUploadErrorMessage } from "@/lion/utils/status";
+import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
 import {
   closeLionUploads,
@@ -92,6 +92,7 @@ const {
   clipboardPasteTextLimit,
   sendInputActive
 } = useGuacamoleClient(t, endpointUrl, () => ({ ticket: activeTicket.value, token: activeToken.value }));
+const desktopLocked = computed(() => computerUse.isLocked());
 
 const resolveVisibleContainerSize = () => {
   const rect = displayRef.value?.getBoundingClientRect();
@@ -255,6 +256,7 @@ async function processUploadQueue() {
 const fileDrop = (event: DragEvent) => {
   event.stopPropagation();
   event.preventDefault();
+  if (desktopLocked.value) return;
   const files = event.dataTransfer?.files;
   if (!files?.length) return;
 
@@ -428,6 +430,7 @@ watch([connectStatus, connectionError], ([status]) => {
 watch(autoFit, resizeDisplay, { flush: "post" });
 
 const handleCombineKeys = (keys: string[]) => {
+  if (desktopLocked.value) return;
   const keysyms = keys.map(Number);
   keysyms.forEach((keysym) => sendKeyEvent(1, keysym));
   setTimeout(() => keysyms.forEach((keysym) => sendKeyEvent(0, keysym)), 100);
@@ -449,7 +452,9 @@ const controller = {
   actionPermission: action_permission,
   disconnected,
   autoFit,
-  canSendKeys: computed(() => connectStatus.value === 3 && isInputActive() && currentUser.value.writable !== false),
+  canSendKeys: computed(
+    () => connectStatus.value === 3 && isInputActive() && !desktopLocked.value && currentUser.value.writable !== false
+  ),
   clipboardDraft,
   clipboardPasteTextLimit,
   currentFolder,
@@ -480,7 +485,7 @@ const controller = {
 };
 
 const standaloneDiagnosis = computed(() => {
-  if (props.tabId || connectStatus.value !== 5) return;
+  if (props.tabId || connectStatus.value !== 5) return undefined;
   return svncDiagnosis(String(sessionObject.value?.protocol || ""), connectionErrorDetails.value);
 });
 const standaloneId = useId();
@@ -512,16 +517,36 @@ watch(
 
     <div
       ref="displayRef"
+      :inert="desktopLocked"
       class="relative flex h-full w-full min-h-0 *:m-auto *:shrink-0 *:overflow-clip"
       :class="autoFit ? 'overflow-hidden' : 'overflow-auto'"
       @pointerdown.capture="activateInputPane"
     />
+    <div
+      v-if="desktopLocked"
+      class="absolute inset-0 z-10 flex touch-none items-start justify-center overflow-hidden p-2 select-none"
+      @pointerdown.stop="activateInputPane"
+      @contextmenu.prevent
+      @wheel.prevent
+      @dragover.prevent
+      @drop.stop.prevent
+    >
+      <UButton
+        icon="i-lucide-lock-keyhole"
+        color="neutral"
+        size="sm"
+        class="max-w-full rounded-full shadow-md"
+        :title="t('RightPanel.LunaAiDesktopLocked')"
+        :label="t('RightPanel.LunaAiDesktopTakeOver')"
+        @click.stop="computerUse.takeOver()"
+      />
+    </div>
 
     <WorkspaceConnectionProgressOverlay
       v-if="standaloneDiagnosis"
       stage="session"
       :diagnosis="standaloneDiagnosis"
-      :error="t('SvncError.' + standaloneDiagnosis.code)"
+      :error="t(`SvncError.${standaloneDiagnosis.code}`)"
       @reconnect="emit('reconnect')"
     />
     <slot name="footer" :session="standaloneSession" />

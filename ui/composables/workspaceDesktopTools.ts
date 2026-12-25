@@ -26,7 +26,7 @@ export const desktopTools: AgentMcpTool[] = [
   {
     name: "desktop_act",
     description:
-      "Perform one action in the same connected desktop using the frame_id from the latest successful screen result in this request. Coordinates range from 0 to 1000 across the entire image. Use key names such as Control, Enter or F1. The result includes a new screenshot. If the outcome is uncertain, read the screen before taking another action.",
+      'Use the latest frame_id once for one action. Aim at the center of a visible target. Scale x and y independently over the whole screenshot from (0,0) at top left to (1000,1000) at bottom right. Do not send pixel coordinates. Send one key or chord, modifiers first, e.g. Control+v as ["Control","v"]. Check the returned image for the expected effect. If the screen is changing or the result is unclear, call desktop_read_screen instead of repeating the action.',
     inputSchema: {
       type: "object",
       additionalProperties: false,

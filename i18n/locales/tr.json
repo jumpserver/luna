@@ -943,11 +943,19 @@
       "login_required": "Bu kontrolü çalıştırmak için JumpServer'da yeniden oturum açın.",
       "permission_denied": "Hesabınızın bu kontrolü çalıştırma yetkisi yok. Erişim için bir yöneticiye başvurun.",
       "check_not_found": "Bu Kael kurulumunda model kontrolü için uç nokta yok. Luna ve KoKo sürümlerinin uyumlu olduğunu kontrol edin.",
-      "check_rate_limited": "Çok fazla kontrol isteği gönderildi. Biraz bekleyip tekrar deneyin."
+      "check_rate_limited": "Çok fazla kontrol isteği gönderildi. Biraz bekleyip tekrar deneyin.",
+      "desktop_model_confirmation_unverified": "Model giriş alanına tıklayıp test rakamlarını doğru girdi ancak sonucu doğrulayamadı. Önemli işlemlerin sonuçlarını kendiniz kontrol edin."
     },
     "LunaAiDesktopInterrupted": "Masaüstü denetimi duraklatıldı. Devam etmek için yeni bir istek gönderin.",
     "LunaAiTool_desktop_read_screen": "Masaüstü ekranını oku",
-    "LunaAiTool_desktop_act": "Masaüstünü denetle"
+    "LunaAiTool_desktop_act": "Masaüstünü denetle",
+    "LunaAiDesktopCompleted": "Asistan masaüstünde bir işlem gerçekleştirdi.",
+    "LunaAiDesktopUnconfirmed": "Bir masaüstü işleminin sonucu doğrulanamadı.",
+    "LunaAiReconnectUnconfirmed": "Oturumun yeniden bağlandığı doğrulanamadı.",
+    "LunaAiReviewBeforeRetry": "Bir işlemi tekrarlamadan önce mevcut durumu kontrol edin.",
+    "LunaAiDesktopFollowupRejected": "Asistan masaüstünü okudu ancak model hizmeti sonraki isteği reddetti. Önce masaüstü modelinin uyumluluğunu kontrol edin.",
+    "LunaAiDesktopLocked": "Yapay zekâ masaüstünü yönetiyor",
+    "LunaAiDesktopTakeOver": "Kilidi aç ve denetimi devral (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Uzak SFTP'ye bağlan",

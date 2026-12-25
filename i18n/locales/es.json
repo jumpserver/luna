@@ -505,7 +505,8 @@
       "login_required": "Vuelve a iniciar sesión en JumpServer para ejecutar la comprobación.",
       "permission_denied": "Tu cuenta no puede ejecutar la comprobación. Consulta los permisos con el administrador.",
       "check_not_found": "Esta instalación de Kael no ofrece la comprobación de modelos. Comprueba que las versiones de Luna y KoKo sean compatibles.",
-      "check_rate_limited": "Demasiadas comprobaciones. Espera un momento y vuelve a intentarlo."
+      "check_rate_limited": "Demasiadas comprobaciones. Espera un momento y vuelve a intentarlo.",
+      "desktop_model_confirmation_unverified": "El modelo hizo clic en el campo e introdujo correctamente los dígitos de prueba, pero no pudo confirmar el resultado. Verifica manualmente las acciones importantes."
     },
     "LunaAiDesktopInterrupted": "Control del escritorio en pausa. Envía una nueva solicitud para reanudarlo.",
     "LunaAiTool_desktop_read_screen": "Leer la pantalla del escritorio",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "Aún no hay comandos registrados en este activo",
     "CommandsInsert": "Pegar en la línea de comandos",
     "CommandsRun": "Ejecutar",
-    "CommandsBroadcast": "Este comando se enviará a {count} terminales."
+    "CommandsBroadcast": "Este comando se enviará a {count} terminales.",
+    "LunaAiDesktopCompleted": "El asistente ya realizó una acción en el escritorio.",
+    "LunaAiDesktopUnconfirmed": "Es posible que una acción en el escritorio haya surtido efecto.",
+    "LunaAiReconnectUnconfirmed": "No se ha podido confirmar la reconexión.",
+    "LunaAiReviewBeforeRetry": "Comprueba el estado actual antes de repetir una acción.",
+    "LunaAiDesktopFollowupRejected": "El asistente leyó el escritorio, pero el servicio del modelo rechazó la solicitud posterior. Comprueba primero la compatibilidad del modelo con el escritorio.",
+    "LunaAiDesktopLocked": "La IA controla el escritorio",
+    "LunaAiDesktopTakeOver": "Desbloquear y tomar el control (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Conectar SFTP remoto",

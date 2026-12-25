@@ -1,10 +1,18 @@
 import { useEventListener, useTimeoutFn } from "@vueuse/core";
+import { getLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { desktopListen, desktopWindow, useDesktopSubscription } from "~/shared/desktop/bridge";
 
 export function useWorkspaceFullscreenShortcuts() {
   const shortcuts = useAppShortcuts();
-  const { activeTabId, enterFullscreenMode, exitFocusMode, focusMode, nativeFullscreen, workspaceFullscreen } =
-    useWorkspaceTabs();
+  const {
+    activeTabId,
+    activePaneId,
+    enterFullscreenMode,
+    exitFocusMode,
+    focusMode,
+    nativeFullscreen,
+    workspaceFullscreen
+  } = useWorkspaceTabs();
 
   const toggleFullscreen = async () => {
     if (workspaceFullscreen.value) {
@@ -32,12 +40,34 @@ export function useWorkspaceFullscreenShortcuts() {
     { immediate: false }
   );
 
-  // Let the terminal receive Escape immediately, even when it is held.
+  // Consume the entire takeover press, even after the desktop unlocks.
+  let takeoverPress = false;
   const handleEscape = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.repeat || !canExit.value || shortcuts.blocked(event)) return;
-    const target = event.target;
-    if (typeof Element !== "undefined" && target instanceof Element && target.closest("[data-asset-search]")) return;
-    escapeHold.start();
+    if (event.key !== "Escape") return;
+    if (event.type === "keyup") escapeHold.stop();
+    else if (!event.repeat) {
+      takeoverPress = false;
+      if (shortcuts.blocked(event)) return;
+      const target = event.target;
+      if (typeof Element !== "undefined" && target instanceof Element && target.closest("[data-asset-search]")) return;
+      const desktop = getLionWorkspaceSession(activePaneId.value)?.computerUse;
+      const outsidePane =
+        typeof Element !== "undefined" &&
+        target instanceof Element &&
+        target !== document.body &&
+        target.closest("[data-pane-id]")?.getAttribute("data-pane-id") !== activePaneId.value;
+      if (!desktop?.isLocked() || outsidePane) {
+        if (canExit.value) escapeHold.start();
+        return;
+      }
+      escapeHold.stop();
+      takeoverPress = true;
+      desktop.takeOver();
+    }
+    if (!takeoverPress) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (event.type === "keyup") takeoverPress = false;
   };
 
   const handleFullscreenShortcut = (event: KeyboardEvent) => {
@@ -48,15 +78,7 @@ export function useWorkspaceFullscreenShortcuts() {
     if (!event.repeat) void toggleFullscreen();
   };
 
-  useEventListener(window, "keydown", handleEscape, { capture: true });
-  useEventListener(
-    window,
-    "keyup",
-    (event) => {
-      if (event.key === "Escape") escapeHold.stop();
-    },
-    { capture: true }
-  );
+  useEventListener(window, ["keydown", "keyup"], handleEscape, { capture: true });
   useEventListener(window, "blur", escapeHold.stop);
   watch(canExit, (active) => {
     if (!active) escapeHold.stop();

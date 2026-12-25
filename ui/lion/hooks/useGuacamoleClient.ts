@@ -226,6 +226,7 @@ export function useGuacamoleClient(
   };
   const keyboard = new Guacamole.Keyboard();
   const pressedKeys = ref<Set<number>>(new Set());
+  const virtualKeys = new Set<number>();
   const isRemoteApp = ref<boolean>(false);
   const isHttpProtocol = ref<boolean>(false);
   const remoteClipboardText = ref<string>("");
@@ -338,6 +339,7 @@ export function useGuacamoleClient(
     inputCleanup = null;
     keyboard.reset();
     pressedKeys.value.clear();
+    virtualKeys.clear();
     const client = guaClient.value;
     const tunnel = guaTunnel.value;
     const display = guaDisplay.value;
@@ -423,10 +425,9 @@ export function useGuacamoleClient(
     // Guacamole places its canvases at z-index -1. Keep them above workspace backgrounds
     // without changing the relative stacking order of Guacamole's internal layers.
     display.getElement().style.isolation = "isolate";
-    display.onresize = () => {
-      computerUse.interrupt();
-      updateScale();
-    };
+    // Guacamole also reports unchanged sizes. The controller checks native
+    // dimensions before sending input and invalidates stale frames itself.
+    display.onresize = updateScale;
     display.showCursor(false);
     guaDisplay.value = display;
     guaClient.value = client;
@@ -536,7 +537,12 @@ export function useGuacamoleClient(
   }
 
   function sendTextToRemote(text: string) {
-    computerUse.interrupt();
+    if (computerUse.isLocked()) return false;
+    computerUse.interrupt("clipboard");
+    return writeRemoteClipboard(text);
+  }
+
+  function writeRemoteClipboard(text: string) {
     if (!isActivePane() || disconnected.value || !validateClipboardText("paste", text)) return false;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
@@ -563,6 +569,7 @@ export function useGuacamoleClient(
     const inputEnabled = () =>
       guaClient.value === client &&
       isActivePane() &&
+      !computerUse.isLocked() &&
       currentUser.value.writable !== false &&
       !sessionPaused.value &&
       [2, 3].includes(connectStatus.value);
@@ -570,10 +577,12 @@ export function useGuacamoleClient(
     const canUseSink = () => canInput() && !sinkEl.disabled;
     let focusRevision = 0;
     const syncClipboard = useDebounceFn(async (revision: number) => {
-      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste")) return;
+      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste") || computerUse.isOperating())
+        return;
       try {
         const text = await readClipboardText();
-        if (revision === focusRevision && canInput() && text?.trim()) sendTextToRemote(text);
+        if (revision === focusRevision && canInput() && !computerUse.isOperating() && text?.trim())
+          writeRemoteClipboard(text);
       } catch (error) {
         console.debug("Unable to read local clipboard", error);
       }
@@ -650,15 +659,21 @@ export function useGuacamoleClient(
         displayEl,
         ["pointerdown", "pointermove", "pointerup", "pointercancel"],
         (event: PointerEvent) => {
+          if (computerUse.isLocked()) return;
+          const takingControl = event.type === "pointerdown" || (event.buttons !== 0 && !humanMouseDown);
           humanMouseDown = event.buttons !== 0;
-          computerUse.interrupt();
+          if (takingControl) computerUse.interrupt("pointer");
         },
         { capture: true, passive: true }
       ),
-      useEventListener(displayEl, ["wheel", "keydown"], computerUse.interrupt, {
-        capture: true,
-        passive: true
-      }),
+      useEventListener(
+        displayEl,
+        "wheel",
+        () => {
+          if (!computerUse.isLocked()) computerUse.interrupt("wheel");
+        },
+        { capture: true, passive: true }
+      ),
       useEventListener(displayEl, "mouseenter", handleMouseEnter),
       useEventListener(displayEl, "mouseleave", releaseInput),
       useEventListener(sinkEl, "blur", releaseInput),
@@ -672,7 +687,11 @@ export function useGuacamoleClient(
       inputEnabled,
       (enabled) => {
         if (enabled) sinkEl.disabled = false;
-        else suspendInput();
+        else {
+          suspendInput();
+          for (const key of virtualKeys) client.sendKeyEvent(0, key);
+          virtualKeys.clear();
+        }
       },
       { immediate: true, flush: "sync" }
     );
@@ -889,6 +908,8 @@ export function useGuacamoleClient(
 
     keyboard.onkeydown = (keysym) => {
       if (!canInput()) return true;
+      // Guacamole also converts IME composition and native paste to keys.
+      computerUse.interrupt("keyboard");
       if (isBlockedCombination(keysym)) {
         console.warn("Keydown Blocked key combination detected:", keysym);
         return;
@@ -956,14 +977,17 @@ export function useGuacamoleClient(
     client.sendMouseState(scaledState);
   }
 
-  const sendKeyEvent = (released: 0 | 1, keysym: number) => {
-    computerUse.interrupt();
+  const sendKeyEvent = (pressed: 0 | 1, keysym: number) => {
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
       return;
     }
-
-    guaClient.value.sendKeyEvent(released, keysym);
+    if (pressed) {
+      if (computerUse.isLocked()) return;
+      computerUse.interrupt("keyboard");
+      virtualKeys.add(keysym);
+    } else if (!virtualKeys.delete(keysym)) return;
+    guaClient.value.sendKeyEvent(pressed, keysym);
   };
 
   function registerMouse(client: Guacamole.Client, canInput: () => boolean = () => true, beforeMouseDown?: () => void) {
@@ -996,7 +1020,10 @@ export function useGuacamoleClient(
       beforeMouseDown?.();
       sendMouseState(mouseState);
     };
-    mouse.onmouseup = mouse.onmousemove = sendMouseState;
+    mouse.onmouseup = mouse.onmousemove = (state) => {
+      // An unpressed move would release the remote button during an AI drag.
+      if (!computerUse.isOperating() || state.left || state.middle || state.right) sendMouseState(state);
+    };
     mouse.onmouseout = () => {
       // Send mouse state, hide cursor if necessary
       display.showCursor(false);

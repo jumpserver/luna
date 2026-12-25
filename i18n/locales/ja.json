@@ -505,7 +505,8 @@
       "login_required": "JumpServer に再度ログインして確認してください。",
       "permission_denied": "このアカウントには確認を実行する権限がありません。管理者にお問い合わせください。",
       "check_not_found": "現在の Kael はモデル確認機能を提供していません。Luna と KoKo のバージョンに互換性があるか確認してください。",
-      "check_rate_limited": "確認要求が多すぎます。時間をおいて再試行してください。"
+      "check_rate_limited": "確認要求が多すぎます。時間をおいて再試行してください。",
+      "desktop_model_confirmation_unverified": "モデルは入力欄をクリックしてテスト用の数字を正しく入力しましたが、操作後の結果を確認できませんでした。重要な操作の結果はご自身で確認してください。"
     },
     "LunaAiDesktopInterrupted": "デスクトップ操作は一時停止しています。新しいリクエストで再開できます。",
     "LunaAiTool_desktop_read_screen": "デスクトップ画面を読み取る",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "この資産で記録されたコマンドはまだありません",
     "CommandsInsert": "コマンドラインに貼り付け",
     "CommandsRun": "実行",
-    "CommandsBroadcast": "このコマンドは {count} 個の端末に送信されます。"
+    "CommandsBroadcast": "このコマンドは {count} 個の端末に送信されます。",
+    "LunaAiDesktopCompleted": "アシスタントはすでにデスクトップを操作しました。",
+    "LunaAiDesktopUnconfirmed": "結果を確認できていないデスクトップ操作があります。",
+    "LunaAiReconnectUnconfirmed": "セッションが再接続されたか確認できません。",
+    "LunaAiReviewBeforeRetry": "操作を繰り返す前に、現在の状態を確認してください。",
+    "LunaAiDesktopFollowupRejected": "デスクトップを読み取りましたが、モデルサービスが次のリクエストを拒否しました。まずデスクトップ操作に対応したモデルか確認してください。",
+    "LunaAiDesktopLocked": "AI がデスクトップを操作中",
+    "LunaAiDesktopTakeOver": "ロックを解除して操作を引き継ぐ（Esc）"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "リモート SFTP に接続",

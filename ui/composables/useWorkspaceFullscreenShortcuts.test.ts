@@ -1,7 +1,9 @@
+import type { LionWorkspaceSessionController } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { effectScope, nextTick, ref } from "vue";
 import { useWorkspaceFullscreenShortcuts } from "./useWorkspaceFullscreenShortcuts";
 import { useWorkspaceTabs } from "./useWorkspaceTabs";
+import { registerLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { desktopWindow } from "~/shared/desktop/bridge";
 
 const full = ref(false);
@@ -28,6 +30,7 @@ vi.mock("@vueuse/core", async (original) => ({
 }));
 
 const keyboard = { lock: vi.fn().mockResolvedValue(undefined), unlock: vi.fn() };
+const blocked = vi.fn(() => false);
 let scope: ReturnType<typeof effectScope>;
 let tabs: ReturnType<typeof useWorkspaceTabs>;
 
@@ -41,7 +44,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   if (typeof window === "undefined") vi.stubGlobal("window", new EventTarget());
   vi.stubGlobal("navigator", { keyboard });
-  vi.stubGlobal("useAppShortcuts", () => ({ blocked: () => false, matches: () => false }));
+  vi.stubGlobal("useAppShortcuts", () => ({ blocked, matches: () => false }));
   vi.stubGlobal("useWorkspaceTabs", () => tabs);
   scope = effectScope();
   scope.run(() => {
@@ -80,6 +83,59 @@ it("passes a tap to the terminal and exits after 800 ms even with repeated keydo
   await vi.advanceTimersByTimeAsync(1);
   expect(full.value).toBe(false);
   expect(keyboard.unlock).toHaveBeenCalledOnce();
+});
+
+it("leaves a locked desktop alone when Escape is pressed in another split pane", () => {
+  const owner = tabs.activePaneId.value;
+  const takeOver = vi.fn();
+  const release = registerLionWorkspaceSession(owner, {
+    computerUse: { isLocked: () => true, takeOver }
+  } as unknown as LionWorkspaceSessionController);
+  try {
+    tabs.splitWorkspace(tabs.activeTabId.value, "vertical");
+    expect(tabs.activePaneId.value).not.toBe(owner);
+    expect(escape("keydown").defaultPrevented).toBe(false);
+    escape("keyup");
+    expect(takeOver).not.toHaveBeenCalled();
+    tabs.setActivePane(owner);
+    expect(escape("keydown").defaultPrevented).toBe(true);
+    escape("keyup");
+    expect(takeOver).toHaveBeenCalledOnce();
+  } finally {
+    release();
+  }
+});
+
+it.each([false, true])("keeps the desktop takeover press local with fullscreen=%s", async (fullscreen) => {
+  if (fullscreen) await tabs.enterFullscreenMode(tabs.activeTabId.value);
+  let locked = true;
+  const takeOver = vi.fn(() => {
+    locked = false;
+  });
+  const release = registerLionWorkspaceSession(tabs.activePaneId.value, {
+    computerUse: { isLocked: () => locked, takeOver }
+  } as unknown as LionWorkspaceSessionController);
+  try {
+    blocked.mockReturnValueOnce(true);
+    expect(escape("keydown").defaultPrevented).toBe(false);
+    escape("keyup");
+    expect(takeOver).not.toHaveBeenCalled();
+
+    const remote = vi.fn();
+    window.addEventListener("keydown", remote, { once: true });
+    expect(escape("keydown").defaultPrevented).toBe(true);
+    expect(escape("keydown", true).defaultPrevented).toBe(true);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(escape("keyup").defaultPrevented).toBe(true);
+    expect(takeOver).toHaveBeenCalledOnce();
+    expect(remote).not.toHaveBeenCalled();
+    expect(full.value).toBe(fullscreen);
+    escape("keydown");
+    escape("keyup");
+    expect(remote).toHaveBeenCalledOnce();
+  } finally {
+    release();
+  }
 });
 
 it("keeps fullscreen usable when permission is denied and tracks browser exits", async () => {

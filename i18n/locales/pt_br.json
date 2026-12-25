@@ -505,7 +505,8 @@
       "login_required": "Entre novamente no JumpServer para executar a verificação.",
       "permission_denied": "Sua conta não pode executar a verificação. Consulte o administrador sobre o acesso.",
       "check_not_found": "Esta instalação do Kael não oferece a verificação de modelos. Confira se as versões do Luna e do KoKo são compatíveis.",
-      "check_rate_limited": "Muitas solicitações de verificação. Aguarde e tente novamente."
+      "check_rate_limited": "Muitas solicitações de verificação. Aguarde e tente novamente.",
+      "desktop_model_confirmation_unverified": "O modelo clicou no campo e digitou os números de teste corretamente, mas não conseguiu confirmar o resultado. Verifique manualmente as ações importantes."
     },
     "LunaAiDesktopInterrupted": "Controle da área de trabalho pausado. Envie uma nova solicitação para retomar.",
     "LunaAiTool_desktop_read_screen": "Ler a tela da área de trabalho",
@@ -947,7 +948,14 @@
     "CommandsHistoryEmpty": "Nenhum comando registrado neste ativo ainda",
     "CommandsInsert": "Colar na linha de comando",
     "CommandsRun": "Executar",
-    "CommandsBroadcast": "Este comando será enviado a {count} terminais."
+    "CommandsBroadcast": "Este comando será enviado a {count} terminais.",
+    "LunaAiDesktopCompleted": "O assistente já realizou uma ação na área de trabalho.",
+    "LunaAiDesktopUnconfirmed": "Uma ação na área de trabalho pode ter surtido efeito.",
+    "LunaAiReconnectUnconfirmed": "Não foi possível confirmar a reconexão.",
+    "LunaAiReviewBeforeRetry": "Verifique o estado atual antes de repetir qualquer ação.",
+    "LunaAiDesktopFollowupRejected": "O assistente leu a área de trabalho, mas o serviço do modelo rejeitou a solicitação seguinte. Verifique primeiro a compatibilidade do modelo com a área de trabalho.",
+    "LunaAiDesktopLocked": "A IA controla a área de trabalho",
+    "LunaAiDesktopTakeOver": "Desbloquear e assumir o controle (Esc)"
   },
   "FileManagement": {
     "ConnectRemoteSftp": "Conectar SFTP remoto",

@@ -34,18 +34,21 @@ afterEach(() => {
 function surface(id: string) {
   const identity = shallowRef({});
   const revision = shallowRef(0);
+  const unlock = vi.fn();
   const frame = { frameId: id, image: new Blob(["test"], { type: "image/png" }), width: 640, height: 480 };
   const controller = {
     getSessionId: () => `lion-session-${id}`,
     getConnectionIdentity: () => identity.value,
     getInputRevision: () => revision.value,
+    getLastInterruption: () => "pointer",
+    lockInput: vi.fn((_onTakeOver: () => void) => unlock),
     capture: vi.fn().mockResolvedValue(frame),
     act: vi.fn().mockResolvedValue({ ...frame, frameId: `${id}-after` })
   };
   cleanups.push(
     registerLionWorkspaceSession(id, { computerUse: controller } as unknown as LionWorkspaceSessionController)
   );
-  return { id, controller, identity, revision, frame };
+  return { id, controller, identity, revision, frame, unlock };
 }
 
 async function run(target = "auto") {
@@ -88,6 +91,7 @@ async function run(target = "auto") {
           options.onAvailability(true);
         },
         updateContext: vi.fn(),
+        cancel: vi.fn().mockResolvedValue(undefined),
         sendMessage: async () =>
           options.onMessage({
             id: "started",
@@ -154,7 +158,9 @@ async function run(target = "auto") {
 }
 
 it("dispatches screenshot, input and post-action screenshot on the original surface across pane focus changes", async () => {
-  const { call, first, second, activePaneId, session } = await run();
+  const { call, first, second, activePaneId, session, finishRun } = await run();
+  expect(first.controller.lockInput).toHaveBeenCalledOnce();
+  expect(second.controller.lockInput).not.toHaveBeenCalled();
   expect(session.runContext?.desktop_target).toEqual({
     pane_id: "one",
     session_id: "lion-session-one",
@@ -179,6 +185,25 @@ it("dispatches screenshot, input and post-action screenshot on the original surf
   expect(first.controller.act).toHaveBeenCalledWith("one", action, expect.any(AbortSignal));
   expect(second.controller.capture).not.toHaveBeenCalled();
   expect(second.controller.act).not.toHaveBeenCalled();
+  expect(first.unlock).not.toHaveBeenCalled();
+  await finishRun();
+  expect(first.unlock).toHaveBeenCalledOnce();
+});
+
+it("cancels the owning run on explicit takeover before the first screen read", async () => {
+  const { first, session, call } = await run();
+  first.controller.lockInput.mock.calls[0]![0]();
+  expect(session.agent.actions.cancel).toHaveBeenCalledOnce();
+  expect(session.taskActive).toBe(false);
+  expect(first.unlock).toHaveBeenCalledOnce();
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
+  expect(first.controller.capture).not.toHaveBeenCalled();
+});
+
+it("releases a busy desktop on conversation disposal", async () => {
+  const { first } = await run();
+  disposeWorkspaceAssistantSession(scopeId);
+  expect(first.unlock).toHaveBeenCalledOnce();
 });
 
 it("rejects previous runs and same-pane reconnections, even when Lion reuses its session id", async () => {
@@ -195,6 +220,7 @@ it("rejects previous runs and same-pane reconnections, even when Lion reuses its
 
 it("keeps workspace-only requests from reading an open desktop", async () => {
   const { call, session, first } = await run("workspace");
+  expect(first.controller.lockInput).not.toHaveBeenCalled();
   expect(session.runContext?.desktop_target).toBeUndefined();
   expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
   expect(first.controller.capture).not.toHaveBeenCalled();
@@ -208,12 +234,18 @@ it("drops a frame when its connection changes during capture and reports complet
     status: "error",
     error: { message: expect.stringMatching(/action was sent.*read the screen/i) }
   });
+  expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
+  expect(await call("desktop_act", { frame_id: "one", action: { kind: "key", keys: ["Enter"] } })).toMatchObject({
+    status: "error",
+    error: { message: expect.stringMatching(/new user request/) }
+  });
+  expect(first.controller.act).toHaveBeenCalledTimes(1);
   first.controller.capture.mockImplementation(async () => {
     first.identity.value = {};
     return first.frame;
   });
   expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
-  expect(mocks.upload).toHaveBeenCalledTimes(2);
+  expect(mocks.upload).toHaveBeenCalledTimes(3);
 });
 
 it("requires a frame received in this run and retires it after one action", async () => {
@@ -229,6 +261,23 @@ it("requires a frame received in this run and retires it after one action", asyn
   expect(first.controller.act).toHaveBeenCalledTimes(1);
 });
 
+it("stops after a takeover during input without asking for a second screen read", async () => {
+  const { call, first } = await run();
+  await call("desktop_read_screen", {});
+  first.controller.act.mockImplementationOnce(async () => {
+    first.revision.value++;
+    return first.frame;
+  });
+  expect(await call("desktop_act", { frame_id: "one", action: { kind: "key", keys: ["Enter"] } })).toMatchObject({
+    status: "error",
+    error: {
+      message: expect.stringMatching(/Stop all desktop tools/),
+      data: { code: "desktop_interrupted", reason: "pointer", outcomeUnknown: true }
+    }
+  });
+  expect(mocks.upload).toHaveBeenCalledTimes(1);
+});
+
 it("stops every remaining desktop action and read after manual takeover without rotating the conversation", async () => {
   const { call, first, panes, finishRun, state } = await run();
   expect(await call("desktop_read_screen", {})).toMatchObject({ status: "success" });
@@ -240,7 +289,10 @@ it("stops every remaining desktop action and read after manual takeover without 
   expect(desktopConversationKey(desktopTarget(pane, "org"))).toBe(key);
   expect(await call("desktop_act", { frame_id: "one", action: { kind: "click", x: 1, y: 1 } })).toMatchObject({
     status: "error",
-    error: { message: expect.stringMatching(/new user request/) }
+    error: {
+      message: expect.stringMatching(/new user request/),
+      data: { code: "desktop_interrupted", reason: "pointer" }
+    }
   });
   expect(await call("desktop_read_screen", {})).toMatchObject({ status: "error" });
   expect(first.controller.act).not.toHaveBeenCalled();

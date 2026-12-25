@@ -8,6 +8,7 @@ import { afterEach, expect, it } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import type { AgentModelRetry } from "#koko/composables/agent/useAgentSession";
+import { agentEventToUiMessage } from "#koko/composables/agent/useAgentSession";
 import * as terminal from "#koko/composables/terminal/useTerminalAiSessions";
 import { workspaceAssistantRunErrorText } from "~/composables/useWorkspaceAssistantSession";
 import { resolveWorkspaceTerminalTarget, workspaceTerminalTaskSummary } from "~/composables/useWorkspaceTerminalTasks";
@@ -255,6 +256,69 @@ it("localizes model errors while preserving other public failure details", () =>
   expect(workspaceAssistantRunErrorText({ code: "storage_capacity_exceeded", message: "Disk full" }, t)).toBe(
     "Disk full"
   );
+});
+
+it("suggests a compatibility check when a model rejects the request after a screen read", async () => {
+  const { messages, alerts } = mountPanel();
+  const failure = (tools: string[], seq: number) =>
+    agentEventToUiMessage(
+      {
+        type: "run.failed",
+        seq,
+        payload: {
+          error_code: "model_invalid_request",
+          failure: { completed_steps: tools.map((tool_name) => ({ tool_name, status: "success" })) }
+        }
+      },
+      "workspace",
+      {}
+    ) as WorkspaceAssistantChatMessage;
+  const tools = ["get_workspace_state", "desktop_read_screen"];
+  messages.value = [failure(tools, 1), failure([...tools, "desktop_act"], 2)];
+  await Vue.nextTick();
+  expect(alerts).toMatchObject([
+    { color: "error", title: "RightPanel.LunaAiDesktopFollowupRejected" },
+    {
+      color: "warning",
+      title: "RightPanel.LunaAiDesktopCompleted RightPanel.LunaAiReviewBeforeRetry",
+      description: "RightPanel.LunaAiDesktopFollowupRejected"
+    }
+  ]);
+});
+
+it("warns before repeating desktop actions and keeps the separate reason for each stopped run", async () => {
+  const { messages, alerts } = mountPanel();
+  messages.value = [
+    {
+      id: "failed",
+      role: "assistant",
+      parts: [{ type: "data-error", data: { code: "model_invalid_request", review: { desktopCompleted: true } } }]
+    },
+    {
+      id: "interrupted",
+      role: "assistant",
+      parts: [
+        {
+          type: "data-agent-notice",
+          data: { code: "run.interrupted", review: { desktopUnconfirmed: true, reconnectUnconfirmed: true } }
+        }
+      ]
+    }
+  ];
+  await Vue.nextTick();
+  expect(alerts).toMatchObject([
+    {
+      color: "warning",
+      title: "RightPanel.LunaAiDesktopCompleted RightPanel.LunaAiReviewBeforeRetry",
+      description: "RightPanel.AIModelInvalidRequest"
+    },
+    {
+      color: "warning",
+      title:
+        "RightPanel.LunaAiDesktopUnconfirmed RightPanel.LunaAiReconnectUnconfirmed RightPanel.LunaAiReviewBeforeRetry",
+      description: "RightPanel.AIStatusInterrupted"
+    }
+  ]);
 });
 
 it("keeps model errors in their own turn and still shows a later footer error", async () => {

@@ -15,10 +15,16 @@ export interface DesktopFrame {
   height: number;
 }
 
+type DesktopInterruption = "pointer" | "wheel" | "keyboard" | "clipboard" | "session" | "manual";
+
 export interface DesktopComputerUse {
   getSessionId: () => string | null;
   getConnectionIdentity: () => object | null;
   getInputRevision: () => number;
+  getLastInterruption: () => DesktopInterruption | undefined;
+  lockInput: (onTakeOver: () => void) => (() => void) | null;
+  isLocked: () => boolean;
+  takeOver: () => void;
   capture: (signal: AbortSignal) => Promise<DesktopFrame>;
   act: (frameId: string, action: DesktopAction, signal: AbortSignal) => Promise<DesktopFrame>;
 }
@@ -44,14 +50,20 @@ function sendMouse(client: Guacamole.Client, x: number, y: number, button?: Mous
   client.sendMouseState(state);
 }
 
-const namedKeys: Record<string, number> = {
+const modifierKeys = {
   ctrl: 0xffe3,
   control: 0xffe3,
   shift: 0xffe1,
   alt: 0xffe9,
   meta: 0xffe7,
-  super: 0xffeb,
+  win: 0xffe7,
+  super: 0xffeb
+};
+const modifierCodes = new Set(Object.values(modifierKeys));
+const namedKeys: Record<string, number> = {
+  ...modifierKeys,
   enter: 0xff0d,
+  return: 0xff0d,
   tab: 0xff09,
   escape: 0xff1b,
   esc: 0xff1b,
@@ -63,6 +75,10 @@ const namedKeys: Record<string, number> = {
   pageup: 0xff55,
   pagedown: 0xff56,
   space: 0x20,
+  left: 0xff51,
+  up: 0xff52,
+  right: 0xff53,
+  down: 0xff54,
   arrowleft: 0xff51,
   arrowup: 0xff52,
   arrowright: 0xff53,
@@ -145,6 +161,38 @@ async function writeClipboard(client: Guacamole.Client, chars: string[], signal:
   }
 }
 
+// Keep a small local sample for just the active frame. Compare the full screen
+// and the area under a pointer target without retaining another screenshot.
+const sampleWidth = 96;
+const sampleHeight = 54;
+
+function sampleScreen(source: HTMLCanvasElement, width: number, height: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = sampleWidth;
+  canvas.height = sampleHeight;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Desktop screenshot canvas is unavailable");
+  ctx.drawImage(source, 0, 0, width, height, 0, 0, sampleWidth, sampleHeight);
+  return ctx.getImageData(0, 0, sampleWidth, sampleHeight).data;
+}
+
+function changedPixels(before: Uint8ClampedArray, after: Uint8ClampedArray, x?: number, y?: number) {
+  let changed = 0;
+  for (let i = 0; i < before.length; i += 4) {
+    if (x !== undefined && y !== undefined) {
+      const index = i / 4;
+      if (Math.abs((index % sampleWidth) - x) > 2 || Math.abs(Math.floor(index / sampleWidth) - y) > 2) continue;
+    }
+    if (
+      Math.abs(before[i]! - after[i]!) > 32 ||
+      Math.abs(before[i + 1]! - after[i + 1]!) > 32 ||
+      Math.abs(before[i + 2]! - after[i + 2]!) > 32
+    )
+      changed++;
+  }
+  return changed;
+}
+
 async function screenshot(display: Guacamole.Display, signal: AbortSignal) {
   await waitFor<void>(signal, (done) => display.flush(done));
   signal.throwIfAborted();
@@ -169,7 +217,14 @@ async function screenshot(display: Guacamole.Display, signal: AbortSignal) {
       if (!image || !["image/jpeg", "image/png"].includes(image.type))
         throw new Error("Desktop screenshot encoding failed");
       if (image.size > 0 && image.size <= 1024 * 1024)
-        return { image, width: output.width, height: output.height, nativeWidth: width, nativeHeight: height };
+        return {
+          image,
+          width: output.width,
+          height: output.height,
+          nativeWidth: width,
+          nativeHeight: height,
+          sample: sampleScreen(source, width, height)
+        };
       ratio *= 0.7;
     }
     throw new Error("Desktop screenshot exceeds the image size limit");
@@ -178,15 +233,23 @@ async function screenshot(display: Guacamole.Display, signal: AbortSignal) {
   }
 }
 
-export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUse & { interrupt: () => void } {
+export function createDesktopComputerUse(
+  input: DesktopInput
+): DesktopComputerUse & { interrupt: (reason?: DesktopInterruption) => void; isOperating: () => boolean } {
   const identities = new WeakMap<Guacamole.Client, object>();
-  let lastFrame: { id: string; session: DesktopSession; width: number; height: number } | undefined;
+  let lastFrame:
+    | { id: string; session: DesktopSession; width: number; height: number; sample: Uint8ClampedArray }
+    | undefined;
   let active: AbortController | undefined;
   const inputRevision = shallowRef(0);
-  const interrupt = () => {
+  const lockOwner = shallowRef<(() => void) | null>(null);
+  let lastInterruption: DesktopInterruption | undefined;
+  const interrupt = (reason: DesktopInterruption = "session") => {
+    lastInterruption = reason;
     inputRevision.value++;
     lastFrame = undefined;
-    active?.abort(new Error("Desktop input interrupted; read the current screen again"));
+    active?.abort(new Error("Desktop input interrupted. Stop until a new user request."));
+    lockOwner.value = null;
   };
 
   async function run<T>(signal: AbortSignal, operation: (session: DesktopSession, signal: AbortSignal) => Promise<T>) {
@@ -218,14 +281,14 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
   async function capture(session: DesktopSession, signal: AbortSignal): Promise<DesktopFrame> {
     checkSession(session, signal);
     const display = session.client.getDisplay();
-    const { image, width, height, nativeWidth, nativeHeight } = await screenshot(display, signal);
+    const { image, width, height, nativeWidth, nativeHeight, sample } = await screenshot(display, signal);
     checkSession(session, signal);
     if (nativeWidth !== display.getWidth() || nativeHeight !== display.getHeight())
       throw new Error("Desktop size changed while capturing");
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
       byte.toString(16).padStart(2, "0")
     ).join("");
-    lastFrame = { id, session, width: nativeWidth, height: nativeHeight };
+    lastFrame = { id, session, width: nativeWidth, height: nativeHeight, sample };
     return { frameId: id, image, width, height };
   }
 
@@ -249,6 +312,26 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
       if (display.getWidth() !== frame.width || display.getHeight() !== frame.height)
         throw new Error("Desktop dimensions changed");
     };
+    const layer = display.getDefaultLayer();
+    const checkFrame = () => {
+      check();
+      const composite = Object.keys(layer.children).length ? display.flatten() : null;
+      try {
+        const current = sampleScreen(composite ?? layer.getCanvas(), frame.width, frame.height);
+        const covered = (x: number, y: number) =>
+          changedPixels(frame.sample, current, pixel(x, sampleWidth), pixel(y, sampleHeight)) >= 8;
+        if (
+          changedPixels(frame.sample, current) > sampleWidth * sampleHeight * 0.05 ||
+          ("x" in action && covered(action.x, action.y)) ||
+          (action.kind === "drag" && covered(action.to_x, action.to_y))
+        )
+          throw new Error("Stale desktop frame; screen changed. No input sent. Call desktop_read_screen again.");
+      } finally {
+        if (composite) composite.width = 0;
+      }
+    };
+    await waitFor<void>(signal, (done) => display.flush(done));
+    checkFrame();
     let sent = false;
     function chord(codes: number[]) {
       check();
@@ -274,7 +357,9 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
       if (action.kind === "key") {
         if (!Array.isArray(action.keys) || action.keys.length < 1 || action.keys.length > 6)
           throw new Error("Invalid desktop key chord");
-        chord(action.keys.map(keysym));
+        const codes = Array.from(action.keys, keysym);
+        if (codes.slice(0, -1).some((code) => !modifierCodes.has(code))) throw new Error("Invalid desktop key chord");
+        chord(codes);
       } else if (action.kind === "type_text") {
         if (typeof action.text !== "string" || !action.text || action.text.length > 4000)
           throw new Error("Invalid desktop text");
@@ -303,6 +388,7 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
             // The remote clipboard owner must advertise the new format before the application can paste it.
             await delay(signal, 250);
             validatePaste();
+            checkFrame();
           } catch (error) {
             if (signal.aborted)
               throw new Error("clipboard_interrupted: Remote clipboard may have changed; no paste shortcut was sent.", {
@@ -369,12 +455,22 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
           }
         }
       }
-      await delay(signal, 250);
+      // A local flush cannot guarantee that the remote application has painted.
+      // Wait up to 750 ms for a change followed by a quiet interval. Never resend input.
+      let previous = frame.sample;
+      for (let i = 0; i < 6; i++) {
+        await delay(signal, i === 0 ? 250 : 100);
+        checkSession(session, signal);
+        if (display.getWidth() !== frame.width || display.getHeight() !== frame.height) break;
+        const current = sampleScreen(layer.getCanvas(), frame.width, frame.height);
+        if (changedPixels(previous, current) >= 3) previous = current;
+        else if (previous !== frame.sample) break;
+      }
       return await capture(session, signal);
     } catch (error) {
       if (sent)
         throw new Error(
-          "action_outcome_unknown: Input may have reached the desktop; read the screen before retrying.",
+          "action_outcome_unknown: Input may have reached the desktop. Read the screen and wait for a new user request.",
           { cause: error }
         );
       throw error;
@@ -384,6 +480,24 @@ export function createDesktopComputerUse(input: DesktopInput): DesktopComputerUs
   return {
     getSessionId: () => input.getSession()?.id ?? null,
     getInputRevision: () => inputRevision.value,
+    getLastInterruption: () => lastInterruption,
+    lockInput(onTakeOver) {
+      if (lockOwner.value) return null;
+      lockOwner.value = onTakeOver;
+      return () => {
+        if (lockOwner.value !== onTakeOver) return;
+        if (active) interrupt();
+        else lockOwner.value = null;
+      };
+    },
+    isLocked: () => lockOwner.value !== null,
+    takeOver() {
+      const cancel = lockOwner.value;
+      if (!cancel) return;
+      interrupt("manual");
+      cancel();
+    },
+    isOperating: () => !!active && !active.signal.aborted,
     getConnectionIdentity() {
       const client = input.getSession()?.client;
       if (!client) return null;
