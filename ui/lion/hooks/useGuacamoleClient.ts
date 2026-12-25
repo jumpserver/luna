@@ -205,6 +205,11 @@ export function useGuacamoleClient(
   const onlineUsersMap = ref<Record<string, SessionShareOnlineUser>>({});
   const permissionWarning = shallowRef<{ title: string; shown: boolean }>();
   const loading = ref(true);
+  const confirmationSeconds = ref(0);
+  watch(loading, (value) => {
+    if (!value) confirmationSeconds.value = 0;
+  });
+  const screenOnly = ref(false);
   const autoFit = ref(true);
   const scale = ref(1);
   const currentWidth = ref(window.innerWidth);
@@ -297,6 +302,8 @@ export function useGuacamoleClient(
   }
 
   function disconnectGuaclient() {
+    confirmationSeconds.value = 0;
+    screenOnly.value = false;
     connectGeneration += 1;
     closeFileSystem();
     // Keep the Files tab available for the disconnect message until teardown.
@@ -524,6 +531,7 @@ export function useGuacamoleClient(
     const inputEnabled = () =>
       guaClient.value === client &&
       isActivePane() &&
+      !confirmationSeconds.value &&
       currentUser.value.writable !== false &&
       [2, 3].includes(connectStatus.value);
     const canInput = () => inputEnabled() && isPageActive();
@@ -691,6 +699,25 @@ export function useGuacamoleClient(
     }
     if (!dataObj || typeof dataObj !== "object") return;
     switch (event) {
+      case "svnc_confirmation": {
+        if (String(sessionObject.value?.protocol || "").toLowerCase() !== "svnc" || disconnected.value) break;
+        const seconds = dataObj.Seconds;
+        if (!Number.isInteger(seconds) || seconds < 0 || seconds > 60) break;
+        confirmationSeconds.value = seconds;
+        if (seconds === 0 && dataObj.ViewOnly === true) {
+          screenOnly.value = true;
+          currentUser.value.writable = false;
+          hasClipboardPermission.value = false;
+          action_permission.value = {
+            ...action_permission.value,
+            enable_copy: false,
+            enable_paste: false,
+            enable_download: false,
+            enable_upload: false
+          };
+        }
+        break;
+      }
       case "upload_progress": {
         const { stream_index: index, confirmed_bytes: confirmed, total_bytes: total } = dataObj;
         if (!Number.isSafeInteger(total) || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total)
@@ -722,7 +749,7 @@ export function useGuacamoleClient(
         break;
       }
       case "current_user": {
-        currentUser.value = dataObj;
+        currentUser.value = screenOnly.value ? { ...dataObj, writable: false } : dataObj;
         shareId.value = dataObj.share_id || null;
         break;
       }
@@ -894,6 +921,7 @@ export function useGuacamoleClient(
   }
 
   const sendKeyEvent = (released: 0 | 1, keysym: number) => {
+    if (screenOnly.value || confirmationSeconds.value) return;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
       return;
@@ -968,7 +996,7 @@ export function useGuacamoleClient(
         break;
       case 3:
         loading.value = false;
-        requestAudioStream(guaClient.value);
+        if (!screenOnly.value) requestAudioStream(guaClient.value);
         break;
       case 4:
         loading.value = false;
@@ -1372,6 +1400,8 @@ export function useGuacamoleClient(
     clientFileReceived,
     onclipboard,
     loading,
+    confirmationSeconds,
+    screenOnly,
     fitToViewport,
     // Shared and monitored sessions keep their existing resize delay.
     resizeGuaScale: useDebounceFn(fitToViewport, 300),

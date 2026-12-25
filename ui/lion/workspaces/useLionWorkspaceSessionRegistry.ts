@@ -7,6 +7,7 @@ import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import { sftpTransferEndpointUnavailableError } from "#koko/composables/sftp/file-manager/transfer-center/useSftpTransferCenterSelectors";
 
 export interface LionWorkspaceSessionController {
+  confirmationSeconds?: Ref<number>;
   actionPermission: Ref<Record<string, any>>;
   disconnected: ComputedRef<boolean>;
   autoFit: Ref<boolean>;

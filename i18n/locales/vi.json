@@ -37,8 +37,22 @@
       "SVNC-2003": "Kết nối lại từ JumpServer.",
       "SVNC-3001": "Kiểm tra dịch vụ trên JumpVNC Server.",
       "SVNC-3002": "Nhờ kiểm tra tài khoản và chính sách đăng nhập.",
-      "SVNC-3003": "Kiểm tra cấu hình VNC trên máy chủ."
-    }
+      "SVNC-3003": "Kiểm tra cấu hình VNC trên máy chủ.",
+      "SVNC-5001": "Hãy liên hệ người dùng trước khi kết nối lại.",
+      "SVNC-5002": "Đảm bảo có người bên máy tính rồi thử lại.",
+      "SVNC-5003": "Yêu cầu người dùng đăng nhập, mở khóa và kiểm tra khay JumpVNC.",
+      "SVNC-5004": "Vui lòng thử lại sau."
+    },
+    "Confirmation": "Xác nhận kết nối",
+    "Waiting": "Đang chờ phê duyệt",
+    "Countdown": "Tự động từ chối sau {seconds} giây",
+    "Cancel": "Hủy kết nối",
+    "Cancelled": "Đã hủy kết nối",
+    "ViewOnly": "Chỉ xem",
+    "SVNC-5001": "Kết nối bị từ chối",
+    "SVNC-5002": "Hết thời gian chờ",
+    "SVNC-5003": "Không có người xác nhận",
+    "SVNC-5004": "Đang xử lý yêu cầu khác"
   },
   "AccountProvisioning": {
     "Title": "Đang chuẩn bị tài khoản đăng nhập",
