@@ -26,6 +26,9 @@ describe.skipIf(typeof document === "undefined")("lion desktop scaling", () => {
         display.flush(() => {});
       };
       resizeRemote(1600, 900);
+      const revision = session.computerUse.getInputRevision();
+      resizeRemote(1600, 900);
+      expect(session.computerUse.getInputRevision()).toBe(revision);
       expect(display.getScale()).toBe(0.75);
       session.autoFit.value = false;
       session.fitToViewport(800, 800);
@@ -277,6 +280,65 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
     expect(display.oncursor).toBeNull();
   });
 
+  it("keeps accidental input local while the assistant owns the desktop", async () => {
+    const { client, session, sink, close } = await desktop();
+    const control = session.computerUse;
+    const display = client.getDisplay().getElement();
+    const mouse = vi.spyOn(client, "sendMouseState");
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const stream = vi.spyOn(client, "createClipboardStream");
+    try {
+      session.action_permission.value = { enable_paste: true };
+      session.sendKeyEvent(1, 0xffe1);
+      const revision = control.getInputRevision();
+      const unlock = control.lockInput(vi.fn())!;
+      expect(sink.disabled).toBe(true);
+      display.dispatchEvent(new PointerEvent("pointerdown", { buttons: 1 }));
+      display.dispatchEvent(new MouseEvent("mousedown", { button: 0 }));
+      display.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
+      display.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+      sink.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }));
+      session.sendKeyEvent(1, 97);
+      session.sendKeyEvent(0, 97);
+      session.sendTextToRemote("blocked");
+      expect(mouse).not.toHaveBeenCalled();
+      expect(key.mock.calls).toEqual([
+        [1, 0xffe1],
+        [0, 0xffe1]
+      ]);
+      expect(stream).not.toHaveBeenCalled();
+      expect(control.getInputRevision()).toBe(revision);
+      unlock();
+      expect(sink.disabled).toBe(false);
+      session.sendKeyEvent(1, 97);
+      expect(key).toHaveBeenLastCalledWith(1, 97);
+    } finally {
+      close();
+    }
+  });
+
+  it("allows another desktop to receive the first key while the original pane is locked", async () => {
+    const first = await desktop();
+    const second = await desktop();
+    try {
+      const firstKey = vi.spyOn(first.client, "sendKeyEvent");
+      const secondKey = vi.spyOn(second.client, "sendKeyEvent");
+      first.session.computerUse.lockInput(vi.fn());
+      first.active.value = false;
+      const display = second.client.getDisplay().getElement();
+      display.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+      display.dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
+      expect(document.activeElement).toBe(second.sink);
+      second.sink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+      expect(secondKey).toHaveBeenCalledWith(1, 0xff0d);
+      expect(firstKey).not.toHaveBeenCalled();
+      expect(first.session.computerUse.isLocked()).toBe(true);
+    } finally {
+      second.close();
+      first.close();
+    }
+  });
+
   it("checks native paste before Guacamole can type it as keystrokes without blocking IME input", async () => {
     const { client, session, sink, add, close } = await desktop();
     const key = vi.spyOn(client, "sendKeyEvent");
@@ -302,8 +364,10 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
       input("blocked");
       input("blocked", "insertFromDrop");
       expect(key).not.toHaveBeenCalled();
+      const revision = session.computerUse.getInputRevision();
       sink.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }));
       expect(key).toHaveBeenCalled();
+      expect(session.computerUse.getInputRevision()).toBeGreaterThan(revision);
     } finally {
       close();
     }
@@ -377,8 +441,12 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
       pending.resolve("stale");
       await nextTick();
       expect(stream).not.toHaveBeenCalled();
+      const revision = session.computerUse.getInputRevision();
       await focus();
       expect(stream).toHaveBeenCalledOnce();
+      expect(session.computerUse.getInputRevision()).toBe(revision);
+      session.sendTextToRemote("manual");
+      expect(session.computerUse.getInputRevision()).toBeGreaterThan(revision);
     } finally {
       vi.useRealTimers();
       read.mockReset();

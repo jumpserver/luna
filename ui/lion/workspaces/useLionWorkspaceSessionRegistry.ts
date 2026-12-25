@@ -2,11 +2,13 @@ import type { FileTransferTask, SessionShareAdapter } from "@jumpserver/connecto
 import type { ComputedRef, Ref } from "vue";
 
 import type { DirectoryState } from "@/lion/hooks/useGuacamoleClient";
+import type { DesktopComputerUse } from "./desktopComputerUse";
 import type { LionUploadCustomRequestOptions, LionUploadFileInfo } from "@/lion/types/upload";
 import type { WorkspacePane } from "~/composables/useWorkspaceTabs";
 import { sftpTransferEndpointUnavailableError } from "#koko/composables/sftp/file-manager/transfer-center/useSftpTransferCenterSelectors";
 
 export interface LionWorkspaceSessionController {
+  computerUse?: DesktopComputerUse;
   actionPermission: Ref<Record<string, any>>;
   disconnected: ComputedRef<boolean>;
   autoFit: Ref<boolean>;
