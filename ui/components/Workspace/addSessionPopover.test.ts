@@ -1,6 +1,7 @@
 import ts from "typescript";
 import { expect, it, vi } from "vitest";
 import { computed, nextTick, ref, watch } from "vue";
+import { useListboxNavigation } from "~/composables/useListboxNavigation";
 import { useSearchEnter } from "~/composables/useSearchEnter";
 import layout from "../../layouts/default.vue?raw";
 import source from "./addSessionPopover.vue?raw";
@@ -66,6 +67,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
     isDesktopRuntime: () => true,
     useDebounceFn: (fn: unknown) => fn,
     useSearchEnter,
+    useListboxNavigation,
     ...overrides
   };
   const script = source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1];
@@ -77,7 +79,7 @@ function loadPicker(overrides: Record<string, unknown> = {}) {
   });
   const picker = new Function(
     ...Object.keys(scope),
-    `${outputText}; return { open, openNewSession, selectLocalShell, search, results, loading, runSearch, openFirstResult };`
+    `${outputText}; return { open, openNewSession, selectLocalShell, search, results, loading, runSearch, openFirstResult, onSearchKeydown, navigation };`
   )(...Object.values(scope));
   return { picker, scope, openLocalShell };
 }
@@ -145,7 +147,8 @@ it("ignores an in-flight search after the query is cleared", async () => {
   });
 });
 
-it("connects to the first result of the typed text when Enter is pressed during its search", async () => {
+// An open picker whose searches stay pending until the test resolves them by query; connections go to `bus.emit`.
+function loadSearchingPicker() {
   const searches = new Map<string, PromiseWithResolvers<SearchNode[]>>();
   const fetchTree = vi.fn((_kind: string, _parent: unknown, query: string) => {
     const search = Promise.withResolvers<SearchNode[]>();
@@ -159,6 +162,11 @@ it("connects to the first result of the typed text when Enter is pressed during 
     useAssetTree: () => ({ fetchTree, treeNodeToAsset: (node: SearchNode) => node.meta.data })
   });
   picker.open.value = true;
+  return { picker, searches, bus };
+}
+
+it("connects to the first result of the typed text when Enter is pressed during its search", async () => {
+  const { picker, searches, bus } = loadSearchingPicker();
 
   picker.search.value = "web";
   await nextTick();
@@ -177,4 +185,74 @@ it("connects to the first result of the typed text when Enter is pressed during 
     expect(bus.emit).toHaveBeenCalledExactlyOnceWith("workspaceConnectAsset", expect.objectContaining({ id: "web-2" }))
   );
   expect(picker.open.value).toBe(false);
+});
+
+const key = (name: string, init: Partial<KeyboardEvent> = {}) =>
+  ({ key: name, isComposing: false, repeat: false, preventDefault: vi.fn(), ...init }) as unknown as KeyboardEvent;
+
+it("opens the item chosen with the arrow keys through its own handler", async () => {
+  const recentConnections = ref([
+    { id: "web-1", name: "web-1" },
+    { id: "db-1", name: "db-1" }
+  ]);
+  const savedGroups = ref([{ id: "g1", title: "Prod", tabs: [{}] }]);
+  const openSavedGroup = vi.fn(async () => []);
+  const bus = { on: vi.fn(), emit: vi.fn() };
+  const { picker, openLocalShell } = loadPicker({
+    require: () => ({ useUserInfoStore: () => ({ getConnectionInfoForAsset: () => null }) }),
+    useEventBus: () => bus,
+    useRecentConnections: () => ({ recentConnections }),
+    useSavedSessionGroups: () => ({ savedGroups, openSavedGroup })
+  });
+  picker.open.value = true;
+
+  const down = key("ArrowDown");
+  picker.onSearchKeydown(down);
+  expect(down.preventDefault).toHaveBeenCalled();
+  expect(picker.navigation.activeKey.value).toBe("group:g1");
+
+  picker.onSearchKeydown(key("ArrowDown"));
+  expect(picker.navigation.activeKey.value).toBe("local");
+  picker.onSearchKeydown(key("ArrowDown"));
+  picker.onSearchKeydown(key("ArrowDown"));
+  expect(picker.navigation.activeKey.value).toBe("asset:db-1");
+  picker.onSearchKeydown(key("ArrowDown"));
+  expect(picker.navigation.activeKey.value).toBe("group:g1");
+  picker.onSearchKeydown(key("ArrowUp"));
+  expect(picker.navigation.activeKey.value).toBe("asset:db-1");
+
+  picker.onSearchKeydown(key("Enter", { isComposing: true }));
+  picker.onSearchKeydown(key("Enter", { repeat: true }));
+  expect(bus.emit).not.toHaveBeenCalled();
+
+  const enter = key("Enter");
+  picker.onSearchKeydown(enter);
+  expect(enter.preventDefault).toHaveBeenCalled();
+  expect(bus.emit).toHaveBeenCalledExactlyOnceWith("workspaceConnectAsset", expect.objectContaining({ id: "db-1" }));
+  expect(picker.open.value).toBe(false);
+  expect(openSavedGroup).not.toHaveBeenCalled();
+  expect(openLocalShell).not.toHaveBeenCalled();
+});
+
+it("clears the active item when the results change and falls back to Enter on the first result", async () => {
+  const { picker, searches, bus } = loadSearchingPicker();
+
+  picker.search.value = "web";
+  await nextTick();
+  searches.get("web")!.resolve([...searchNodes("web-1"), ...searchNodes("web-2")]);
+  await vi.waitFor(() => expect(picker.results.value).toHaveLength(2));
+  picker.onSearchKeydown(key("ArrowDown"));
+  picker.onSearchKeydown(key("ArrowDown"));
+  expect(picker.navigation.activeKey.value).toBe("asset:web-2");
+
+  picker.search.value = "db";
+  await nextTick();
+  expect(picker.navigation.activeKey.value).toBeNull();
+
+  picker.onSearchKeydown(key("Enter"));
+  expect(bus.emit).not.toHaveBeenCalled();
+  searches.get("db")!.resolve(searchNodes("db-1"));
+  await vi.waitFor(() =>
+    expect(bus.emit).toHaveBeenCalledExactlyOnceWith("workspaceConnectAsset", expect.objectContaining({ id: "db-1" }))
+  );
 });

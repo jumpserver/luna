@@ -113,6 +113,47 @@ function selectLocalShell() {
   openLocalShell(t("AddSession.LocalShell"));
 }
 
+// Every item that can be opened, in the order shown; ↑/↓ in the search box move through them.
+const options = computed(() => {
+  const searching = Boolean(search.value.trim());
+  const shownAssets = searching ? results.value : recentConnections.value;
+  const assets = loading.value ? [] : shownAssets;
+  return [
+    ...filteredGroups.value.map((group) => ({ key: `group:${group.id}`, value: () => void selectGroup(group.id) })),
+    ...(searching ? [] : closedTabs.value).map((entry, index) => ({
+      key: `closed:${entry.tab.id}:${index}`,
+      value: () => selectClosedTab(entry)
+    })),
+    ...(localShellAvailable.value && !searching ? [{ key: "local", value: selectLocalShell }] : []),
+    ...assets.map((asset) => ({ key: `asset:${asset.id}`, value: () => selectAsset(asset) }))
+  ];
+});
+const navigation = useListboxNavigation(() => options.value);
+const optionId = (key: string) => `add-session-option-${key.replace(/[^\w-]/g, "_")}`;
+const isActive = (key: string) => navigation.activeKey.value === key;
+
+function onSearchKeydown(event: KeyboardEvent) {
+  if (event.isComposing) return;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    navigation.move(event.key === "ArrowDown" ? 1 : -1);
+    return;
+  }
+  if (event.key !== "Enter") return;
+  const openActive = navigation.active.value;
+  if (!openActive) {
+    openFirstResult(event);
+    return;
+  }
+  event.preventDefault();
+  if (!event.repeat) openActive();
+}
+
+watch(navigation.activeKey, (key) => {
+  if (key)
+    void nextTick(() => globalThis.document?.getElementById(optionId(key))?.scrollIntoView({ block: "nearest" }));
+});
+
 watch(search, (value) => {
   if (!value.trim()) {
     resetSearch();
@@ -151,10 +192,20 @@ watch(open, (value) => {
             variant="none"
             :placeholder="t('AddSession.SearchPlaceholder')"
             :ui="{ base: 'h-8 rounded-lg bg-elevated/70 ring-1 ring-inset ring-default' }"
-            @keydown.enter="openFirstResult"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded="true"
+            aria-controls="add-session-options"
+            :aria-activedescendant="navigation.activeKey.value ? optionId(navigation.activeKey.value) : undefined"
+            @keydown="onSearchKeydown"
           />
         </div>
-        <div class="max-h-80 min-h-32 overflow-y-auto p-1.5">
+        <div
+          id="add-session-options"
+          role="listbox"
+          :aria-label="t('AddSession.NewConnection')"
+          class="max-h-80 min-h-32 overflow-y-auto p-1.5"
+        >
           <UAlert v-if="saveError" color="error" variant="soft" :title="t(saveError)" class="mb-2" />
           <template v-if="filteredGroups.length">
             <div class="px-2 py-1 text-3xs font-semibold uppercase tracking-wider text-muted">
@@ -164,8 +215,13 @@ watch(open, (value) => {
               v-for="group in filteredGroups"
               :key="group.id"
               class="flex items-center gap-1 rounded-lg hover:bg-(--app-hover-soft)"
+              :class="{ 'bg-(--app-hover-soft)': isActive(`group:${group.id}`) }"
+              @mouseenter="navigation.setActive(`group:${group.id}`)"
             >
               <UButton
+                :id="optionId(`group:${group.id}`)"
+                role="option"
+                :aria-selected="isActive(`group:${group.id}`)"
                 color="neutral"
                 variant="ghost"
                 class="min-w-0 flex-1 justify-start gap-3 px-2 py-2"
@@ -202,9 +258,14 @@ watch(open, (value) => {
             </div>
             <button
               v-for="(entry, index) in closedTabs"
+              :id="optionId(`closed:${entry.tab.id}:${index}`)"
               :key="`${entry.tab.id}:${index}`"
               type="button"
+              role="option"
+              :aria-selected="isActive(`closed:${entry.tab.id}:${index}`)"
               class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-elevated"
+              :class="{ 'bg-elevated': isActive(`closed:${entry.tab.id}:${index}`) }"
+              @mouseenter="navigation.setActive(`closed:${entry.tab.id}:${index}`)"
               @click="selectClosedTab(entry)"
             >
               <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-elevated">
@@ -223,8 +284,13 @@ watch(open, (value) => {
               {{ t("AddSession.Local") }}
             </div>
             <button
+              :id="optionId('local')"
               type="button"
+              role="option"
+              :aria-selected="isActive('local')"
               class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-elevated"
+              :class="{ 'bg-elevated': isActive('local') }"
+              @mouseenter="navigation.setActive('local')"
               @click="selectLocalShell"
             >
               <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-elevated">
@@ -245,9 +311,14 @@ watch(open, (value) => {
           <button
             v-for="asset in search.trim() ? results : recentConnections"
             v-else
+            :id="optionId(`asset:${asset.id}`)"
             :key="asset.id"
             type="button"
+            role="option"
+            :aria-selected="isActive(`asset:${asset.id}`)"
             class="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left hover:bg-elevated"
+            :class="{ 'bg-elevated': isActive(`asset:${asset.id}`) }"
+            @mouseenter="navigation.setActive(`asset:${asset.id}`)"
             @click="selectAsset(asset)"
           >
             <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-elevated">
