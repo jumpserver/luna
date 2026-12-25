@@ -25,9 +25,9 @@ export function useListboxNavigation<T>(options: () => readonly ListboxOption<T>
   function move(step: 1 | -1) {
     const list = options();
     if (!list.length) return;
-    const index = activeIndex.value;
-    const next = index < 0 ? (step > 0 ? 0 : list.length - 1) : (index + step + list.length) % list.length;
-    activeKey.value = list[next]!.key;
+    // With no active option, ↓ starts at the first option and ↑ at the last.
+    const from = activeIndex.value < 0 && step < 0 ? 0 : activeIndex.value;
+    activeKey.value = list[(from + step + list.length) % list.length]!.key;
   }
 
   return {

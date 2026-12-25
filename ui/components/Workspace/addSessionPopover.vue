@@ -116,7 +116,8 @@ function selectLocalShell() {
 // Every item that can be opened, in the order shown; ↑/↓ in the search box move through them.
 const options = computed(() => {
   const searching = Boolean(search.value.trim());
-  const assets = loading.value ? [] : searching ? results.value : recentConnections.value;
+  const shownAssets = searching ? results.value : recentConnections.value;
+  const assets = loading.value ? [] : shownAssets;
   return [
     ...filteredGroups.value.map((group) => ({ key: `group:${group.id}`, value: () => void selectGroup(group.id) })),
     ...(searching ? [] : closedTabs.value).map((entry, index) => ({

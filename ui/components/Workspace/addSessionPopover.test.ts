@@ -147,7 +147,8 @@ it("ignores an in-flight search after the query is cleared", async () => {
   });
 });
 
-it("connects to the first result of the typed text when Enter is pressed during its search", async () => {
+// An open picker whose searches stay pending until the test resolves them by query; connections go to `bus.emit`.
+function loadSearchingPicker() {
   const searches = new Map<string, PromiseWithResolvers<SearchNode[]>>();
   const fetchTree = vi.fn((_kind: string, _parent: unknown, query: string) => {
     const search = Promise.withResolvers<SearchNode[]>();
@@ -161,6 +162,11 @@ it("connects to the first result of the typed text when Enter is pressed during 
     useAssetTree: () => ({ fetchTree, treeNodeToAsset: (node: SearchNode) => node.meta.data })
   });
   picker.open.value = true;
+  return { picker, searches, bus };
+}
+
+it("connects to the first result of the typed text when Enter is pressed during its search", async () => {
+  const { picker, searches, bus } = loadSearchingPicker();
 
   picker.search.value = "web";
   await nextTick();
@@ -229,19 +235,7 @@ it("opens the item chosen with the arrow keys through its own handler", async ()
 });
 
 it("clears the active item when the results change and falls back to Enter on the first result", async () => {
-  const searches = new Map<string, PromiseWithResolvers<SearchNode[]>>();
-  const fetchTree = vi.fn((_kind: string, _parent: unknown, query: string) => {
-    const search = Promise.withResolvers<SearchNode[]>();
-    searches.set(query, search);
-    return search.promise;
-  });
-  const bus = { on: vi.fn(), emit: vi.fn() };
-  const { picker } = loadPicker({
-    require: () => ({ useUserInfoStore: () => ({ getConnectionInfoForAsset: () => null }) }),
-    useEventBus: () => bus,
-    useAssetTree: () => ({ fetchTree, treeNodeToAsset: (node: SearchNode) => node.meta.data })
-  });
-  picker.open.value = true;
+  const { picker, searches, bus } = loadSearchingPicker();
 
   picker.search.value = "web";
   await nextTick();
