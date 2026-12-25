@@ -117,7 +117,10 @@ export const normalizeSnippetVariableDefinitions = (value: unknown): SnippetVari
   });
 };
 
-export const serializeSnippetVariableDefinitions = (variables: SnippetVariableDefinition[]) =>
+export const serializeSnippetVariableDefinitions = (
+  variables: SnippetVariableDefinition[],
+  defaults: "legacy" | "typed" = "legacy"
+) =>
   variables.map((variable) => ({
     ...(variable.id ? { id: variable.id } : {}),
     name: variable.name.trim() || variable.varName.trim(),
@@ -126,7 +129,19 @@ export const serializeSnippetVariableDefinitions = (variables: SnippetVariableDe
     required: variable.required,
     tips: variable.tips.trim(),
     extra_args: variable.type === "select" ? variable.options.trim() : "",
-    ...(variable.type === "select"
-      ? { select_default_value: variable.defaultValue }
-      : { text_default_value: variable.defaultValue })
+    ...(defaults === "typed"
+      ? { default_value: variable.defaultValue }
+      : variable.type === "select"
+        ? { select_default_value: variable.defaultValue }
+        : { text_default_value: variable.defaultValue })
   }));
+
+export function validScriptVariables(fields: SnippetVariableDefinition[]) {
+  const names = new Set<string>();
+  return fields.every((field) => {
+    const key = field.varName.trim().replace(/^jms_/, "");
+    if (!field.name.trim() || !/^[a-z_]\w{0,127}$/i.test(key) || names.has(key)) return false;
+    names.add(key);
+    return field.type !== "select" || !!field.options.trim();
+  });
+}

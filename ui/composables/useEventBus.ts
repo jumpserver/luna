@@ -30,6 +30,8 @@ type BusEvents = {
     permedAccounts: PermedAccount[];
     permedProtocols: PermedProtocol[];
   };
+  workspaceAssetDetails: AssetItem;
+  workspaceBatchConnect: AssetItem[];
   workspaceConnectAsset: AssetItem;
   workspaceQuickConnectAsset: AssetItem;
   workspaceQuickSearch: undefined;

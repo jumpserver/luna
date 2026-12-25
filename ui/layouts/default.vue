@@ -77,7 +77,25 @@ const activeSettingsPage = computed(() => settingsSectionPages[activeSettingsSec
 const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
-useWorkspaceStartupRestore(() => authReady.value);
+const route = useRoute();
+const mainWindow = !isDesktopRuntime() || desktopWindow.label() === "main";
+const canShowHome = computed(
+  () =>
+    mainWindow && loggedIn.value && authReady.value && activeWorkspaceMode.value !== "tools" && !isUtilityRoute.value
+);
+const workbench = provideWorkbench(computed(() => mainWindow && loggedIn.value && authReady.value));
+useWorkspaceStartupRestore(
+  () => authReady.value,
+  () => {
+    if (
+      canShowHome.value &&
+      route.path.replace(/\/+$/, "") === "" &&
+      Object.keys(route.query).every((key) => ["oid", "_", "workbench"].includes(key))
+    ) {
+      void workbench.select("home");
+    }
+  }
+);
 const workspaceTour = useWorkspaceTour();
 const canStartWorkspaceTour = computed(
   () =>

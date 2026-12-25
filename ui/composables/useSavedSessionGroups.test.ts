@@ -2,7 +2,6 @@ import type { AssetItem } from "~/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive } from "vue";
 import { mapWorkspaceLayout, measureWorkspaceLayout, stackWorkspacePanes } from "~/utils/workspaceLayout";
-import { useWorkspaceTabs } from "./useWorkspaceTabs";
 import {
   getSessionGroupStorageKey,
   normalizeSavedSessionGroups,
@@ -12,8 +11,8 @@ import {
   useSavedSessionGroups
 } from "./useSavedSessionGroups";
 import {
-  CLOSED_TAB_LIMIT,
   canReopenClosedTab,
+  CLOSED_TAB_LIMIT,
   normalizeWorkspaceRestore,
   recentClosedTabs,
   rememberClosedTab,
@@ -21,6 +20,7 @@ import {
   takeClosedTab,
   useWorkspaceRestore
 } from "./useWorkspaceRestore";
+import { registerWorkspaceSessionCloseGuard, useWorkspaceTabs } from "./useWorkspaceTabs";
 
 const mocks = vi.hoisted(() => ({ user: null as any, detail: vi.fn(), script: vi.fn(), launch: vi.fn() }));
 vi.mock("~/store/modules/userInfo", () => ({ useUserInfoStore: () => mocks.user }));
@@ -403,6 +403,47 @@ describe("saved session groups", () => {
 describe("workspace restore", () => {
   beforeEach(() => {
     while (takeClosedTab());
+  });
+
+  it("checks unsaved workbench pages before closing a tab or the whole workspace", async () => {
+    const session = open("terminal");
+    workspace.openPage("jobs", "Script", { space: "personal", path: "/jobs/scripts/create" });
+    const page = workspace.activeTab.value!;
+    const confirm = vi.fn().mockResolvedValue(false);
+    const unregister = registerWorkspaceSessionCloseGuard(page.id, confirm);
+    try {
+      expect(await workspace.closeSession(page.id)).toBe(false);
+      expect(await workspace.closeAllSessions()).toBe(false);
+      expect(workspace.tabs.value).toEqual([session, page]);
+      confirm.mockResolvedValue(true);
+      expect(await workspace.closeSession(page.id)).toBe(true);
+      expect(workspace.activeTab.value).toBe(session);
+      expect(confirm).toHaveBeenCalledTimes(3);
+    } finally {
+      unregister();
+    }
+  });
+
+  it("switches singleton workbench pages without splitting, saving, or closing the session", async () => {
+    const session = open("terminal");
+    const original = snapshotWorkspace(workspace.tabs.value, session.id);
+    workspace.openPage("home", "Home");
+    const home = workspace.activeTab.value!;
+    workspace.openPage("jobs", "Jobs");
+    workspace.openPage("home", "Home");
+    expect(workspace.tabs.value).toHaveLength(3);
+    expect(workspace.activeTab.value).toBe(home);
+    expect(workspace.activePaneId.value).toBe("");
+    expect(workspace.canSplitWorkspace(home.id, "horizontal")).toBe(false);
+    expect(workspace.canMergeTabs(session.id, home.id)).toBe(false);
+    expect(workspace.groupTabs(home.id, session.id)).toBe(false);
+    expect(workspace.groupTabs(session.id, home.id)).toBe(false);
+    expect(workspace.createTabGroup(home.id, "Pages")).toBeNull();
+    expect(snapshotWorkspace(workspace.tabs.value, home.id)).toEqual(original);
+    await workspace.closeSession(home.id);
+    expect(workspace.activeTab.value).toBe(session);
+    expect(workspace.activePaneId.value).toBe(session.panes[0]!.id);
+    expect(canReopenClosedTab.value).toBe(false);
   });
 
   it("reopens the last closed tab in place through the normal connection path", async () => {

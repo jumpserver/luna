@@ -576,6 +576,7 @@ export function useSidebarAssetActions() {
   return {
     handleAssetConnect,
     handleOpenMultipleAssets,
+    openAssetDetails,
     handleAssetContextMenu,
     toggleContextMenuFavorite,
     assetContextMenuItems,

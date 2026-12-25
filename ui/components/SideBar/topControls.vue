@@ -1,36 +1,19 @@
 <script setup lang="ts">
 const { t } = useI18n();
+const { select, active, labels, allowed } = useWorkbench();
+const modes = computed(() =>
+  (["assets", "files", "jobs"] as const).filter((mode) => mode !== "jobs" || allowed.value.jobs)
+);
 const { isMacOS } = usePlatform();
-const localePath = useLocalePath();
 const { collapse, setCollapse } = useSettingManager();
 const isNarrowScreen = useMediaQuery("(max-width: 767px)");
 const { openHoverPreview, closeHoverPreview, scheduleHoverPreviewClose } = useSidebarLayout();
-const { uiWorkspaceMode } = useWorkspaceMode();
 const isMacClient = computed(() => isDesktopRuntime() && isMacOS.value);
 const showHeaderLogo = computed(() => !isDesktopRuntime());
 const headerIconButtonClass =
   "workspace-header-button grid shrink-0 place-items-center rounded-lg p-0 text-muted transition-colors hover:bg-accented hover:text-highlighted";
 
-const workspaceModes = computed(() => {
-  return [
-    {
-      key: "assets",
-      icon: "i-lucide-house",
-      label: t("Menu.MyAssets"),
-      tooltip: t("Menu.MyAssets")
-    },
-    {
-      key: "files",
-      icon: "i-lucide-folder-kanban",
-      label: t("Menu.FileManager"),
-      tooltip: t("Menu.FileManager")
-    }
-  ] as Array<{ key: "assets" | "files"; icon: string; label: string; tooltip: string }>;
-});
-
-const setMode = async (mode: "assets" | "files") => {
-  await navigateTo(localePath({ path: mode === "files" ? "/files" : "/" }));
-};
+const sidebarLabel = computed(() => (collapse.value ? t("Sidebar.Expand") : t("Sidebar.Collapse")));
 
 const toggleSidebar = () => {
   closeHoverPreview();
@@ -44,58 +27,44 @@ const previewSidebar = () => {
 
 <template>
   <div class="relative z-20 flex h-full items-center gap-1" :class="isMacClient ? 'pl-[88px] pr-2' : 'px-2.5'">
-    <div v-if="showHeaderLogo" class="mr-1.5 flex items-center">
-      <ULink to="/" external aria-label="JumpServer" class="inline-flex">
+    <UTooltip v-if="showHeaderLogo && !isNarrowScreen" :text="labels.home">
+      <button type="button" class="mr-1.5 inline-flex cursor-pointer" :aria-label="labels.home" @click="select('home')">
         <BrandLogo class="size-[22px] shrink-0" />
-      </ULink>
-    </div>
-
-    <template v-if="!collapse">
-      <div class="flex items-center gap-1 bg-transparent">
-        <UTooltip v-for="mode in workspaceModes" :key="mode.key" arrow :text="mode.tooltip">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            :icon="mode.icon"
-            :aria-label="mode.label"
-            :class="[
-              headerIconButtonClass,
-              uiWorkspaceMode === mode.key ? 'bg-accented text-highlighted' : ''
-            ]"
-            :ui="{ leadingIcon: 'm-0 size-[calc(16*var(--app-ui-unit))]' }"
-            @click="setMode(mode.key)"
-          />
-        </UTooltip>
-
-        <UTooltip arrow :text="t('Sidebar.Collapse')">
-          <UButton
-            color="neutral"
-            variant="ghost"
-            size="xs"
-            :class="headerIconButtonClass"
-            icon="i-proicons-panel-left"
-            :aria-label="t('Sidebar.Collapse')"
-            :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
-            @click="toggleSidebar"
-          />
-        </UTooltip>
-      </div>
-    </template>
-
-    <UTooltip v-else arrow :text="t('Sidebar.Expand')">
-      <UButton
-        color="neutral"
-        variant="ghost"
-        size="xs"
-        :class="headerIconButtonClass"
-        icon="i-proicons-panel-left-expand"
-        :aria-label="t('Sidebar.Expand')"
-        :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
-        @pointerenter="previewSidebar"
-        @pointerleave="scheduleHoverPreviewClose"
-        @click="toggleSidebar"
-      />
+      </button>
     </UTooltip>
+    <nav class="flex items-center gap-1" :aria-label="t('Common.Workspace')">
+      <UTooltip v-for="mode in modes" :key="mode" arrow :text="labels[mode]">
+        <UButton
+          :icon="workbenchIcons[mode]"
+          :aria-label="labels[mode]"
+          :aria-current="active === mode ? 'page' : undefined"
+          :color="active === mode ? 'primary' : 'neutral'"
+          :variant="active === mode ? 'soft' : 'ghost'"
+          size="xs"
+          :class="[headerIconButtonClass, active === mode && 'text-primary!']"
+          :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
+          @click="select(mode)"
+        />
+      </UTooltip>
+    </nav>
+
+    <div v-if="active !== 'files'" class="ml-auto flex items-center gap-2 pl-1">
+      <span class="h-4 border-l border-default" aria-hidden="true" />
+      <UTooltip arrow :text="sidebarLabel">
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          :class="headerIconButtonClass"
+          :icon="collapse ? 'i-proicons-panel-left-expand' : 'i-proicons-panel-left'"
+          :aria-label="sidebarLabel"
+          :aria-expanded="!collapse"
+          :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
+          @pointerenter="previewSidebar"
+          @pointerleave="collapse && scheduleHoverPreviewClose()"
+          @click="toggleSidebar"
+        />
+      </UTooltip>
+    </div>
   </div>
 </template>

@@ -9,12 +9,14 @@ import { EditorView, keymap } from "@codemirror/view";
 import { basicSetup } from "codemirror";
 import { createCodeMirrorSyntaxTheme, createCodeMirrorTheme } from "~/shared/theme/adapters/codemirror";
 
-const props = defineProps<{ modelValue: string; module: string }>();
+const props = defineProps<{ modelValue: string; module: string; readOnly?: boolean }>();
 const emit = defineEmits<{ "update:modelValue": [value: string]; save: [] }>();
 const colorMode = useColorMode();
 const container = shallowRef<HTMLElement | null>(null);
 const themeSlot = new Compartment();
 const syntaxThemeSlot = new Compartment();
+const accessSlot = new Compartment();
+const access = () => [EditorState.readOnly.of(!!props.readOnly), EditorView.editable.of(!props.readOnly)];
 const languageSlot = new Compartment();
 let editor: EditorView | null = null;
 let themeObserver: MutationObserver | null = null;
@@ -48,6 +50,7 @@ onMounted(() => {
       doc: props.modelValue,
       extensions: [
         basicSetup,
+        accessSlot.of(access()),
         languageSlot.of(languageExtension(props.module)),
         syntaxThemeSlot.of(createCodeMirrorSyntaxTheme()),
         themeSlot.of(createCodeMirrorTheme()),
@@ -89,6 +92,10 @@ watch(
 watch(
   () => props.module,
   (module) => editor?.dispatch({ effects: languageSlot.reconfigure(languageExtension(module)) })
+);
+watch(
+  () => props.readOnly,
+  () => editor?.dispatch({ effects: accessSlot.reconfigure(access()) })
 );
 watch(() => colorMode.value, refreshTheme);
 onBeforeUnmount(() => {

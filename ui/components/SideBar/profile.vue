@@ -39,6 +39,9 @@ const { userTheme, isThemeRevealActive } = useThemeAdapter();
 const { applyPrimaryColor } = useColor();
 
 const profileOpen = ref(false);
+const workbench = useOptionalWorkbench();
+const accountPages = ["home", "credentials", "security", "logins", "sessions", "tickets", "tools"] as const;
+const accountMenu = computed(() => (workbench ? accountPages.filter((page) => workbench.allowed.value[page]) : []));
 const profileOpenedByPointer = ref(false);
 const downloadCenterUrl = computed(() =>
   import.meta.client ? withWebSitePrefix("/core/download/") : "/core/download/"
@@ -423,6 +426,38 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <div v-if="loggedIn && workbench?.scope.value" class="px-1.5 pb-1.5">
+          <UButton
+            v-for="page in accountMenu"
+            :key="page"
+            size="sm"
+            block
+            class="justify-start"
+            color="neutral"
+            variant="ghost"
+            :icon="workbenchIcons[page]"
+            :label="workbench.labels.value[page]"
+            @click="
+              profileOpen = false;
+              workbench.select(page);
+            "
+          />
+          <UButton
+            v-if="workbench.allowed.value.console"
+            size="sm"
+            block
+            class="justify-start"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-layout-dashboard"
+            trailing-icon="i-lucide-arrow-up-right"
+            :label="t('Workbench.Console')"
+            @click="
+              profileOpen = false;
+              workbench.openLina('/console/');
+            "
+          />
+        </div>
         <div class="px-2">
           <USeparator :ui="menuSeparatorUi" />
         </div>

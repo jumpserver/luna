@@ -133,6 +133,9 @@ export interface CommandSnippetVariablePayload {
 }
 
 export interface PublicSettings {
+  TOOL_USER_ENABLED?: boolean;
+  ANNOUNCEMENT_ENABLED?: boolean;
+  ANNOUNCEMENT?: { SUBJECT?: string; CONTENT?: string; DATE_START?: string; DATE_END?: string };
   CHAT_AI_ENABLED?: boolean;
   XPACK_LICENSE_IS_VALID?: boolean;
   TICKETS_ENABLED?: boolean;
@@ -369,6 +372,7 @@ export async function webApiRequest<T>(
   const query = buildWebQuery(request);
   const url = [withWebSitePrefix(request.path), query].filter(Boolean).join("?");
   const hasBody = request.body !== undefined;
+  const form = request.body instanceof FormData ? request.body : undefined;
   const mutating = !["GET", "OPTIONS"].includes(request.method);
   const response = await fetch(url, {
     ...options,
@@ -380,9 +384,9 @@ export async function webApiRequest<T>(
       Accept: "application/json",
       ...(mutating ? getWebApiMutationHeaders(request.orgId) : getWebApiHeaders(request.orgId)),
       ...request.headers,
-      ...(hasBody ? { "Content-Type": "application/json" } : {})
+      ...(hasBody && !form ? { "Content-Type": "application/json" } : {})
     },
-    body: hasBody ? JSON.stringify(request.body) : undefined
+    body: form ?? (hasBody ? JSON.stringify(request.body) : undefined)
   });
 
   const text = await response.text();
@@ -616,7 +620,14 @@ export function getFavoriteFolderChoices(assetId?: string): Promise<FavoriteTree
 }
 
 export function getAuthorizedAssets(
-  params: { search?: string; limit: number; offset: number; fields?: string; order?: AssetTreeOrder },
+  params: {
+    search?: string;
+    protocols?: string;
+    limit: number;
+    offset: number;
+    fields?: string;
+    order?: AssetTreeOrder;
+  },
   orgId?: string
 ): Promise<{ count: number; next: string | null; results: Record<string, unknown>[] }> {
   return apiRequest({
@@ -738,10 +749,11 @@ export function getSessionOnlineNum(assetId: string, account: string): Promise<{
   });
 }
 
-export function getUserPermissions(): Promise<PermissionOrgs> {
+export function getUserPermissions(orgId?: string): Promise<PermissionOrgs> {
   return apiRequest<PermissionOrgs>({
     method: "GET",
-    path: "/api/v1/users/profile/permissions/"
+    path: "/api/v1/users/profile/permissions/",
+    orgId
   });
 }
 

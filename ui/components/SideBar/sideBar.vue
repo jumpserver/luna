@@ -27,6 +27,7 @@ const { activeWorkspaceMode } = useWorkspaceMode();
 const showTools = computed(() => isDesktopRuntime());
 const {
   handleAssetConnect,
+  openAssetDetails,
   handleOpenMultipleAssets,
   handleAssetContextMenu,
   toggleContextMenuFavorite,
@@ -44,6 +45,9 @@ const {
   submitAssetRename,
   updateRenameModal
 } = useSidebarAssetActions();
+const { allowed, labels, select, active } = useWorkbench();
+useEventBus().on("workspaceAssetDetails", openAssetDetails);
+useEventBus().on("workspaceBatchConnect", handleOpenMultipleAssets);
 
 const assetDetailText = (field?: AssetDetailField) =>
   typeof field === "string" ? field : field?.label || field?.name || field?.value;
@@ -310,7 +314,18 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           <HeaderOrganizationSelector :selectable="shouldShowOrganizationSelector" />
         </div>
 
-        <div class="flex shrink-0 items-center gap-[2px]">
+        <div v-if="active !== 'jobs'" class="flex shrink-0 items-center gap-[2px]">
+          <UTooltip v-if="allowed.assetList" :text="labels.assetList">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              size="xs"
+              icon="i-lucide-list"
+              :aria-label="labels.assetList"
+              class="sidebar-icon-button size-6 shrink-0 justify-center p-0"
+              @click="select('assetList')"
+            />
+          </UTooltip>
           <UButton
             v-if="showSidebarSearchButton"
             ref="assetSearchButton"
@@ -362,7 +377,12 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
           </UDropdownMenu>
         </div>
       </div>
-      <div v-if="showAssetSearch" class="pt-1 pb-3" data-asset-search @keydown.esc="closeAssetSearch">
+      <div
+        v-if="active !== 'jobs' && showAssetSearch"
+        class="pt-1 pb-3"
+        data-asset-search
+        @keydown.esc="closeAssetSearch"
+      >
         <SideBarSearchInput
           ref="assetSearchInputRef"
           v-model="sidebarSearch"
@@ -395,7 +415,12 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       />
     </div>
 
-    <div v-else-if="loggedIn" class="flex min-h-0 flex-1 flex-col">
+    <SideBarJobMenu v-if="loggedIn && active === 'jobs'" :collapsed="visuallyCollapsed" />
+    <div
+      v-if="loggedIn && activeWorkspaceMode !== 'tools'"
+      v-show="active !== 'jobs'"
+      class="flex min-h-0 flex-1 flex-col"
+    >
       <div v-if="showAssetSection" v-show="!sidebarSearch.trim()" class="contents">
         <SideBarAssetTree
           v-model:tree-kind="assetTreeKind"

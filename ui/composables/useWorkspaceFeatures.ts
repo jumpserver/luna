@@ -1,12 +1,14 @@
 import type { Ref } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { computed, onScopeDispose, watch } from "vue";
+import { computed, onScopeDispose, shallowRef, watch } from "vue";
 import { getPublicSettings } from "~/composables/useApiRequest";
 import { useClientSessionReady } from "~/composables/useClientLockState";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { useLocalCodex } from "~/composables/useLocalCodex";
 import { setWorkspaceAiEnabled } from "~/shared/aiAvailability";
 import { connectionRequestsEnabled } from "~/utils/connection";
+
+export const workspacePublicSettings = shallowRef<Awaited<ReturnType<typeof getPublicSettings>>>();
 
 // Read once per authenticated context, then refresh when returning from system settings.
 // This runs in app.vue so web, desktop and standalone asset windows share the policy.
@@ -29,12 +31,14 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
     const request = getPublicSettings()
       .then((settings) => {
         if (generation !== currentGeneration) return;
+        workspacePublicSettings.value = settings;
         setWorkspaceAiEnabled(settings.CHAT_AI_ENABLED === true);
         userInfoStore.canRequestConnection = connectionRequestsEnabled(settings);
         userInfoStore.setCommandExecutionEnabled(settings.SECURITY_COMMAND_EXECUTION === true);
       })
       .catch(() => {
         if (generation !== currentGeneration) return;
+        workspacePublicSettings.value = undefined;
         setWorkspaceAiEnabled(false);
         userInfoStore.canRequestConnection = false;
         userInfoStore.setCommandExecutionEnabled(false);
@@ -52,6 +56,7 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
       generation += 1;
       pending = null;
       if (currentContext !== previous?.[0]) {
+        workspacePublicSettings.value = undefined;
         setWorkspaceAiEnabled(false);
         userInfoStore.canRequestConnection = undefined;
       }
@@ -69,6 +74,7 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
   );
   onScopeDispose(() => {
     generation += 1;
+    workspacePublicSettings.value = undefined;
     userInfoStore.canRequestConnection = undefined;
     setWorkspaceAiEnabled(false);
   });

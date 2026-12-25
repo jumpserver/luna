@@ -288,7 +288,9 @@ function handleTabDragOver(event: DragEvent, targetTabId: string) {
   const centerOffset = event.clientX - (rect.left + rect.width / 2);
   dragOverTabId.value = targetTabId;
   // Reserve only the central 24 px for grouping so most of the tab still reorders.
-  dragOverTabPlacement.value = Math.abs(centerOffset) <= 12 ? "group" : centerOffset < 0 ? "before" : "after";
+  const allowGroup = !tabs.value.some((tab) => tab.page && (tab.id === targetTabId || tab.id === draggedTabId.value));
+  dragOverTabPlacement.value =
+    allowGroup && Math.abs(centerOffset) <= 12 ? "group" : centerOffset < 0 ? "before" : "after";
 }
 
 function handleTabDrop(targetTabId: string) {
@@ -481,6 +483,31 @@ const contextMenuItems = computed<DropdownMenuItem[]>(() => {
   if (!tab || index < 0) return [];
 
   const pane = tab.panes.find((item) => item.id === contextMenuPaneId.value) || tab.panes[0];
+  if (tab.page)
+    return [
+      tabMenuItem(
+        {
+          label: t("TabMenu.CloseCurrent"),
+          kbds: shortcuts.kbds("closeTab"),
+          onSelect: () => {
+            hideContextMenu();
+            void closeTab(tab);
+          }
+        },
+        "i-lucide-x"
+      ),
+      tabMenuItem(
+        {
+          label: t("TabMenu.CloseOther"),
+          disabled: tabs.value.length < 2,
+          onSelect: () => {
+            hideContextMenu();
+            void closeOtherSessions(tab.id);
+          }
+        },
+        "i-lucide-copy-x"
+      )
+    ];
   if (!pane) return [];
   const surface = toSurfaceTab(pane);
   const hasToken = Boolean(pane.payload?.id || pane.payload?.token?.id);
@@ -967,7 +994,9 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
               >
                 {{ shortcutHintLabel(entry.index) }}
               </span>
+              <UIcon v-if="entry.tab.page" :name="workbenchIcons[entry.tab.page]" class="size-4 text-primary" />
               <AppAssetIcon
+                v-else
                 :src="tabIcon(entry.tab).src"
                 :fallback="tabIcon(entry.tab).fallback"
                 :class="entry.tab.status === 'failed' ? 'opacity-40' : ''"
@@ -994,6 +1023,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
                 <span class="sr-only">{{ t("WorkspacePane.UnreadOutput") }}</span>
               </template>
               <span
+                v-if="!entry.tab.page"
                 class="workspace-session-tab-status absolute -bottom-px -right-px size-[calc(6*var(--app-ui-unit))] rounded-full"
                 :class="
                   entry.tab.status === 'connected'

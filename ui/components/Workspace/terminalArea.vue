@@ -2,6 +2,7 @@
 import { isKokoTerminalAiAvailable } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
+const WorkbenchPageView = defineAsyncComponent(() => import("./workbenchPage.vue"));
 const { activeTab, activePaneId, activeTabId, tabs } = useWorkspaceTabs();
 const { activeWorkspaceMode } = useWorkspaceMode();
 const userInfoStore = useUserInfoStore();
@@ -74,7 +75,8 @@ const supportsTerminalAiCommand = computed(() => {
 
       <div v-if="activeTab" v-show="!showLoginPrompt" class="h-full min-h-0">
         <template v-for="tab in tabs" :key="tab.id">
-          <WorkspaceSessionPane v-show="activeTabId === tab.id" :tab="tab" class="h-full min-h-0" />
+          <WorkbenchPageView v-if="tab.page" v-show="activeTabId === tab.id" :page="tab.page" :task="tab.task" />
+          <WorkspaceSessionPane v-else v-show="activeTabId === tab.id" :tab="tab" class="h-full min-h-0" />
         </template>
         <WorkspacePaneSurfaceHost v-for="pane in panes" :key="pane.id" :pane="pane" />
       </div>

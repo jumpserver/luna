@@ -152,7 +152,7 @@ export function useWorkspaceRestore() {
 
 // Main workspace only. Restores once per site + user per page lifetime: the active tab connects
 // right away, every other restored pane connects when its tab is first activated.
-export function useWorkspaceStartupRestore(ready: () => boolean) {
+export function useWorkspaceStartupRestore(ready: () => boolean, onEmpty?: () => void) {
   if (isDesktopRuntime() && desktopWindow.label() !== "main") return;
   const workspace = useWorkspaceTabs();
   const { connectSavedPanes } = useSavedSessionGroups();
@@ -177,8 +177,11 @@ export function useWorkspaceStartupRestore(ready: () => boolean) {
     ([key, isReady, hydrated]) => {
       if (!key || !isReady || !hydrated || restoredScopes.has(key)) return;
       restoredScopes.add(key);
-      if (!enabled.value) return;
-      const snapshot = readWorkspace(key);
+      const snapshot = enabled.value ? readWorkspace(key) : null;
+      if (!snapshot?.tabs.length) {
+        if (!workspace.tabs.value.length) onEmpty?.();
+        return;
+      }
       // ponytail: tabs come back ungrouped; named groups still reopen from the add-session menu.
       const opened = workspace.openSavedTabs(snapshot.tabs);
       if (!opened.length) return;
