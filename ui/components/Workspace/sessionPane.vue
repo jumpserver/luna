@@ -681,6 +681,7 @@ onBeforeUnmount(() => {
               :pane-id="pane.id"
               :stage="pane.connectionProgress"
               :dismissible="pane.connectionFailureDismissible"
+              :diagnosis="pane.connectionDiagnosis"
               :error="
                 pane.status === 'connecting' || pane.status === 'connected' || pane.status === 'ready'
                   ? undefined

@@ -17,6 +17,7 @@ import { withLionWsUrl } from "@/lion/utils/base";
 import { getCurrentConnectParams } from "@/lion/utils/common";
 import { resolveKeyboardLayout } from "@/lion/utils/keyboard";
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
+import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import { getUploadErrorMessage } from "@/lion/utils/status";
 import { useLionSessionShareAdapter } from "@/lion/workspaces/useLionSessionShareAdapter";
 import {
@@ -32,6 +33,7 @@ const props = defineProps<{ tabId?: string }>();
 
 const emit = defineEmits<{
   connected: [];
+  reconnect: [];
   disconnected: [message: string, details?: GuacamoleConnectionErrorDetails, dismissible?: boolean];
 }>();
 
@@ -241,7 +243,7 @@ async function processUploadQueue() {
     } catch (error) {
       if (!currentGuacFsObject.value) break;
       uploadOptions.file.status = "error";
-      const msg = getUploadErrorMessage(error, t);
+      const msg = getUploadErrorMessage(error, t, String(sessionObject.value?.protocol || ""));
       uploadOptions.file.error = msg;
       addErrorToast({ title: msg });
     }
@@ -475,6 +477,10 @@ const controller = {
   uploadFile: handleUploadFile
 };
 
+const standaloneDiagnosis = computed(() => {
+  if (props.tabId || connectStatus.value !== 5) return;
+  return svncDiagnosis(String(sessionObject.value?.protocol || ""), connectionErrorDetails.value);
+});
 const standaloneId = useId();
 const sessionId = computed(() => props.tabId || standaloneId);
 const standaloneSession = computed<Pick<WorkspacePane, "id" | "assetName" | "protocol" | "status">>(() => ({
@@ -509,6 +515,13 @@ watch(
       @pointerdown.capture="activateInputPane"
     />
 
+    <WorkspaceConnectionProgressOverlay
+      v-if="standaloneDiagnosis"
+      stage="session"
+      :diagnosis="standaloneDiagnosis"
+      :error="t('SvncError.' + standaloneDiagnosis.code)"
+      @reconnect="emit('reconnect')"
+    />
     <slot name="footer" :session="standaloneSession" />
   </div>
 </template>
