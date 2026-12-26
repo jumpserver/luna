@@ -5,7 +5,8 @@ import { copyInvokeDraft, invocationInputs, invocationSQL } from "./programInvoc
 import { programSideEffectsMessage, transactionNoticeKey } from "./resultPresentation";
 import type { QueryWorkspaceTab } from "./workspace";
 import { markRaw } from "vue";
-import { firstPageSize } from "./workspace";
+import { executionRowsReady, firstPageSize } from "./workspace";
+import { beginResultRead, firstRows, releaseResultWhenIdle } from "./resultPages";
 
 export interface ProgramRunSet {
   id: string;
@@ -184,60 +185,30 @@ export function matchesPendingReceipt(query: QueryWorkspaceTab, value: GoExecuti
     previous.edit?.plan_id === value.edit?.plan_id && reconcileExecution(previous, value) === value;
 }
 
-// Reads can outlive both the grid and the bounded history. Defer a retirement
-// until the last reader settles, then check the live views and pins again.
-interface ResultRead {
-  count: number;
-  retire?: () => void;
-}
-const resultReads = new WeakMap<ChenGoApi, Map<string, ResultRead>>();
-export function beginResultRead(api: ChenGoApi, id: string) {
-  const reads = resultReads.get(api) ?? new Map<string, ResultRead>();
-  resultReads.set(api, reads);
-  const read: ResultRead = reads.get(id) ?? { count: 0 };
-  reads.set(id, read);
-  read.count++;
-  return () => {
-    if (--read.count) return;
-    reads.delete(id);
-    read.retire?.();
-  };
-}
 export function retireResults(
   api: ChenGoApi,
   queries: { readonly value: QueryWorkspaceTab[] },
   consoleId: string,
   ids: (string | undefined)[]
 ) {
-  if (!ids.length) return;
-  const active = queries.value.filter((item) => !item.closed && item.console?.id === consoleId);
-  // Closing the console releases all of its results on the server.
-  if (!active.some((item) => item.console?.state === "ready")) return;
-  const retained = new Set(active.flatMap((item) => [
-    item.rows?.id,
-    item.cachedResult?.id,
-    ...item.resultTabs.map((tab) => tab.id),
-    ...(item.resultLoadError?.execution.result_ids || []),
-    ...pendingRunReceipts(item).flatMap((receipt) => receipt.result_ids)
-  ]));
   for (const id of new Set(ids)) {
-    if (!id || retained.has(id)) continue;
-    const read = resultReads.get(api)?.get(id);
-    if (read) read.retire = () => retireResults(api, queries, consoleId, [id]);
-    else void api.releaseResult(id).catch(() => {});
+    if (!id) continue;
+    releaseResultWhenIdle(api, id, () => {
+      const active = queries.value.filter((item) => !item.closed && item.console?.id === consoleId);
+      // Closing the console releases all of its results on the server.
+      return active.some((item) => item.console?.state === "ready") && !active.some((item) =>
+        item.rows?.id === id ||
+        item.cachedResult?.id === id ||
+        (item.kind === "console" && (item.resultId === id || item.execution?.result_ids.includes(id) ||
+          item.resultExecution?.result_ids.includes(id))) ||
+        item.resultTabs.some((tab) => tab.id === id) ||
+        item.resultLoadError?.execution.result_ids.includes(id) ||
+        pendingRunReceipts(item).some((receipt) => receipt.result_ids.includes(id))
+      );
+    });
   }
 }
 
-export function firstRows(page: GoRows, limit: number): GoRows {
-  if (page.rows.length <= limit) return page;
-  const cursor = page.cursor_source;
-  return {
-    ...page,
-    rows: markRaw(page.rows.slice(0, limit)),
-    next_offset: limit,
-    ...(cursor && { cursor_source: { ...cursor, cells: cursor.cells.filter((cell) => cell.row < limit) } })
-  };
-}
 function runSet(query: QueryWorkspaceTab, executionId: string, id: string) {
   const run = query.runs?.find((item) => item.executionId === executionId && item.consoleId === query.console?.id);
   return run?.sets.find((item) => item.id === id);
@@ -312,7 +283,12 @@ export async function updateRunRecord(
       }
     }
   }
-  if (execution.status !== "succeeded" || execution.audit_status !== "recorded" || signal.aborted) return;
+  if (execution.audit_status !== "recorded" || signal.aborted) return;
+  // A later statement can fail after the prompt produced earlier results.
+  // A detached prompt reads those published IDs through its original run.
+  const partialPrompt = query.kind === "console" && run.source === "query" && !execution.object_plan && !execution.edit &&
+    (execution.status === "failed" || execution.status === "canceled") && executionRowsReady(execution);
+  if (execution.status !== "succeeded" && !partialPrompt) return;
   const rows = execution.statement_results.filter((s) => s.result_id);
   const business = rows.filter((s) => s.result_role === "business_result");
   const ids = execution.result_ids;
@@ -351,9 +327,11 @@ export async function updateRunRecord(
     const endRead = beginResultRead(api, id);
     try {
       const limit = id === ids[0] || query.kind === "console" ? firstPageSize(query) : 50;
-      const read = firstPage?.id === id ? undefined : api.rows(id, 0, limit, signal);
+      // The prompt consumes the full first batch in its execution watcher.
+      // Share inline and fetched pages before shrinking the history copy.
+      const read = firstPage?.id === id ? Promise.resolve(firstPage) : api.rows(id, 0, limit, signal);
       firstReads.set(set, { read, signal });
-      const page = read ? await read : firstPage!;
+      const page = await read;
       if (
         signal.aborted ||
         query.closed ||

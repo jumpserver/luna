@@ -50,6 +50,7 @@ import { GO_EDIT_MAX_BYTES } from "./dataEditing";
 import GoResultCellEditor from "./GoResultCellEditor.vue";
 import GoResultValue from "./GoResultValue.client.vue";
 import { isNumericResultType, parseResultClipboard, resultFillCells, resultNumericValue } from "./resultFill";
+import { beginResultRead } from "./resultPages";
 import {
   compareResultValues,
   resultClipboardTsv,
@@ -74,7 +75,7 @@ const props = defineProps<{
   initialView?: QueryWorkspaceTab["gridView"];
   canCopy: boolean;
   canPaste?: boolean;
-  readResultPage?: ChenGoApi["rows"];
+  resultCache?: Pick<ChenGoApi, "rows">;
   rowActions?: DropdownMenuItem[];
   cellActions?: (sourceRow: number, column: number) => DropdownMenuItem[];
   /** Compare cells by their page-relative source rows, even when their display values are identical. */
@@ -386,7 +387,7 @@ const contextMenuItems = computed<DropdownMenuItem[][]>(() => {
       },
       {
         label: t(
-          props.readResultPage
+          props.resultCache
             ? "Chen.GoCopyResult"
             : props.rows.query_page?.mode === "database" ||
                 (props.displayMode === "table" && props.loadingSettings?.mode === "page")
@@ -744,18 +745,20 @@ async function copyResult(headers: boolean) {
   const controller = new AbortController();
   copyController = controller;
   resultCopyBusy.value = true;
+  const endRead = props.resultCache && beginResultRead(props.resultCache, props.rows.id);
   try {
     const text = await resultClipboardTsv(
       props.rows,
       allCopyColumns.value,
       headers,
-      props.readResultPage,
+      props.resultCache?.rows,
       controller.signal
     );
     if (!controller.signal.aborted) await copyText(text);
   } catch {
     if (!controller.signal.aborted) toast.add({ title: t("Common.CopyFailed"), color: "error" });
   } finally {
+    endRead?.();
     resultCopyBusy.value = false;
   }
 }

@@ -523,7 +523,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       :scalar-heading="scalarHeading"
       :view-id="query.resultViewId"
       :initial-view="query.gridView"
-      :read-result-page="!query.browseObject && query.rows?.query_page?.mode !== 'database' ? api.rows : undefined"
+      :result-cache="!query.browseObject && query.rows?.query_page?.mode !== 'database' ? api : undefined"
       :row-actions="rowActions"
       :display-mode="query.browseObject ? 'table' : 'query'"
       :loading-settings="query.loadingSettings"

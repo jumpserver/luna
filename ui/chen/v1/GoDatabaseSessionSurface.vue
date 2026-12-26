@@ -102,8 +102,6 @@ import { programInvocationSignature } from "./programInvocation";
 import {
   beginInvocationRun,
   beginQueryRun,
-  beginResultRead,
-  firstRows,
   matchesPendingReceipt,
   pendingRunReceipts,
   restoreRunPage,
@@ -113,6 +111,7 @@ import {
   trackRunReceipt,
   updateRunRecord
 } from "./programRunRecord";
+import { beginResultRead, firstRows } from "./resultPages";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 
@@ -995,7 +994,9 @@ function acceptExecution(query: QueryWorkspaceTab, snapshot: GoExecution, reques
     // A delayed receipt belongs to the preceding run, never to the new
     // request. Keep its status if the new POST is subsequently rejected.
     if (query.execution?.id === snapshot.id) query.execution = snapshot;
-    const detached = query.kind !== "console" && query.execution?.id !== snapshot.id;
+    // An evicted or indeterminate prompt has no reader for a late result.
+    const detached = query.execution?.id !== snapshot.id &&
+      (query.kind !== "console" || !previous || snapshot.status === "unknown");
     const abandoned = detached && sessionReady.value && executionRowsReady(snapshot)
       ? snapshot.result_ids.filter((id) => !previous?.sets.some((set) => set.id === id && (set.page || set.error)))
       : [];
