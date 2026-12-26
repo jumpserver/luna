@@ -192,6 +192,20 @@ function stageFill(cells: EditCell[], skipped: number, fromClipboard: boolean) {
 }
 let controller: AbortController | undefined;
 let loading: Promise<boolean> | undefined;
+const deferredChanges = ref(0);
+
+async function stageDeferred(row: number, column: number, value: string, check: Promise<boolean>) {
+  const { rows, edit } = props.query;
+  const signal = controller?.signal;
+  if (!signal || signal.aborted) return;
+  deferredChanges.value++;
+  try {
+    if ((await check) && !signal.aborted && !props.query.closed && props.query.rows === rows && draft.value === edit)
+      stageCell(row, column, value);
+  } finally {
+    deferredChanges.value--;
+  }
+}
 
 async function readMetadata(offset: number, limit: number) {
   const source = props.query.rows!;
@@ -206,13 +220,14 @@ async function readMetadata(offset: number, limit: number) {
       props.query.rows !== source ||
       props.query.console?.id !== consoleId ||
       locked.value ||
-      props.visible === false
+      (props.visible === false && !deferredChanges.value)
     )
       return false;
     const merged = mergeEditRange(source, metadata.value, next, offset, limit);
     if (!merged) {
+      error.value = t("Chen.GoBrowseMetadataChanged");
       draft.value.refreshRequired = true;
-      throw new Error(t("Chen.GoBrowseMetadataChanged"));
+      return false;
     }
     draft.value.metadata = merged;
     if (!merged.supported) error.value = merged.reason ? chenErrorText(merged.reason, t) : t("Chen.GoWriteReadonly");
@@ -228,13 +243,14 @@ async function readMetadata(offset: number, limit: number) {
     }
   }
 }
-async function ensureMetadata(indexes: number[]) {
+async function ensureMetadata(indexes: number[], cell = false) {
   const source = props.query.rows;
   if (!source || !props.query.console) return false;
   error.value = "";
-  while (props.visible !== false && props.query.rows === source && (canAttempt.value || canChange.value)) {
+  while (props.query.rows === source && (canAttempt.value || canChange.value)) {
     const range = editRange(source, indexes, metadata.value);
-    if (!range) return canChange.value;
+    if (!range) return canChange.value && (props.visible !== false || (cell && deferredChanges.value > 0));
+    if (props.visible === false) return false;
     loading ??= readMetadata(range.offset, range.limit);
     if (!(await loading)) return false;
   }
@@ -258,7 +274,7 @@ function prepareCell(row: number, index: number): boolean | Promise<boolean> {
     return false;
   }
   if (metadata.value && !editRange(props.query.rows!, [row], metadata.value)) return allowed();
-  return ensureMetadata([row]).then((ok) => ok && allowed());
+  return ensureMetadata([row], true).then((ok) => ok && allowed());
 }
 function cancelMetadata() {
   controller?.abort();
@@ -290,7 +306,12 @@ watch(
 watch(
   [locked, () => props.visible],
   ([blocked, visible]) => {
-    if (blocked || visible === false) cancelMetadata();
+    if (blocked) cancelMetadata();
+    else if (visible === false) {
+      // A normal tab switch can finish a keyed edit on the original page.
+      grid.value?.stopEditing();
+      if (!deferredChanges.value) cancelMetadata();
+    }
   },
   { flush: "sync" }
 );
@@ -432,6 +453,7 @@ function importRows(values: Record<string, string | null>[]) {
 }
 async function preview() {
   grid.value?.stopEditing();
+  if (metadataBusy.value || deferredChanges.value) return;
   const { console, rows, edit } = props.query;
   if (!canChange.value || !dirty.value || !console || !rows) return;
   const changes = editChanges(edit);
@@ -477,6 +499,7 @@ const discardOpen = ref(false);
 function discard() {
   discardOpen.value = false;
   if (cannotDiscard.value) return;
+  cancelMetadata();
   clearEditDraft(draft.value);
   error.value = "";
 }
@@ -572,6 +595,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       @fill="stageFill"
       @edit="editCell"
       @change="stageCell"
+      @deferred-change="stageDeferred"
       @set-null="setNull"
     >
       <template #toolbar-start>
@@ -610,7 +634,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             size="xs"
             :label="t('Chen.PreviewAndSave')"
             :loading="draft.busy"
-            :disabled="!canChange || metadataBusy"
+            :disabled="!canChange || metadataBusy || deferredChanges > 0"
             @click="preview"
           />
           <UPopover v-if="dirty" v-model:open="discardOpen">

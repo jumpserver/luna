@@ -109,6 +109,7 @@ const emit = defineEmits<{
   openCell: [row: number, column: number, cell?: HTMLElement];
   setNull: [row: number, column: number];
   change: [row: number, column: number, value: string | null];
+  deferredChange: [row: number, column: number, value: string, check: Promise<boolean>];
   selection: [rows: number[]];
   fill: [cells: EditCell[], skipped: number, fromClipboard: boolean];
   loadingSettings: [settings: GoResultLoadingSettings];
@@ -509,7 +510,7 @@ const columns = computed<ColDef[]>(() => [
       initialWidth: Math.min(300, Math.max(130, (columnNames.value[ordinal]?.length || 0) * 8 + 72)),
       editable: ({ data }) => props.active !== false && !!editableTarget(data, resultColumnId(ordinal)),
       cellEditor: GoResultCellEditor,
-      cellEditorParams: { openDialog: openEditDialog, prepare: prepareEditor },
+      cellEditorParams: { openDialog: openEditDialog, prepare: prepareEditor, defer: deferEditor },
       valueSetter: (params) => {
         const target = !props.canAttempt && editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
@@ -989,6 +990,10 @@ function prepareEditor(row: Record<string, unknown> | undefined, colId: string) 
   const target = editableTarget(row, colId);
   if (!target || props.active === false) return false;
   return props.prepareCell?.(target.row, target.column) ?? !props.canAttempt;
+}
+function deferEditor(data: Record<string, unknown> | undefined, colId: string, value: string, check: Promise<boolean>) {
+  const target = editableTarget(data, colId);
+  if (target && !typedFill) emit("deferredChange", target.row, target.column, value, check);
 }
 function startInlineEdit(key = "F2") {
   const cell = selection.value.current;
