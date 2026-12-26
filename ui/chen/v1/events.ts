@@ -29,13 +29,18 @@ export async function readChenEvents(
     }
   }
   const abort = () => {
-    void reader.cancel();
+    void reader.cancel().catch(() => {});
   };
   signal?.addEventListener("abort", abort, { once: true });
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   try {
     while (true) {
       if (signal?.aborted) break;
+      // KoKo sends a comment every 15 seconds. Recover a silent connection
+      // after two missed heartbeats without polling healthy long executions.
+      timeout = setTimeout(abort, 35_000);
       const { value, done } = await reader.read();
+      clearTimeout(timeout);
       buffer += decoder.decode(value, { stream: !done });
       // Delay a final CR until the next chunk in case it is the first half of CRLF.
       while (true) {
@@ -52,6 +57,7 @@ export async function readChenEvents(
     }
     // A partial frame at EOF is discarded. Reconnect and resync authoritative HTTP state.
   } finally {
+    clearTimeout(timeout);
     signal?.removeEventListener("abort", abort);
     await reader.cancel().catch(() => {});
     reader.releaseLock();

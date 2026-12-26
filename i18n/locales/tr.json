@@ -4228,7 +4228,8 @@
       "MaxTimeMS": "Azami Süre (ms)",
       "Skip": "Atlama",
       "Limit": "Sınır"
-    }
+    },
+    "GoWriteBrowseCommitHint": "Kaydettiğinizde bu değişiklikler ayrı bir işlemde commit edilir. SQL konsolundaki işlemler etkilenmez. Bir hata oluşursa veya bağlantı kesilirse otomatik olarak yeniden denenmez."
   },
   "ClientCompatibility": {
     "Title": "Uyumluluk bildirimi",

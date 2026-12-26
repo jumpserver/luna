@@ -3440,6 +3440,7 @@
     "GoWriteCellHint": "Ctrl+Enter stages the change. Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
     "GoWriteStage": "Stage change",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
+    "GoWriteBrowseCommitHint": "Saving commits these changes in a separate transaction. SQL console transactions are unaffected. A failure or disconnection will not trigger an automatic retry.",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
     "GoWriteBrowse": "Edit table data",
     "GoBrowseTableSettings": "Table settings",
