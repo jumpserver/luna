@@ -3259,6 +3259,7 @@
     "GoWriteCellHint": "Ctrl+Enter aplica el cambio. Los números se envían como texto para no perder precisión. Texto vacío, NULL y DEFAULT son distintos; DEFAULT solo omite la columna en filas nuevas.",
     "GoWriteStage": "Preparar cambio",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
+    "GoWriteBrowseCommitHint": "Los cambios se confirman en una transacción independiente sin afectar a las transacciones de la consola SQL. No se reintentará automáticamente si hay un fallo o una desconexión.",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
     "GoWriteBrowse": "Edit table data",
     "GoBrowseTableSettings": "Ajustes de la tabla",

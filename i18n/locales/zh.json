@@ -3434,6 +3434,7 @@
     "GoWriteCellHint": "数值按文本传输以保留精度。空字符串、NULL 和 DEFAULT 含义不同；DEFAULT 仅用于新增行中省略此列。",
     "GoWriteStage": "暂存修改",
     "GoWritePreviewHint": "核对本次 SQL 和操作数量。确认后仍会执行命令拦截、告警及工单复核。",
+    "GoWriteBrowseCommitHint": "本次保存会独立提交，不影响 SQL 控制台中的事务。失败或断线后不会自动重试。",
     "GoWriteTransactionHint": "自动提交模式会在独立事务中保存；已有事务只暂存数据库更改，不会替你提交。失败或连接中断不自动重试。",
     "GoWriteBrowse": "编辑表数据",
     "GoBrowseTableSettings": "表格设置",

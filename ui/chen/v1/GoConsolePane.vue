@@ -9,6 +9,8 @@ import ConsolePanel from "~/chen/components/ConsolePanel.vue";
 import { chenErrorText } from "~/chen/utils/errorMessages";
 import { formatChenSql } from "~/chen/utils/sqlFormat";
 import { executionActive, executionCanCancel } from "./api";
+import { sharedFirstRead } from "./programRunRecord";
+import { executionRowsReady } from "./workspace";
 
 const props = defineProps<{
   query: QueryWorkspaceTab;
@@ -37,6 +39,7 @@ watch(
 const timeline = reactive<ChenConsoleTimelineEntry[]>([]);
 const history = reactive<{ id: string; sql: string }[]>([]);
 const loadingResults = new Set<string>();
+const waitingAudits = reactive(new Set<string>());
 const copiedResultIds = new Set<string>();
 const releasingResultIds = new Set<string>();
 let generation = 0;
@@ -103,6 +106,7 @@ function resetTimeline() {
   generation++;
   timeline.splice(0);
   loadingResults.clear();
+  waitingAudits.clear();
   releaseCopiedResults();
 }
 function clear() {
@@ -114,11 +118,8 @@ async function loadResult(entry: ChenConsoleTimelineEntry, id: string) {
   loadingResults.add(key);
   const current = generation;
   try {
-    let rows: GoRows =
-      props.query.rows?.id === id && props.query.rows.offset === 0
-        ? props.query.rows
-        : await props.api.rows(id, 0, 1000);
-    if (disposed || current !== generation || !timeline.includes(entry)) return;
+    let rows: GoRows = await (sharedFirstRead(props.query, entry.id, id) ?? props.api.rows(id, 0, 1000));
+    if (disposed || current !== generation || !timeline.includes(entry) || rows.id !== id || rows.offset !== 0) return;
     const fields = rows.columns.map((column, index) => ({
       name: `column_${index}`,
       label: column.name,
@@ -130,8 +131,10 @@ async function loadResult(entry: ChenConsoleTimelineEntry, id: string) {
         data.push(Object.fromEntries(fields.map((field, index) => [field.name, row[index]])));
       }
       if (rows.next_offset === undefined || rows.next_offset <= rows.offset) break;
-      rows = await props.api.rows(id, rows.next_offset, 1000);
-      if (disposed || current !== generation || !timeline.includes(entry)) return;
+      const offset = rows.next_offset;
+      rows = await props.api.rows(id, offset, 1000);
+      if (disposed || current !== generation || !timeline.includes(entry) || rows.id !== id || rows.offset !== offset)
+        return;
     }
     entry.results.push({
       id,
@@ -156,14 +159,19 @@ async function loadResult(entry: ChenConsoleTimelineEntry, id: string) {
   }
 }
 watch(
-  () => [props.query.console?.id, props.session.id],
+  [() => props.query.console?.id, () => props.session.id],
   () => {
     resetTimeline();
     history.splice(0);
   }
 );
 watch(
-  () => [props.query.execution, props.query.execution?.status, props.query.execution?.result_ids.join(",")],
+  () => [
+    props.session.state,
+    props.query.execution,
+    props.query.execution?.status,
+    props.query.execution?.result_ids.join(",")
+  ],
   () => {
     const execution = props.query.execution;
     if (!execution || execution.id === clearedExecution || execution.console_id !== props.query.console?.id) return;
@@ -186,8 +194,11 @@ watch(
       }
       trimHistory();
     }
+    const pendingAudit = !executionActive(execution) && execution.audit_status === "pending";
+    if (pendingAudit) waitingAudits.add(execution.id);
+    else waitingAudits.delete(execution.id);
     entry.status =
-      execution.status === "succeeded"
+      pendingAudit ? "running" : execution.audit_status === "failed" ? "error" : execution.status === "succeeded"
         ? "success"
         : execution.status === "canceled"
           ? "cancelled"
@@ -196,7 +207,7 @@ watch(
             : executionActive(execution)
               ? "running"
               : "error";
-    if (!executionActive(execution))
+    if (!executionActive(execution) && !pendingAudit)
       entry.completedAt = execution.finished_at ? Date.parse(execution.finished_at) : Date.now();
     const logs = execution.error ? [chenErrorText(execution.error, t)] : [];
     if (execution.status === "unknown") logs.push(t("Chen.GoV1DoNotRetry"));
@@ -205,10 +216,29 @@ watch(
       if (result.rows_affected !== undefined) logs.push(`${t("Chen.GoV1RowsAffected")}: ${result.rows_affected}`);
     }
     for (const message of logs) if (!entry.logs.includes(message)) entry.logs.push(message);
-    for (const id of execution.result_ids) void loadResult(entry, id);
+    if (executionRowsReady(execution) && props.session.state === "ready")
+      for (const id of execution.result_ids) void loadResult(entry, id);
   },
   { immediate: true }
 );
+// The next prompt may already be active when a prior script's final audit
+// arrives. Its timeline entry still owns the copy, including any later pages.
+watchEffect(() => {
+  if (props.session.state !== "ready") return;
+  for (const id of waitingAudits) {
+    const run = props.query.runs?.find((item) => item.executionId === id && item.consoleId === props.query.console?.id);
+    if (!run?.auditStatus || run.auditStatus === "pending") continue;
+    waitingAudits.delete(id);
+    if (props.query.execution?.id === id) continue;
+    const entry = timeline.find((item) => item.id === id);
+    if (!entry) continue;
+    entry.completedAt = run.finishedAt ? Date.parse(run.finishedAt) : Date.now();
+    entry.status = run.auditStatus === "failed" ? "error" :
+      run.status === "succeeded" ? "success" : run.status === "canceled" ? "cancelled" : "error";
+    if (run.auditStatus === "failed") entry.logs.push(`${t("Chen.GoV1Audit")}: ${t("Chen.GoV1Audit_failed")}`);
+    else for (const result of run.sets) void loadResult(entry, result.id);
+  }
+});
 watchEffect(() => {
   for (const run of props.query.planRuns) {
     const entry = timeline.find((item) => item.id === run.executionId);

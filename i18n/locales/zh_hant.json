@@ -3257,6 +3257,7 @@
     "GoWriteCellHint": "Ctrl+Enter 暫存變更。數值以文字傳送以保留精度。空字串、NULL 與 DEFAULT 意義不同；DEFAULT 僅在新增列時省略此欄。",
     "GoWriteStage": "暫存變更",
     "GoWritePreviewHint": "核對本次 SQL 與操作數量。確認後仍會執行命令過濾、告警確認及工單覆核。",
+    "GoWriteBrowseCommitHint": "這次儲存會獨立提交，不影響 SQL 主控台中的交易。失敗或斷線後不會自動重試。",
     "GoWriteTransactionHint": "自動提交模式會在獨立交易中儲存；既有交易只暫存資料庫變更，不會替你提交。失敗或連線中斷不會自動重試。",
     "GoWriteBrowse": "編輯資料表資料",
     "GoBrowseTableSettings": "表格設定",

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-import type { EditCell } from "./dataEditing";
 import type { ChenGoApi, GoCopySelection, GoEditColumn, GoEditPlan, GoSession } from "./api";
+import type { EditCell } from "./dataEditing";
 import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenDataViewField } from "~/chen/types";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
@@ -17,9 +17,11 @@ import {
   editDirty,
   editDraftRows,
   editPayloadBytes,
+  editRange,
   editRowRef,
   GO_EDIT_LIMIT,
   GO_EDIT_MAX_BYTES,
+  mergeEditRange,
   stageDeleteRows,
   stageEditCell,
   stageEditCells
@@ -33,6 +35,7 @@ const props = defineProps<{
   session: GoSession;
   api: ChenGoApi;
   visible?: boolean;
+  parked?: boolean;
   scalarHeading?: string;
 }>();
 const emit = defineEmits<{
@@ -50,6 +53,7 @@ const grid = ref<{
   stopEditing: (cancel?: boolean) => void;
   snapshotView: () => NonNullable<QueryWorkspaceTab["gridView"]>;
 } | null>(null);
+const cell = ref<{ row: number; column: GoEditColumn } | null>(null);
 const metadataBusy = ref(false);
 const previewOpen = ref(false);
 const csvOpen = ref(false);
@@ -80,10 +84,25 @@ const locked = computed(
     draft.value.refreshRequired ||
     policyPending.value
 );
-const supported = computed(
-  () => !props.query.readOnly && !props.query.resultExecution?.object_plan && draft.value.metadata?.supported === true
+const metadata = computed(() => {
+  const current = draft.value.metadata;
+  return current && current.version === props.query.rows?.id && (current.offset ?? 0) === props.query.rows.offset
+    ? current
+    : null;
+});
+const candidate = computed(
+  () =>
+    !props.query.readOnly &&
+    !props.query.resultExecution?.object_plan &&
+    !props.query.rows?.query_page?.read_only_reason &&
+    !draft.value.transactionStale
 );
-const canChange = computed(() => supported.value && !locked.value && !metadataBusy.value);
+const supported = computed(() => candidate.value && metadata.value?.supported === true);
+const canAttempt = computed(() => candidate.value && !locked.value && !metadata.value);
+const tableActions = computed(() =>
+  supported.value ? metadata.value?.mode === "table" : canAttempt.value && !!props.query.browseObject
+);
+const canChange = computed(() => supported.value && !locked.value);
 const canInsert = computed(
   () =>
     canChange.value &&
@@ -92,7 +111,7 @@ const canInsert = computed(
 );
 const rows = computed(() => editDraftRows(draft.value, props.query.rows!));
 const changedCells = computed(() =>
-  props.query.rows!.rows.flatMap((_, index) => {
+  !dirty.value ? [] : props.query.rows!.rows.flatMap((_, index) => {
     const ref = editRowRef(draft.value, props.query.rows!, index);
     return Object.keys((ref && draft.value.changes[ref]?.values) || {}).map((column) => `${index}:${column}`);
   })
@@ -105,7 +124,7 @@ const defaultCells = computed(() =>
   )
 );
 const deletedRows = computed(() =>
-  props.query.rows!.rows.flatMap((_, index) => {
+  !dirty.value ? [] : props.query.rows!.rows.flatMap((_, index) => {
     const ref = editRowRef(draft.value, props.query.rows!, index);
     return ref && draft.value.changes[ref]?.op === "delete" ? [index] : [];
   })
@@ -123,25 +142,29 @@ const updateFields = computed(() =>
   (draft.value.metadata?.columns || []).filter((column) => column.editable).map(asField)
 );
 const rowActions = computed<DropdownMenuItem[]>(() =>
-  supported.value
+  supported.value || canAttempt.value
     ? [
         {
           label: t("Chen.UpdateSelectedRows"),
           icon: "i-lucide-list-restart",
           disabled:
-            !canChange.value ||
+            (!canChange.value && !canAttempt.value) ||
+            metadataBusy.value ||
             !selected.value.length ||
-            !updateFields.value.length ||
+            (!canAttempt.value && !updateFields.value.length) ||
             (draft.value.source === "csv" && selected.value.some((row) => row < props.query.rows!.rows.length)),
-          onSelect: () => {
-            batchOpen.value = true;
+          onSelect: async () => {
+            const selection = selected.value;
+            if ((await ensureMetadata(selection)) && selection === selected.value && updateFields.value.length)
+              batchOpen.value = true;
           }
         },
         {
           label: t("Chen.DeleteRow"),
           icon: "i-lucide-trash-2",
           disabled:
-            !canChange.value ||
+            (!canChange.value && !canAttempt.value) ||
+            metadataBusy.value ||
             !selected.value.length ||
             (draft.value.source === "csv" && selected.value.some((row) => row < props.query.rows!.rows.length)),
           onSelect: deleteRows
@@ -168,102 +191,112 @@ function stageFill(cells: EditCell[], skipped: number, fromClipboard: boolean) {
     toast.add({ title: t("Chen.GoPasteReview"), color: "warning" });
 }
 let controller: AbortController | undefined;
-async function loadMetadata() {
-  if (!props.query.console || !props.query.rows || dirty.value || props.session.state !== "ready") return;
-  controller?.abort();
-  if (props.query.resultExecution?.object_plan) {
-    draft.value.metadata = null;
-    metadataBusy.value = false;
-    return;
-  }
-  const metadata = draft.value.metadata;
-  if (
-    metadata?.supported &&
-    metadata.version === props.query.rows.id &&
-    metadata.offset === props.query.rows.offset &&
-    metadata.row_refs.length >= props.query.rows.rows.length
-  ) {
-    metadataBusy.value = false;
-    return;
-  }
-  if (draft.value.transactionStale) {
-    metadataBusy.value = false;
-    return;
-  }
-  controller = new AbortController();
-  const current = controller;
-  const rowSet = props.query.rows;
-  const previous = draft.value.metadata;
-  const prefix =
-    previous?.supported &&
-    previous.version === rowSet.id &&
-    previous.offset === rowSet.offset &&
-    previous.row_refs.length < rowSet.rows.length
-      ? [...previous.row_refs]
-      : [];
+let loading: Promise<boolean> | undefined;
+
+async function readMetadata(offset: number, limit: number) {
+  const source = props.query.rows!;
+  const consoleId = props.query.console!.id;
+  const current = new AbortController();
+  controller = current;
   metadataBusy.value = true;
   try {
-    const metadata = await props.api.editMetadata(
-      props.query.console.id,
-      rowSet.id,
-      rowSet.offset + prefix.length,
-      Math.min(1000, Math.max(1, rowSet.rows.length - prefix.length)),
-      current.signal
-    );
-    if (current.signal.aborted || props.query.rows !== rowSet) return;
-    if (metadata.supported && (metadata.version !== rowSet.id || metadata.offset !== rowSet.offset + prefix.length))
+    const next = await props.api.editMetadata(consoleId, source.id, offset, limit, current.signal);
+    if (
+      current.signal.aborted ||
+      props.query.rows !== source ||
+      props.query.console?.id !== consoleId ||
+      locked.value ||
+      props.visible === false
+    )
+      return false;
+    const merged = mergeEditRange(source, metadata.value, next, offset, limit);
+    if (!merged) {
+      draft.value.refreshRequired = true;
       throw new Error(t("Chen.GoBrowseMetadataChanged"));
-    if (metadata.supported) {
-      metadata.offset = rowSet.offset;
-      metadata.row_refs = [...prefix, ...metadata.row_refs];
-      for (let offset = metadata.row_refs.length; offset < rowSet.rows.length;) {
-        const next = await props.api.editMetadata(
-          props.query.console.id,
-          rowSet.id,
-          rowSet.offset + offset,
-          Math.min(1000, rowSet.rows.length - offset),
-          current.signal
-        );
-        if (current.signal.aborted || props.query.rows !== rowSet) return;
-        if (
-          !next.supported ||
-          next.version !== metadata.version ||
-          next.offset !== rowSet.offset + offset ||
-          !next.row_refs.length
-        )
-          throw new Error(t("Chen.GoBrowseMetadataChanged"));
-        metadata.row_refs.push(...next.row_refs);
-        offset += next.row_refs.length;
-      }
     }
-    if (!current.signal.aborted && props.query.rows === rowSet) {
-      draft.value.metadata = metadata;
-      error.value = "";
-    }
+    draft.value.metadata = merged;
+    if (!merged.supported) error.value = merged.reason ? chenErrorText(merged.reason, t) : t("Chen.GoWriteReadonly");
+    return merged.supported;
   } catch (cause) {
-    if (!current.signal.aborted) {
-      draft.value.metadata = null;
-      error.value = chenErrorText(cause, t);
-    }
+    if (!current.signal.aborted) error.value = chenErrorText(cause, t);
+    return false;
   } finally {
-    if (!current.signal.aborted) metadataBusy.value = false;
+    if (current === controller) {
+      metadataBusy.value = false;
+      loading = undefined;
+      controller = undefined;
+    }
   }
 }
+async function ensureMetadata(indexes: number[]) {
+  const source = props.query.rows;
+  if (!source || !props.query.console) return false;
+  error.value = "";
+  while (props.visible !== false && props.query.rows === source && (canAttempt.value || canChange.value)) {
+    const range = editRange(source, indexes, metadata.value);
+    if (!range) return canChange.value;
+    loading ??= readMetadata(range.offset, range.limit);
+    if (!(await loading)) return false;
+  }
+  return false;
+}
+function prepareFill(indexes: number[]) {
+  return metadata.value && !editRange(props.query.rows!, indexes, metadata.value)
+    ? canChange.value
+    : ensureMetadata(indexes);
+}
+function prepareCell(row: number, index: number): boolean | Promise<boolean> {
+  function allowed() {
+    const column = metadata.value?.columns[index];
+    const insertion = row >= props.query.rows!.rows.length;
+    if (
+      canChange.value &&
+      (insertion ? column?.insertable : column?.editable && editRowRef(draft.value, props.query.rows!, row))
+    )
+      return true;
+    error.value = column?.reason ? chenErrorText(column.reason, t) : t("Chen.GoWriteReadonly");
+    return false;
+  }
+  if (metadata.value && !editRange(props.query.rows!, [row], metadata.value)) return allowed();
+  return ensureMetadata([row]).then((ok) => ok && allowed());
+}
+function cancelMetadata() {
+  controller?.abort();
+  controller = undefined;
+  loading = undefined;
+  metadataBusy.value = false;
+}
 watch(
-  () => [
-    props.query.rows?.id,
-    props.query.resultExecution?.object_plan?.plan_id,
-    props.query.rows?.offset,
-    props.query.rows?.rows.length,
-    props.query.console?.id,
-    draft.value.transactionStale
+  [
+    () => props.query.rows?.id,
+    () => props.query.rows?.offset,
+    () => props.query.resultExecution?.object_plan?.plan_id,
+    () => props.query.console?.id,
+    () => props.query.console?.transaction?.revision,
+    () => props.session.id,
+    () => props.session.state,
+    () => props.query.console?.state,
+    draft
   ],
-  () => void loadMetadata(),
-  { immediate: true }
+  () => {
+    cancelMetadata();
+    error.value = "";
+    cell.value = null;
+    previewOpen.value = batchOpen.value = csvOpen.value = false;
+    if (!dirty.value) draft.value.metadata = null;
+  },
+  { flush: "sync" }
+);
+watch(
+  [locked, () => props.visible],
+  ([blocked, visible]) => {
+    if (blocked || visible === false) cancelMetadata();
+  },
+  { flush: "sync" }
 );
 let copyController: AbortController | undefined;
 onBeforeUnmount(() => {
-  controller?.abort();
+  cancelMetadata();
   copyController?.abort();
 });
 const sqlCopyDisabled = computed(
@@ -299,37 +332,51 @@ async function copySQL(operation: "insert" | "update", selection: GoCopySelectio
   return result;
 }
 
-function addRow() {
-  if (!canInsert.value || count.value >= GO_EDIT_LIMIT) return;
+async function addRow() {
+  if (!(await ensureMetadata([])) || !canInsert.value || count.value >= GO_EDIT_LIMIT) return;
   grid.value?.focusInsert(rows.value.rows.length);
   draft.value.inserts.push({ id: newChenRequestId(), values: {} });
   draft.value.plan = null;
 }
-function deleteRows() {
-  if (!canChange.value || !props.query.rows) return;
-  error.value = stageDeleteRows(draft.value, props.query.rows, selected.value) ? "" : t("Chen.GoWriteLimit");
+async function deleteRows() {
+  const selection = selected.value;
+  if (!(await ensureMetadata(selection)) || selection !== selected.value || !canChange.value || !props.query.rows)
+    return;
+  if (!stageDeleteRows(draft.value, props.query.rows, selected.value)) error.value = t("Chen.GoWriteLimit");
   selected.value = [];
 }
-const cell = ref<{ row: number; column: GoEditColumn } | null>(null);
 const cellValue = ref("");
 const cellMode = ref("value");
+const cellInitial = ref("");
+const cellPristine = computed(() => `${cellMode.value}:${cellValue.value}` === cellInitial.value);
 const cellModes = computed(() => [
   { value: "value", label: t("Chen.Value") },
   ...(cell.value?.column.nullable ? [{ value: "null", label: "NULL" }] : []),
   ...(cell.value && cell.value.row >= props.query.rows!.rows.length ? [{ value: "default", label: "DEFAULT" }] : [])
 ]);
-// Esc / outside click must not silently drop typed text; the explicit buttons still close it.
-const cellInitial = ref("");
-const cellPristine = computed(() => `${cellMode.value}:${cellValue.value}` === cellInitial.value);
-function editCell(row: number, columnIndex: number) {
-  if (!canChange.value) return;
+async function editCell(row: number, columnIndex: number, pasted?: string) {
+  const selection = selected.value;
+  if (
+    !(await prepareCell(row, columnIndex)) ||
+    selection !== selected.value ||
+    !canChange.value ||
+    props.visible === false
+  )
+    return;
   const column = draft.value.metadata?.columns.find((item) => item.index === columnIndex);
   if (!column) return;
   cell.value = { row, column };
-  const value = rows.value.rows[row]?.[columnIndex];
+  const value = pasted ?? rows.value.rows[row]?.[columnIndex];
   cellValue.value = value == null ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
   cellMode.value = value === undefined ? "default" : value === null ? "null" : "value";
   cellInitial.value = `${cellMode.value}:${cellValue.value}`;
+}
+async function setNull(row: number, index: number) {
+  const selection = selected.value;
+  if ((await prepareCell(row, index)) && selection === selected.value) stageCell(row, index, null);
+}
+async function openImport() {
+  if ((await ensureMetadata([])) && canInsert.value && props.session.permissions.can_upload) csvOpen.value = true;
 }
 function saveCell() {
   if (!cell.value || !canChange.value) return;
@@ -385,29 +432,36 @@ function importRows(values: Record<string, string | null>[]) {
 }
 async function preview() {
   grid.value?.stopEditing();
-  if (!canChange.value || !dirty.value || !props.query.console || !props.query.rows) return;
-  if (editPayloadBytes(editChanges(draft.value), draft.value.source) > GO_EDIT_MAX_BYTES) {
+  const { console, rows, edit } = props.query;
+  if (!canChange.value || !dirty.value || !console || !rows) return;
+  const changes = editChanges(edit);
+  if (editPayloadBytes(changes, edit.source) > GO_EDIT_MAX_BYTES) {
     error.value = t("Chen.GoWritePayloadLimit");
     return;
   }
-  draft.value.busy = true;
+  const sessionId = props.session.id;
+  const revision = console.transaction?.revision;
+  const current = () =>
+    draft.value === edit && props.query.rows === rows && props.query.console?.id === console.id &&
+    props.query.console.state === "ready" && props.query.console.transaction?.revision === revision &&
+    props.session.id === sessionId && props.session.state === "ready" && !props.query.closed && !edit.refreshRequired;
+  edit.busy = true;
   error.value = "";
   try {
-    draft.value.plan = await props.api.previewEdits(
-      props.query.console.id,
-      props.query.rows.id,
-      editChanges(draft.value),
-      draft.value.source
-    );
+    const plan = await props.api.previewEdits(console.id, rows.id, changes, edit.source);
+    if (!current()) return;
+    edit.plan = plan;
     previewOpen.value = true;
   } catch (cause) {
-    error.value = chenErrorText(cause, t);
+    if (current()) error.value = chenErrorText(cause, t);
   } finally {
-    draft.value.busy = false;
+    edit.busy = false;
   }
 }
 function apply() {
   if (
+    !previewOpen.value ||
+    props.visible === false ||
     !draft.value.plan ||
     props.session.state !== "ready" ||
     draft.value.busy ||
@@ -465,6 +519,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       ref="grid"
       view-on-open
       :rows="rows"
+      :parked="parked"
       :scalar-heading="scalarHeading"
       :view-id="query.resultViewId"
       :initial-view="query.gridView"
@@ -489,6 +544,10 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
         hasMoreResultRows(query)
       "
       :active="visible !== false"
+      :prepare-cell="prepareCell"
+      :prepare-fill="prepareFill"
+      :can-attempt="canAttempt"
+      :readonly-ready="!!metadata && !locked"
       :nullable-columns="draft.metadata?.columns.filter((column) => column.nullable).map((column) => column.index)"
       :can-copy="session.permissions.can_copy"
       :can-paste="session.permissions.can_paste"
@@ -513,19 +572,21 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       @fill="stageFill"
       @edit="editCell"
       @change="stageCell"
+      @set-null="setNull"
     >
       <template #toolbar-start>
         <slot name="source" />
-        <template v-if="supported">
+        <span v-if="metadataBusy" role="status" class="text-xs text-muted">{{ t("Chen.LoadingTableMetadata") }}</span>
+        <template v-if="supported || canAttempt || dirty">
           <UButton
-            v-if="draft.metadata?.mode === 'table'"
+            v-if="tableActions"
             icon="i-lucide-plus"
             size="xs"
             color="neutral"
             variant="ghost"
             :class="workspaceButtonClass"
             :label="t('Chen.AddRow')"
-            :disabled="!canInsert || count >= GO_EDIT_LIMIT"
+            :disabled="metadataBusy || (!canAttempt && !canInsert) || count >= GO_EDIT_LIMIT"
             @click="addRow"
           />
           <UButton
@@ -536,7 +597,8 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             :class="workspaceButtonClass"
             :label="t('Chen.DeleteRow')"
             :disabled="
-              !canChange ||
+              metadataBusy ||
+              (!canAttempt && !canChange) ||
               !selected.length ||
               (draft.source === 'csv' && selected.some((row) => row < query.rows!.rows.length))
             "
@@ -548,7 +610,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             size="xs"
             :label="t('Chen.PreviewAndSave')"
             :loading="draft.busy"
-            :disabled="!canChange"
+            :disabled="!canChange || metadataBusy"
             @click="preview"
           />
           <UPopover v-if="dirty" v-model:open="discardOpen">
@@ -612,16 +674,21 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
           @click="emit('refresh')"
         />
         <UButton
-          v-if="supported && draft.metadata?.mode === 'table' && session.permissions.can_upload"
+          v-if="tableActions && session.permissions.can_upload"
           icon="i-lucide-upload"
           size="xs"
           color="neutral"
           variant="ghost"
           :class="workspaceButtonClass"
           :aria-label="t('Chen.ImportCsv')"
-          :disabled="!canInsert || count >= GO_EDIT_LIMIT || Object.keys(draft.changes).length > 0"
+          :disabled="
+            metadataBusy ||
+            (!canAttempt && !canInsert) ||
+            count >= GO_EDIT_LIMIT ||
+            Object.keys(draft.changes).length > 0
+          "
           :title="t('Chen.GoWriteCsvBatchHint')"
-          @click="csvOpen = true"
+          @click="openImport"
         />
         <slot name="actions" />
       </template>
@@ -688,7 +755,12 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
         </div>
       </template>
     </UModal>
-    <UModal v-model:open="previewOpen" :title="t('Chen.SaveChanges')" :ui="{ content: 'sm:max-w-4xl' }">
+    <UModal
+      :open="previewOpen && visible !== false"
+      :title="t('Chen.SaveChanges')"
+      :ui="{ content: 'sm:max-w-4xl' }"
+      @update:open="previewOpen = $event"
+    >
       <template #body>
         <div
           class="space-y-3"
@@ -711,7 +783,9 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
           <pre class="max-h-[50vh] overflow-auto rounded bg-elevated p-3 font-ui-mono text-xs">{{
             draft.plan?.sql
           }}</pre>
-          <p class="text-xs text-warning">{{ t("Chen.GoWriteTransactionHint") }}</p>
+          <p class="text-xs text-warning">
+            {{ t(query.console?.purpose === "browse" ? "Chen.GoWriteBrowseCommitHint" : "Chen.GoWriteTransactionHint") }}
+          </p>
         </div>
       </template>
       <template #footer>

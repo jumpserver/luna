@@ -8,6 +8,7 @@ import type {
   GoProgramIntent,
   GoProgramRef,
   GoQueryPageRequest,
+  GoRows,
   GoSession,
   GoTransactionRequest
 } from "./api";
@@ -46,6 +47,7 @@ import GoTransactionControls from "./GoTransactionControls.vue";
 import GoWritePanel from "./GoWritePanel.vue";
 import MonacoSqlEditor from "./MonacoSqlEditor.client.vue";
 import { queryResultSnapshot } from "./programRunRecord";
+import { sameResultColumns } from "./resultGrid";
 import {
   additionalRunOutcome,
   isMySQLFunctionReturn,
@@ -58,7 +60,7 @@ import {
 } from "./resultPresentation";
 import { reviewTicketUrl } from "./review";
 import { usePaneResize } from "./usePaneResize";
-import { loadQueryPlan, recoverableObjectDraft } from "./workspace";
+import { keepResultSelection, loadQueryPlan, recoverableObjectDraft } from "./workspace";
 
 const props = defineProps<{
   query: QueryWorkspaceTab;
@@ -375,6 +377,97 @@ function openQuerySnapshot(run: ProgramRunRecord) {
 const visibleSnapshot = computed(() => props.dataOnly || props.resultsOnly
   ? undefined
   : queryResultSnapshot(props.query, queryRecords.value, selectedResultId.value));
+// Only an empty, untouched grid may survive an ordinary submission. Each
+// result, draft, row identifier and history item still has its own owner.
+const resultView = computed(() => props.query.resultViewId || props.query.rows?.id);
+const panelKey = ref(0);
+const gridUsed = ref(false);
+function markGridUsed() {
+  gridUsed.value = true;
+}
+watch(
+  [
+    () => props.session.id,
+    () => props.session.permissions,
+    () => props.query.console?.id,
+    () => props.query.console?.database,
+    () => props.query.console?.schema,
+    ready
+  ],
+  markGridUsed,
+  { deep: true, flush: "sync" }
+);
+// The deep permission watch fires even when this boolean stays false.
+// Only discard the empty grid if a tab switch overlaps a request.
+watch(
+  () => !props.visible && !!(props.query.pending || props.query.loadingRows || executionActive(props.query.execution)),
+  (hiddenWhileRunning) => {
+    if (hiddenWhileRunning) markGridUsed();
+  },
+  { flush: "sync" }
+);
+function reusableColumns(loadingNext = false) {
+  const q = props.query;
+  const result = q.resultExecution;
+  const rows = q.rows;
+  const tx = q.console?.transaction;
+  if (
+    gridUsed.value || !props.visible || !rows || !result || q.kind !== "query" || props.querySource?.bound || props.dataOnly || props.resultsOnly ||
+    !ready.value || tx?.manual || tx?.state === "active" || tx?.state === "unknown" || q.console?.id !== result.console_id ||
+    (!loadingNext && result.id !== q.execution?.id) || result.status !== "succeeded" || result.audit_status !== "recorded" ||
+    result.result_ids.length !== 1 || result.result_ids[0] !== rows.id || result.object_plan ||
+    rows.offset || rows.browse?.supported || rows.cursor_source || q.browseObject || q.gridView || q.pinnedSource ||
+    q.pinnedResults.length || q.resultPane !== "results" || q.cachedResult || q.resultLoadError ||
+    q.edit.busy || q.edit.metadata || q.edit.refreshRequired || editDirty(q.edit) || q.exportBusy || q.exportJobs.length
+  )
+    return;
+  return rows.columns;
+}
+interface ParkedGrid {
+  request: string;
+  columns: GoRows["columns"];
+  execution?: string;
+}
+const parkedGrid = computed<ParkedGrid | undefined>((previous) => {
+  const request = props.query.pending;
+  if (!request) {
+    // A 202 can precede the final event and its shared rows read. Keep only
+    // the original empty shell, never a different request or a legacy event.
+    const execution = props.query.execution;
+    const run = visibleSnapshot.value;
+    if (
+      !previous || !execution || !run || previous.request !== run.key || run.executionId !== execution.id ||
+      execution.request_id !== previous.request || execution.console_id !== props.query.console?.id ||
+      (previous.execution && previous.execution !== execution.id) || execution.id === props.query.resultExecution?.id ||
+      execution.confirmation || execution.review || execution.object_plan || execution.audit_status === "failed" ||
+      !reusableColumns(true)
+    )
+      return undefined;
+    const reading = execution.status === "succeeded" && execution.audit_status === "recorded" &&
+      execution.result_ids.length === 1 && props.query.loadingRows;
+    if (!reading && execution.status !== "queued" && execution.status !== "running") return undefined;
+    return previous.execution ? previous : { ...previous, execution: execution.id };
+  }
+  if (
+    request.submissionUnknown || request.refresh || request.planNumber || request.exportFormat ||
+    request.editPlanId || request.transaction || request.confirmWarnings || request.submitReview ||
+    request.queryPage || request.browse || request.objectPlanId || request.resync ||
+    visibleSnapshot.value?.key !== request.id || visibleSnapshot.value.status !== "queued"
+  )
+    return undefined;
+  const columns = reusableColumns();
+  return columns ? { request: request.id, columns } : undefined;
+});
+watch([resultView, parkedGrid], ([view], [previous, parked]) => {
+  if (view === previous) return;
+  if (
+    !parked || queryRecords.value[0]?.key !== parked.request ||
+    (parked.execution && parked.execution !== props.query.execution?.id) ||
+    !sameResultColumns(parked.columns, reusableColumns())
+  )
+    panelKey.value++;
+  gridUsed.value = false;
+});
 const hideObjectOutput = computed(() => !props.resultsOnly && !props.dataOnly && !!props.querySource?.bound &&
   !!(props.query.pending ? props.query.pending.objectPlanId : props.query.execution?.object_plan));
 const history = computed(() => props.query.sqlHistory || []);
@@ -424,7 +517,8 @@ const canExplain = computed(() =>
     "db2"
   ].includes(props.session.dialect)
 );
-const active = computed(() => executionActive(props.query.execution));
+const currentExecution = computed(() => props.query.pending?.accepted ?? props.query.execution);
+const active = computed(() => executionActive(currentExecution.value));
 const planTabId = useId();
 const selectedPlan = computed(() => props.query.planRuns.find((run) => run.number === props.query.resultPane));
 const planLoading = (run: QueryPlanRun) => run.state === "pending" || run.state === "loading";
@@ -472,7 +566,8 @@ const showExecutionStatus = computed(
     completedWithoutRows.value ||
     props.query.busy ||
     (props.query.execution && props.query.execution.status !== "succeeded") ||
-    props.query.execution?.audit_status === "failed"
+    props.query.execution?.audit_status === "failed" ||
+    (props.query.execution?.audit_status === "pending" && !active.value)
 );
 const waitingReview = computed(() => props.query.execution?.status === "waiting_review");
 const reviewRequired = computed(
@@ -690,7 +785,8 @@ watch(
   (id) => {
     if (!id) return;
     resultsCollapsed.value = false;
-    if (!props.query.pending?.planNumber && !props.query.pending?.transaction?.action) pinnedId.value = null;
+    const pending = props.query.pending;
+    if (pending && !keepResultSelection(pending)) pinnedId.value = null;
   }
 );
 const [DefineExportAction, ExportAction] = createReusableTemplate();
@@ -870,16 +966,6 @@ defineExpose({
         :disabled="!ready"
         @click="emit('recover')"
       />
-      <UButton
-        v-if="executionActive(query.execution)"
-        :label="t('Chen.GoV1Cancel')"
-        icon="i-lucide-square"
-        size="xs"
-        color="warning"
-        variant="soft"
-        :disabled="!executionCanCancel(query.execution, session.can_cancel)"
-        @click="emit('cancel')"
-      />
     </div>
     <div
       v-if="!dataOnly && !resultsOnly && query.kind !== 'console'"
@@ -951,7 +1037,7 @@ defineExpose({
           size="sm"
           :color="active ? 'warning' : runDisabled ? 'neutral' : 'primary'"
           variant="soft"
-          :disabled="active ? !executionCanCancel(query.execution, session.can_cancel) : runDisabled"
+          :disabled="active ? !executionCanCancel(currentExecution, session.can_cancel) : runDisabled"
           @click="active ? emit('cancel') : editor?.run()"
         />
       </UTooltip>
@@ -1494,7 +1580,7 @@ defineExpose({
           :api="api"
           :can-copy="session.permissions.can_copy"
           :can-paste="session.permissions.can_paste"
-          :can-cancel="executionCanCancel(query.execution, session.can_cancel)"
+          :can-cancel="executionCanCancel(currentExecution, session.can_cancel)"
           :read-only="query.kind === 'preview'"
           :online="canRun"
           :visible="visible"
@@ -1693,7 +1779,7 @@ defineExpose({
           :historical="query.resultPane !== 'results' || visibleSnapshot.executionId !== query.execution?.id || visibleSnapshot.consoleId !== query.console?.id"
           :can-copy="session.permissions.can_copy"
         />
-        <template v-else>
+        <template v-if="!visibleSnapshot || parkedGrid">
         <DefineExportAction>
           <GoExportPanel
             icon-only
@@ -1704,6 +1790,7 @@ defineExpose({
             @action="(id, action) => emit('exportAction', id, action)"
           />
         </DefineExportAction>
+        <template v-if="!visibleSnapshot">
         <div
           v-if="showExecutionStatus || showExportJobStatus"
           class="flex min-h-9 shrink-0 flex-wrap items-center gap-2 border-b border-default px-3 text-xs"
@@ -1725,11 +1812,21 @@ defineExpose({
                 ? t(implicitDialog ? "Chen.Transaction.AwaitingConfirmation" : "Chen.Transaction.NotExecuted")
                 : reviewRequired
                   ? t("Chen.GoV1ReviewRequired")
-                  : query.execution
-                    ? t(`Chen.GoV1Status_${query.execution.status}`)
+                  : currentExecution
+                    ? t(`Chen.GoV1Status_${currentExecution.status}`)
                     : t("Chen.GoV1Ready")
             }}
           </span>
+          <UButton
+            v-if="(dataOnly || resultsOnly) && active"
+            :label="t(currentExecution?.status === 'waiting_review' ? 'Chen.GoV1CancelReview' : 'Chen.GoV1Cancel')"
+            icon="i-lucide-square"
+            size="xs"
+            color="warning"
+            variant="soft"
+            :disabled="!executionCanCancel(currentExecution, session.can_cancel)"
+            @click="emit('cancel')"
+          />
           <template v-if="completedWithoutRows">
             <span
               v-if="
@@ -1748,7 +1845,7 @@ defineExpose({
           </template>
           <span v-if="query.loadingRows" class="text-muted">{{ t("Chen.GoV1FetchingRows") }}</span>
           <span
-            v-if="query.execution?.audit_status === 'failed'"
+            v-if="query.execution?.audit_status === 'failed' || (query.execution?.audit_status === 'pending' && !active)"
             :title="t(single ? 'Chen.GoV1SingleAuditExplanation' : 'Chen.GoV1AuditExplanation')"
             :class="query.execution.audit_status === 'failed' ? 'text-error' : 'text-muted'"
           >
@@ -1796,7 +1893,7 @@ defineExpose({
             size="xs"
             color="neutral"
             variant="soft"
-            :disabled="!ready || query.loadingRows"
+            :disabled="!ready || query.loadingRows || query.busy || !!query.pending"
             @click="emit('retryRows')"
           />
         </div>
@@ -1871,7 +1968,19 @@ defineExpose({
             </template>
           </ExecutionPlanTree>
         </div>
-        <div v-if="showObjectGrid" v-show="query.resultPane === 'results'" class="flex min-h-0 min-w-0 flex-1 flex-col">
+        </template>
+        <div
+          v-if="showObjectGrid"
+          v-show="!visibleSnapshot && query.resultPane === 'results'"
+          :inert="!!visibleSnapshot"
+          class="flex min-h-0 min-w-0 flex-1 flex-col"
+          @pointerdown.capture="markGridUsed"
+          @focusin.capture="markGridUsed"
+          @wheel.capture.passive="markGridUsed"
+          @contextmenu.capture="markGridUsed"
+          @click.capture="markGridUsed"
+          @keydown.capture="markGridUsed"
+        >
           <template v-for="pinnedQuery in pinned" :key="pinnedQuery.id">
             <GoQueryPane
               v-show="pinnedId === pinnedQuery.id"
@@ -1928,8 +2037,9 @@ defineExpose({
             </p>
             <GoWritePanel
               ref="writePanel"
-              :key="`${query.resultViewId || query.rows.id}:${query.loadingSettings.mode}:${query.loadingSettings.batchSize}`"
-              :visible="visible && query.resultPane === 'results'"
+              :key="`${panelKey}:${query.loadingSettings.mode}:${query.loadingSettings.batchSize}`"
+              :parked="!!visibleSnapshot"
+              :visible="visible && !visibleSnapshot && !pinnedResult && query.resultPane === 'results'"
               :scalar-heading="scalarHeading"
               :query="query"
               :session="session"

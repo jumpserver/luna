@@ -3259,6 +3259,7 @@
     "GoWriteCellHint": "Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
     "GoWriteStage": "Stage change",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
+    "GoWriteBrowseCommitHint": "この変更は独立したトランザクションでコミットされます。SQL コンソールのトランザクションには影響しません。失敗時や切断時に自動で再試行することはありません。",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
     "GoWriteBrowse": "Edit table data",
     "GoBrowseTableSettings": "テーブル設定",

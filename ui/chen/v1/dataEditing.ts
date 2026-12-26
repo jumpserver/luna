@@ -46,7 +46,52 @@ export function editDirty(draft: GoEditDraft) {
   return !!Object.keys(draft.changes).length || !!draft.inserts.length;
 }
 export function editRowRef(draft: GoEditDraft, rows: GoRows, index: number) {
-  return draft.metadata?.row_refs[index + rows.offset - (draft.metadata.offset || 0)];
+  return draft.metadata?.supported && draft.metadata.version === rows.id
+    ? draft.metadata.row_refs[index + rows.offset - (draft.metadata.offset || 0)]
+    : undefined;
+}
+
+// The server limits /edit to 1000 references. Continuous scrolling may have
+// loaded many more rows. Fetch only segments touched by the current action.
+export function editRange(rows: GoRows, indexes: number[], metadata: GoEditMetadata | null) {
+  const missing = indexes.find((i) => i >= 0 && i < rows.rows.length && !metadata?.row_refs[i]);
+  if (missing === undefined && metadata) return;
+  let start = Math.floor((missing ?? 0) / 1000) * 1000;
+  const end = Math.min(start + 1000, rows.rows.length);
+  while (start < end && metadata?.row_refs[start]) start++;
+  return { offset: rows.offset + start, limit: Math.max(1, end - start) };
+}
+
+export function mergeEditRange(
+  rows: GoRows,
+  previous: GoEditMetadata | null,
+  next: GoEditMetadata,
+  offset: number,
+  limit: number
+): GoEditMetadata | null {
+  if (next.version !== rows.id || (next.offset ?? 0) !== offset) return null;
+  if (!next.supported) return previous ? null : { ...next, offset: rows.offset };
+  if (
+    next.row_refs.length !== Math.min(limit, rows.rows.length) ||
+    next.row_refs.some((ref) => !ref) ||
+    next.columns.length !== rows.columns.length ||
+    next.columns.some((column, index) => column.index !== index || column.name !== rows.columns[index]?.name) ||
+    (previous &&
+      (previous.version !== next.version ||
+        previous.offset !== rows.offset ||
+        previous.schema !== next.schema ||
+        previous.table !== next.table ||
+        previous.mode !== next.mode ||
+        JSON.stringify(previous.columns) !== JSON.stringify(next.columns)))
+  )
+    return null;
+  const refs = previous?.row_refs.slice() ?? [];
+  for (const [i, ref] of next.row_refs.entries()) {
+    const index = offset - rows.offset + i;
+    if (refs[index] && refs[index] !== ref) return null;
+    refs[index] = ref;
+  }
+  return { ...next, offset: rows.offset, row_refs: refs };
 }
 export function editDraftRows(draft: GoEditDraft, rows: GoRows): GoRows {
   // Loading edit metadata must not rebuild unchanged results and reload the grid.
@@ -99,7 +144,14 @@ export function stageEditCell(
 ) {
   const column = draft.metadata?.columns.find((item) => item.index === columnIndex);
   const insertion = draft.inserts[rowIndex - rows.rows.length];
-  if (!column || draft.refreshRequired || (value === null && !column.nullable)) return false;
+  if (
+    !draft.metadata?.supported ||
+    draft.metadata.version !== rows.id ||
+    !column ||
+    draft.refreshRequired ||
+    (value === null && !column.nullable)
+  )
+    return false;
   if (insertion) {
     if (!column.insertable) return false;
     insertion.values[columnIndex] = value;
@@ -125,7 +177,7 @@ export function stageEditCell(
 }
 export function stageDeleteRows(draft: GoEditDraft, rows: GoRows, indexes: number[]) {
   // Query results whose source is a proven single table may delete rows too.
-  if (!draft.metadata || draft.refreshRequired) return false;
+  if (!draft.metadata?.supported || draft.metadata.version !== rows.id || draft.refreshRequired) return false;
   if (draft.source === "csv" && indexes.some((index) => index < rows.rows.length)) return false;
   const next = { ...draft.changes };
   for (const index of indexes) {

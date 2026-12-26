@@ -4,9 +4,9 @@ import type {
   CellClassParams,
   CellContextMenuEvent,
   CellDoubleClickedEvent,
-  CellFocusedEvent,
   CellEditingStartedEvent,
   CellEditingStoppedEvent,
+  CellFocusedEvent,
   CellMouseOverEvent,
   ColDef,
   GetRowIdParams,
@@ -22,7 +22,18 @@ import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenGridCell } from "~/chen/utils/dataGridSelection";
 import { AllCommunityModule, isColumn, ModuleRegistry } from "ag-grid-community";
 import { AgGridVue } from "ag-grid-vue3";
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
+import {
+  computed,
+  defineComponent,
+  h,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  reactive,
+  ref,
+  shallowRef,
+  watch
+} from "vue";
 import { useI18n } from "vue-i18n";
 import { useChenGridPreferences } from "~/chen/composables/useChenGridPreferences";
 import { gridLocales } from "~/chen/locales";
@@ -35,9 +46,9 @@ import {
 } from "~/chen/utils/dataGridSelection";
 import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { writeClipboardText } from "~/utils/clipboard";
+import { GO_EDIT_MAX_BYTES } from "./dataEditing";
 import GoResultCellEditor from "./GoResultCellEditor.vue";
 import GoResultValue from "./GoResultValue.client.vue";
-import { GO_EDIT_MAX_BYTES } from "./dataEditing";
 import { isNumericResultType, parseResultClipboard, resultFillCells, resultNumericValue } from "./resultFill";
 import {
   compareResultValues,
@@ -50,7 +61,8 @@ import {
   resultSQLSelection,
   resultTypeBadge,
   resultValuePreview,
-  resultValueText
+  resultValueText,
+  sameResultColumns
 } from "./resultGrid";
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-balham.css";
@@ -69,6 +81,7 @@ const props = defineProps<{
   compareCells?: (leftRow: number, rightRow: number, column: string) => number;
   displayMode?: "table" | "query";
   active?: boolean;
+  parked?: boolean;
   loadingSettings?: GoResultLoadingSettings;
   loadingSettingsDisabled?: boolean;
   pageSizeControl?: boolean;
@@ -78,6 +91,10 @@ const props = defineProps<{
   copySql?: (operation: "insert" | "update", selection: GoCopySelection) => Promise<GoCopiedSQL>;
   sqlCopyDisabled?: boolean;
   editableColumns?: number[];
+  canAttempt?: boolean;
+  readonlyReady?: boolean;
+  prepareCell?: (row: number, column: number) => boolean | Promise<boolean>;
+  prepareFill?: (rows: number[]) => boolean | Promise<boolean>;
   insertableColumns?: number[];
   originalRowCount?: number;
   changedCells?: string[];
@@ -87,8 +104,9 @@ const props = defineProps<{
   viewOnOpen?: boolean;
 }>();
 const emit = defineEmits<{
-  edit: [row: number, column: number];
+  edit: [row: number, column: number, pasted?: string];
   openCell: [row: number, column: number, cell?: HTMLElement];
+  setNull: [row: number, column: number];
   change: [row: number, column: number, value: string | null];
   selection: [rows: number[]];
   fill: [cells: EditCell[], skipped: number, fromClipboard: boolean];
@@ -162,7 +180,13 @@ const visibleColumnCount = computed(() => props.rows.columns.length - hiddenColu
 const sqlCopyBusy = ref(false);
 let mounted = true;
 const shownRows = ref(props.rows.rows.length);
+// During the hand-off the empty grid receives a modelUpdated event. Avoid
+// announcing "no data" while AG Grid installs the next protected page.
+watch(() => props.parked, (parked) => {
+  if (!parked) shownRows.value = props.rows.rows.length;
+});
 const valueOpen = ref(false);
+let pendingViewer = 0;
 const valueCell = ref<{ name: string; type: string; row: number; value: unknown } | null>(null);
 const pinVersion = ref(0);
 const expectedFocus = new Set<string>();
@@ -171,9 +195,7 @@ const contextMenuPosition = reactive({ x: 0, y: 0 });
 const contextCell = ref<ChenGridCell | null>(null);
 const contextRowNumber = ref<number | null>(null);
 // AG Grid Vue clones row objects; keep result identity as scalar fields.
-const data = computed(() =>
-  resultGridRows(props.rows).map((row) => ({ ...row, __result: props.rows.id, __offset: props.rows.offset }))
-);
+const data = computed(() => props.parked ? [] : resultGridRows(props.rows));
 // Resolve the source row again after stopping an editor: its draft may have changed
 // both the value and its sorted/filtered display position while the menu is open.
 const contextRow = computed<Record<string, unknown> | undefined>(() =>
@@ -182,9 +204,14 @@ const contextRow = computed<Record<string, unknown> | undefined>(() =>
 const canSetNull = computed(() => {
   const cell = contextCell.value;
   const target = cell && editableTarget(contextRow.value, cell.colId);
-  return props.active !== false && !!target && props.nullableColumns?.includes(target.column) === true;
+  return props.active !== false && !!target && (props.canAttempt || props.nullableColumns?.includes(target.column));
 });
-const sourceColumns = computed(() => props.rows.columns);
+// Only name and data type describe a header. All cell callbacks read current
+// props, so identical projections need no new AG Grid column definitions.
+const sourceColumns = computed<GoRows["columns"]>((previous) => {
+  const next = props.rows.columns;
+  return previous && sameResultColumns(previous, next) ? previous : next;
+});
 const rowId = ({ data }: GetRowIdParams) => `${data.__result}:${data.__offset}:${data.__row}`;
 const columnNames = computed(() => {
   let unnamed = 0;
@@ -390,7 +417,8 @@ const tableActions = computed<DropdownMenuItem[][]>(() => [
     {
       label: t("Chen.GoWriteEditCell"),
       icon: "i-lucide-pencil",
-      disabled: !bounds.value || !(props.editableColumns?.length || props.insertableColumns?.length),
+      disabled:
+        !bounds.value || !(props.canAttempt || props.editableColumns?.length || props.insertableColumns?.length),
       onSelect: () => requestEdit()
     },
     {
@@ -480,9 +508,9 @@ const columns = computed<ColDef[]>(() => [
       initialWidth: Math.min(300, Math.max(130, (columnNames.value[ordinal]?.length || 0) * 8 + 72)),
       editable: ({ data }) => props.active !== false && !!editableTarget(data, resultColumnId(ordinal)),
       cellEditor: GoResultCellEditor,
-      cellEditorParams: { openDialog: openEditDialog },
+      cellEditorParams: { openDialog: openEditDialog, prepare: prepareEditor },
       valueSetter: (params) => {
-        const target = editableTarget(params.data, params.column.getColId());
+        const target = !props.canAttempt && editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
           if (!finishTypedFill(params.node?.id, params.column.getColId(), params.newValue))
             emit("change", target.row, target.column, params.newValue);
@@ -771,8 +799,26 @@ function openCell(event: CellDoubleClickedEvent) {
   const cell = target instanceof Element ? target.closest<HTMLElement>('[role="gridcell"]') : undefined;
   if (!event.data || col < 0) return;
   const colId = event.column.getColId();
-  if (props.viewOnOpen && event.rowIndex != null && !(props.active !== false && editableTarget(event.data, colId)))
-    openValue({ rowIndex: event.rowIndex, colId }, event.data);
+  if (props.viewOnOpen && event.rowIndex != null && props.active !== false) {
+    const position = { rowIndex: event.rowIndex, colId };
+    if (!editableTarget(event.data, colId) || (props.canAttempt && !props.prepareCell)) {
+      openValue(position, event.data);
+    } else if (props.canAttempt) {
+      // Share the editor's metadata request. A confirmed read-only column
+      // opens the already protected value, never a fresh read of the cell.
+      const intent = ++pendingViewer;
+      const page = props.rows;
+      void Promise.resolve(prepareEditor(event.data, colId)).then((allowed) => {
+        if (allowed || intent !== pendingViewer || !props.readonlyReady || !mounted || props.rows !== page) return;
+        const focus = gridApi.value?.getFocusedCell();
+        if (
+          props.active !== false && focus?.rowIndex === position.rowIndex && focus.column.getColId() === colId &&
+          gridApi.value?.getDisplayedRowAtIndex(position.rowIndex)?.data === event.data &&
+          cell?.isConnected && (cell.contains(document.activeElement) || document.activeElement === document.body)
+        ) openValue(position, event.data);
+      });
+    }
+  }
   emit("openCell", Number(event.data.__row) - props.rows.offset - 1, col, cell ?? undefined);
 }
 function mouseOver(event: CellMouseOverEvent) {
@@ -816,6 +862,7 @@ function openValue(
   valueOpen.value = true;
 }
 function keydown(event: KeyboardEvent) {
+  if (event.key === "Escape") pendingViewer++;
   if (!(event.target instanceof HTMLElement) || !event.target.closest(".ag-cell")) return;
   if (event.target.closest(".ag-cell-inline-editing") || gridApi.value?.getEditingCells?.().length) return;
   if (
@@ -848,6 +895,17 @@ function keydown(event: KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
     if (props.active !== false) fillCells(selectionFillCells([[""]]));
+    return;
+  }
+  // Focus the real text input on the initial IME key. Let Chromium deliver
+  // composition events directly to it, even while the capability is pending.
+  if (event.isComposing || event.keyCode === 229 || event.key === "Process" || event.key === "Dead") {
+    if (startInlineEdit("Process")) event.stopPropagation();
+    return;
+  }
+  if (!modifier && ["Backspace", "Delete"].includes(event.key) && startInlineEdit(event.key)) {
+    event.preventDefault();
+    event.stopPropagation();
     return;
   }
   if (modifier && event.key.toLowerCase() === "c") {
@@ -920,13 +978,20 @@ function editableTarget(row: Record<string, unknown> | undefined, colId: string)
     return null;
   const allowed =
     index >= (props.originalRowCount ?? props.rows.rows.length) ? props.insertableColumns : props.editableColumns;
-  return allowed?.includes(column) && !props.deletedRows?.includes(index) ? { row: index, column } : null;
+  return (props.canAttempt || allowed?.includes(column)) && !props.deletedRows?.includes(index)
+    ? { row: index, column }
+    : null;
 }
-function startInlineEdit() {
+function prepareEditor(row: Record<string, unknown> | undefined, colId: string) {
+  const target = editableTarget(row, colId);
+  if (!target || props.active === false) return false;
+  return props.prepareCell?.(target.row, target.column) ?? !props.canAttempt;
+}
+function startInlineEdit(key = "F2") {
   const cell = selection.value.current;
   const row = cell && gridApi.value?.getDisplayedRowAtIndex(cell.rowIndex)?.data;
   if (props.active === false || !cell || !editableTarget(row, cell.colId)) return false;
-  gridApi.value?.startEditingCell({ rowIndex: cell.rowIndex, colKey: cell.colId, key: "F2" });
+  gridApi.value?.startEditingCell({ rowIndex: cell.rowIndex, colKey: cell.colId, key });
   return true;
 }
 function requestEdit() {
@@ -938,10 +1003,14 @@ function requestEdit() {
   emit("edit", target.row, target.column);
   return true;
 }
-function openEditDialog(data: Record<string, unknown> | undefined, colId: string) {
+function openEditDialog(data: Record<string, unknown> | undefined, colId: string, pasted?: string) {
   const target = editableTarget(data, colId);
   // Let AG Grid finish cancelling the inline editor before the dialog takes focus.
-  if (target) queueMicrotask(() => emit("edit", target.row, target.column));
+  if (target)
+    queueMicrotask(() => {
+      if (mounted && props.active !== false && editableTarget(data, colId))
+        emit("edit", target.row, target.column, pasted);
+    });
 }
 function setCurrentCellNull() {
   if (!canSetNull.value) return;
@@ -949,7 +1018,7 @@ function setCurrentCellNull() {
   const cell = contextCell.value;
   const row = contextRow.value;
   const target = cell && editableTarget(row, cell.colId);
-  if (target) emit("change", target.row, target.column, null);
+  if (target) emit("setNull", target.row, target.column);
 }
 function focusInsert(row: number) {
   resetSelection();
@@ -1026,12 +1095,28 @@ function editingStopped(event: CellEditingStoppedEvent) {
   // AG Grid skips the setter if the active value is unchanged. Escape has no newValue.
   finishTypedFill(event.node.id, event.column.getColId(), event.newValue);
 }
-function fillCells(cells: (FillTarget | null)[], fromClipboard = false) {
+async function fillCells(cells: (FillTarget | null)[], fromClipboard = false) {
+  const indexes = new Set<number>();
+  for (const cell of cells) if (cell) indexes.add(cell.row);
+  if (!indexes.size) return;
+  const source = props.rows;
+  const selectionAtStart = selection.value;
+  const check = props.prepareFill?.([...indexes]);
+  if (check === false) return;
+  if (check && check !== true) {
+    if (!(await check)) return;
+    await nextTick();
+    if (!mounted || props.active === false || source !== props.rows || selectionAtStart !== selection.value) return;
+  }
+  if (fromClipboard && !props.canPaste) return;
   if (!props.editableColumns?.length && !props.insertableColumns?.length) return;
   const edits: EditCell[] = [];
   for (const cell of cells) {
     if (!cell || cell.value === undefined) continue;
     const { row, column } = cell;
+    const allowed =
+      row < (props.originalRowCount ?? props.rows.rows.length) ? props.editableColumns : props.insertableColumns;
+    if (!allowed?.includes(column) || props.deletedRows?.includes(row)) continue;
     const type = props.rows.columns[column]!.data_type;
     let value = cell.value;
     if (value === "" && ["123", "bool", "date", "{}"].includes(resultTypeBadge(type))) value = null;
@@ -1134,6 +1219,7 @@ watch([() => props.rows.id, () => props.canCopy, columnStructure], () => {
   copied = undefined;
 });
 watch([() => props.rows.id, () => props.rows.offset], () => {
+  pendingViewer++;
   pendingInsert = undefined;
   gridApi.value?.stopEditing(true);
   gridApi.value?.clearFocusedCell();
@@ -1141,7 +1227,7 @@ watch([() => props.rows.id, () => props.rows.offset], () => {
   valueOpen.value = false;
 });
 watch(
-  () => [props.editableColumns, props.insertableColumns, props.deletedRows],
+  () => [props.canAttempt, props.editableColumns, props.insertableColumns, props.deletedRows],
   () => {
     if (
       gridApi.value
@@ -1155,7 +1241,7 @@ watch(
       gridApi.value.stopEditing(true);
     }
   },
-  { flush: "sync" }
+  { flush: "pre" }
 );
 watch(
   () => props.active,

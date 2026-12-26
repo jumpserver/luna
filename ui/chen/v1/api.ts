@@ -1,10 +1,10 @@
 import type { DiagramOptions } from "./catalogDiagram";
-import { parseDiagram } from "./catalogDiagram";
-import { parseOverview } from "./overview";
 import type { OverviewOptions } from "./overview";
 import type { ChenExecutionPlan } from "~/chen/types/plan";
 import type { ChenSqlDialect } from "~/chen/utils/sqlDialect";
 import { buildHeaders, chenPath } from "~/chen/api/client";
+import { parseDiagram } from "./catalogDiagram";
+import { parseOverview } from "./overview";
 import { newChenRequestId } from "./requestId";
 
 export interface GoSession {
@@ -51,6 +51,8 @@ export interface GoTransactionRequest {
   confirmImplicit?: boolean;
 }
 export interface GoConsole {
+  purpose?: "browse";
+  idle_release_checked?: boolean;
   transaction?: GoTransaction;
   id: string;
   database: string;
@@ -111,6 +113,7 @@ export interface GoExecution {
     results_truncated?: boolean;
     draft_position?: number;
   };
+  request_id?: string;
   transaction?: GoTransaction & {
     action?: GoTransactionRequest["action"];
     outcome?: "committed" | "rolled_back" | "implicit_commit" | "unknown";
@@ -533,15 +536,15 @@ export function createChenGoApi(
     await check(response);
     return response;
   }
-  async function request<T>(
+  function send(
     path: string,
     method = "GET",
     body?: unknown,
     signal?: AbortSignal,
     extraHeaders: HeadersInit = {},
     keepalive = false
-  ): Promise<T> {
-    const response = await fetchChen(path, {
+  ) {
+    return fetchChen(path, {
       method,
       ...(keepalive ? { keepalive } : {}),
       signal,
@@ -552,8 +555,26 @@ export function createChenGoApi(
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {})
     });
+  }
+  async function request<T>(...args: Parameters<typeof send>): Promise<T> {
+    const response = await send(...args);
     if (response.status === 204) return undefined as T;
     return response.json();
+  }
+  // Negotiate only in the URL. Older servers and recovery use the same idempotent body.
+  async function submitExecution(
+    path: string,
+    body: { request_id: string; [key: string]: unknown },
+    firstPage?: number,
+    signal?: AbortSignal
+  ) {
+    const inline = firstPage && Number.isInteger(firstPage) && firstPage > 0 && firstPage <= 1000 &&
+      !body.submit_review && !body.confirm_warnings;
+    const params = inline ? `?first_page=${firstPage}&wait_ms=150` : "";
+    const response = await send(path + params, "POST", body, signal);
+    const receipt: GoExecution & { first_page?: GoRows } = await response.json();
+    if (!inline || response.status !== 200 || receipt.request_id !== body.request_id) delete receipt.first_page;
+    return receipt;
   }
   const id = encodeURIComponent;
   function catalogQuery(values: Record<string, string | number | undefined>) {
@@ -600,8 +621,11 @@ export function createChenGoApi(
       request<unknown>(`/sessions/${id(sessionId)}/ai/manifest`, "GET", undefined, signal),
     aiMessage: (sessionId: string, frame: unknown, signal?: AbortSignal) =>
       request<void>(`/sessions/${id(sessionId)}/ai/messages`, "POST", frame, signal),
-    openConsole: (sessionId: string, context: { database?: string; schema?: string } = {}) =>
-      request<GoConsole>(`/sessions/${id(sessionId)}/consoles`, "POST", context),
+    openConsole: (
+      sessionId: string,
+      context: { database?: string; schema?: string } = {},
+      purpose?: GoConsole["purpose"]
+    ) => request<GoConsole>(`/sessions/${id(sessionId)}/consoles${purpose === "browse" ? "?purpose=browse" : ""}`, "POST", context),
     closeConsole: (consoleId: string, transactionRevision?: number) =>
       request<void>(`/consoles/${id(consoleId)}${transactionRevision === undefined ? "" : `?transaction_revision=${transactionRevision}`}`, "DELETE"),
     rollbackReceipt: (consoleId: string, requestId: string, revision: number, signal: AbortSignal) =>
@@ -629,9 +653,10 @@ export function createChenGoApi(
       transaction?: GoTransactionRequest,
       consoleMode = false,
       exclusive = false,
-      signal?: AbortSignal
+      signal?: AbortSignal,
+      firstPage?: number
     ) =>
-      request<GoExecution>(`/consoles/${id(consoleId)}/executions`, "POST", {
+      submitExecution(`/consoles/${id(consoleId)}/executions`, {
         ...(transaction?.action
           ? { transaction_action: transaction.action, transaction_on_pending: transaction.onPending }
           : { sql }),
@@ -644,7 +669,7 @@ export function createChenGoApi(
         request_id: requestId,
         ...(submitReview ? { submit_review: true } : {}),
         ...(confirmWarnings ? { confirm_warnings: true } : {})
-      }, signal),
+      }, consoleMode || estimatedPlan || transaction ? undefined : firstPage, signal),
     queryPage: (
       consoleId: string,
       scope: GoQueryPageRequest,
@@ -665,14 +690,16 @@ export function createChenGoApi(
       requestId: string,
       submitReview = false,
       confirmWarnings = false,
-      scope?: GoBrowseRequest
+      scope?: GoBrowseRequest,
+      firstPage?: number
     ) =>
-      request<GoExecution>(`/consoles/${id(consoleId)}/browse`, "POST", {
+      submitExecution(`/consoles/${id(consoleId)}/browse`, {
         ...(scope || { schema, table }),
         request_id: requestId,
         ...(submitReview ? { submit_review: true } : {}),
         ...(confirmWarnings ? { confirm_warnings: true } : {})
-      }),
+      }, scope && (!scope.action || scope.action === "page") && !scope.offset && !scope.source_result_id &&
+        !scope.where && !scope.filter && !scope.sort?.length && !scope.format ? firstPage : undefined),
     editMetadata: (consoleId: string, resultId: string, offset = 0, limit = 200, signal?: AbortSignal) =>
       request<GoEditMetadata>(
         `/consoles/${id(consoleId)}/results/${id(resultId)}/edit?offset=${offset}&limit=${limit}`,
@@ -991,14 +1018,13 @@ export function executionCanCancel(execution: GoExecution | null | undefined, ca
 // An earlier HTTP response may arrive after a terminal SSE event.
 export function reconcileExecution(current: GoExecution | null, next: GoExecution) {
   if (!current || current.id !== next.id) return next;
-  if (current.revision !== undefined && next.revision !== undefined)
-    return next.revision < current.revision ? current : next;
   if (!executionActive(current) && executionActive(next)) return current;
+  if (current.revision !== undefined && next.revision !== undefined && next.revision < current.revision) return current;
+  if (current.audit_status === "failed" && next.audit_status !== "failed") return current;
+  if (current.audit_status === "recorded" && next.audit_status === "pending") return current;
+  if (current.revision !== undefined && next.revision !== undefined) return next;
   if (current.status === "cancel_requested" && executionActive(next)) return current;
   if (current.status === "running" && next.status === "queued") return current;
   if (current.status === "waiting_review" && next.status === "queued") return current;
-  if (current.audit_status === "recorded" && next.audit_status !== "recorded") {
-    return { ...next, audit_status: current.audit_status };
-  }
   return next;
 }

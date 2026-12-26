@@ -3259,6 +3259,7 @@
     "GoWriteCellHint": "Numbers are sent as text to retain precision. Empty text, NULL and DEFAULT differ; DEFAULT omits a column only for new rows.",
     "GoWriteStage": "Stage change",
     "GoWritePreviewHint": "Review SQL and operation counts. Confirmation still enforces command filtering, warning consent and ticket review.",
+    "GoWriteBrowseCommitHint": "Các thay đổi sẽ được lưu trong một giao dịch riêng, không ảnh hưởng đến các giao dịch trong bảng điều khiển SQL. Hệ thống sẽ không tự động thử lại nếu xảy ra lỗi hoặc mất kết nối.",
     "GoWriteTransactionHint": "Autocommit uses a separate transaction. Existing transactions remain uncommitted. Failures and disconnects are never automatically retried.",
     "GoWriteBrowse": "Edit table data",
     "GoBrowseTableSettings": "Cài đặt bảng",

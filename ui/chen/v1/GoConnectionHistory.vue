@@ -40,6 +40,22 @@ const historyOpen = ref(false);
     <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.CloseLifecycle.VerifyReceipt')" @click="$emit('verify')" />
     <UButton size="xs" variant="ghost" :disabled="query.busy" :label="t('Chen.GoV1NewConnection')" @click="$emit('reconnect')" />
   </div>
+  <div
+    v-if="query.closeReceipt?.outcome === 'rolled_back' && query.closeReceipt.auditStatus && query.closeReceipt.auditStatus !== 'recorded'"
+    role="alert"
+    class="shrink-0 border-b border-default px-3 py-2 text-xs"
+    :class="query.closeReceipt.auditStatus === 'failed' ? 'text-error' : 'text-warning'"
+  >
+    {{ t("Chen.Transaction.RolledBack") }} · {{ t("Chen.GoV1Audit") }} · {{ t(`Chen.GoV1Audit_${query.closeReceipt.auditStatus}`) }}
+    <UButton
+      v-if="query.closeReceipt.auditStatus === 'pending' && query.console?.state === 'ready'"
+      size="xs"
+      variant="ghost"
+      :disabled="query.busy || !!query.closeActivity"
+      :label="t('Chen.CloseLifecycle.VerifyReceipt')"
+      @click="$emit('verify')"
+    />
+  </div>
   <details
     v-if="query.history?.length"
     class="max-h-44 shrink-0 overflow-auto border-b border-default px-3 py-1 text-xs"
@@ -50,6 +66,13 @@ const historyOpen = ref(false);
       <strong>{{ t("Chen.CloseLifecycle.HistoricalResult", { connection: item.consoleId, time: runTime(item.time) }) }}</strong>
       <p v-if="item.uncertain" class="text-warning">{{ t("Chen.CloseLifecycle.PendingVerification", { connection: item.consoleId }) }}</p>
       <code v-if="item.uncertain && item.rollback" class="block">ROLLBACK · {{ item.rollback.executionId || item.rollback.requestId }}</code>
+      <p
+        v-if="item.rollback?.outcome === 'rolled_back' && item.rollback.auditStatus"
+        :class="{ 'text-error': item.rollback.auditStatus === 'failed', 'text-warning': item.rollback.auditStatus === 'pending' }"
+      >
+        {{ t("Chen.Transaction.RolledBack") }} · {{ t("Chen.GoV1Audit") }} · {{ t(`Chen.GoV1Audit_${item.rollback.auditStatus}`) }}
+        · {{ item.rollback.executionId }}
+      </p>
       <code v-if="item.resultSql || item.sql" class="block whitespace-pre-wrap">{{ item.resultSql || item.sql }}</code>
       <table v-if="item.columns.length" class="text-start">
         <thead><tr><th v-for="(col, j) in item.columns" :key="j" class="pr-3 text-start">{{ col }}</th></tr></thead>
