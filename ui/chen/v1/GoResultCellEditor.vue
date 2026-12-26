@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import type { ICellEditorParams } from "ag-grid-community";
-import { ref } from "vue";
+import { onBeforeUnmount, ref } from "vue";
 
 const props = defineProps<{
   params: ICellEditorParams & {
     openDialog?: (data: Record<string, unknown> | undefined, colId: string, pasted?: string) => void;
     prepare?: (data: Record<string, unknown> | undefined, colId: string) => boolean | Promise<boolean>;
+    trackInput?: () => () => void;
     defer?: (data: Record<string, unknown> | undefined, colId: string, value: string, check: Promise<boolean>) => void;
   };
 }>();
@@ -16,6 +17,8 @@ let pending: Promise<boolean> | undefined;
 let composing = false;
 let finishWhenReady = false;
 let changed = false;
+let releaseInput: (() => void) | undefined;
+onBeforeUnmount(() => releaseInput?.());
 const key = props.params.eventKey;
 if (key === "Backspace" || key === "Delete") {
   value.value = "";
@@ -71,6 +74,7 @@ defineExpose({
       if (typeof check === "boolean") prepared(check);
       else {
         pending = check;
+        if (changed) releaseInput = props.params.trackInput?.();
         void check.then(prepared, () => prepared(false));
       }
     }
@@ -80,6 +84,7 @@ function change(event: Event) {
   finishWhenReady = false;
   value.value = (event.target as HTMLInputElement).value;
   changed = true;
+  if (pending) releaseInput ??= props.params.trackInput?.();
 }
 function keydown(event: KeyboardEvent) {
   if (event.isComposing || event.keyCode === 229 || ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {

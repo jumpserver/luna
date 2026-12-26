@@ -14,13 +14,13 @@ import { executionActive } from "./api";
 import {
   clearEditDraft,
   editChanges,
-  editDirty,
   editDraftRows,
   editPayloadBytes,
   editRange,
   editRowRef,
   GO_EDIT_LIMIT,
   GO_EDIT_MAX_BYTES,
+  hasStagedEdits,
   mergeEditRange,
   stageDeleteRows,
   stageEditCell,
@@ -59,7 +59,7 @@ const previewOpen = ref(false);
 const csvOpen = ref(false);
 const batchOpen = ref(false);
 const draft = computed(() => props.query.edit);
-const dirty = computed(() => editDirty(draft.value));
+const dirty = computed(() => hasStagedEdits(draft.value));
 const count = computed(() => editChanges(draft.value).length);
 const policyPending = computed(
   () =>
@@ -192,26 +192,41 @@ function stageFill(cells: EditCell[], skipped: number, fromClipboard: boolean) {
 }
 let controller: AbortController | undefined;
 let loading: Promise<boolean> | undefined;
-const deferredChanges = ref(0);
+let resumeMetadata: ((active: boolean) => void) | undefined;
+
+// Keep the original draft protected on close, refresh and rerun while the
+// editor or its deferred handoff owns text that has not been validated yet.
+function trackInput() {
+  const edit = draft.value;
+  const signal = controller?.signal;
+  edit.pendingInputs++;
+  function release() {
+    edit.pendingInputs--;
+  }
+  signal?.addEventListener("abort", release, { once: true });
+  return () => {
+    if (signal?.aborted) return;
+    signal?.removeEventListener("abort", release);
+    release();
+  };
+}
 
 async function stageDeferred(row: number, column: number, value: string, check: Promise<boolean>) {
   const { rows, edit } = props.query;
   const signal = controller?.signal;
   if (!signal || signal.aborted) return;
-  deferredChanges.value++;
+  const release = trackInput();
   try {
     if ((await check) && !signal.aborted && !props.query.closed && props.query.rows === rows && draft.value === edit)
       stageCell(row, column, value);
   } finally {
-    deferredChanges.value--;
+    release();
   }
 }
 
-async function readMetadata(offset: number, limit: number) {
+async function readMetadata(offset: number, limit: number, current: AbortController) {
   const source = props.query.rows!;
   const consoleId = props.query.console!.id;
-  const current = new AbortController();
-  controller = current;
   metadataBusy.value = true;
   try {
     const next = await props.api.editMetadata(consoleId, source.id, offset, limit, current.signal);
@@ -220,7 +235,7 @@ async function readMetadata(offset: number, limit: number) {
       props.query.rows !== source ||
       props.query.console?.id !== consoleId ||
       locked.value ||
-      (props.visible === false && !deferredChanges.value)
+      (props.visible === false && !draft.value.pendingInputs)
     )
       return false;
     const merged = mergeEditRange(source, metadata.value, next, offset, limit);
@@ -239,7 +254,6 @@ async function readMetadata(offset: number, limit: number) {
     if (current === controller) {
       metadataBusy.value = false;
       loading = undefined;
-      controller = undefined;
     }
   }
 }
@@ -247,11 +261,19 @@ async function ensureMetadata(indexes: number[], cell = false) {
   const source = props.query.rows;
   if (!source || !props.query.console) return false;
   error.value = "";
-  while (props.query.rows === source && (canAttempt.value || canChange.value)) {
+  const current = (controller ??= new AbortController());
+  while (!current.signal.aborted && props.query.rows === source && (canAttempt.value || canChange.value)) {
     const range = editRange(source, indexes, metadata.value);
-    if (!range) return canChange.value && (props.visible !== false || (cell && deferredChanges.value > 0));
-    if (props.visible === false) return false;
-    loading ??= readMetadata(range.offset, range.limit);
+    const hidden = props.visible === false;
+    if (hidden && !(cell && draft.value.pendingInputs)) return false;
+    if (!range) return canChange.value;
+    // A second edited row can require another segment. Wait for this tab
+    // to return before starting a new request, then recheck the owner.
+    if (hidden) {
+      loading ??= new Promise<boolean>((resolve) => {
+        resumeMetadata = resolve;
+      });
+    } else loading ??= readMetadata(range.offset, range.limit, current);
     if (!(await loading)) return false;
   }
   return false;
@@ -278,6 +300,8 @@ function prepareCell(row: number, index: number): boolean | Promise<boolean> {
 }
 function cancelMetadata() {
   controller?.abort();
+  resumeMetadata?.(false);
+  resumeMetadata = undefined;
   controller = undefined;
   loading = undefined;
   metadataBusy.value = false;
@@ -310,7 +334,11 @@ watch(
     else if (visible === false) {
       // A normal tab switch can finish a keyed edit on the original page.
       grid.value?.stopEditing();
-      if (!deferredChanges.value) cancelMetadata();
+      if (!draft.value.pendingInputs) cancelMetadata();
+    } else if (resumeMetadata) {
+      resumeMetadata(true);
+      resumeMetadata = undefined;
+      loading = undefined;
     }
   },
   { flush: "sync" }
@@ -453,7 +481,7 @@ function importRows(values: Record<string, string | null>[]) {
 }
 async function preview() {
   grid.value?.stopEditing();
-  if (metadataBusy.value || deferredChanges.value) return;
+  if (metadataBusy.value || draft.value.pendingInputs) return;
   const { console, rows, edit } = props.query;
   if (!canChange.value || !dirty.value || !console || !rows) return;
   const changes = editChanges(edit);
@@ -499,6 +527,7 @@ const discardOpen = ref(false);
 function discard() {
   discardOpen.value = false;
   if (cannotDiscard.value) return;
+  grid.value?.stopEditing(true);
   cancelMetadata();
   clearEditDraft(draft.value);
   error.value = "";
@@ -551,7 +580,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       :display-mode="query.browseObject ? 'table' : 'query'"
       :loading-settings="query.loadingSettings"
       :page-size-control="!!query.browseObject"
-      :loading-settings-disabled="locked || dirty || metadataBusy"
+      :loading-settings-disabled="locked || dirty || metadataBusy || draft.pendingInputs > 0"
       :max-batch-size="
         query.rows?.query_page?.mode === 'database'
           ? query.rows.query_page.max_page_size
@@ -568,6 +597,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
       "
       :active="visible !== false"
       :prepare-cell="prepareCell"
+      :track-input="trackInput"
       :prepare-fill="prepareFill"
       :can-attempt="canAttempt"
       :readonly-ready="!!metadata && !locked"
@@ -634,7 +664,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
             size="xs"
             :label="t('Chen.PreviewAndSave')"
             :loading="draft.busy"
-            :disabled="!canChange || metadataBusy || deferredChanges > 0"
+            :disabled="!canChange || metadataBusy"
             @click="preview"
           />
           <UPopover v-if="dirty" v-model:open="discardOpen">
@@ -690,6 +720,7 @@ defineExpose({ snapshotView: () => grid.value?.snapshotView() });
           :disabled="
             query.loadingRows ||
             dirty ||
+            draft.pendingInputs > 0 ||
             query.busy ||
             !!query.pending ||
             executionActive(query.execution) ||

@@ -44,6 +44,7 @@ import {
   getChenGridSelectionBounds,
   startChenGridSelection
 } from "~/chen/utils/dataGridSelection";
+import { chenErrorText } from "~/chen/utils/errorMessages";
 import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { writeClipboardText } from "~/utils/clipboard";
 import { GO_EDIT_MAX_BYTES } from "./dataEditing";
@@ -95,6 +96,7 @@ const props = defineProps<{
   canAttempt?: boolean;
   readonlyReady?: boolean;
   prepareCell?: (row: number, column: number) => boolean | Promise<boolean>;
+  trackInput?: () => () => void;
   prepareFill?: (rows: number[]) => boolean | Promise<boolean>;
   insertableColumns?: number[];
   originalRowCount?: number;
@@ -510,7 +512,12 @@ const columns = computed<ColDef[]>(() => [
       initialWidth: Math.min(300, Math.max(130, (columnNames.value[ordinal]?.length || 0) * 8 + 72)),
       editable: ({ data }) => props.active !== false && !!editableTarget(data, resultColumnId(ordinal)),
       cellEditor: GoResultCellEditor,
-      cellEditorParams: { openDialog: openEditDialog, prepare: prepareEditor, defer: deferEditor },
+      cellEditorParams: {
+        openDialog: openEditDialog,
+        prepare: prepareEditor,
+        defer: deferEditor,
+        trackInput: props.trackInput
+      },
       valueSetter: (params) => {
         const target = !props.canAttempt && editableTarget(params.data, params.column.getColId());
         if (target && (params.newValue === null || typeof params.newValue === "string")) {
@@ -1103,18 +1110,25 @@ function editingStopped(event: CellEditingStoppedEvent) {
   // AG Grid skips the setter if the active value is unchanged. Escape has no newValue.
   finishTypedFill(event.node.id, event.column.getColId(), event.newValue);
 }
-async function fillCells(cells: (FillTarget | null)[], fromClipboard = false) {
+function fillCells(cells: (FillTarget | null)[], fromClipboard = false) {
+  const source = props.rows;
+  const selectionAtStart = selection.value;
+  const current = () =>
+    mounted && props.active !== false && source === props.rows && selectionAtStart === selection.value;
+  prepareAndFill(cells, fromClipboard, current).catch((cause) => {
+    if (current() && cause?.name !== "AbortError") toast.add({ title: chenErrorText(cause, t), color: "error" });
+  });
+}
+async function prepareAndFill(cells: (FillTarget | null)[], fromClipboard: boolean, current: () => boolean) {
   const indexes = new Set<number>();
   for (const cell of cells) if (cell) indexes.add(cell.row);
   if (!indexes.size) return;
-  const source = props.rows;
-  const selectionAtStart = selection.value;
   const check = props.prepareFill?.([...indexes]);
   if (check === false) return;
   if (check && check !== true) {
     if (!(await check)) return;
     await nextTick();
-    if (!mounted || props.active === false || source !== props.rows || selectionAtStart !== selection.value) return;
+    if (!current()) return;
   }
   if (fromClipboard && !props.canPaste) return;
   if (!props.editableColumns?.length && !props.insertableColumns?.length) return;

@@ -78,7 +78,7 @@ import { registerWorkspaceSessionCloseGuard } from "~/composables/useWorkspaceTa
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { ChenGoError, createChenGoApi, executionActive, executionCanCancel } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
-import { acceptEditExecution, createEditDraft, editDirty } from "./dataEditing";
+import { acceptEditExecution, createEditDraft, editDirty, hasStagedEdits } from "./dataEditing";
 import { readChenEvents } from "./events";
 import { downloadGoExportFile } from "./exportDownload";
 import GoCatalogTree from "./GoCatalogTree.vue";
@@ -3473,7 +3473,7 @@ interface CloseOptions {
 function queryCloseState(q: QueryWorkspaceTab) {
   return [
     q.id, q.console?.id, q.execution?.id, q.pending?.id, q.pendingCachedExport?.id,
-    q.edit.busy, q.edit.changes, q.edit.inserts
+    q.edit.busy, q.edit.pendingInputs, q.edit.changes, q.edit.inserts
   ];
 }
 async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}) {
@@ -3990,8 +3990,9 @@ function tabDraftGuard(tab: ChenWorkspaceTab) {
   return () => query === workspaceQuery(tab) && query?.sql === sql && state === snapshot() &&
     (tab.kind !== "program" || tab.source.draft === definition);
 }
-// Only a single, untouched table preview may defer the live idle check to
-// DELETE. Pin the reviewed owner and revision across the asynchronous review.
+// A single table can use the revision-checked idle DELETE before its first
+// metadata response. confirmClose still prompts for unvalidated input. Waiting
+// for the same console here could let the response invalidate that prompt.
 function checkedTableRelease(tab: ChenWorkspaceTab, q: QueryWorkspaceTab) {
   const c = q.console;
   const tx = c?.transaction;
@@ -4021,7 +4022,10 @@ function checkedTableRelease(tab: ChenWorkspaceTab, q: QueryWorkspaceTab) {
     q.rows?.browse?.supported === true && q.rows.id === q.resultId && execution.result_ids.length === 1 &&
     execution.result_ids[0] === q.resultId && !q.loadingRows && !q.resultLoadError && q.sql === q.baselineSql &&
     !q.edit.busy && !q.edit.status && !q.edit.metadata && !q.edit.plan && !q.edit.refreshRequired &&
-    !q.exportJobs.length && !Object.keys(q.exportActions).length && !Object.values(closeWarnings([q])).some(Boolean);
+    !q.exportJobs.length && !Object.keys(q.exportActions).length &&
+    Object.entries(closeWarnings([q])).every(([kind, active]) =>
+      !active || (kind === "data" && q.edit.pendingInputs > 0 && !hasStagedEdits(q.edit))
+    );
   if (current()) return { id, revision, owns, current };
 }
 async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
@@ -4052,8 +4056,9 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       query.error = t("Chen.GoV1CloseCancelUnsupported");
       return;
     }
-    const unchanged = tabDraftGuard(tab);
     query.busy = true;
+    // Locking the grid synchronously releases explicitly discarded input.
+    const unchanged = tabDraftGuard(tab);
     const queryApi = api;
     try {
       for (const item of [query, ...query.pinnedResults]) {

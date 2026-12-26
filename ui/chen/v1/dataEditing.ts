@@ -13,6 +13,7 @@ export interface EditCell {
 }
 export interface GoEditDraft {
   metadata: GoEditMetadata | null;
+  pendingInputs: number;
   changes: Record<string, GoEditChange>;
   inserts: { id: string; values: Record<string, string | null> }[];
   plan: GoEditPlan | null;
@@ -27,6 +28,7 @@ export interface GoEditDraft {
 export function createEditDraft(): GoEditDraft {
   return {
     metadata: null,
+    pendingInputs: 0,
     changes: {},
     inserts: [],
     plan: null,
@@ -43,6 +45,9 @@ export function editChanges(draft: GoEditDraft): GoEditChange[] {
   ];
 }
 export function editDirty(draft: GoEditDraft) {
+  return draft.pendingInputs > 0 || hasStagedEdits(draft);
+}
+export function hasStagedEdits(draft: GoEditDraft) {
   return !!Object.keys(draft.changes).length || !!draft.inserts.length;
 }
 export function editRowRef(draft: GoEditDraft, rows: GoRows, index: number) {
@@ -95,7 +100,7 @@ export function mergeEditRange(
 }
 export function editDraftRows(draft: GoEditDraft, rows: GoRows): GoRows {
   // Loading edit metadata must not rebuild unchanged results and reload the grid.
-  if (!editDirty(draft)) return rows;
+  if (!hasStagedEdits(draft)) return rows;
   return {
     ...rows,
     rows: [
