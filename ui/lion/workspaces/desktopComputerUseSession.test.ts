@@ -42,6 +42,7 @@ it.runIf(typeof window !== "undefined")(
       const beforeDrag = await controller.capture(signal);
       const display = client.getDisplay().getElement();
       const revision = controller.getInputRevision();
+      const sessionRevision = controller.getSessionRevision();
       const mouse = vi.spyOn(client, "sendMouseState");
       const drag = controller.act(beforeDrag.frameId, { kind: "drag", x: 0, y: 0, to_x: 500, to_y: 500 }, signal);
       await Promise.resolve();
@@ -54,6 +55,7 @@ it.runIf(typeof window !== "undefined")(
       expect(controller.getInputRevision()).toBe(revision);
       display.dispatchEvent(new PointerEvent("pointerdown", { buttons: 1 }));
       expect(controller.getInputRevision()).toBeGreaterThan(revision);
+      expect(controller.getSessionRevision()).toBe(sessionRevision);
       expect(controller.getLastInterruption()).toBe("pointer");
       await expect(controller.act(initial.frameId, click, signal)).rejects.toThrow("read-only");
       display.dispatchEvent(new PointerEvent("pointerup", { buttons: 0 }));
@@ -72,6 +74,7 @@ it.runIf(typeof window !== "undefined")(
       expect(controller.isLocked()).toBe(false);
       expect(cancel).toHaveBeenCalledOnce();
       expect(controller.getLastInterruption()).toBe("manual");
+      expect(controller.getSessionRevision()).toBeGreaterThan(sessionRevision);
       controller.lockInput(vi.fn());
       unlock();
       expect(controller.isLocked()).toBe(true);
@@ -82,6 +85,7 @@ it.runIf(typeof window !== "undefined")(
       ] as const) {
         const old = await controller.capture(signal);
         const revision = controller.getInputRevision();
+        const beforePause = controller.getSessionRevision();
         hook.onJmsEvent(pause, {});
         expect(controller.isLocked()).toBe(false);
         expect(controller.getInputRevision()).toBeGreaterThan(revision);
@@ -90,6 +94,7 @@ it.runIf(typeof window !== "undefined")(
         await expect(controller.capture(signal)).rejects.toThrow("unavailable");
         await expect(controller.act(old.frameId, click, signal)).rejects.toThrow("unavailable");
         hook.onJmsEvent(resume, {});
+        expect(controller.getSessionRevision()).toBeGreaterThan(beforePause);
         expect(controller.getSessionId()).toBe("session");
         expect(controller.getConnectionIdentity()).toBe(identity);
         await expect(controller.act(old.frameId, click, signal)).rejects.toThrow("Stale desktop frame");

@@ -146,7 +146,8 @@ interface WorkspaceToolRuntime extends WorkspaceAssistantRuntime {
   pendingUpdate?: Promise<unknown>;
   desktop:
     | (WorkspaceDesktopTarget & {
-        inputRevision: number;
+        sessionRevision: number;
+        lock?: { inputRevision: number; unlock: () => void };
         panelId: string;
         registrations: Record<string, string>;
         frameId: string;
@@ -775,7 +776,10 @@ async function executeDesktopTool(
   const target = runtime.desktop;
   if (!target) throw new WorkspaceAssistantError("desktop_unavailable", "No desktop was bound to this request");
   const assertControl = () => {
-    if (target.inputRevision !== target.controller.getInputRevision())
+    if (
+      target.sessionRevision !== target.controller.getSessionRevision() ||
+      (target.lock && target.lock.inputRevision !== target.controller.getInputRevision())
+    )
       throw new WorkspaceAssistantError(
         "desktop_interrupted",
         `${
@@ -814,6 +818,14 @@ async function executeDesktopTool(
     );
   if (name === "desktop_act" && (!target.frameId || args.frame_id !== target.frameId))
     throw new WorkspaceAssistantError("stale_frame", "Read the current screen and use its frame_id before acting");
+  if (!target.lock) {
+    const unlock = target.controller.lockInput(() => {
+      if (runtime.desktop === target && sessions.get(session.scopeId) === session)
+        interruptWorkspaceAssistant(session.scopeId);
+    });
+    if (!unlock) throw new WorkspaceAssistantError("desktop_busy", "Another request controls this desktop");
+    target.lock = { inputRevision: target.controller.getInputRevision(), unlock };
+  }
   target.frameId = "";
   target.busy = true;
   let actionCompleted = false;
@@ -1690,7 +1702,7 @@ function createWorkspaceAssistantSession(scopeId: string, dependencies: Workspac
         const pane = runtime.tabs.getTabById(session.tabId)?.panes.find((item) => item.id === target.paneId);
         if (
           !sameDesktopConnection(target, desktopTarget(pane, session.organizationId)) ||
-          target.inputRevision !== target.controller.getInputRevision()
+          target.sessionRevision !== target.controller.getSessionRevision()
         )
           throw new WorkspaceAssistantError("desktop_changed", "The bound desktop connection changed");
         target.panelId = session.agent.state.agentSessionId;
@@ -1846,7 +1858,7 @@ export function isWorkspaceDesktopInterrupted(scopeId: string) {
   const session = sessions.get(scopeId);
   if (!session?.taskActive || !session.runContext?.desktop_target) return false;
   const target = runtimes.get(session)?.desktop;
-  return Boolean(target && target.inputRevision !== target.controller.getInputRevision());
+  return Boolean(target?.lock && target.lock.inputRevision !== target.controller.getInputRevision());
 }
 
 export function isWorkspaceAssistantBusy(scopeId = DEFAULT_WORKSPACE_ASSISTANT_SCOPE) {
@@ -1905,31 +1917,24 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
         ? desktopTarget(pane, session.organizationId)
         : null;
     runtime.desktop = desktop
-      ? {
+      ? shallowReactive({
           ...desktop,
-          inputRevision: desktop.controller.getInputRevision(),
+          sessionRevision: desktop.controller.getSessionRevision(),
           panelId: "",
           registrations: {},
           frameId: "",
           busy: false
-        }
+        })
       : null;
     if (runtime.desktop) {
       const target = runtime.desktop;
-      const unlock = target.controller.lockInput(() => {
-        if (runtime.desktop === target && sessions.get(scopeId) === session) interruptWorkspaceAssistant(scopeId);
-      });
-      if (!unlock) {
-        runtime.desktop = null;
-        throw new WorkspaceAssistantError("desktop_busy", "Another request controls this desktop");
-      }
       // The conversation can outlive the panel that submitted the request.
       chatScope.run(() =>
         watch(
           () => session.taskActive,
           () => {
             runtime.desktop = null;
-            unlock();
+            target.lock?.unlock();
           },
           { flush: "sync", once: true }
         )

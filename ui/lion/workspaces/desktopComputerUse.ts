@@ -20,6 +20,7 @@ type DesktopInterruption = "pointer" | "wheel" | "keyboard" | "clipboard" | "ses
 export interface DesktopComputerUse {
   getSessionId: () => string | null;
   getConnectionIdentity: () => object | null;
+  getSessionRevision: () => number;
   getInputRevision: () => number;
   getLastInterruption: () => DesktopInterruption | undefined;
   lockInput: (onTakeOver: () => void) => (() => void) | null;
@@ -248,10 +249,14 @@ export function createDesktopComputerUse(
     | { id: string; session: DesktopSession; width: number; height: number; sample: Uint8ClampedArray }
     | undefined;
   let active: AbortController | undefined;
+  let sessionRevision = 0;
   const inputRevision = shallowRef(0);
   const lockOwner = shallowRef<(() => void) | null>(null);
   let lastInterruption: DesktopInterruption | undefined;
   const interrupt = (reason: DesktopInterruption = "session") => {
+    // Ordinary input is allowed until the first tool call. A pause, permission
+    // change or explicit takeover also revokes requests still waiting for it.
+    if (reason === "session" || reason === "manual") sessionRevision++;
     lastInterruption = reason;
     inputRevision.value++;
     lastFrame = undefined;
@@ -491,6 +496,7 @@ export function createDesktopComputerUse(
 
   return {
     getSessionId: () => input.getSession()?.id ?? null,
+    getSessionRevision: () => sessionRevision,
     getInputRevision: () => inputRevision.value,
     getLastInterruption: () => lastInterruption,
     lockInput(onTakeOver) {
