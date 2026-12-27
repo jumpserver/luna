@@ -1,4 +1,5 @@
 import type { useWorkspaceAssistantRuntime } from "./useWorkspaceAssistantSession";
+import { desktopConnection, desktopConversationKey } from "./workspaceDesktopTools";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import {
   getActiveKokoTerminalAiTargetId,
@@ -12,7 +13,12 @@ import {
   workspaceAssistantScopeId
 } from "./useWorkspaceAssistantSession";
 
-const sessions = new Map<string, { targetId: string; session: ReturnType<typeof ensureWorkspaceAssistantSession> }>();
+const sessions = shallowReactive(
+  new Map<
+    string,
+    { targetId: string; session: ReturnType<typeof ensureWorkspaceAssistantSession>; firstDesktop?: string }
+  >()
+);
 const session = shallowRef<ReturnType<typeof ensureWorkspaceAssistantSession> | null>(null);
 let subscribers = 0;
 
@@ -23,7 +29,32 @@ function sessionKey(tabId: string, targetId: string) {
 export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof useWorkspaceAssistantRuntime>) {
   const scopeId = computed(() => session.value?.scopeId || "");
   const activeTabId = computed(() => runtime.tabs.activeTabId.value);
-  const activeTargetId = computed(() => getActiveKokoTerminalAiTargetId(runtime.tabs.activePaneId.value) || "");
+  const activeDesktop = computed(() => {
+    const paneId = runtime.tabs.activePaneId.value;
+    const pane = runtime.tabs.tabs.value
+      .find((tab) => tab.id === activeTabId.value)
+      ?.panes.find((item) => item.id === paneId);
+    return desktopConnection(pane, runtime.userInfoStore.orgId);
+  });
+  const desktopKey = computed(() => {
+    const desktop = activeDesktop.value;
+    if (!desktop) return "";
+    const key = desktopConversationKey(desktop);
+    // A new desktop conversation needs the tools registered on a usable session.
+    return desktop.controller.getSessionId() || sessions.has(sessionKey(activeTabId.value, key)) ? key : "";
+  });
+  const desktopSuspended = computed(() => Boolean(desktopKey.value && !activeDesktop.value?.controller.getSessionId()));
+  const activeTargetId = computed(
+    () => desktopKey.value || getActiveKokoTerminalAiTargetId(runtime.tabs.activePaneId.value) || ""
+  );
+  const originalWorkspace = computed(() => {
+    const workspace = sessions.get(sessionKey(activeTabId.value, ""));
+    return desktopKey.value && workspace?.firstDesktop === desktopKey.value ? workspace.session : null;
+  });
+  const conversation = computed(() => {
+    if (!originalWorkspace.value) return "";
+    return session.value === originalWorkspace.value ? "workspace" : "desktop";
+  });
   const context = computed(() => {
     const { loggedIn, currentSite, currentAccountId, orgId } = runtime.userInfoStore;
     return workspaceAiEnabled.value && loggedIn && [currentSite, currentAccountId, orgId].some(Boolean)
@@ -55,8 +86,14 @@ export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof use
     session.value = null;
   }
 
+  function switchConversation(value: string | number) {
+    if (!context.value || !originalWorkspace.value) return;
+    session.value =
+      value === "workspace" ? originalWorkspace.value : ensureTabSession(activeTabId.value, desktopKey.value);
+  }
+
   function newSession() {
-    if (!context.value || !session.value) return;
+    if (!context.value || !session.value || desktopSuspended.value || conversation.value === "workspace") return;
     const tabId = activeTabId.value;
     const targetId = activeTargetId.value;
     const key = sessionKey(tabId, targetId);
@@ -69,7 +106,7 @@ export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof use
 
   watch(
     [context, activeTabId, activeTargetId],
-    ([value, tabId, targetId], [previousContext, previousTabId]) => {
+    ([value, tabId], [previousContext, previousTabId]) => {
       if (previousContext !== undefined && value !== previousContext) clear();
       if (!value) return;
       if (tabId && !runtime.tabs.tabs.value.some((tab) => tab.id === tabId)) {
@@ -78,16 +115,28 @@ export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof use
       }
 
       // A task started before the first tab exists follows the tab that it opens.
-      const key = sessionKey(tabId, targetId);
+      const targetId = activeTargetId.value;
+      const workspaceTargetId = desktopKey.value ? "" : targetId;
+      const workspaceKey = sessionKey(tabId, workspaceTargetId);
       const preTabKey = sessionKey("", "");
-      if (tabId && !previousTabId && sessions.has(preTabKey) && !sessions.has(key)) {
+      if (tabId && !previousTabId && sessions.has(preTabKey) && !sessions.has(workspaceKey)) {
         const preTabSession = sessions.get(preTabKey)!;
         preTabSession.session.tabId = tabId;
-        preTabSession.targetId = targetId;
-        sessions.set(key, preTabSession);
+        preTabSession.targetId = workspaceTargetId;
+        sessions.set(workspaceKey, preTabSession);
         sessions.delete(preTabKey);
       }
-      session.value = ensureTabSession(tabId, targetId);
+      const target = ensureTabSession(tabId, targetId);
+      const workspace = sessions.get(workspaceKey);
+      // Keep the connection task in its original scope. Only the new scope owns desktop tools.
+      if (desktopKey.value && workspace && !workspace.firstDesktop) {
+        const previous = workspace.session;
+        if (isWorkspaceAssistantBusy(previous.scopeId) || previous.chat.messages.value.length || previous.draft)
+          sessions.set(workspaceKey, { ...workspace, firstDesktop: desktopKey.value });
+      }
+      const original = originalWorkspace.value;
+      session.value =
+        original && session.value === original && isWorkspaceAssistantBusy(original.scopeId) ? original : target;
     },
     { immediate: true }
   );
@@ -95,7 +144,12 @@ export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof use
     () =>
       runtime.tabs.tabs.value.map((tab) => ({
         id: tab.id,
-        targetIds: tab.panes.flatMap((pane) => getKokoTerminalAiSessions(pane.id).map((target) => target.paneId))
+        targetIds: tab.panes.flatMap((pane) => {
+          const ids = getKokoTerminalAiSessions(pane.id).map((target) => target.paneId);
+          const desktopKey = desktopConversationKey(desktopConnection(pane, runtime.userInfoStore.orgId));
+          if (desktopKey) ids.push(desktopKey);
+          return ids;
+        })
       })),
     (tabs, previousTabs) => {
       const openTabs = new Set(tabs.map((tab) => tab.id));
@@ -117,7 +171,7 @@ export function useWorkspaceAssistantPanelSession(runtime: ReturnType<typeof use
     subscribers -= 1;
     if (subscribers === 0) clear();
   });
-  return { session, scopeId, newSession };
+  return { session, scopeId, desktopSuspended, conversation, switchConversation, newSession };
 }
 
 export function hasActiveAiTask(tabId?: string) {

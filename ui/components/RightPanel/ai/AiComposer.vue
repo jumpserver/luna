@@ -9,6 +9,7 @@ defineProps<{
   interruptLabel: string;
   placeholder: string;
   approvalThreshold: number | string;
+  approvalDisabled?: boolean;
   executionMode: string;
   thresholdOptions: AiSelectOption[];
   modeOptions: AiSelectOption[];
@@ -85,6 +86,7 @@ const model = defineModel<string>({ required: true });
               icon="i-lucide-shield-check"
               class="min-w-0 max-w-36"
               :model-value="approvalThreshold"
+              :disabled="approvalDisabled"
               :items="thresholdOptions"
               :portal="true"
               value-key="value"
