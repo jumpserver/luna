@@ -84,6 +84,26 @@ export function workspaceAiMessages(session: WorkspaceAiSession): TerminalAiChat
   return [...session.chat.messages.value];
 }
 
+export function agentApprovalOptions(t: AiTranslate): AiSelectOption[] {
+  return [
+    {
+      label: t("RightPanel.AIAgentApprovalAlwaysShort"),
+      description: t("RightPanel.AIAgentApprovalAlways"),
+      value: "always"
+    },
+    {
+      label: t("RightPanel.AIAgentApprovalAutoShort"),
+      description: t("RightPanel.AIAgentApprovalAuto"),
+      value: "auto"
+    },
+    {
+      label: t("RightPanel.AIAgentApprovalNeverShort"),
+      description: t("RightPanel.AIAgentApprovalNever"),
+      value: "never"
+    }
+  ];
+}
+
 export function commonSurfaceContext(context: AiPanelDomainContext, protocolIcon: string): AiContextItem[] {
   const surface = context.surface;
   const items: AiContextItem[] = [];

@@ -31,6 +31,7 @@ export interface AgentHttpRequest {
 type AgentRequest = <T>(request: AgentHttpRequest) => Promise<T>;
 
 interface KaelBootstrap {
+  features?: { desktop_approval_modes?: boolean };
   agent_engine: string;
   agent_protocol_version: number;
   cluster_id?: string;
@@ -317,6 +318,7 @@ export class AgentClient {
       throw new Error(`Unsupported Kael capability version: ${response.capability_version}`);
     }
     const value: AgentBootstrapResponse = {
+      desktop_approval_modes: response.features?.desktop_approval_modes === true,
       csrf_token: "",
       expires_at: Number.MAX_SAFE_INTEGER,
       refresh_at: Number.MAX_SAFE_INTEGER,
@@ -471,6 +473,10 @@ export class AgentClient {
       await this.updateContext(binding.panelId, binding.resourceSessionId, binding.context);
     }
     assertEnabled();
+    const desktopMode = message.metadata?.desktop_approval_mode;
+    const desktop = binding.profile === "workspace" && isRecord(binding.context.desktop_target);
+    if (desktopMode && (!desktop || !this.bootstraps.get(binding.resourceSessionId)?.desktop_approval_modes))
+      throw new Error("Desktop approval mode is unavailable for this session");
     const created = await this.request<KaelMessage>({
       method: "POST",
       path: `${KAEL_API_ROOT}/conversations/${binding.conversationId}/messages`,
@@ -491,6 +497,7 @@ export class AgentClient {
         panel_session_id: binding.panelId,
         execution_mode: "foreground",
         capability_mode: "panel",
+        ...(desktopMode ? { desktop_approval_mode: desktopMode } : {}),
         idempotency_key: `run:${message.idempotency_key}`
       }
     });

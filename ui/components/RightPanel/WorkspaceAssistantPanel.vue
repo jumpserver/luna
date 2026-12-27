@@ -20,6 +20,7 @@ import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import AiComposer from "./ai/AiComposer.vue";
 import AiPresenceHeader from "./ai/AiPresenceHeader.vue";
 import { terminalAiPanelDomain } from "./ai/domains/terminal/adapter";
+import { agentApprovalOptions } from "./ai/domains/types";
 import { useAiConnectionNotice } from "./ai/useAiConnectionNotice";
 import DesktopModelCheck from "./workspace/DesktopModelCheck.vue";
 import WorkspaceAssistantTimeline from "./workspace/WorkspaceAssistantTimeline.vue";
@@ -105,8 +106,18 @@ const capabilities = computed(() => [
 const currentTarget = computed(() =>
   resolveWorkspaceTerminalTarget(terminalTargets.value, activePaneId.value, selectedTarget.value)
 );
+const desktopPolicyKey = computed(() =>
+  !activeTerminalTask.value && modelCheckTarget.value && session.value?.agent.state.desktopApprovalModes
+    ? desktopConversationKey(currentDesktop.value)
+    : ""
+);
+const desktopMode = computed(() => {
+  const choice = session.value?.desktopApproval;
+  return choice?.key === desktopPolicyKey.value ? choice.mode : "auto";
+});
 const approvalSession = computed(() => {
   if (selectedTarget.value === "workspace") return null;
+  if (!activeTerminalTask.value && selectedTarget.value === "auto" && currentDesktop.value) return null;
   if (running.value) {
     const task = activeTerminalTask.value;
     if (task) {
@@ -275,10 +286,15 @@ function clearError() {
 }
 
 function updateApprovalMode(value: unknown) {
-  const current = approvalSession.value;
-  if (!current) return;
   const valueString = String(value || "auto");
   const mode = valueString === "always" || valueString === "never" ? valueString : "auto";
+  if (desktopPolicyKey.value) {
+    if (session.value && !busy.value && !running.value)
+      session.value.desktopApproval = { key: desktopPolicyKey.value, mode };
+    return;
+  }
+  const current = approvalSession.value;
+  if (!current) return;
   void current.agent.actions.setApprovalMode(mode).catch((cause) => {
     current.errorCode = "policy_failed";
     current.errorText = cause instanceof Error ? cause.message : t("RightPanel.AIApprovalModeUpdateFailed");
@@ -434,15 +450,16 @@ watch(
         </div>
         <AiComposer
           v-model="draft"
-          :show-policy="Boolean(approvalSession)"
+          :show-policy="Boolean(desktopPolicyKey || approvalSession)"
           :busy="busy || !available || approvalProcessing || connection.blocked.value"
           :running="running"
           :action-label="t('RightPanel.AISend')"
           :interrupt-label="t('RightPanel.AIInterrupt')"
           :placeholder="t('RightPanel.LunaAiPlaceholder')"
-          :approval-threshold="approvalSession?.approvalMode || 'auto'"
+          :approval-threshold="desktopPolicyKey ? desktopMode : approvalSession?.approvalMode || 'auto'"
+          :approval-disabled="Boolean(desktopPolicyKey && (busy || running))"
           :execution-mode="terminalPolicy?.executionMode || 'auto'"
-          :threshold-options="terminalPolicy?.thresholdOptions || []"
+          :threshold-options="desktopPolicyKey ? agentApprovalOptions(t) : terminalPolicy?.thresholdOptions || []"
           :mode-options="terminalPolicy?.modeOptions || []"
           :context-items="contextItems"
           @submit="submit"

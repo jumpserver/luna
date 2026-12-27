@@ -24,7 +24,7 @@ import {
 } from "#koko/composables/agent/agentChatStream";
 import type { DesktopAction } from "~/lion/workspaces/desktopComputerUse";
 import type { WorkspaceDesktopTarget } from "./workspaceDesktopTools";
-import { desktopTarget, sameDesktopConnection, desktopTools } from "./workspaceDesktopTools";
+import { desktopConversationKey, desktopTarget, sameDesktopConnection, desktopTools } from "./workspaceDesktopTools";
 import { uploadDesktopScreen } from "#koko/composables/agent/agentClient";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
 import { AGENT_MCP_BINDING_META_KEY, AGENT_PROTOCOL_VERSION, isRecord } from "#koko/composables/agent/types";
@@ -185,6 +185,7 @@ export interface WorkspaceAssistantSession {
   chat: UseChatHelpers<WorkspaceAssistantChatMessage>;
   enabled: boolean;
   approvalMode: AgentApprovalMode;
+  desktopApproval?: { key: string; mode: AgentApprovalMode };
   inputLocked: boolean;
   taskActive: boolean;
   draft: string;
@@ -1916,6 +1917,12 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
       session.target === "auto" && (registrations?.desktop_read_screen || registrations?.desktop_act)
         ? desktopTarget(pane, session.organizationId)
         : null;
+    // Snapshot the choice before any async work. The panel also owns non-desktop
+    // tools, so its own approval mode must stay at auto.
+    const desktopMode =
+      desktop && session.desktopApproval?.key === desktopConversationKey(desktop)
+        ? session.desktopApproval.mode
+        : "auto";
     runtime.desktop = desktop
       ? shallowReactive({
           ...desktop,
@@ -1980,7 +1987,11 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
       id: submission.messageId,
       role: "user",
       parts: [{ type: "text", text }],
-      metadata: { domain: "workspace", targetId: scopeId }
+      metadata: {
+        domain: "workspace",
+        targetId: scopeId,
+        ...(desktopMode !== "auto" ? { desktop_approval_mode: desktopMode } : {})
+      }
     });
     void response.catch(() => {
       if (!current()) return;

@@ -230,6 +230,39 @@ describe("tab-scoped workspace assistant conversations", () => {
     scope.stop();
   });
 
+  it("isolates approval choices across two desktops in one tab and resets a new conversation", async () => {
+    const { scope, runtime, panel } = setup();
+    const { tabs, activePaneId } = runtime.tabs;
+    const releases = tabs.value[0]!.panes.map((pane) => {
+      const connection = {};
+      Object.assign(pane, { orgId: "org", status: "connected" });
+      return registerLionWorkspaceSession(pane.id, {
+        computerUse: { getSessionId: () => pane.id, getConnectionIdentity: () => connection }
+      } as unknown as LionWorkspaceSessionController);
+    });
+    try {
+      tabs.value = [...tabs.value];
+      await nextTick();
+      panel.session.value!.desktopApproval = { key: "first", mode: "never" };
+      activePaneId.value = "pane-a-2";
+      await nextTick();
+      expect(panel.session.value!.desktopApproval).toBeUndefined();
+      panel.session.value!.desktopApproval = { key: "second", mode: "always" };
+      activePaneId.value = "pane-a";
+      await nextTick();
+      expect(panel.session.value!.desktopApproval?.mode).toBe("never");
+      panel.newSession();
+      await nextTick();
+      expect(panel.session.value!.desktopApproval).toBeUndefined();
+      activePaneId.value = "pane-a-2";
+      await nextTick();
+      expect(panel.session.value!.desktopApproval?.mode).toBe("always");
+    } finally {
+      releases.forEach((release) => release());
+      scope.stop();
+    }
+  });
+
   it("keeps a suspended desktop conversation and its draft until the connection changes", async () => {
     const { scope, runtime, panel } = setup();
     const identity = shallowRef({});

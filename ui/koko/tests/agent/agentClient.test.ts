@@ -178,12 +178,13 @@ const manifest = {
   ]
 };
 
-function kaelRequest(requests: AgentHttpRequest[]) {
+function kaelRequest(requests: AgentHttpRequest[], desktopApprovalModes = false) {
   return async <T>(request: AgentHttpRequest): Promise<T> => {
     requests.push(request);
     if (request.path.endsWith("/bootstrap")) {
       return {
         agent_engine: "codex",
+        ...(desktopApprovalModes ? { features: { desktop_approval_modes: true } } : {}),
         agent_protocol_version: 1,
         instance_id: "kael-1",
         protocol_version: 1,
@@ -405,6 +406,55 @@ it("refreshes response language before the next run without changing the command
     requests.length = 0;
     await client.sendMessage("panel-1", "resource-1", { ...message, idempotency_key: "send-2" });
     expect(requests.map((request) => request.path.split("/").at(-1))).toEqual(["messages", "runs"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+it("sends desktop approval choices only to the corresponding run, keeping the panel on auto", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests, true));
+  const message = {
+    message_id: "m",
+    idempotency_key: "m",
+    role: "user" as const,
+    parts: [{ type: "text" as const, text: "inspect" }]
+  };
+  try {
+    await client.createSession(
+      { ...manifest, profile: "workspace", context: { desktop_target: { pane_id: "desktop", session_id: "one" } } },
+      "auto"
+    );
+    await client.sendMessage("panel-1", "resource-1", { ...message, metadata: { desktop_approval_mode: "never" } });
+    await client.sendMessage("panel-1", "resource-1", { ...message, message_id: "next", idempotency_key: "next" });
+    expect(requests.find((r) => r.path.endsWith("/panel-sessions"))?.body).toMatchObject({ approval_mode: "auto" });
+    const runs = requests.filter((r) => r.path.endsWith("/runs"));
+    expect(runs[0]?.body).toMatchObject({ desktop_approval_mode: "never" });
+    expect(runs[1]?.body).not.toHaveProperty("desktop_approval_mode");
+    expect(requests.some((r) => r.path.endsWith("/approval-mode"))).toBe(false);
+  } finally {
+    client.dispose();
+  }
+});
+
+it("does not silently downgrade an explicit desktop approval on an older Kael", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests));
+  try {
+    await client.createSession(
+      { ...manifest, profile: "workspace", context: { desktop_target: { pane_id: "one", session_id: "session" } } },
+      "auto"
+    );
+    await expect(
+      client.sendMessage("panel-1", "resource-1", {
+        message_id: "m",
+        idempotency_key: "m",
+        role: "user",
+        parts: [{ type: "text", text: "inspect" }],
+        metadata: { desktop_approval_mode: "always" }
+      })
+    ).rejects.toThrow("Desktop approval mode");
+    expect(requests.some((r) => r.path.endsWith("/messages") || r.path.endsWith("/runs"))).toBe(false);
   } finally {
     client.dispose();
   }

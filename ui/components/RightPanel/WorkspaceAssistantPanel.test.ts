@@ -1,10 +1,13 @@
-import type { WorkspaceAssistantChatMessage } from "~/composables/useWorkspaceAssistantSession";
+import type {
+  WorkspaceAssistantChatMessage,
+  WorkspaceAssistantSession
+} from "~/composables/useWorkspaceAssistantSession";
 import type { LionWorkspaceSessionController } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { registerLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { localCodexSettings } from "~/composables/useLocalCodex";
 import type { WorkspaceTerminalTarget, WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
 import ts from "typescript";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import type { AgentModelRetry } from "#koko/composables/agent/useAgentSession";
@@ -15,6 +18,7 @@ import { resolveWorkspaceTerminalTarget, workspaceTerminalTaskSummary } from "~/
 import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import { desktopConversationKey, desktopTarget } from "~/composables/workspaceDesktopTools";
 import { terminalAiPanelDomain } from "./ai/domains/terminal/adapter";
+import { agentApprovalOptions } from "./ai/domains/types";
 import source from "./WorkspaceAssistantPanel.vue?raw";
 import timelineSource from "./workspace/WorkspaceAssistantTimeline.vue?raw";
 import retrySource from "./workspace/WorkspaceModelRetry.vue?raw";
@@ -65,6 +69,7 @@ function mountPanel() {
     }))
   );
   const activePaneId = Vue.shallowRef(first.paneId);
+  const busy = Vue.shallowRef(false);
   const messages = Vue.shallowRef<WorkspaceAssistantChatMessage[]>([]);
   const conversation = Vue.shallowRef("");
   const activeTab = Vue.shallowRef<{
@@ -85,11 +90,13 @@ function mountPanel() {
     Vue.shallowReactive({
       draft: "",
       target: "auto",
+      desktopApproval: undefined as WorkspaceAssistantSession["desktopApproval"],
       enabled: true,
       organizationId: "org",
       agent: {
         state: Vue.shallowReactive({
           available: true,
+          desktopApprovalModes: false,
           modelRetry: undefined as AgentModelRetry | undefined,
           agentSessionId: "kael-panel",
           registrationIds: {} as Record<string, string>
@@ -135,13 +142,14 @@ function mountPanel() {
     ...terminal,
     localCodexSettings,
     terminalAiPanelDomain,
+    agentApprovalOptions,
     resolveWorkspaceTerminalTarget,
     desktopTarget,
     desktopConversationKey,
     desktopModelErrorKey,
     useWorkspaceAssistantRuntime: () => ({ userInfoStore: login }),
     useWorkspaceAssistantPanelSession: () => ({ session: assistant, scopeId: Vue.shallowRef("scope"), conversation }),
-    isWorkspaceAssistantBusy: () => false,
+    isWorkspaceAssistantBusy: () => busy.value,
     isWorkspaceDesktopInterrupted: () => false,
     workspaceAssistantMessages: () => messages.value,
     workspaceAssistantRunErrorText,
@@ -155,18 +163,31 @@ function mountPanel() {
     })
   };
   let composer!: {
+    approvalThreshold: string;
+    approvalDisabled: boolean;
+    thresholdOptions: Array<{ value: string }>;
     executionMode: string;
     modeOptions: Array<{ value: string; disabled?: boolean }>;
     showPolicy: boolean;
     contextItems: Array<{ label: string }>;
   };
   let updateMode!: (value: string) => void;
+  let updateApproval!: (value: string) => void;
   const composerComponent = Vue.defineComponent({
-    props: ["executionMode", "modeOptions", "showPolicy", "contextItems"],
-    emits: ["updateExecutionMode"],
+    props: [
+      "executionMode",
+      "modeOptions",
+      "showPolicy",
+      "contextItems",
+      "approvalThreshold",
+      "approvalDisabled",
+      "thresholdOptions"
+    ],
+    emits: ["updateExecutionMode", "updateApprovalThreshold"],
     setup(props, { emit }) {
       composer = props as typeof composer;
       updateMode = (value) => emit("updateExecutionMode", value);
+      updateApproval = (value) => emit("updateApprovalThreshold", value);
       return () => null;
     }
   });
@@ -231,6 +252,8 @@ function mountPanel() {
     conversation,
     composer,
     updateMode,
+    updateApproval,
+    busy,
     pendingTerminalPrompt,
     messages,
     labels,
@@ -508,20 +531,80 @@ it("appends selected terminal output to the originating pane's draft for review"
   expect(panel.assistant.value.draft).toBe(`Earlier question\n\n${request.text}`);
 });
 
-it("only offers model checks on the active authorized Kael desktop", async () => {
+function mountDesktopPanel() {
   const panel = mountPanel();
-  const identity = {};
+  const identity = Vue.shallowRef({});
   const release = registerLionWorkspaceSession("desktop", {
     computerUse: {
       getSessionId: () => "session",
-      getConnectionIdentity: () => identity
+      getConnectionIdentity: () => identity.value
     }
   } as unknown as LionWorkspaceSessionController);
+  cleanups.push(release);
+  panel.activePaneId.value = "desktop";
+  panel.activeTab.value = { panes: [{ id: "desktop", assetName: "Desktop", orgId: "org", status: "connected" }] };
+  return { ...panel, identity, release };
+}
+
+it("keeps desktop approval choices scoped to a supported connection and separate from SSH", async () => {
+  const panel = mountDesktopPanel();
+  const { composer, updateApproval } = panel;
+  const session = panel.assistant.value;
+  const sshApproval = vi.spyOn(panel.first.agent.actions, "setApprovalMode").mockResolvedValue(undefined);
+  cleanups.push(() => sshApproval.mockRestore());
+  session.agent.state.registrationIds = { desktop_read_screen: "r", desktop_act: "a" };
+  await Vue.nextTick();
+  expect(composer.showPolicy).toBe(false);
+  session.agent.state.desktopApprovalModes = true;
+  await Vue.nextTick();
+  expect(composer.showPolicy).toBe(true);
+  expect(composer.thresholdOptions.map((item) => item.value)).toEqual(["always", "auto", "never"]);
+  expect(composer.modeOptions).toEqual([]);
+  expect(composer.approvalThreshold).toBe("auto");
+  for (const mode of ["always", "auto", "never"]) {
+    updateApproval(mode);
+    await Vue.nextTick();
+    expect(composer.approvalThreshold).toBe(mode);
+  }
+  expect(sshApproval).not.toHaveBeenCalled();
+  session.target = panel.first.paneId;
+  await Vue.nextTick();
+  expect(composer.approvalThreshold).toBe("auto");
+  updateApproval("always");
+  expect(sshApproval).toHaveBeenCalledWith("always");
+  session.target = "auto";
+  await Vue.nextTick();
+  expect(composer.approvalThreshold).toBe("never");
+  panel.identity.value = {};
+  await Vue.nextTick();
+  expect(composer.approvalThreshold).toBe("auto");
+});
+
+it("freezes desktop approval while submitting or running a task", async () => {
+  const { assistant, busy, composer, updateApproval } = mountDesktopPanel();
+  assistant.value.agent.state.registrationIds = { desktop_read_screen: "r", desktop_act: "a" };
+  assistant.value.agent.state.desktopApprovalModes = true;
+  busy.value = true;
+  await Vue.nextTick();
+  expect(composer.approvalDisabled).toBe(true);
+  updateApproval("never");
+  expect(assistant.value.desktopApproval).toBeUndefined();
+  busy.value = false;
+  assistant.value.taskActive = true;
+  await Vue.nextTick();
+  expect(composer.approvalDisabled).toBe(true);
+  updateApproval("always");
+  expect(assistant.value.desktopApproval).toBeUndefined();
+  assistant.value.taskActive = false;
+  await Vue.nextTick();
+  expect(composer.approvalDisabled).toBe(false);
+});
+
+it("only offers model checks on the active authorized Kael desktop", async () => {
+  const panel = mountDesktopPanel();
   const original = localCodexSettings.value;
   try {
     expect(panel.checkedOrgs.size).toBe(0);
-    panel.activePaneId.value = "desktop";
-    panel.activeTab.value = { panes: [{ id: "desktop", assetName: "Desktop", orgId: "org", status: "connected" }] };
     await Vue.nextTick();
     expect(panel.checkedOrgs.size).toBe(0);
     panel.assistant.value.agent.state.registrationIds = { desktop_read_screen: "r", desktop_act: "a" };
@@ -549,11 +632,10 @@ it("only offers model checks on the active authorized Kael desktop", async () =>
     localCodexSettings.value = original;
     await Vue.nextTick();
     expect(panel.checkedOrgs.has("org")).toBe(true);
-    release();
+    panel.release();
     await Vue.nextTick();
     expect(panel.checkedOrgs.size).toBe(0);
   } finally {
-    release();
     localCodexSettings.value = original;
   }
 });

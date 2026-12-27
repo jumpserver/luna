@@ -227,18 +227,22 @@ it.each([false, true])("rechecks workspace dispatch after panel recovery (taken 
     panels.push(controller.state.agentSessionId);
     if (cancelled && panels.length > 1) throw new DOMException("Taken over", "AbortError");
   });
+  client.bootstrap.mockResolvedValue({ desktop_approval_modes: true });
   await controller.actions.attachManifest({ ...manifest(), profile: "workspace" });
+  expect(controller.state.desktopApprovalModes).toBe(true);
   client.sendMessage.mockRejectedValueOnce(new AgentHttpError(409, '{"code":"panel_expired"}'));
   try {
     const sending = controller.actions.sendMessage({
       id: "message",
       role: "user",
+      metadata: { desktop_approval_mode: "always" },
       parts: [{ type: "text", text: "read" }]
     });
     if (cancelled) await expect(sending).rejects.toMatchObject({ name: "AbortError" });
     else await sending;
     expect(panels).toEqual(["panel-1", "panel-2"]);
     expect(client.sendMessage.mock.calls.map(([id]) => id)).toEqual(cancelled ? ["panel-1"] : panels);
+    expect(client.sendMessage.mock.calls.at(-1)?.[2].metadata).toEqual({ desktop_approval_mode: "always" });
   } finally {
     await controller.actions.dispose();
   }

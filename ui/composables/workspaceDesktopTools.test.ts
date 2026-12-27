@@ -186,6 +186,30 @@ it("leaves the desktop usable throughout a non-desktop request in automatic mode
   expect(first.unlock).not.toHaveBeenCalled();
 });
 
+it("pins approval to the submitted desktop and never applies it to a different connection or workspace target", async () => {
+  const { session, first, panes, state, finishRun } = await run();
+  await finishRun();
+  const key = desktopConversationKey(desktopTarget(panes[0] as Parameters<typeof desktopTarget>[0], "org"));
+  session.desktopApproval = { key, mode: "never" };
+  const send = vi.spyOn(session.agent.actions, "sendMessage");
+  state.activeRunId = "desktop-run";
+  const pending = submitWorkspaceAssistantPrompt("operate", scopeId);
+  session.desktopApproval.mode = "always";
+  await pending;
+  expect(send.mock.calls[0]![0].metadata).toMatchObject({ desktop_approval_mode: "never" });
+  await finishRun();
+  session.target = "workspace";
+  state.activeRunId = "workspace-run";
+  await submitWorkspaceAssistantPrompt("search", scopeId);
+  expect(send.mock.calls[1]![0].metadata).not.toHaveProperty("desktop_approval_mode");
+  await finishRun();
+  session.target = "auto";
+  first.identity.value = {};
+  state.activeRunId = "reconnected";
+  await submitWorkspaceAssistantPrompt("inspect", scopeId);
+  expect(send.mock.calls[2]![0].metadata).not.toHaveProperty("desktop_approval_mode");
+});
+
 it("locks only the original surface on first read and holds it across actions and focus changes", async () => {
   const { call, first, second, activePaneId, session, finishRun } = await run();
   expect(first.controller.lockInput).not.toHaveBeenCalled();

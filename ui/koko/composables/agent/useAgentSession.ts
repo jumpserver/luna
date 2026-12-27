@@ -35,6 +35,7 @@ export interface AgentModelRetry {
 }
 
 export interface AgentSessionState {
+  desktopApprovalModes?: boolean;
   status: "idle" | "creating" | "connecting" | "connected" | "reconnecting" | "unavailable" | "closed";
   agentSessionId: string;
   resourceSessionId: string;
@@ -153,7 +154,15 @@ function jsonMetadataValue(value: unknown, depth = 0): unknown {
 function agentMessageMetadata(value: unknown) {
   if (!isRecord(value)) return undefined;
   const metadata: Record<string, unknown> = {};
-  for (const key of ["domain", "targetId", "terminalId", "operation", "context", "execution_mode"] as const) {
+  for (const key of [
+    "domain",
+    "targetId",
+    "terminalId",
+    "operation",
+    "context",
+    "execution_mode",
+    "desktop_approval_mode"
+  ] as const) {
     const normalized = jsonMetadataValue(value[key]);
     if (normalized !== undefined) metadata[key] = normalized;
   }
@@ -1137,6 +1146,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     pendingModelDurationByRun.clear();
     streamedAssistantMessageRuns.clear();
     state.status = "creating";
+    state.desktopApprovalModes = false;
     state.agentSessionId = "";
     state.resourceSessionId = manifest.resourceSessionId;
     state.activeRunId = "";
@@ -1195,6 +1205,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       let agentSessionId = expiredSessionId ? "" : String(bootstrap.session_id || "");
       acquiredSessionId = agentSessionId;
       if (generation !== currentGeneration) return;
+      state.desktopApprovalModes = bootstrap.desktop_approval_modes === true;
       let after = Math.max(0, Math.floor(Number(bootstrap.cursor) || 0));
       if (!agentSessionId) {
         if (!expiredSessionId) resetHistoryPresentation();
