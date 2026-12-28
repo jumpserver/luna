@@ -2521,7 +2521,8 @@
       "closeTabsToRight": "Close tabs to the right",
       "closeAllTabs": "Close all tabs",
       "closeTabsTitle": "Close {count} tabs",
-      "closeTabsConfirm": "{dirty} of these files have unsaved changes. Save them before closing?"
+      "closeTabsConfirm": "{dirty} of these files have unsaved changes. Save them before closing?",
+      "goToParentDirectory": "Parent directory"
     },
     "workspace": {
       "preparingSftp": "Preparing SFTP file management...",

@@ -2521,7 +2521,8 @@
       "closeTabsToRight": "Fermer les onglets à droite",
       "closeAllTabs": "Fermer tous les onglets",
       "closeTabsTitle": "Fermer {count} onglets",
-      "closeTabsConfirm": "{dirty} de ces fichiers contiennent des modifications non enregistrées. Les enregistrer avant de fermer ?"
+      "closeTabsConfirm": "{dirty} de ces fichiers contiennent des modifications non enregistrées. Les enregistrer avant de fermer ?",
+      "goToParentDirectory": "Répertoire parent"
     },
     "workspace": {
       "preparingSftp": "Préparation du gestionnaire de fichiers SFTP…",

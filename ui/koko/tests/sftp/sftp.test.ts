@@ -197,6 +197,54 @@ describe("sFTP browser protocol", () => {
     scope.stop();
   });
 
+  it("shows the parent directory entry when the initial SFTP path is not root", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket as unknown as typeof WebSocket);
+    vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
+    const scope = effectScope();
+    const manager = scope.run(() => useSftpFileManager(ref(context)))!;
+    const fake = FakeWebSocket.instances.at(-1)!;
+
+    fake.open();
+    fake.receive({ id: "connect", type: SftpMessageType.Connect });
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
+
+    const initialRequest = lastSent(fake);
+    fake.receive({
+      id: initialRequest.id,
+      type: SftpMessageType.Data,
+      cmd: SftpCommand.List,
+      current_path: "/root",
+      data: JSON.stringify([
+        { name: ".bashrc", size: "12", perm: "-rw-r--r--", mod_time: "", type: "file", is_dir: false }
+      ])
+    });
+    await nextMessage();
+
+    expect(manager.currentPath.value).toBe("/root");
+    expect(manager.entries.value.map((entry) => entry.name)).toEqual(["..", ".bashrc"]);
+
+    manager.changeDirectory(manager.entries.value[0]!);
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(2));
+
+    const parentRequest = lastSent(fake);
+    expect(JSON.parse(parentRequest.data || "{}")).toEqual({ path: "/" });
+    fake.receive({
+      id: parentRequest.id,
+      type: SftpMessageType.Data,
+      cmd: SftpCommand.List,
+      current_path: "/",
+      data: JSON.stringify([
+        { name: "etc", size: "", perm: "drwxr-xr-x", mod_time: "", type: "directory", is_dir: true }
+      ])
+    });
+    await nextMessage();
+
+    expect(manager.currentPath.value).toBe("/");
+    expect(manager.entries.value.map((entry) => entry.name)).toEqual(["etc"]);
+    expect(manager.canGoHome.value).toBe(true);
+    scope.stop();
+  });
+
   it("disconnects when koko stops sending heartbeats", () => {
     vi.useFakeTimers();
     const { fake, socket } = openSocket();

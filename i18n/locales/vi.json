@@ -2344,7 +2344,8 @@
       "closeAllTabs": "Đóng tất cả thẻ",
       "closeTabsTitle": "Đóng {count} thẻ",
       "closeTabsConfirm": "{dirty} tệp có thay đổi chưa lưu. Lưu trước khi đóng?",
-      "plainText": "Văn bản thuần"
+      "plainText": "Văn bản thuần",
+      "goToParentDirectory": "Thư mục cha"
     },
     "workspace": {
       "preparingSftp": "Đang chuẩn bị quản lý tệp SFTP...",

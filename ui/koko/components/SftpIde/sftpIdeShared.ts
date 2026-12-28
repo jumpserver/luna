@@ -382,16 +382,29 @@ export function changedLineCounts(before: string, after: string) {
   };
 }
 
+export function normalizePath(path: string) {
+  const segments: string[] = [];
+  for (const segment of path.trim().split("/")) {
+    if (!segment || segment === ".") continue;
+    if (segment === "..") segments.pop();
+    else segments.push(segment);
+  }
+  return `/${segments.join("/")}`;
+}
+
 export function joinPath(parent: string, name: string) {
   return `${parent.replace(/\/$/, "")}/${name}` || `/${name}`;
 }
 
 export function parentPath(path: string) {
-  const index = path.lastIndexOf("/");
-  return index <= 0 ? "/" : path.slice(0, index);
+  const normalized = normalizePath(path);
+  const index = normalized.lastIndexOf("/");
+  return index <= 0 ? "/" : normalized.slice(0, index);
 }
 
 export function pathHasPrefix(path: string, prefix: string) {
+  if (!prefix) return false;
+  if (prefix === "/") return path.startsWith("/");
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 

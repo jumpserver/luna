@@ -2344,7 +2344,8 @@
       "closeAllTabs": "Закрыть все вкладки",
       "closeTabsTitle": "Закрыть вкладок: {count}",
       "closeTabsConfirm": "Из этих файлов {dirty} имеют несохраненные изменения. Сохранить их перед закрытием?",
-      "plainText": "Обычный текст"
+      "plainText": "Обычный текст",
+      "goToParentDirectory": "Родительский каталог"
     },
     "workspace": {
       "preparingSftp": "Подготовка управления файлами SFTP...",
