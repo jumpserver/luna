@@ -103,6 +103,7 @@ async function confirmWithdraw() {
       </div>
 
       <template v-if="options && !blocked">
+        <p class="text-sm text-(--app-text-secondary)">{{ t("ConnectionRequest.ApprovalNotice") }}</p>
         <UFormField :label="t('EditModal.OptionalAccount')" required>
           <USelectMenu
             v-model="form.accounts"

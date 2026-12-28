@@ -4540,6 +4540,7 @@
     "Reviewer": "承認者",
     "ValidUntil": "有効期限",
     "Withdraw": "申請を取り下げる",
-    "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？"
+    "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？",
+    "ApprovalNotice": "現在はアセット情報の閲覧のみ可能です。接続するには申請を送信し、承認されて権限が有効になるまでお待ちください。"
   }
 }

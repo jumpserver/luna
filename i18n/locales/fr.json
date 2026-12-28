@@ -4540,6 +4540,7 @@
     "Reviewer": "Approbateur",
     "ValidUntil": "Valide jusqu’au",
     "Withdraw": "Retirer la demande",
-    "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?"
+    "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?",
+    "ApprovalNotice": "Vous pouvez uniquement consulter les informations de la ressource. Pour vous connecter, envoyez une demande et attendez son approbation et l’activation de l’accès."
   }
 }
