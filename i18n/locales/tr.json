@@ -4541,5 +4541,31 @@
     "ValidUntil": "Geçerlilik sonu",
     "Withdraw": "İsteği geri çek",
     "ConfirmWithdraw": "{number} numaralı talebin bağlantı isteği geri çekilsin mi?"
+  },
+  "SiteMessages": {
+    "Title": "Site mesajları",
+    "Label": "Site mesajları",
+    "Empty": "Okunmamış bildirim yok",
+    "Read": "Okundu olarak işaretle",
+    "ReadAll": "Tümünü okundu olarak işaretle",
+    "ConfirmAll": "Tüm mesajları okundu olarak işaretlemek istediğinizden emin misiniz?",
+    "Info": "Bilgi",
+    "Confirm": "Tamam",
+    "Cancel": "İptal",
+    "Reconnect": "Anlık bildirim bağlantısı kesildi. Otomatik olarak yeniden bağlanılıyor…",
+    "LoadFailed": "Yüklenemedi",
+    "Retry": "Yeniden dene",
+    "Total": "Toplam {count}",
+    "Prev": "Önceki sayfa",
+    "Next": "Sonraki sayfa",
+    "PrevPages": "3 sayfa geri",
+    "NextPages": "3 sayfa ileri",
+    "SecondsAgo": "birkaç saniye önce",
+    "MinuteAgo": "bir dakika önce",
+    "HourAgo": "bir saat önce",
+    "DayAgo": "bir gün önce",
+    "Close": "Bu iletişim kutusunu kapat",
+    "Refresh": "Yenile",
+    "CloseDrawer": "Kapat"
   }
 }

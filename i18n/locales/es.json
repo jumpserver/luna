@@ -4541,5 +4541,31 @@
     "ValidUntil": "Válido hasta",
     "Withdraw": "Retirar solicitud",
     "ConfirmWithdraw": "¿Retirar la solicitud de conexión del ticket {number}?"
+  },
+  "SiteMessages": {
+    "Title": "Mensaje interno",
+    "Label": "Mensaje interno",
+    "Empty": "No hay notificaciones sin leer",
+    "Read": "Marcar como leído",
+    "ReadAll": "Todo leído",
+    "ConfirmAll": "¿Estás seguro de marcar todo como leído?",
+    "Info": "Información",
+    "Confirm": "Aceptar",
+    "Cancel": "Cancelar",
+    "Reconnect": "Se interrumpieron las notificaciones en tiempo real. Reconectando automáticamente…",
+    "LoadFailed": "Error de carga",
+    "Retry": "Reintentar",
+    "Total": "Total {count}",
+    "Prev": "Ir a la página anterior",
+    "Next": "Ir a la página siguiente",
+    "PrevPages": "Retroceder 3 páginas",
+    "NextPages": "Avanzar 3 páginas",
+    "SecondsAgo": "hace unos segundos",
+    "MinuteAgo": "hace un minuto",
+    "HourAgo": "hace una hora",
+    "DayAgo": "hace un día",
+    "Close": "Cerrar este diálogo",
+    "Refresh": "Refrescar",
+    "CloseDrawer": "cerrar"
   }
 }

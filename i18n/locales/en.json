@@ -4541,5 +4541,31 @@
     "ValidUntil": "Valid until",
     "Withdraw": "Withdraw request",
     "ConfirmWithdraw": "Withdraw the connection request for ticket {number}?"
+  },
+  "SiteMessages": {
+    "Title": "Notifications",
+    "Label": "Notifications",
+    "Empty": "No unread notifications",
+    "Read": "Mark as read",
+    "ReadAll": "Mark all as read",
+    "ConfirmAll": "Are you sure you want to mark all as read?",
+    "Info": "Information",
+    "Confirm": "OK",
+    "Cancel": "Cancel",
+    "Reconnect": "Live notifications disconnected. Reconnecting automatically…",
+    "LoadFailed": "Load failed",
+    "Retry": "Retry",
+    "Total": "Total {count}",
+    "Prev": "Go to previous page",
+    "Next": "Go to next page",
+    "PrevPages": "Previous 3 pages",
+    "NextPages": "Next 3 pages",
+    "SecondsAgo": "a few seconds ago",
+    "MinuteAgo": "a minute ago",
+    "HourAgo": "an hour ago",
+    "DayAgo": "a day ago",
+    "Close": "Close this dialog",
+    "Refresh": "Refresh",
+    "CloseDrawer": "Close"
   }
 }

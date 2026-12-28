@@ -4541,5 +4541,31 @@
     "ValidUntil": "有效至",
     "Withdraw": "撤回申請",
     "ConfirmWithdraw": "確認撤回工單 {number} 的連線申請嗎？"
+  },
+  "SiteMessages": {
+    "Title": "站內信",
+    "Label": "站內信",
+    "Empty": "暫無未讀通知",
+    "Read": "標記已讀",
+    "ReadAll": "全部已讀",
+    "ConfirmAll": "你確定要全部標記為已讀嗎?",
+    "Info": "提示",
+    "Confirm": "確定",
+    "Cancel": "取消",
+    "Reconnect": "站內信即時推播已中斷，正在自動重新連線…",
+    "LoadFailed": "載入失敗",
+    "Retry": "重試",
+    "Total": "共 {count} 項",
+    "Prev": "上一頁",
+    "Next": "下一頁",
+    "PrevPages": "向前 3 頁",
+    "NextPages": "向後 3 頁",
+    "SecondsAgo": "幾秒前",
+    "MinuteAgo": "1 分鐘前",
+    "HourAgo": "1 小時前",
+    "DayAgo": "1 天前",
+    "Close": "關閉此對話框",
+    "Refresh": "刷新",
+    "CloseDrawer": "關閉"
   }
 }

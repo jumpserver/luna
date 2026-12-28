@@ -4541,5 +4541,31 @@
     "ValidUntil": "만료 일시",
     "Withdraw": "신청 철회",
     "ConfirmWithdraw": "티켓 {number}의 연결 신청을 철회하시겠습니까?"
+  },
+  "SiteMessages": {
+    "Title": "사이트 내 메시지",
+    "Label": "사이트 내 메시지",
+    "Empty": "읽지 않은 알림이 없습니다",
+    "Read": "읽음 표시",
+    "ReadAll": "모두 읽음",
+    "ConfirmAll": "모든 메시지를 읽음으로 표시하시겠습니까?",
+    "Info": "정보",
+    "Confirm": "확인",
+    "Cancel": "취소",
+    "Reconnect": "실시간 알림 연결이 끊어졌습니다. 자동으로 다시 연결하는 중입니다…",
+    "LoadFailed": "로드 실패",
+    "Retry": "다시 시도",
+    "Total": "총 {count} 건",
+    "Prev": "이전 페이지로 이동",
+    "Next": "다음 페이지로 이동",
+    "PrevPages": "이전 3 페이지",
+    "NextPages": "다음 3 페이지",
+    "SecondsAgo": "몇 초 전",
+    "MinuteAgo": "1분 전",
+    "HourAgo": "한 시간 전",
+    "DayAgo": "하루 전",
+    "Close": "대화 상자 닫기",
+    "Refresh": "새로 고침",
+    "CloseDrawer": "종료"
   }
 }

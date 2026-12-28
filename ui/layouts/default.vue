@@ -79,12 +79,14 @@ const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
 useWorkspaceStartupRestore(() => authReady.value);
 const workspaceTour = useWorkspaceTour();
+const siteMessagesVisible = useState("site-messages-visible", () => false);
 const canStartWorkspaceTour = computed(
   () =>
     authReady.value &&
     loggedIn.value &&
     !standaloneAssetWindow.value &&
     !settingsOpen.value &&
+    !siteMessagesVisible.value &&
     !focusMode.value &&
     !sidebarCollapsed.value &&
     activeWorkspaceMode.value === "assets"

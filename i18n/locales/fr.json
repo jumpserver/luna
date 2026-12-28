@@ -4541,5 +4541,31 @@
     "ValidUntil": "Valide jusqu’au",
     "Withdraw": "Retirer la demande",
     "ConfirmWithdraw": "Retirer la demande de connexion du ticket {number} ?"
+  },
+  "SiteMessages": {
+    "Title": "Notifications",
+    "Label": "Notifications",
+    "Empty": "Aucune notification non lue",
+    "Read": "Marquer comme lu",
+    "ReadAll": "Tout marquer comme lu",
+    "ConfirmAll": "Voulez-vous vraiment tout marquer comme lu ?",
+    "Info": "Informations",
+    "Confirm": "Confirmer",
+    "Cancel": "Annuler",
+    "Reconnect": "Les notifications en temps réel sont interrompues. Reconnexion automatique en cours…",
+    "LoadFailed": "Échec du chargement",
+    "Retry": "Réessayer",
+    "Total": "Total {count}",
+    "Prev": "Aller à la page précédente",
+    "Next": "Aller à la page suivante",
+    "PrevPages": "3 pages précédentes",
+    "NextPages": "3 pages suivantes",
+    "SecondsAgo": "il y a quelques secondes",
+    "MinuteAgo": "il y a une minute",
+    "HourAgo": "il y a une heure",
+    "DayAgo": "il y a un jour",
+    "Close": "Fermer la boîte de dialogue",
+    "Refresh": "Actualiser",
+    "CloseDrawer": "Fermer"
   }
 }

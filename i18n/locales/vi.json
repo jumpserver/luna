@@ -4541,5 +4541,31 @@
     "ValidUntil": "Có hiệu lực đến",
     "Withdraw": "Rút yêu cầu",
     "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?"
+  },
+  "SiteMessages": {
+    "Title": "Thư nội bộ",
+    "Label": "Thư nội bộ",
+    "Empty": "Không có thông báo chưa đọc",
+    "Read": "đánh dấu đã đọc",
+    "ReadAll": "Tất cả đã đọc",
+    "ConfirmAll": "Bạn có chắc chắn muốn đánh dấu tất cả là đã đọc không?",
+    "Info": "Thông tin",
+    "Confirm": "OK",
+    "Cancel": "Hủy bỏ",
+    "Reconnect": "Thông báo theo thời gian thực đã mất kết nối. Đang tự động kết nối lại…",
+    "LoadFailed": "Tải thất bại",
+    "Retry": "Thử lại",
+    "Total": "Tổng {count}",
+    "Prev": "Đến trang trước",
+    "Next": "Đến trang sau",
+    "PrevPages": "3 trang trước",
+    "NextPages": "3 trang sau",
+    "SecondsAgo": "vài giây trước",
+    "MinuteAgo": "một phút trước",
+    "HourAgo": "một giờ trước",
+    "DayAgo": "một ngày trước",
+    "Close": "Đóng hộp thoại này",
+    "Refresh": "Làm mới",
+    "CloseDrawer": "Đóng"
   }
 }
