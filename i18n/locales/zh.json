@@ -4540,6 +4540,7 @@
     "Reviewer": "审批人",
     "ValidUntil": "有效至",
     "Withdraw": "撤回申请",
-    "ConfirmWithdraw": "确认撤回工单 {number} 的连接申请吗？"
+    "ConfirmWithdraw": "确认撤回工单 {number} 的连接申请吗？",
+    "ApprovalNotice": "当前仅可查看资产信息。请提交申请，审批通过且授权生效后即可连接。"
   }
 }

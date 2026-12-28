@@ -4540,6 +4540,7 @@
     "Reviewer": "Approver",
     "ValidUntil": "Valid until",
     "Withdraw": "Withdraw request",
-    "ConfirmWithdraw": "Withdraw the connection request for ticket {number}?"
+    "ConfirmWithdraw": "Withdraw the connection request for ticket {number}?",
+    "ApprovalNotice": "You can only view the asset details. Submit a request to connect. You can connect once your request is approved and access takes effect."
   }
 }
