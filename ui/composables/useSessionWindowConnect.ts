@@ -192,7 +192,7 @@ export function useSessionWindowConnect() {
 
     return {
       protocol,
-      username: account,
+      account,
       accountId: String(route.query.accountId || "") || undefined,
       accountMode: accountMode as SessionWindowConnectionInfo["accountMode"],
       connectMethod: String(route.query.method || "")
@@ -231,22 +231,9 @@ export function useSessionWindowConnect() {
         setCurrentOrg: userInfoStore.setCurrentOrg,
         syncDesktopOrg: isDesktopRuntime() ? (id) => desktopInvoke("set_api_org", { orgId: id }) : undefined
       });
-      // An explicit credential determines the protocol and must never fall back to a remembered account.
-      let protocol = routeConnection?.protocol || "";
-      let credential;
-      if (route.query.personalCredentialId !== undefined) {
-        const credentialId = queryValue(route.query.personalCredentialId);
-        if (admin || !credentialId) throw new Error(t("ConnectError.PersonalCredentialNotFound"));
-
-        credential = await getPersonalAssetCredential(credentialId, orgId);
-        if (credential.asset.id !== assetId || !credential.is_active || !credential.has_secret) {
-          throw new Error(t("ConnectError.PersonalCredentialNotFound"));
-        }
-        protocol = typeof credential.protocol === "string" ? credential.protocol : credential.protocol.value;
-      }
       const asset = admin
         ? await fetchAdminSessionAsset(assetId, String(route.query.accountId || route.query.account || ""), orgId)
-        : transformAssetDetail(assetId, linked?.detail ?? (await getAssetDetailRequest(assetId, orgId, protocol)));
+        : transformAssetDetail(assetId, linked?.detail ?? (await getAssetDetailRequest(assetId, orgId)));
       asset.org_id = orgId || undefined;
       asset.savedConnection = saved || undefined;
       assetName.value = asset.name || "JumpServer";
@@ -256,7 +243,16 @@ export function useSessionWindowConnect() {
         return;
       }
 
-      if (credential) {
+      // An explicit credential must never fall back to a remembered account.
+      if (route.query.personalCredentialId !== undefined) {
+        const credentialId = queryValue(route.query.personalCredentialId);
+        if (admin || !credentialId) throw new Error(t("ConnectError.PersonalCredentialNotFound"));
+
+        const credential = await getPersonalAssetCredential(credentialId, orgId);
+        if (credential.asset.id !== assetId || !credential.is_active || !credential.has_secret) {
+          throw new Error(t("ConnectError.PersonalCredentialNotFound"));
+        }
+        const protocol = typeof credential.protocol === "string" ? credential.protocol : credential.protocol.value;
         if (!asset.permedProtocols?.some((item) => item.name === protocol && item.public !== false)) {
           throw new Error(t("ConnectError.ProtocolUnavailable"));
         }
@@ -312,17 +308,12 @@ export function useSessionWindowConnect() {
         saved?.protocol === connection.protocol &&
         (saved?.accountMode || "hosted") === (connection.accountMode || "hosted") &&
         (connection.accountMode !== "hosted" || saved?.accountId === connection.accountId);
-      if (linked && reusableSavedConnection) {
-        const detail = await getAssetDetailRequest(assetId, orgId, connection.protocol);
-        asset.permedAccounts = detail.permed_accounts ?? [];
-        asset.permedProtocols = detail.permed_protocols ?? [];
-      }
       const queryNeedsNoSecret = routeConnection && ["hosted", "anonymous"].includes(routeConnection.accountMode);
-      const autoConnection = reusableSavedConnection ? saved : queryNeedsNoSecret ? routeConnection : null;
+      const canAutoConnect = reusableSavedConnection || queryNeedsNoSecret || admin;
       const selectedAccount =
         (connection.accountId && asset.permedAccounts?.find((account) => account.id === connection.accountId)) ||
         asset.permedAccounts?.find((account) =>
-          [account.name, account.username, account.alias].includes(connection.username || "")
+          [account.name, account.username, account.alias].includes(connection.username || connection.account || "")
         );
 
       if (
@@ -335,15 +326,15 @@ export function useSessionWindowConnect() {
         return;
       }
 
-      if (admin || (autoConnection && isSavedConnectionAvailable({ ...asset, savedConnection: autoConnection }))) {
+      if (canAutoConnect && (!reusableSavedConnection || isSavedConnectionAvailable(asset))) {
         const pane = openSession(asset, {
           protocol: connection.protocol || "",
-          account: connection.username || "",
+          account: connection.username || connection.account || "",
           connectMethod: connection.connectMethod
         });
         await confirmConnection(asset, {
           protocol: connection.protocol || "",
-          account: connection.username || "",
+          account: connection.username || connection.account || "",
           accountId: connection.accountId,
           accountMode: (connection.accountMode as SessionWindowConnectionInfo["accountMode"]) || "hosted",
           manualUsername: connection.manualUsername || "",

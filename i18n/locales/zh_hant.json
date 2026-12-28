@@ -1381,8 +1381,6 @@
     "GetAssetFailed": "取得資產失敗,請重新整理重試"
   },
   "Account": {
-    "NoProtocolPermission": "目前協定無連線權限",
-    "Retry": "重試",
     "NoAuthorizedAccounts": "此資產未授權任何帳號",
     "Hosted": "託管帳號",
     "Manual": "手動帳號",
@@ -1409,8 +1407,7 @@
     "UseSavedPassword": "將使用已儲存的憑據",
     "LoadPersonalCredentialsFailed": "無法載入已儲存憑據，仍可手動輸入。",
     "ShowPassword": "顯示密碼",
-    "HidePassword": "隱藏密碼",
-    "NoProtocolAccounts": "目前協定無可用帳號"
+    "HidePassword": "隱藏密碼"
   },
   "ConnectionSetup": {
     "MoveDialog": "移動連線視窗：拖曳標題列或使用方向鍵，Home 鍵置中",

@@ -11,15 +11,13 @@ import {
 } from "#koko/composables/sftp/useFileAiSessions";
 import { compactSftpCacheIdentity, nextSftpSessionCache } from "~/components/RightPanel/sftpSessionCache";
 import SftpSessionInline from "~/components/RightPanel/sftpSessionInline.vue";
-import { getAssetDetailRequest } from "~/composables/useApiRequest";
 import { useAssetTree, useAssetTreeSearch } from "~/composables/useAssetTree";
 import { SFTP_FILE_MANAGER_VALUE } from "~/composables/useConnectMethods";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import { isSavedConnectionAvailable } from "~/utils/connection";
 
 const { t } = useI18n();
 const { addErrorToast } = useErrorToast();
-const { activePaneId, activeTab, tabs, openSetupSession } = useWorkspaceTabs();
+const { activePaneId, activeTab, tabs } = useWorkspaceTabs();
 const { open: rightPanelOpen, activeTab: rightPanelTab } = useRightPanel();
 const { getSessionDetails } = useWorkspaceSessionDetails();
 const { treeNodeToAsset } = useAssetTree();
@@ -163,24 +161,14 @@ const openSearchSftp = async () => {
   searchError.value = "";
   searchPayload.value = null;
   try {
-    const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.orgId, "sftp");
-    if (attempt !== connectionAttempt || asset !== selectedAsset.value) return;
-    asset.permedAccounts = detail.permed_accounts ?? [];
-    asset.permedProtocols = detail.permed_protocols ?? [];
     const account = displayUser(asset.id, asset.permedAccounts);
     const preference = userInfoStore.getConnectionPreferenceForAsset(asset.id);
     const remembered = userInfoStore.getConnectionInfoForAsset(asset.id);
     const accountId = preference?.accountId || remembered?.accountId;
-    const accountMode = preference?.accountMode || remembered?.accountMode || "hosted";
-    const savedConnection = { protocol: "sftp", username: account, accountId, accountMode };
-    if (!isSavedConnectionAvailable({ ...asset, savedConnection })) {
-      openSetupSession(asset, { protocol: "sftp" });
-      return;
-    }
 
     await new Promise<void>((resolve, reject) => {
       handleAssetConnection(account, asset.id, "ssh", asset.permedAccounts, "sftp", {
-        accountMode,
+        accountMode: preference?.accountMode || remembered?.accountMode || "hosted",
         accountId,
         connectMethod: SFTP_FILE_MANAGER_VALUE,
         asset,

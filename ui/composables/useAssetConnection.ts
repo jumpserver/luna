@@ -247,10 +247,8 @@ export function useAssetConnection() {
   const confirmConnection = async (asset: AssetItem, connectionInfo: ConnectionFormInfo) => {
     const normalized = await normalizeConnectionInfo(asset, connectionInfo);
     const selectedAccount = asset.permedAccounts?.find((account) => account.id === normalized.accountId);
-    const noAccounts = !normalized.admin && !getConnectionAccounts(asset.permedAccounts, normalized.protocol).length;
     if (
       !normalized.protocol ||
-      noAccounts ||
       (normalized.accountMode === "manual" && !isManualCredentialReady(normalized)) ||
       (normalized.accountMode === "hosted" &&
         needsInputSecret(selectedAccount) &&
@@ -258,13 +256,7 @@ export function useAssetConnection() {
         !(normalized.personalCredentialId && !normalized.savePersonalCredential))
     ) {
       const error = new Error(
-        t(
-          !normalized.protocol
-            ? "ConnectError.ProtocolUnavailable"
-            : noAccounts
-              ? "Account.NoProtocolPermission"
-              : "ConnectError.SecretRequired"
-        )
+        t(normalized.protocol ? "ConnectError.SecretRequired" : "ConnectError.ProtocolUnavailable")
       );
       if (normalized.onSessionError) {
         normalized.onSessionError(error);

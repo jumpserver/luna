@@ -101,15 +101,11 @@ export function useSidebarAssetActions() {
   });
 
   const loadAssetConnectionDetails = async (asset: AssetItem) => {
-    const detail = await getAssetDetailRequest(
-      asset.id,
-      asset.org_id || currentUser.value?.org?.id || "",
-      asset.savedConnection?.protocol
-    );
+    const detail = await getAssetDetailRequest(asset.id, asset.org_id || currentUser.value?.org?.id || "");
 
     return {
       ...asset,
-      permedAccounts: detail.permed_accounts ?? [],
+      permedAccounts: detail.permed_accounts ?? asset.permedAccounts ?? [],
       permedProtocols: detail.permed_protocols ?? asset.permedProtocols ?? []
     };
   };

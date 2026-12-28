@@ -1381,8 +1381,6 @@
     "GetAssetFailed": "Error al obtener el activo. Actualice e inténtelo de nuevo"
   },
   "Account": {
-    "NoProtocolPermission": "No tiene permiso para conectarse con este protocolo",
-    "Retry": "Reintentar",
     "NoAuthorizedAccounts": "No hay cuentas autorizadas para este activo",
     "Hosted": "Cuentas con credenciales",
     "Manual": "Cuentas manuales",
@@ -1409,8 +1407,7 @@
     "UseSavedPassword": "Se usará la credencial guardada",
     "LoadPersonalCredentialsFailed": "No se pudieron cargar las credenciales guardadas. Aún puede introducir una manualmente.",
     "ShowPassword": "Mostrar contraseña",
-    "HidePassword": "Ocultar contraseña",
-    "NoProtocolAccounts": "No hay cuentas disponibles para este protocolo"
+    "HidePassword": "Ocultar contraseña"
   },
   "ConnectionSetup": {
     "MoveDialog": "Mover ventana de conexión: arrastre la barra de título o use las flechas; Inicio para centrar",

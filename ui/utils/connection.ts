@@ -130,11 +130,11 @@ export const isSavedConnectionAvailable = (asset: AssetItem) => {
   if (mode === "dynamic") return accounts.some((account) => account.alias === "@USER");
   if (mode === "anonymous") return accounts.some((account) => account.alias === "@ANON");
 
-  const account = saved.accountId
-    ? accounts.find((item) => item.id === saved.accountId)
-    : accounts.find(
-        (item) => item.name === saved.username || item.username === saved.username || item.alias === saved.username
-      );
+  const account =
+    accounts.find((item) => item.id === saved.accountId) ||
+    accounts.find(
+      (item) => item.name === saved.username || item.username === saved.username || item.alias === saved.username
+    );
   return (
     !!account &&
     !account.alias.startsWith("@") &&

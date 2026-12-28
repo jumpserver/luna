@@ -3,7 +3,6 @@ import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computed, effectScope, nextTick, onScopeDispose, reactive, ref, toRefs, watch } from "vue";
 import { useAssetTree, useAssetTreeSearch } from "~/composables/useAssetTree";
-import { isSavedConnectionAvailable } from "~/utils/connection";
 import source from "./sftpPanel.vue?raw";
 
 const userInfoStore = reactive({
@@ -28,9 +27,6 @@ function assetPage(id: string, next: string | null = null) {
 describe("sFTP right-panel asset search", () => {
   let scope: EffectScope;
   const getAuthorizedAssets = vi.fn();
-  const getAssetDetailRequest = vi.fn();
-  const openSetupSession = vi.fn();
-  const handleAssetConnection = vi.fn();
   const addErrorToast = vi.fn();
 
   function loadPanel() {
@@ -61,8 +57,6 @@ describe("sFTP right-panel asset search", () => {
         if (id.includes("sftpSessionInline")) {
           return { default: { name: "SftpSessionInline", render: () => null } };
         }
-        if (id.includes("useApiRequest")) return { getAssetDetailRequest };
-        if (id.includes("utils/connection")) return { isSavedConnectionAvailable };
         if (id.includes("useAssetTree")) {
           return { useAssetTree, useAssetTreeSearch };
         }
@@ -81,10 +75,10 @@ describe("sFTP right-panel asset search", () => {
       storeToRefs: toRefs,
       useI18n: () => ({ t: (key: string) => key }),
       useErrorToast: () => ({ addErrorToast }),
-      useWorkspaceTabs: () => ({ activePaneId, activeTab, tabs, openSetupSession }),
+      useWorkspaceTabs: () => ({ activePaneId, activeTab, tabs }),
       useRightPanel: () => ({ open: rightPanelOpen, activeTab: rightPanelTab }),
       useWorkspaceSessionDetails: () => ({ getSessionDetails: () => undefined }),
-      useAssetAction: () => ({ displayUser: () => "root", handleAssetConnection }),
+      useAssetAction: () => ({ displayUser: () => "root", handleAssetConnection: vi.fn() }),
       isDesktopRuntime: () => false
     };
     const script = source.match(/<script setup lang="ts">([\s\S]*?)<\/script>/)![1] as string;
@@ -94,7 +88,7 @@ describe("sFTP right-panel asset search", () => {
     const panel = scope.run(() =>
       new Function(
         ...Object.keys(scopeVars),
-        `${outputText}; return { search, searchNodes, searchLoading, searchPayload, selectedAsset, openSearchSftp };`
+        `${outputText}; return { search, searchNodes, searchLoading, searchPayload, selectedAsset };`
       )(...Object.values(scopeVars))
     );
     return { panel, rightPanelOpen, rightPanelTab };
@@ -119,18 +113,6 @@ describe("sFTP right-panel asset search", () => {
     scope.stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
-  });
-
-  it("returns to setup when a searched asset has an SSH account but no SFTP grant", async () => {
-    const { panel } = loadPanel();
-    panel.selectedAsset.value = { id: "asset", permedAccounts: [{ name: "root" }] };
-    getAssetDetailRequest.mockResolvedValueOnce({ permed_accounts: [], permed_protocols: [{ name: "sftp" }] });
-    await panel.openSearchSftp();
-    expect(getAssetDetailRequest).toHaveBeenCalledWith("asset", "org-1", "sftp");
-    expect(openSetupSession).toHaveBeenCalledWith(expect.objectContaining({ permedAccounts: [] }), {
-      protocol: "sftp"
-    });
-    expect(handleAssetConnection).not.toHaveBeenCalled();
   });
 
   it("keeps the newest results and ignores stale resolves or failures arriving in either order", async () => {

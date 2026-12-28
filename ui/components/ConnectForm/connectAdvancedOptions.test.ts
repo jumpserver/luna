@@ -33,8 +33,6 @@ function mountSetup(source: string, props: () => Record<string, unknown>, servic
     `const exports = {};\n${outputText}\nreturn exports.default;`
   )((name: string) => (name === "vue" ? Vue : { resolveAdvancedOptionFlags, ...services }), ...Object.values(globals));
   let state!: {
-    submitDisabled: Ref<boolean>;
-    accountPlaceholder: Ref<string | undefined>;
     selectedResolution: Ref<string>;
     selectedRdpSecurity: Ref<string>;
     rdpSecurityItems: Ref<{ label: string; value: string }[]>;
@@ -126,12 +124,10 @@ function mountFields(
 ) {
   const draft = Vue.ref({ protocol: "rdp", connectMethod: "mstsc", account: "Administrator", connectOptions: options });
   const onReady = vi.fn();
-  const accountStatus = Vue.ref("ready");
   const mounted = mountSetup(
     fieldsSource,
     () => ({
       asset: { id: "asset", permedAccounts: [] },
-      accountStatus: accountStatus.value,
       submitLabel: "Connect",
       onReady,
       draft: draft.value,
@@ -140,7 +136,6 @@ function mountFields(
       }
     }),
     {
-      getConnectionAccounts: () => [],
       canDownloadRdpFile,
       canDownloadSvncFile,
       useSettingManager: () => ({ modernIsland: Vue.ref(false), rdpResolution: Vue.ref(local) }),
@@ -151,31 +146,8 @@ function mountFields(
       ...services
     }
   );
-  return { ...mounted, draft, onReady, accountStatus };
+  return { ...mounted, draft, onReady };
 }
-
-it("distinguishes unavailable accounts from loading and failed requests in the selector", async () => {
-  const accounts = Vue.ref<string[]>([]);
-  const { state, accountStatus, unmount } = mountFields(async () => ({}), {}, "auto", true, {
-    getConnectionAccounts: () => accounts.value
-  });
-  try {
-    expect(state.accountPlaceholder.value).toBe("Account.NoProtocolAccounts");
-    expect(state.submitDisabled.value).toBe(true);
-    accountStatus.value = "loading";
-    await Vue.nextTick();
-    expect(state.accountPlaceholder.value).toBe("Loading.Loading");
-    accountStatus.value = "error";
-    await Vue.nextTick();
-    expect(state.accountPlaceholder.value).toBe("Asset.GetAssetFailed");
-    accountStatus.value = "ready";
-    accounts.value = ["qaone"];
-    await Vue.nextTick();
-    expect(state.accountPlaceholder.value).toBeUndefined();
-  } finally {
-    unmount();
-  }
-});
 
 it("keeps the SVNC file switch independent of RDP file reuse", async () => {
   const options = Vue.ref({ reusable: true, svnc_file_reusable: false });

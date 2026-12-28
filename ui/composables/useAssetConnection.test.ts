@@ -78,13 +78,6 @@ describe("connection credentials", () => {
     permedAccounts: [{ ...account, id: "", alias: "@INPUT", username: "@INPUT" }]
   };
 
-  it("never falls back to an anonymous connection when the protocol has no accounts", async () => {
-    await expect(useAssetConnection().confirmConnection({ ...asset, permedAccounts: [] }, info)).rejects.toThrow(
-      "Account.NoProtocolPermission"
-    );
-    expect(connect).not.toHaveBeenCalled();
-  });
-
   it.each(["ssh", "redis"])("submits an empty manual %s password", async (protocol) => {
     await useAssetConnection().confirmConnection(
       { ...manualAsset, permedProtocols: [{ name: protocol, port: 22, public: true }] },

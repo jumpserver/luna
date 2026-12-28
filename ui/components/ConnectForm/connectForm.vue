@@ -19,7 +19,6 @@ const props = defineProps<{
   assetId?: string;
   accounts: PermedAccount[];
   accountHint?: string;
-  accountPlaceholder?: string;
   protocols: PermedProtocol[];
   manualUsername?: string;
   manualPassword?: string;
@@ -243,18 +242,13 @@ watch(
           v-model:remember-secret="localRememberSecret"
           :accounts="accounts"
           :account-hint="accountHint"
-          :account-placeholder="accountPlaceholder"
           :protocol="selectedProtocol"
           :asset-type="assetType"
           :personal-credentials="personalCredentials || []"
           :personal-credentials-loading="personalCredentialsLoading"
           :personal-credentials-loaded="personalCredentialsLoaded"
           :personal-credentials-load-failed="personalCredentialsLoadFailed"
-        >
-          <template v-if="$slots['account-action']" #account-action>
-            <slot name="account-action" />
-          </template>
-        </ConnectAccountFields>
+        />
         <ConnectMethodPicker
           v-model:connect-method="localConnectMethod"
           :protocol="selectedProtocol"

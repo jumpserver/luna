@@ -51,7 +51,6 @@ import {
 import { ensureNamedXtermThemes, toXtermTheme } from "~/shared/theme/adapters/xterm";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { transformAssetDetail } from "~/utils";
-import { isSavedConnectionAvailable } from "~/utils/connection";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { snippetHasVariables, snippetMatchesTerminalProfile } from "~/utils/snippetVariables";
 
@@ -165,7 +164,7 @@ export default defineNuxtPlugin((nuxtApp) => {
   document.addEventListener("visibilitychange", readActiveNotification);
 
   const prepareSftpAsset = async (asset: KokoSftpAsset) => {
-    const detail = await getAssetDetailRequest(asset.id, currentUser.value?.org?.id || "", "sftp");
+    const detail = await getAssetDetailRequest(asset.id, currentUser.value?.org?.id || "");
     return transformAssetDetail(asset.id, { name: asset.name, ...detail });
   };
 
@@ -177,22 +176,9 @@ export default defineNuxtPlugin((nuxtApp) => {
         const preference = connection ? null : userInfoStore.getConnectionPreferenceForAsset(asset.id);
         const remembered = connection ? null : userInfoStore.getConnectionInfoForAsset(asset.id);
         const account = connection?.account || displayUser(asset.id, asset.permedAccounts);
-        const accountMode = connection?.accountMode || preference?.accountMode || remembered?.accountMode || "hosted";
-        const accountId = connection?.accountId || preference?.accountId || remembered?.accountId;
-        if (
-          !asset.permedAccounts?.length ||
-          (!connection &&
-            !isSavedConnectionAvailable({
-              ...asset,
-              savedConnection: { protocol: "sftp", username: account, accountId, accountMode }
-            }))
-        ) {
-          reject(new Error(t("ConnectError.AccountUnavailable")));
-          return;
-        }
         void handleAssetConnection(account, asset.id, "ssh", asset.permedAccounts, "sftp", {
-          accountMode,
-          accountId,
+          accountMode: connection?.accountMode || preference?.accountMode || remembered?.accountMode || "hosted",
+          accountId: connection?.accountId || preference?.accountId || remembered?.accountId,
           ...(connection && {
             manualUsername: connection.manualUsername,
             manualPassword: connection.manualPassword,

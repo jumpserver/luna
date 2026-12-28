@@ -129,7 +129,7 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
     return {
       ...rest,
       accounts: [...accounts],
-      // Core uses the first effective protocol for Connect now. Older servers only accept protocol.
+      // Core uses the first requested protocol for Connect now. Older servers only accept protocol.
       ...(ordered.length === 1 ? { protocol: ordered[0] } : { protocols: ordered }),
       comment: comment.trim()
     };

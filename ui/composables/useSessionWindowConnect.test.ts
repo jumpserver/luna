@@ -2,14 +2,7 @@ import type { PermOrgItem } from "~/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { useUserInfoStore } from "~/store/modules/userInfo";
-import {
-  ApiRequestError,
-  getAccountDetail,
-  getAssetDetailRequest,
-  getConsoleAssetDetail,
-  getPersonalAssetCredential,
-  getPublicSettings
-} from "./useApiRequest";
+import { ApiRequestError, getAssetDetailRequest, getPublicSettings } from "./useApiRequest";
 import {
   buildAdminConnectSessionPath,
   buildSessionPath,
@@ -24,7 +17,6 @@ vi.mock("~/shared/desktop/bridge", () => ({ desktopInvoke: vi.fn(), desktopOs: {
 vi.mock("~/composables/useApiRequest", async (original) => ({
   ...(await original<typeof import("~/composables/useApiRequest")>()),
   getAccountDetail: vi.fn(),
-  getPersonalAssetCredential: vi.fn(),
   getPublicSettings: vi.fn(),
   getAssetDetailRequest: vi.fn(),
   getConsoleAssetDetail: vi.fn()
@@ -41,7 +33,6 @@ const organization = (id: string): PermOrgItem => ({
 describe("asset links", () => {
   const openConnectionRequest = vi.fn();
   const openSetupSession = vi.fn();
-  const openSession = vi.fn();
   const detail = vi.mocked(getAssetDetailRequest);
   const account = {
     id: "ops-id",
@@ -64,8 +55,7 @@ describe("asset links", () => {
     vi.stubGlobal("useState", () => ref(""));
     vi.stubGlobal("useAssetConnection", () => ({ confirmConnection: vi.fn() }));
     vi.stubGlobal("useConnectionRequest", () => ({ openConnectionRequest }));
-    openSession.mockReturnValue({ id: "pane" });
-    vi.stubGlobal("useWorkspaceTabs", () => ({ activeTab: ref(null), openSetupSession, openSession }));
+    vi.stubGlobal("useWorkspaceTabs", () => ({ activeTab: ref(null), openSetupSession }));
     vi.mocked(useUserInfoStore).mockReturnValue({
       canRequestConnection: true,
       currentOrganizations: [organization("org-a")],
@@ -85,74 +75,6 @@ describe("asset links", () => {
     expect(openSetupSession).toHaveBeenCalledOnce();
     expect(openConnectionRequest).not.toHaveBeenCalled();
     expect(getPublicSettings).not.toHaveBeenCalled();
-  });
-
-  it("checks a remembered protocol before auto-connecting an asset link", async () => {
-    const store = useUserInfoStore();
-    vi.mocked(store.getConnectionInfoForAsset).mockReturnValue({
-      protocol: "ssh",
-      username: "ops",
-      accountId: account.id
-    });
-    const protocols = [...authorized.permed_protocols, { name: "sftp", port: 22, public: true }];
-    detail
-      .mockResolvedValueOnce({ ...authorized, permed_protocols: protocols })
-      .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: protocols });
-    await useSessionWindowConnect().ensureConnected();
-    expect(detail).toHaveBeenLastCalledWith("asset", "org-a", "ssh");
-    expect(openSession).not.toHaveBeenCalled();
-    expect(openSetupSession).toHaveBeenCalledWith(expect.objectContaining({ permedAccounts: [] }), { protocol: "ssh" });
-    expect(openConnectionRequest).not.toHaveBeenCalled();
-  });
-
-  it("does not auto-connect a window with an account only available on another protocol", async () => {
-    vi.stubGlobal("useRoute", () => ({
-      params: { assetId: "asset" },
-      query: { org: "org-a", protocol: "ssh", account: "ops", accountId: account.id }
-    }));
-    detail.mockResolvedValueOnce({
-      ...authorized,
-      permed_accounts: [{ ...account, id: "other", name: "other", username: "other", alias: "other" }]
-    });
-    await useSessionWindowConnect().ensureConnected();
-    expect(detail).toHaveBeenCalledExactlyOnceWith("asset", "org-a", "ssh");
-    expect(openSession).not.toHaveBeenCalled();
-    expect(openSetupSession).toHaveBeenCalledWith(expect.objectContaining({ id: "asset" }), { protocol: "ssh" });
-    expect(openConnectionRequest).not.toHaveBeenCalled();
-  });
-
-  it("checks the credential's own protocol when a link only specifies a personal credential", async () => {
-    vi.stubGlobal("useRoute", () => ({
-      params: { assetId: "asset" },
-      query: { org: "org-a", personalCredentialId: "credential" }
-    }));
-    vi.mocked(getPersonalAssetCredential).mockResolvedValueOnce({
-      ...account,
-      id: "credential",
-      asset: { id: "asset", name: "host", address: "host" },
-      protocol: "sftp",
-      is_active: true,
-      version: 1,
-      comment: ""
-    });
-    detail.mockResolvedValueOnce({ permed_accounts: [], permed_protocols: [{ name: "sftp", port: 22, public: true }] });
-    const session = useSessionWindowConnect();
-    await session.ensureConnected();
-    expect(detail).toHaveBeenCalledExactlyOnceWith("asset", "org-a", "sftp");
-    expect(session.error.value).toBe("ConnectError.AccountUnavailable");
-    expect(openSession).not.toHaveBeenCalled();
-  });
-
-  it("keeps admin windows independent of user permissions", async () => {
-    vi.stubGlobal("useRoute", () => ({
-      params: { assetId: "asset" },
-      query: { org: "org-a", protocol: "ssh", account: account.id, accountId: account.id, admin: "1" }
-    }));
-    vi.mocked(getConsoleAssetDetail).mockResolvedValueOnce({ protocols: authorized.permed_protocols });
-    vi.mocked(getAccountDetail).mockResolvedValueOnce(account);
-    await useSessionWindowConnect().ensureConnected();
-    expect(openSession).toHaveBeenCalledOnce();
-    expect(detail).not.toHaveBeenCalled();
   });
 
   it("offers a request to a view-only recipient without starting a session", async () => {
@@ -196,7 +118,7 @@ describe("asset links", () => {
       expect.objectContaining({ assetId: "asset", orgId: "org-a" })
     );
     expect(detail).toHaveBeenCalledTimes(2);
-    expect(detail).toHaveBeenLastCalledWith("asset", "org-a", "rdp");
+    expect(detail).toHaveBeenLastCalledWith("asset", "org-a");
     expect(openSetupSession).toHaveBeenCalledWith(expect.objectContaining({ permedAccounts: [account] }), {
       protocol: "rdp"
     });

@@ -10,8 +10,6 @@ const { isOpen: isAclOpen } = useAclDialog();
 const { confirmConnection } = useAssetConnection();
 const { modernIsland } = useSettingManager();
 const {
-  accountStatus,
-  reloadAccounts,
   buildConnectionInfo,
   clearEnteredSecrets,
   draft,
@@ -57,7 +55,7 @@ const loadAsset = async () => {
       return;
     }
     currentAsset.value = loaded.asset;
-    initDraft(loaded.asset, loaded.protocol);
+    initDraft(loaded.asset, loaded.grantedProtocol || request.options.protocol);
   } catch (error) {
     if (sequence !== loadSequence || activeRequest.value?.id !== request.id) return;
     addErrorToast({
@@ -72,10 +70,7 @@ const loadAsset = async () => {
 };
 
 const confirm = () => {
-  if (currentAsset.value?.permedAccounts?.length && activeRequest.value) {
-    // External and batch launchers validate the confirmed account against the original asset.
-    activeRequest.value.asset.permedAccounts = currentAsset.value.permedAccounts;
-    activeRequest.value.asset.permedProtocols = currentAsset.value.permedProtocols;
+  if (currentAsset.value) {
     settle(buildConnectionInfo(currentAsset.value));
     clearEnteredSecrets();
   }
@@ -158,7 +153,6 @@ watch(
         <ConnectFormFields
           v-model:draft="draft"
           :asset="currentAsset"
-          :account-status="accountStatus"
           :preferred-connect-method="preferredConnectMethod"
           :personal-credentials="personalCredentials"
           :personal-credentials-loading="personalCredentialsLoading"
@@ -170,7 +164,6 @@ watch(
           :header-action-target="headerActionTarget"
           asset-type="assets"
           @ready="formReady = true"
-          @reload-accounts="reloadAccounts"
           @submit="confirm"
           @download-file="downloadFile"
         />

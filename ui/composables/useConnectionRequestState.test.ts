@@ -99,36 +99,28 @@ describe("luna connection requests", () => {
     expect(dialog.waiting.value).toBe(true);
   });
 
-  it.each(["ssh", "sftp"])(
-    "preselects SFTP alongside %s and submits both protocols in one ticket",
-    async (protocol) => {
-      const dialog = await open({ ...options, protocols: ["sftp", "ssh"] }, protocol);
-      expect(dialog.form.protocols).toEqual(protocol === "ssh" ? ["ssh", "sftp"] : ["sftp"]);
-      dialog.form.accounts = ["ops"];
-      dialog.form.protocols = [];
-      expect(dialog.canSubmit.value).toBe(false);
-      await dialog.refresh(true);
-      expect(request).toHaveBeenCalledOnce();
-      const other = protocol === "ssh" ? "sftp" : "ssh";
-      dialog.form.protocols = [other, protocol];
-      const protocols = [protocol, other];
-      const ticket = { ...pending.ticket, protocol, protocols };
-      request.mockResolvedValueOnce({ ...pending, ticket });
-      await dialog.refresh(true);
-      expect(request).toHaveBeenCalledTimes(2);
-      expect(request.mock.calls[1]?.[0].body).toEqual({ ...dialog.form, protocols });
-      expect(dialog.progress.value?.ticket.protocols).toEqual(protocols);
-      request.mockResolvedValueOnce({
-        state: "approved",
-        asset,
-        can_connect: true,
-        ticket: { ...ticket, protocol: other, protocols: [other] }
-      });
-      await vi.advanceTimersByTimeAsync(5000);
-      dialog.finish(true);
-      expect(close).toHaveBeenCalledExactlyOnceWith(other);
-    }
-  );
+  it.each(["ssh", "sftp"])("keeps %s first when requesting both SSH and SFTP", async (protocol) => {
+    const dialog = await open({ ...options, protocols: ["sftp", "ssh"] }, protocol);
+    expect(dialog.form.protocols).toEqual(protocol === "ssh" ? ["ssh", "sftp"] : ["sftp"]);
+    dialog.form.accounts = ["ops"];
+    dialog.form.protocols = [];
+    expect(dialog.canSubmit.value).toBe(false);
+    await dialog.refresh(true);
+    expect(request).toHaveBeenCalledOnce();
+    const other = protocol === "ssh" ? "sftp" : "ssh";
+    dialog.form.protocols = [other, protocol];
+    const protocols = [protocol, other];
+    const ticket = { ...pending.ticket, protocol, protocols };
+    request.mockResolvedValueOnce({ ...pending, ticket });
+    await dialog.refresh(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request.mock.calls[1]?.[0].body).toEqual({ ...dialog.form, protocols });
+    expect(dialog.progress.value?.ticket.protocols).toEqual(protocols);
+    request.mockResolvedValueOnce({ state: "approved", asset, can_connect: true, ticket });
+    await vi.advanceTimersByTimeAsync(5000);
+    dialog.finish(true);
+    expect(close).toHaveBeenCalledExactlyOnceWith(protocol);
+  });
 
   it("only offers supported protocols, even if the previous connection used SFTP", async () => {
     const dialog = await open({ ...options, protocols: ["ssh"] }, "sftp");

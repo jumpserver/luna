@@ -128,7 +128,7 @@ describe("saved session groups", () => {
     expect(failures).toEqual([]);
     expect(workspace.tabs.value.map((tab) => tab.assetId)).toEqual(["a", "b"]);
     expect(workspace.tabs.value.every((tab) => tab.group?.id === group.id)).toBe(true);
-    expect(mocks.detail).toHaveBeenCalledWith("a", "org-a", "ssh");
+    expect(mocks.detail).toHaveBeenCalledWith("a", "org-a");
     expect(mocks.launch).toHaveBeenCalledTimes(2);
     expect(workspace.tabs.value[0]?.payload?.id).toBe("fresh-token");
     await groups.openSavedGroup(group.id);
@@ -418,7 +418,7 @@ describe("workspace restore", () => {
     expect(workspace.activeTabId.value).toBe(reopened.id);
     expect(reopened).toMatchObject({ assetId: "b", layoutMode: "columns-2", group: undefined });
     expect(reopened.panes.map((pane) => pane.mode)).toEqual(["session", "empty"]);
-    expect(mocks.detail).toHaveBeenCalledWith("b", "org-a", "ssh");
+    expect(mocks.detail).toHaveBeenCalledWith("b", "org-a");
     expect(mocks.launch).toHaveBeenCalledTimes(1);
     expect(reopened.payload?.id).toBe("fresh-token");
     expect(canReopenClosedTab.value).toBe(false);
