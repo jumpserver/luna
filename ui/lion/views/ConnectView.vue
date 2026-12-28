@@ -57,6 +57,7 @@ let ticketRefreshPromise: Promise<string> | null = null;
 
 const {
   guaDisplay,
+  computerUse,
   connectToGuacamole,
   connectStatus,
   disconnected,
@@ -81,6 +82,7 @@ const {
   loading,
   registerMouseAndKeyboardHandler,
   sessionObject,
+  sessionPaused,
   currentUser,
   currentFolder,
   currentFolderFiles,
@@ -93,6 +95,7 @@ const {
   clipboardPasteTextLimit,
   sendInputActive
 } = useGuacamoleClient(t, endpointUrl, () => ({ ticket: activeTicket.value, token: activeToken.value }));
+const desktopLocked = computed(() => computerUse.isLocked());
 
 const resolveVisibleContainerSize = () => {
   const rect = displayRef.value?.getBoundingClientRect();
@@ -256,6 +259,7 @@ async function processUploadQueue() {
 const fileDrop = (event: DragEvent) => {
   event.stopPropagation();
   event.preventDefault();
+  if (desktopLocked.value) return;
   const files = event.dataTransfer?.files;
   if (!files?.length) return;
 
@@ -430,6 +434,7 @@ watch([connectStatus, connectionError], ([status]) => {
 watch(autoFit, resizeDisplay, { flush: "post" });
 
 const handleCombineKeys = (keys: string[]) => {
+  if (desktopLocked.value) return;
   const keysyms = keys.map(Number);
   keysyms.forEach((keysym) => sendKeyEvent(1, keysym));
   setTimeout(() => keysyms.forEach((keysym) => sendKeyEvent(0, keysym)), 100);
@@ -464,10 +469,19 @@ function cancelConfirmation() {
 
 const controller = {
   confirmationSeconds,
+  computerUse,
   actionPermission: action_permission,
   disconnected,
   autoFit,
-  canSendKeys: computed(() => connectStatus.value === 3 && isInputActive() && currentUser.value.writable !== false),
+  canSendKeys: computed(
+    () =>
+      connectStatus.value === 3 &&
+      isInputActive() &&
+      !confirmationSeconds.value &&
+      !desktopLocked.value &&
+      !sessionPaused.value &&
+      currentUser.value.writable !== false
+  ),
   clipboardDraft,
   clipboardPasteTextLimit,
   currentFolder,
@@ -561,10 +575,30 @@ watch(
 
     <div
       ref="displayRef"
+      :inert="desktopLocked"
       class="relative flex h-full w-full min-h-0 *:m-auto *:shrink-0 *:overflow-clip"
       :class="autoFit ? 'overflow-hidden' : 'overflow-auto'"
       @pointerdown.capture="activateInputPane"
     />
+    <div
+      v-if="desktopLocked"
+      class="absolute inset-0 z-10 flex touch-none items-start justify-center overflow-hidden p-2 select-none"
+      @pointerdown.stop="activateInputPane"
+      @contextmenu.prevent
+      @wheel.prevent
+      @dragover.prevent
+      @drop.stop.prevent
+    >
+      <UButton
+        icon="i-lucide-lock-keyhole"
+        color="neutral"
+        size="sm"
+        class="max-w-full rounded-full shadow-md"
+        :title="t('RightPanel.LunaAiDesktopLocked')"
+        :label="t('RightPanel.LunaAiDesktopTakeOver')"
+        @click.stop="computerUse.takeOver()"
+      />
+    </div>
 
     <UBadge
       v-if="screenOnly && connectStatus === 3"

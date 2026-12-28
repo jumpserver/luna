@@ -7,6 +7,7 @@ import {
   assertWorkspaceTerminalTaskCurrent,
   interruptWorkspaceAssistant,
   isWorkspaceAssistantBusy,
+  isWorkspaceDesktopInterrupted,
   resolveWorkspaceAssistantApproval,
   submitWorkspaceAssistantPrompt,
   useWorkspaceAssistantRuntime,
@@ -14,17 +15,22 @@ import {
   workspaceAssistantTerminalTargets
 } from "~/composables/useWorkspaceAssistantSession";
 import { resolveWorkspaceTerminalTarget } from "~/composables/useWorkspaceTerminalTasks";
+import { desktopConversationKey, desktopTarget } from "~/composables/workspaceDesktopTools";
+import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import AiComposer from "./ai/AiComposer.vue";
 import AiPresenceHeader from "./ai/AiPresenceHeader.vue";
 import { terminalAiPanelDomain } from "./ai/domains/terminal/adapter";
+import { agentApprovalOptions } from "./ai/domains/types";
 import { useAiConnectionNotice } from "./ai/useAiConnectionNotice";
+import DesktopModelCheck from "./workspace/DesktopModelCheck.vue";
 import WorkspaceAssistantTimeline from "./workspace/WorkspaceAssistantTimeline.vue";
 
 const { t } = useI18n();
 const { activePaneId, activeTab } = useWorkspaceTabs();
 const { pendingTerminalPrompt, takeTerminalPrompt } = useAiPanel();
 const assistantRuntime = useWorkspaceAssistantRuntime();
-const { session, scopeId, newSession } = useWorkspaceAssistantPanelSession(assistantRuntime);
+const { session, scopeId, desktopSuspended, conversation, switchConversation, newSession } =
+  useWorkspaceAssistantPanelSession(assistantRuntime);
 const approvingScopes = reactive(new Set<string>());
 const approvalProcessing = computed(() => approvingScopes.has(scopeId.value));
 
@@ -33,15 +39,19 @@ const localShellPane = computed(
   () => activeTab.value?.panes.find((pane) => pane.id === activePaneId.value && pane.protocol === "local-shell") || null
 );
 const hasLocalShell = computed(() => activeTab.value?.panes.some((pane) => pane.protocol === "local-shell") || false);
-const capabilities = computed(() => [
-  t("RightPanel.LunaAiCapabilitySearchAssets"),
-  t("RightPanel.LunaAiCapabilityConnectSessions"),
-  t("RightPanel.LunaAiCapabilityTerminalTasks"),
-  ...(hasLocalShell.value ? [t("RightPanel.LunaAiCapabilityLocalShell")] : [])
-]);
+const currentDesktop = computed(() => {
+  if (conversation.value === "workspace") return null;
+  return desktopTarget(
+    activeTab.value?.panes.find((pane) => pane.id === activePaneId.value),
+    session.value?.organizationId || ""
+  );
+});
 const available = computed(() => Boolean(session.value?.enabled && session.value.agent.state.available));
 const busy = computed(() => Boolean(session.value && isWorkspaceAssistantBusy(scopeId.value)));
-const activeTerminalTask = computed(() => session.value?.terminalTasks.find((task) => task.active));
+const activeTerminalTask = computed(() => {
+  const tasks = session.value?.terminalTasks;
+  return tasks?.find((task) => task.active && task.status === "waiting_approval") || tasks?.find((task) => task.active);
+});
 const running = computed(() =>
   Boolean(session.value?.taskActive || session.value?.inputLocked || activeTerminalTask.value)
 );
@@ -54,11 +64,60 @@ const selectedTarget = computed({
     if (session.value) session.value.target = value;
   }
 });
+const modelCheckTarget = computed(() => {
+  const current = session.value;
+  const desktop = currentDesktop.value;
+  if (
+    !available.value ||
+    selectedTarget.value !== "auto" ||
+    !desktop ||
+    !current ||
+    !current.agent.state.registrationIds?.desktop_read_screen ||
+    !current.agent.state.registrationIds.desktop_act
+  )
+    return null;
+  const { loggedIn, orgId, currentSite, currentAccountId } = assistantRuntime.userInfoStore;
+  if (!loggedIn || !orgId || orgId !== current.organizationId) return null;
+  return {
+    key: JSON.stringify([
+      scopeId.value,
+      current.agent.state.agentSessionId,
+      desktopConversationKey(desktop),
+      currentSite,
+      currentAccountId,
+      orgId
+    ]),
+    site: currentSite,
+    accountId: currentAccountId,
+    organizationId: orgId
+  };
+});
+const errorMessage = computed(() => {
+  const key = desktopModelErrorKey(session.value?.errorCode);
+  return key ? t(key) : session.value?.errorText || session.value?.errorCode;
+});
+const capabilities = computed(() => [
+  t("RightPanel.LunaAiCapabilitySearchAssets"),
+  t("RightPanel.LunaAiCapabilityConnectSessions"),
+  t("RightPanel.LunaAiCapabilityTerminalTasks"),
+  ...(hasLocalShell.value ? [t("RightPanel.LunaAiCapabilityLocalShell")] : []),
+  ...(currentDesktop.value && selectedTarget.value === "auto" ? [t("RightPanel.LunaAiCapabilityDesktop")] : [])
+]);
 const currentTarget = computed(() =>
   resolveWorkspaceTerminalTarget(terminalTargets.value, activePaneId.value, selectedTarget.value)
 );
+const desktopPolicyKey = computed(() =>
+  !activeTerminalTask.value && modelCheckTarget.value && session.value?.agent.state.desktopApprovalModes
+    ? desktopConversationKey(currentDesktop.value)
+    : ""
+);
+const desktopMode = computed(() => {
+  const choice = session.value?.desktopApproval;
+  return choice?.key === desktopPolicyKey.value ? choice.mode : "auto";
+});
 const approvalSession = computed(() => {
   if (selectedTarget.value === "workspace") return null;
+  if (!activeTerminalTask.value && selectedTarget.value === "auto" && currentDesktop.value) return null;
   if (running.value) {
     const task = activeTerminalTask.value;
     if (task) {
@@ -111,7 +170,12 @@ const draft = computed({
 });
 const waitingStatus = computed(() => {
   const activeTasks = session.value?.terminalTasks.filter((task) => task.active) || [];
-  if (activeTasks.some((task) => task.status === "waiting_approval")) return "RightPanel.AIStatusAwaitingApproval";
+  if (isWorkspaceDesktopInterrupted(scopeId.value)) return "RightPanel.LunaAiDesktopInterrupted";
+  if (
+    (session.value?.taskActive && session.value.runtimeState === "waiting_approval") ||
+    activeTasks.some((task) => task.status === "waiting_approval")
+  )
+    return "RightPanel.AIStatusAwaitingApproval";
   if (activeTasks.some((task) => task.status === "waiting_input")) return "RightPanel.AIStatusWaitingInput";
   return "";
 });
@@ -139,7 +203,14 @@ const displayedTarget = computed(() =>
       (session.value?.runContext?.default_terminal_target as typeof currentTarget.value)
     : currentTarget.value
 );
+const desktopLabel = computed(() => {
+  if (activeTerminalTask.value) return "";
+  if (running.value) return (session.value?.runContext?.desktop_target as { label: string } | undefined)?.label || "";
+  return selectedTarget.value === "auto" ? currentDesktop.value?.label || "" : "";
+});
 const contextItems = computed<AiContextItem[]>(() => {
+  if (desktopLabel.value)
+    return [{ key: "desktop", icon: "i-lucide-monitor", label: `@${desktopLabel.value}`, title: desktopLabel.value }];
   const target = displayedTarget.value;
   if (!target && localShellPane.value) {
     return [
@@ -163,7 +234,8 @@ const targetLabel = computed(() => {
   const label = displayedTarget.value?.label;
   if (selectedTarget.value === "workspace")
     return [t("RightPanel.LunaAiWorkspaceOnly"), label].filter(Boolean).join(" · ");
-  if (selectedTarget.value === "auto") return label || localShellPane.value?.assetName || t("RightPanel.AIContext");
+  if (selectedTarget.value === "auto")
+    return desktopLabel.value || label || localShellPane.value?.assetName || t("RightPanel.AIContext");
   return label || t("RightPanel.LunaAiTargetChanged");
 });
 function terminalAction(taskId: string, action: AiTimelineAction) {
@@ -214,10 +286,15 @@ function clearError() {
 }
 
 function updateApprovalMode(value: unknown) {
-  const current = approvalSession.value;
-  if (!current) return;
   const valueString = String(value || "auto");
   const mode = valueString === "always" || valueString === "never" ? valueString : "auto";
+  if (desktopPolicyKey.value) {
+    if (session.value && !busy.value && !running.value)
+      session.value.desktopApproval = { key: desktopPolicyKey.value, mode };
+    return;
+  }
+  const current = approvalSession.value;
+  if (!current) return;
   void current.agent.actions.setApprovalMode(mode).catch((cause) => {
     current.errorCode = "policy_failed";
     current.errorText = cause instanceof Error ? cause.message : t("RightPanel.AIApprovalModeUpdateFailed");
@@ -284,10 +361,11 @@ watch(
       :tool-names="capabilities"
     >
       <template #actions>
-        <UTooltip v-if="session" :text="t('RightPanel.AINewSessionDescription')">
+        <UTooltip v-if="session && conversation !== 'workspace'" :text="t('RightPanel.AINewSessionDescription')">
           <UButton
             icon="i-lucide-plus"
             :aria-label="t('RightPanel.AINewSession')"
+            :disabled="desktopSuspended"
             color="neutral"
             variant="ghost"
             size="xs"
@@ -309,6 +387,20 @@ watch(
     </div>
 
     <template v-else>
+      <UTabs
+        v-if="conversation"
+        :model-value="conversation"
+        :items="[
+          { value: 'workspace', label: t('Common.Workspace'), icon: 'i-lucide-layout-dashboard' },
+          { value: 'desktop', label: t('ConnectMethod.RemoteDesktop'), icon: 'i-lucide-monitor' }
+        ]"
+        :content="false"
+        :aria-label="t('WorkspaceEmpty.SwitchSession')"
+        color="neutral"
+        size="xs"
+        class="mx-3 mt-2 shrink-0"
+        @update:model-value="switchConversation"
+      />
       <WorkspaceAssistantTimeline
         :key="scopeId"
         :messages="messages"
@@ -326,6 +418,13 @@ watch(
       />
 
       <footer class="shrink-0 space-y-2 p-3">
+        <DesktopModelCheck
+          v-if="modelCheckTarget"
+          :key="modelCheckTarget.key"
+          :site="modelCheckTarget.site"
+          :account-id="modelCheckTarget.accountId"
+          :organization-id="modelCheckTarget.organizationId"
+        />
         <UAlert
           v-if="connectionNotice"
           icon="i-lucide-wifi-off"
@@ -339,7 +438,7 @@ watch(
           class="flex items-start gap-2 rounded-lg bg-error/10 p-2 text-2xs text-error"
         >
           <UIcon name="i-lucide-circle-alert" class="mt-0.5 size-3 shrink-0" />
-          <span class="min-w-0 flex-1 break-words">{{ session.errorText || session.errorCode }}</span>
+          <span class="min-w-0 flex-1 break-words">{{ errorMessage }}</span>
           <UButton
             size="xs"
             color="neutral"
@@ -351,15 +450,16 @@ watch(
         </div>
         <AiComposer
           v-model="draft"
-          :show-policy="Boolean(approvalSession)"
+          :show-policy="Boolean(desktopPolicyKey || approvalSession)"
           :busy="busy || !available || approvalProcessing || connection.blocked.value"
           :running="running"
           :action-label="t('RightPanel.AISend')"
           :interrupt-label="t('RightPanel.AIInterrupt')"
           :placeholder="t('RightPanel.LunaAiPlaceholder')"
-          :approval-threshold="approvalSession?.approvalMode || 'auto'"
+          :approval-threshold="desktopPolicyKey ? desktopMode : approvalSession?.approvalMode || 'auto'"
+          :approval-disabled="Boolean(desktopPolicyKey && (busy || running))"
           :execution-mode="terminalPolicy?.executionMode || 'auto'"
-          :threshold-options="terminalPolicy?.thresholdOptions || []"
+          :threshold-options="desktopPolicyKey ? agentApprovalOptions(t) : terminalPolicy?.thresholdOptions || []"
           :mode-options="terminalPolicy?.modeOptions || []"
           :context-items="contextItems"
           @submit="submit"

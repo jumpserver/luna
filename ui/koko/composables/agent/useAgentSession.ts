@@ -13,6 +13,7 @@ import type { EffectScope, Ref } from "vue";
 import { effectScope, reactive, watch } from "vue";
 import { useAiPreferences } from "~/shared/aiPreferences";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
+import { desktopModelErrorKey } from "~/shared/desktopModelCheck";
 import { isDesktopRuntime } from "~/utils/runtime";
 import { useDesktopCodexSession } from "./localCodexClient";
 import type { AgentSessionClient } from "./localCodexClient";
@@ -34,6 +35,7 @@ export interface AgentModelRetry {
 }
 
 export interface AgentSessionState {
+  desktopApprovalModes?: boolean;
   status: "idle" | "creating" | "connecting" | "connected" | "reconnecting" | "unavailable" | "closed";
   agentSessionId: string;
   resourceSessionId: string;
@@ -57,6 +59,7 @@ export interface AgentSessionOptions {
   allowedApprovalModes?: readonly AgentApprovalMode[];
   relay: AgentToolRelay;
   messageMetadata: () => Record<string, unknown>;
+  beforeSendMessage?: (messageId: string) => void;
   onMessage: (message: UIMessage) => void;
   shouldHandleEvent?: (event: AgentEvent) => boolean;
   onAvailability: (available: boolean) => void;
@@ -151,7 +154,15 @@ function jsonMetadataValue(value: unknown, depth = 0): unknown {
 function agentMessageMetadata(value: unknown) {
   if (!isRecord(value)) return undefined;
   const metadata: Record<string, unknown> = {};
-  for (const key of ["domain", "targetId", "terminalId", "operation", "context", "execution_mode"] as const) {
+  for (const key of [
+    "domain",
+    "targetId",
+    "terminalId",
+    "operation",
+    "context",
+    "execution_mode",
+    "desktop_approval_mode"
+  ] as const) {
     const normalized = jsonMetadataValue(value[key]);
     if (normalized !== undefined) metadata[key] = normalized;
   }
@@ -488,6 +499,22 @@ function agentToolLifecyclePresentation(event: AgentEvent, domain: AgentDomain, 
   };
 }
 
+function workspaceActionReview(event: AgentEvent) {
+  const failure = event.payload?.failure;
+  if (!isRecord(failure)) return;
+  const hasStep = (steps: unknown, tool: string) =>
+    Array.isArray(steps) && steps.some((step) => isRecord(step) && step.tool_name === tool);
+  const checkDesktopModel =
+    event.type === "run.failed" &&
+    event.payload?.error_code === "model_invalid_request" &&
+    hasStep(failure.completed_steps, "desktop_read_screen");
+  const desktopCompleted = hasStep(failure.completed_steps, "desktop_act");
+  const desktopUnconfirmed = hasStep(failure.uncertain_steps, "desktop_act");
+  const reconnectUnconfirmed = hasStep(failure.uncertain_steps, "reconnect_session");
+  if (checkDesktopModel || desktopCompleted || desktopUnconfirmed || reconnectUnconfirmed)
+    return { checkDesktopModel, desktopCompleted, desktopUnconfirmed, reconnectUnconfirmed };
+}
+
 export function agentEventToUiMessage(
   event: AgentEvent,
   domain: AgentDomain,
@@ -569,11 +596,18 @@ export function agentEventToUiMessage(
   if (event.type === "run.cancelled" && payload.cancel_reason === "tool_result_failed") {
     additionalParts.push({ type: "data-agent-notice", data: { code: "tool_result_failed" } });
   }
-  if (event.type === "run.failed") {
-    part = {
-      type: "data-error",
-      data: { ...payload, code: payload.error_code || "run_failed", message: payload.reason || "Agent run failed" }
-    };
+  if (event.type === "run.failed" || event.type === "run.interrupted" || event.type === "run.cancelled") {
+    const review = domain === "workspace" ? workspaceActionReview(event) : undefined;
+    if (event.type === "run.failed") {
+      const code = String(payload.error_code || "run_failed");
+      const data =
+        domain === "workspace" && (code.startsWith("model_") || desktopModelErrorKey(code))
+          ? { code }
+          : { ...payload, code, message: payload.reason || "Agent run failed" };
+      part = { type: "data-error", data: review ? { ...data, review } : data };
+    } else if (review) {
+      additionalParts.push({ type: "data-agent-notice", data: { code: event.type, review } });
+    }
   }
   if (event.type === "approval.requested") {
     part = approvalPresentation(
@@ -676,6 +710,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   });
   let sessionApprovalMode: AgentApprovalMode | undefined;
   let generation = 0;
+  let pendingWorkspaceMessage = "";
   let lifecycleTail = Promise.resolve();
   let attachFlight: { key: string; promise: Promise<void> } | null = null;
   let attachController: AbortController | null = null;
@@ -833,9 +868,21 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     if (event.session_id && event.session_id !== state.agentSessionId) return;
     if (event.resource_session_id && event.resource_session_id !== state.resourceSessionId) return;
     state.lastSeq = event.seq;
-    if (options.shouldHandleEvent && !options.shouldHandleEvent(event)) return;
     const payload = event.payload || {};
     const runId = String(event.run_id || payload.run_id || "");
+    if (options.shouldHandleEvent && !options.shouldHandleEvent(event)) {
+      // A takeover stops execution, but the previous run may still confirm a
+      // tool already shown in the timeline. Never relay a stale event.
+      if (
+        options.domain === "workspace" &&
+        (event.type === "tool.cancel" || (event.type === "tool.result" && payload.done !== false)) &&
+        unconfirmedByRun.get(runId)?.has(`tool:${event.tool_call_id || payload.tool_call_id}`)
+      ) {
+        const receipt = agentEventToUiMessage(event, options.domain, options.messageMetadata());
+        if (receipt) presentToolMessage(receipt);
+      }
+      return;
+    }
     const lifecycle = agentEventLifecycle(event.type);
     // A retry updates the current activity in place, never the conversation history.
     if (event.type === "model.retrying") {
@@ -853,7 +900,11 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       };
       return;
     }
-    if (event.type === "run.started") state.activeRunId = runId;
+    if (event.type === "run.started" || (options.domain === "workspace" && event.type === "run.queued")) {
+      pendingWorkspaceMessage = "";
+      state.activeRunId = runId;
+    }
+    const staleRunEnd = lifecycle.runFinished && runId && state.activeRunId && state.activeRunId !== runId;
     if (
       state.modelRetry &&
       (!runId || runId === state.activeRunId) &&
@@ -878,7 +929,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
         if (binding.runId === runId)
           presentApprovalResolution(approvalId, payload.error_code === "approval_expired" ? "expired" : "cancelled");
       }
-      state.activeRunId = "";
+      if (!runId || state.activeRunId === runId) state.activeRunId = "";
       if (runId) {
         pendingModelDurationByRun.delete(runId);
         for (const [messageId, messageRunId] of streamedAssistantMessageRuns) {
@@ -956,7 +1007,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       setAvailable(false);
     }
     const inputLocked = payload.input_locked;
-    if (typeof inputLocked === "boolean") options.onInputLock?.(inputLocked);
+    if (!staleRunEnd && typeof inputLocked === "boolean") options.onInputLock?.(inputLocked);
     const userMessageId =
       event.type === "message.created" && payload.role === "user" ? String(event.message_id || "") : "";
     if (userMessageId && localUserMessageIds.has(userMessageId)) {
@@ -1095,6 +1146,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     pendingModelDurationByRun.clear();
     streamedAssistantMessageRuns.clear();
     state.status = "creating";
+    state.desktopApprovalModes = false;
     state.agentSessionId = "";
     state.resourceSessionId = manifest.resourceSessionId;
     state.activeRunId = "";
@@ -1153,6 +1205,7 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
       let agentSessionId = expiredSessionId ? "" : String(bootstrap.session_id || "");
       acquiredSessionId = agentSessionId;
       if (generation !== currentGeneration) return;
+      state.desktopApprovalModes = bootstrap.desktop_approval_modes === true;
       let after = Math.max(0, Math.floor(Number(bootstrap.cursor) || 0));
       if (!agentSessionId) {
         if (!expiredSessionId) resetHistoryPresentation();
@@ -1351,9 +1404,20 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
     const request = toAgentMessageRequest(message);
     rememberRecentMessage(localUserMessageIds, request.message_id, true);
     try {
-      await withPanelRecovery((sessionId, resourceSessionId) =>
-        client.sendMessage(sessionId, resourceSessionId, request)
-      );
+      await withPanelRecovery(async (sessionId, resourceSessionId) => {
+        // Recovery can replace both panel and registration IDs before retrying.
+        options.beforeSendMessage?.(request.message_id);
+        if (options.domain !== "workspace") return client.sendMessage(sessionId, resourceSessionId, request);
+        // The panel can expire after POST /runs succeeds but before the first SSE event.
+        // A takeover or an earlier SSE event supersedes the HTTP response.
+        const currentGeneration = generation;
+        pendingWorkspaceMessage = request.message_id;
+        const created = await client.sendMessage(sessionId, resourceSessionId, request);
+        if (generation === currentGeneration && pendingWorkspaceMessage === request.message_id) {
+          pendingWorkspaceMessage = "";
+          state.activeRunId = created.run_id;
+        }
+      });
     } catch (error) {
       localUserMessageIds.delete(request.message_id);
       throw error;
@@ -1603,7 +1667,13 @@ function createAgentSession(options: AgentSessionOptions): AgentSessionControlle
   async function cancel() {
     state.modelRetry = undefined;
     if (!state.agentSessionId || !state.resourceSessionId) return;
-    await client.cancel(state.agentSessionId, state.resourceSessionId, state.activeRunId);
+    const runId = state.activeRunId;
+    // A workspace takeover is final locally even if the cancel request times out.
+    if (options.domain === "workspace") {
+      pendingWorkspaceMessage = "";
+      state.activeRunId = "";
+    }
+    await client.cancel(state.agentSessionId, state.resourceSessionId, runId);
   }
 
   async function newSession() {

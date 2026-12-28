@@ -17,7 +17,7 @@ import {
   terminalExecutionMode
 } from "#koko/composables/terminal/useTerminalAiSessions";
 import { isKokoTerminalWorkspaceAiSession } from "~/composables/useWorkspaceAiSessions";
-import { commonSurfaceContext } from "../types";
+import { agentApprovalOptions, commonSurfaceContext } from "../types";
 
 const completedStatuses = ["completed", "success", "succeeded", "skipped"];
 
@@ -152,23 +152,7 @@ export const terminalAiPanelDomain: AiPanelDomainAdapter = {
       backgroundExecAvailable: current.backgroundExec,
       approvalThreshold: current.approvalMode,
       executionMode: current.executionMode,
-      thresholdOptions: [
-        {
-          label: context.t("RightPanel.AIAgentApprovalAlwaysShort"),
-          description: context.t("RightPanel.AIAgentApprovalAlways"),
-          value: "always"
-        },
-        {
-          label: context.t("RightPanel.AIAgentApprovalAutoShort"),
-          description: context.t("RightPanel.AIAgentApprovalAuto"),
-          value: "auto"
-        },
-        {
-          label: context.t("RightPanel.AIAgentApprovalNeverShort"),
-          description: context.t("RightPanel.AIAgentApprovalNever"),
-          value: "never"
-        }
-      ],
+      thresholdOptions: agentApprovalOptions(context.t),
       modeOptions: [
         {
           label: context.t("RightPanel.AIModeAutoShort"),

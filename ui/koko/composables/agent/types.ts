@@ -34,6 +34,7 @@ export interface AgentMcpManifest {
 }
 
 export interface AgentBootstrapResponse {
+  desktop_approval_modes?: boolean;
   csrf_token: string;
   expires_at: string | number;
   refresh_at: string | number;
