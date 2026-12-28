@@ -1,6 +1,6 @@
 import type { ConnectorSessionContext } from "@jumpserver/connectors-core";
 import { connectorUrl, resolveEndpointUrl } from "@jumpserver/connectors-core";
-import { apiRequest, getSmartEndpoint } from "~/composables/useApiRequest";
+import { apiRequest, getSmartEndpoint, getUserPermissions } from "~/composables/useApiRequest";
 import { getKokoMonitorComponent } from "~/koko/composables/useKokoMonitor";
 import { createLionConnectTicket } from "~/lion/hooks/useLionConnectTicket";
 import { desktopInvoke } from "~/shared/desktop/bridge";
@@ -38,6 +38,7 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
   const loading = shallowRef(true);
   const error = shallowRef("");
   const toggling = shallowRef(false);
+  const canTerminate = shallowRef(false);
   let disposed = false;
 
   const supportedLock = computed(
@@ -45,6 +46,21 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
       session.value?.type.value === "normal" &&
       ["koko", "lion", "chen", "razor", "nec"].includes(session.value.terminal.type)
   );
+  const canToggleLock = computed(
+    () =>
+      supportedLock.value &&
+      !loading.value &&
+      !error.value &&
+      !session.value?.is_finished &&
+      !toggling.value &&
+      (Boolean(ticketId) || canTerminate.value)
+  );
+
+  async function loadControlPermission(sessionOrgId?: string) {
+    const permissions = await getUserPermissions(sessionOrgId).catch(() => null);
+    if (disposed) return;
+    canTerminate.value = Array.isArray(permissions?.perms) && permissions.perms.includes("terminal.terminate_session");
+  }
 
   async function load() {
     try {
@@ -58,6 +74,9 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
       if (disposed) return;
       session.value = detail;
       if (detail.is_finished || !detail.can_join) throw new Error(t("Monitor.Unavailable"));
+
+      // Ticket controls use the separate approver check on the ticket task endpoint.
+      if (supportedLock.value && !ticketId) void loadControlPermission(detail.org_id || orgId);
 
       const desktop = isDesktopRuntime();
       const site = desktop ? userInfo.currentSite : pageLocation().origin;
@@ -105,7 +124,7 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
 
   async function togglePause() {
     const detail = session.value;
-    if (!detail || detail.is_finished || error.value || toggling.value || !supportedLock.value) return;
+    if (!detail || !canToggleLock.value) return;
     toggling.value = true;
     const paused = !detail.is_locked;
     try {
@@ -143,6 +162,7 @@ export function useSessionMonitor(sessionId: string, ticketId = "", orgId?: stri
     loading,
     error,
     supportedLock,
+    canToggleLock,
     toggling,
     togglePause
   };

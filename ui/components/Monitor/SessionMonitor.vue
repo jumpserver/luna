@@ -17,6 +17,7 @@ const {
   loading,
   error,
   supportedLock,
+  canToggleLock,
   toggling,
   togglePause
 } = useSessionMonitor(props.sessionId, props.ticketId, props.orgId);
@@ -72,7 +73,7 @@ const details = computed(() => [
           :icon="session.is_locked ? 'i-lucide-play' : 'i-lucide-pause'"
           :label="session.is_locked ? t('Monitor.Resume') : t('Monitor.Pause')"
           :loading="toggling"
-          :disabled="loading || !!error || session.is_finished"
+          :disabled="!canToggleLock"
           @click="togglePause"
         />
       </template>

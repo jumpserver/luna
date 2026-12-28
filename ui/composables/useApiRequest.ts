@@ -739,10 +739,11 @@ export function getSessionOnlineNum(assetId: string, account: string): Promise<{
   });
 }
 
-export function getUserPermissions(): Promise<PermissionOrgs> {
+export function getUserPermissions(orgId?: string): Promise<PermissionOrgs> {
   return apiRequest<PermissionOrgs>({
     method: "GET",
-    path: "/api/v1/users/profile/permissions/"
+    path: "/api/v1/users/profile/permissions/",
+    orgId
   });
 }
 
