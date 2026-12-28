@@ -37,8 +37,22 @@
       "SVNC-2003": "Reconnect from JumpServer.",
       "SVNC-3001": "Check the desktop service on JumpVNC Server.",
       "SVNC-3002": "Ask your administrator to check the account and sign-in policy.",
-      "SVNC-3003": "Check the VNC authentication settings on the server."
-    }
+      "SVNC-3003": "Check the VNC authentication settings on the server.",
+      "SVNC-5001": "Contact the remote user before trying again.",
+      "SVNC-5002": "Make sure someone is at the remote computer and retry.",
+      "SVNC-5003": "Ask the user to sign in, unlock the screen and check the JumpVNC tray.",
+      "SVNC-5004": "Try again later."
+    },
+    "Confirmation": "Connection confirmation",
+    "Waiting": "Waiting for approval",
+    "Countdown": "Request expires in {seconds}s",
+    "Cancel": "Cancel connection",
+    "Cancelled": "Connection cancelled",
+    "ViewOnly": "View only",
+    "SVNC-5001": "Connection declined",
+    "SVNC-5002": "Approval timed out",
+    "SVNC-5003": "No one available to approve",
+    "SVNC-5004": "Another request is pending"
   },
   "AccountProvisioning": {
     "Title": "Preparing login account",

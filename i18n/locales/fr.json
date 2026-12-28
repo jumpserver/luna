@@ -37,8 +37,22 @@
       "SVNC-2003": "Reconnectez-vous depuis JumpServer.",
       "SVNC-3001": "Vérifiez le service de bureau de JumpVNC Server.",
       "SVNC-3002": "Faites vérifier le compte et la stratégie de connexion.",
-      "SVNC-3003": "Vérifiez la configuration VNC du serveur."
-    }
+      "SVNC-3003": "Vérifiez la configuration VNC du serveur.",
+      "SVNC-5001": "Contactez la personne avant de réessayer.",
+      "SVNC-5002": "Vérifiez que quelqu’un est devant le poste.",
+      "SVNC-5003": "Demandez à la personne de se connecter, de déverrouiller le poste et de vérifier l’icône JumpVNC.",
+      "SVNC-5004": "Réessayez plus tard."
+    },
+    "Confirmation": "Confirmation de connexion",
+    "Waiting": "En attente d’approbation",
+    "Countdown": "Expiration dans {seconds} s",
+    "Cancel": "Annuler la connexion",
+    "Cancelled": "Connexion annulée",
+    "ViewOnly": "Affichage seul",
+    "SVNC-5001": "Connexion refusée",
+    "SVNC-5002": "Délai d’approbation dépassé",
+    "SVNC-5003": "Personne ne peut approuver",
+    "SVNC-5004": "Autre demande en attente"
   },
   "AccountProvisioning": {
     "Title": "Préparation du compte de connexion",

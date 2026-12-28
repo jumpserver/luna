@@ -26,3 +26,8 @@ describe("SVNC diagnostics", () => {
     expect(svncDiagnosis("svnc")).toBeUndefined();
   });
 });
+
+it.each(["SVNC-5001", "SVNC-5002", "SVNC-5003", "SVNC-5004"])("limits %s to SVNC confirmation", (message) => {
+  expect(svncDiagnosis("svnc", { code: 520, message })).toMatchObject({ code: message, stage: "Confirmation" });
+  expect(svncDiagnosis("vnc", { code: 520, message })).toBeUndefined();
+});

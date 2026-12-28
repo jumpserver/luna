@@ -11,7 +11,11 @@ const stages = {
   "SVNC-2003": "Auth",
   "SVNC-3001": "Desktop",
   "SVNC-3002": "Desktop",
-  "SVNC-3003": "Desktop"
+  "SVNC-3003": "Desktop",
+  "SVNC-5001": "Confirmation",
+  "SVNC-5002": "Confirmation",
+  "SVNC-5003": "Confirmation",
+  "SVNC-5004": "Confirmation"
 } as const;
 type SvncCode = keyof typeof stages;
 

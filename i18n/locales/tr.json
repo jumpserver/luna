@@ -37,8 +37,22 @@
       "SVNC-2003": "JumpServer üzerinden yeniden bağlanın.",
       "SVNC-3001": "JumpVNC Server masaüstü hizmetini kontrol edin.",
       "SVNC-3002": "Hesabı ve oturum açma ilkesini kontrol ettirin.",
-      "SVNC-3003": "Sunucunun VNC ayarlarını kontrol edin."
-    }
+      "SVNC-3003": "Sunucunun VNC ayarlarını kontrol edin.",
+      "SVNC-5001": "Tekrar denemeden önce kullanıcıyla görüşün.",
+      "SVNC-5002": "Bilgisayarın başında biri olduğundan emin olun.",
+      "SVNC-5003": "Kullanıcıdan oturum açmasını, kilidi açmasını ve JumpVNC tepsisini kontrol etmesini isteyin.",
+      "SVNC-5004": "Daha sonra tekrar deneyin."
+    },
+    "Confirmation": "Bağlantı onayı",
+    "Waiting": "Onay bekleniyor",
+    "Countdown": "{seconds} sn sonra reddedilecek",
+    "Cancel": "Bağlantıyı iptal et",
+    "Cancelled": "Bağlantı iptal edildi",
+    "ViewOnly": "Yalnızca görüntüle",
+    "SVNC-5001": "Bağlantı reddedildi",
+    "SVNC-5002": "Onay süresi doldu",
+    "SVNC-5003": "Onaylayacak kimse yok",
+    "SVNC-5004": "Başka bir istek bekliyor"
   },
   "AccountProvisioning": {
     "Title": "Giriş hesabı hazırlanıyor",

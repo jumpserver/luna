@@ -8,6 +8,7 @@ import {
   validateKokoTerminalBroadcast
 } from "#koko/composables/terminal/useTerminalBroadcast";
 import { isWorkspaceTourActive } from "~/composables/useWorkspaceTour";
+import { getLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { shouldShowConnectionProgress } from "~/composables/workspaceConnectionProgress";
 import { findDeclaredCapability } from "~/shared/connectors/capabilities";
 import { useUserInfoStore } from "~/store/modules/userInfo";
@@ -675,6 +676,7 @@ onBeforeUnmount(() => {
             <WorkspaceConnectionProgressOverlay
               v-if="
                 pane.connectionProgress &&
+                !(pane.protocol === 'svnc' && getLionWorkspaceSession(pane.id)?.confirmationSeconds?.value) &&
                 pane.mode !== 'setup' &&
                 shouldShowConnectionProgress(pane, hasScopeGroup(pane.id))
               "

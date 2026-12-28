@@ -280,6 +280,31 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
     expect(display.oncursor).toBeNull();
   });
 
+  it("keeps SVNC input blocked while waiting and after a view-only owner refresh", async () => {
+    const { client, session, sink, close } = await desktop();
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const owner = { primary: true, user_id: "owner", writable: true };
+    try {
+      session.onJmsEvent("session", { id: "desktop", protocol: "svnc" });
+      session.onJmsEvent("current_user", { ...owner });
+      session.computerUse.lockInput(vi.fn());
+      session.onJmsEvent("svnc_confirmation", { Seconds: 30 });
+      expect(session.computerUse.isLocked()).toBe(false);
+      expect(sink.disabled).toBe(true);
+      expect(session.computerUse.getSessionId()).toBeNull();
+      session.sendKeyEvent(1, 97);
+
+      session.onJmsEvent("svnc_confirmation", { Seconds: 0, ViewOnly: true });
+      session.onJmsEvent("current_user", { ...owner });
+      expect(session.currentUser.value.writable).toBe(false);
+      expect(sink.disabled).toBe(true);
+      session.sendKeyEvent(1, 98);
+      expect(key).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
   it("keeps accidental input local while the assistant owns the desktop", async () => {
     const { client, session, sink, close } = await desktop();
     const control = session.computerUse;
