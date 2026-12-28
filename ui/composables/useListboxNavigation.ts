@@ -35,7 +35,7 @@ export function useListboxNavigation<T>(options: () => readonly ListboxOption<T>
     active: computed(() => options()[activeIndex.value]?.value),
     move,
     setActive: (key: string) => {
-      activeKey.value = key;
+      if (options().some((option) => option.key === key)) activeKey.value = key;
     },
     clear: () => {
       activeKey.value = null;

@@ -113,11 +113,17 @@ function selectLocalShell() {
   openLocalShell(t("AddSession.LocalShell"));
 }
 
+// Recent connections, or the search results once they belong to the text in the box. Results of earlier text
+// stay on screen while the next search is debounced or loading, but are not offered for opening.
+function openableAssets(query: string) {
+  if (!query) return recentConnections.value;
+  return loading.value || resultsQuery.value !== query ? [] : results.value;
+}
+
 // Every item that can be opened, in the order shown; ↑/↓ in the search box move through them.
 const options = computed(() => {
-  const searching = Boolean(search.value.trim());
-  const shownAssets = searching ? results.value : recentConnections.value;
-  const assets = loading.value ? [] : shownAssets;
+  const query = search.value.trim();
+  const searching = Boolean(query);
   return [
     ...filteredGroups.value.map((group) => ({ key: `group:${group.id}`, value: () => void selectGroup(group.id) })),
     ...(searching ? [] : closedTabs.value).map((entry, index) => ({
@@ -125,7 +131,7 @@ const options = computed(() => {
       value: () => selectClosedTab(entry)
     })),
     ...(localShellAvailable.value && !searching ? [{ key: "local", value: selectLocalShell }] : []),
-    ...assets.map((asset) => ({ key: `asset:${asset.id}`, value: () => selectAsset(asset) }))
+    ...openableAssets(query).map((asset) => ({ key: `asset:${asset.id}`, value: () => selectAsset(asset) }))
   ];
 });
 const navigation = useListboxNavigation(() => options.value);

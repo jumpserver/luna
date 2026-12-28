@@ -39,9 +39,11 @@ describe("listbox navigation", () => {
     expect(navigation.active.value).toBeUndefined();
   });
 
-  it("does nothing on an empty list", () => {
+  it("does nothing on an empty list or for a key that is not in the list", () => {
     const navigation = useListboxNavigation(() => []);
     navigation.move(1);
+    expect(navigation.activeKey.value).toBeNull();
+    navigation.setActive("a");
     expect(navigation.activeKey.value).toBeNull();
   });
 });
