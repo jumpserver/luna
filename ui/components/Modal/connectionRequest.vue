@@ -92,12 +92,8 @@ async function confirmWithdraw() {
         <UIcon name="i-lucide-server" class="size-5 shrink-0 text-(--app-muted)" />
         <div class="min-w-0">
           <p :title="data.asset.name" class="truncate text-sm font-medium">{{ data.asset.name }}</p>
-          <p class="flex items-center gap-1.5 text-xs text-(--app-muted)">
-            <span v-if="data.asset.address" :title="data.asset.address" class="truncate">{{ data.asset.address }}</span>
-            <template v-if="progress?.ticket.protocol">
-              <span v-if="data.asset.address" aria-hidden="true">·</span>
-              <span class="shrink-0">{{ progress.ticket.protocol.toUpperCase() }}</span>
-            </template>
+          <p v-if="data.asset.address" :title="data.asset.address" class="truncate text-xs text-(--app-muted)">
+            {{ data.asset.address }}
           </p>
         </div>
       </div>
@@ -119,12 +115,14 @@ async function confirmWithdraw() {
           />
         </UFormField>
         <div class="grid grid-cols-1 gap-4 min-[400px]:grid-cols-2">
-          <UFormField :label="t('EditModal.OptionalProtocol')" class="min-w-0">
-            <USelect
-              v-model="form.protocol"
+          <UFormField :label="t('EditModal.OptionalProtocol')" required class="min-w-0">
+            <UCheckboxGroup
+              v-model="form.protocols"
               :items="options.protocols.map((p) => ({ label: p.toUpperCase(), value: p }))"
-              :disabled="busy || options.protocols.length === 1"
-              class="w-full"
+              :disabled="busy"
+              :aria-label="t('EditModal.OptionalProtocol')"
+              orientation="horizontal"
+              :ui="{ fieldset: 'min-h-8 flex-wrap items-center gap-x-4 gap-y-2' }"
             />
           </UFormField>
           <UFormField
@@ -189,6 +187,10 @@ async function confirmWithdraw() {
             <dt class="text-(--app-muted)">{{ t("EditModal.OptionalAccount") }}</dt>
             <dd class="break-words">{{ progress.ticket.accounts.join(", ") }}</dd>
           </template>
+          <dt class="text-(--app-muted)">{{ t("EditModal.OptionalProtocol") }}</dt>
+          <dd class="break-words">
+            {{ (progress.ticket.protocols ?? [progress.ticket.protocol]).join(", ").toUpperCase() }}
+          </dd>
           <template v-if="validUntil">
             <dt class="text-(--app-muted)">{{ t("ConnectionRequest.ValidUntil") }}</dt>
             <dd class="flex items-center gap-1.5 tabular-nums">
