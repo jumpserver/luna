@@ -11,6 +11,7 @@ import {
 const props = defineProps<{
   accounts: PermedAccount[];
   accountHint?: string;
+  accountPlaceholder?: string;
   protocol?: string;
   assetType?: AssetPageType;
   personalCredentials: PersonalAssetCredential[];
@@ -427,12 +428,15 @@ onBeforeUnmount(() => {
 <template>
   <div class="flex flex-col gap-4">
     <UFormField :label="t('EditModal.OptionalAccount')" :hint="accountHint" :ui="formFieldUi" size="md">
+      <template v-if="!accounts.length && $slots['account-action']" #hint>
+        <slot name="account-action" />
+      </template>
       <USelectMenu
         v-model="selectedConnectionAccountValue"
         :items="selectableAccountItems"
         :loading="personalCredentialsLoading"
         :disabled="accounts.length === 0"
-        :placeholder="accounts.length === 0 ? t('Account.NoAuthorizedAccounts') : undefined"
+        :placeholder="accounts.length === 0 ? accountPlaceholder || t('Account.NoAuthorizedAccounts') : undefined"
         value-key="value"
         label-key="label"
         :ui="{

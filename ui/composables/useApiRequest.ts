@@ -975,10 +975,11 @@ export function deleteSqlSnippet(id: string, orgId: string): Promise<unknown> {
   return apiRequest({ method: "DELETE", path: `${chenFavoritesPath}${encodeURIComponent(id)}/`, orgId });
 }
 
-export function getAssetDetailRequest(assetId: string, orgId?: string): Promise<AssetDetail> {
+export function getAssetDetailRequest(assetId: string, orgId?: string, protocol?: string): Promise<AssetDetail> {
   return apiRequest<AssetDetail>({
     method: "GET",
     path: `/api/v1/perms/users/self/assets/${encodeURIComponent(assetId)}/`,
+    query: protocol ? { protocol } : undefined,
     orgId
   });
 }

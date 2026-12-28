@@ -47,7 +47,7 @@ export function useConnectionAccess() {
     const grantedProtocol = await openConnectionRequest({ assetId, orgId: targetOrg, protocol });
     if (!grantedProtocol || !current()) return null;
 
-    const refreshed = await getAssetDetailRequest(assetId, targetOrg);
+    const refreshed = await getAssetDetailRequest(assetId, targetOrg, grantedProtocol);
     if (!current()) return null;
     const granted = getVisibleConnectionProtocols(refreshed.permed_protocols).find(
       (item) => item.name === grantedProtocol

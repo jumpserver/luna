@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "アセットの取得に失敗しました。更新して再試行してください"
   },
   "Account": {
+    "NoProtocolPermission": "このプロトコルで接続する権限がありません",
+    "Retry": "再試行",
     "NoAuthorizedAccounts": "このアセットに承認されたアカウントはありません",
     "Hosted": "シークレット付きアカウント",
     "Manual": "手動アカウント",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "保存済みの認証情報を使用します",
     "LoadPersonalCredentialsFailed": "保存済みの認証情報を読み込めませんでした。手動入力は引き続き利用できます。",
     "ShowPassword": "パスワードを表示",
-    "HidePassword": "パスワードを非表示"
+    "HidePassword": "パスワードを非表示",
+    "NoProtocolAccounts": "このプロトコルで利用できるアカウントはありません"
   },
   "ConnectionSetup": {
     "MoveDialog": "接続ウィンドウを移動：タイトルバーをドラッグするか矢印キーを使用。Home キーで中央に配置",

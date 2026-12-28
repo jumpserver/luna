@@ -8,7 +8,7 @@ import type {
   PersonalAssetCredential
 } from "~/types";
 
-import { ApiRequestError } from "~/composables/useApiRequest";
+import { ApiRequestError, getAssetDetailRequest } from "~/composables/useApiRequest";
 import { useConnectionAccess } from "~/composables/useConnectionAccess";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { sortPermedProtocols, sortProtocolNames } from "~/utils";
@@ -90,7 +90,10 @@ export function useConnectionFormState() {
   const personalCredentialsLoading = ref(false);
   const personalCredentialsLoaded = ref(false);
   const personalCredentialsLoadFailed = ref(false);
-  const activeAsset = shallowRef<AssetItem | null>(null);
+  const activeAsset = ref<AssetItem | null>(null);
+  const accountStatus = ref<"ready" | "loading" | "error">("ready");
+  let accountLoadSequence = 0;
+  const scope = getCurrentScope();
   let personalCredentialLoadSequence = 0;
   let personalCredentialScope = "";
 
@@ -193,16 +196,40 @@ export function useConnectionFormState() {
     }
   };
 
-  const initDraft = (asset: AssetItem, explicitProtocol = "") => {
+  const initialSelection = (asset: AssetItem, explicitProtocol?: string) => {
+    const source = { ...asset.savedConnection, ...userInfoStore.getConnectionPreferenceForAsset(asset.id) };
+    const protocol = resolvePreferredProtocol(
+      source,
+      getVisibleConnectionProtocols(asset.permedProtocols),
+      explicitProtocol
+    );
+    return { source, protocol };
+  };
+
+  const selectAccount = (source: ConnectionPreferenceInfo, accounts: PermedAccount[]) => {
+    const account = resolvePreferredAccount(source, accounts);
+    const hosted = accounts.filter((item) => !item.alias.startsWith("@") && item.name === account);
+    return { account, accountId: (hosted.find((item) => item.id === source.accountId) || hosted[0])?.id };
+  };
+
+  const setDraft = (asset: AssetItem, value: ConnectionFormDraft) => {
+    // The initial accounts already belong to this protocol. Only watch subsequent switches.
+    activeAsset.value = null;
+    accountLoadSequence++;
+    accountStatus.value = "ready";
+    draft.value = value;
     activeAsset.value = asset;
+    void loadPersonalCredentials(asset, value.protocol);
+  };
+
+  const initDraft = (asset: AssetItem, explicitProtocol = "") => {
     const saved = asset.savedConnection;
-    const preferred = userInfoStore.getConnectionPreferenceForAsset(asset.id) || undefined;
-    const source = { ...(saved || {}), ...(preferred || {}) } as ConnectionPreferenceInfo | ConnectionInfo;
-    const protocols = getVisibleConnectionProtocols(asset.permedProtocols);
-    const protocol = resolvePreferredProtocol(source, protocols, explicitProtocol);
-    const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
-    const savedCredentialMatchesProtocol =
-      !!saved?.personalCredentialId && saved.protocol?.toLowerCase() === protocol.toLowerCase();
+    const { source, protocol } = initialSelection(asset, explicitProtocol);
+    const selection = selectAccount(source, getConnectionAccounts(asset.permedAccounts, protocol));
+    const savedMatches =
+      saved?.protocol?.toLowerCase() === protocol.toLowerCase() &&
+      (!saved.accountId || saved.accountId === selection.accountId);
+    const savedCredentialMatchesProtocol = !!saved?.personalCredentialId && savedMatches;
     const nextPersonalCredentialScope = getPersonalCredentialScope(asset, protocol);
     if (personalCredentialScope !== nextPersonalCredentialScope) {
       personalCredentialLoadSequence += 1;
@@ -213,14 +240,10 @@ export function useConnectionFormState() {
     }
     personalCredentialScope = nextPersonalCredentialScope;
 
-    const account = resolvePreferredAccount(source, accounts);
-    const hostedAccount =
-      accounts.find((item) => !item.alias.startsWith("@") && item.id === source.accountId) ||
-      accounts.find((item) => !item.alias.startsWith("@") && item.name === account);
-    draft.value = {
+    const methodMatches = source.protocol?.toLowerCase() === protocol.toLowerCase();
+    setDraft(asset, {
       protocol,
-      account,
-      accountId: hostedAccount?.id,
+      ...selection,
       manualUsername: source.manualUsername || "",
       manualPassword: "",
       hostedSecret: "",
@@ -232,27 +255,30 @@ export function useConnectionFormState() {
           ? saved.personalCredentialSecretType
           : resolvePersonalCredentialSecretType(protocol),
       savePersonalCredential: false,
-      dynamicPassword: saved?.dynamicPassword || "",
-      rememberSecret: source.accountMode === "manual" ? false : !!saved?.rememberSecret,
+      dynamicPassword: savedMatches ? saved.dynamicPassword || "" : "",
+      rememberSecret: savedMatches && source.accountMode !== "manual" && !!saved.rememberSecret,
       rememberSelection: !!saved,
-      connectMethod: "",
-      connectOptions: {}
-    };
-    const methodMatches = source.protocol?.toLowerCase() === draft.value.protocol.toLowerCase();
-    draft.value.connectMethod = methodMatches ? source.connectMethod || "" : "";
-    draft.value.connectOptions = methodMatches ? { ...(source.connectOptions || {}) } : {};
-    void loadPersonalCredentials(asset, draft.value.protocol);
+      connectMethod: methodMatches ? source.connectMethod || "" : "",
+      connectOptions: methodMatches ? { ...source.connectOptions } : {}
+    });
   };
 
   const restoreDraft = (asset: AssetItem, value: ConnectionFormDraft) => {
-    activeAsset.value = asset;
-    draft.value = {
+    const accounts = getConnectionAccounts(asset.permedAccounts, value.protocol);
+    const available = accounts.some((item) => {
+      if (value.accountId) return item.id === value.accountId;
+      if (item.alias === "@INPUT") return value.account === getManualInputLabel() || value.account === "@INPUT";
+      if (item.alias === "@USER") return value.account === getDynamicAccountLabel(item) || value.account === "@USER";
+      return item.name === value.account || item.alias === value.account;
+    });
+    if (!available || initialSelection(asset, value.protocol).protocol !== value.protocol)
+      return initDraft(asset, value.protocol);
+    setDraft(asset, {
       ...value,
       hostedSecret: value.hostedSecret || "",
       inputSecretType: value.inputSecretType || "password",
       connectOptions: { ...value.connectOptions }
-    };
-    void loadPersonalCredentials(asset, draft.value.protocol);
+    });
   };
 
   const clearEnteredSecrets = () => {
@@ -345,43 +371,86 @@ export function useConnectionFormState() {
     };
   };
 
-  watch(
-    [() => activeAsset.value?.id, () => draft.value.protocol, () => userInfoStore.currentUser?.org?.id],
-    ([, protocol]) => {
-      const asset = activeAsset.value;
-      if (!asset) return;
-      const selected = asset.permedAccounts?.find(
-        (account) => account.id === draft.value.accountId || account.name === draft.value.account
-      );
-      const available = getConnectionAccounts(asset.permedAccounts, protocol);
-      if (selected && !available.includes(selected)) {
-        draft.value.account = resolvePreferredAccount(undefined, available);
-        draft.value.accountId = available.find((account) => account.name === draft.value.account)?.id;
+  const reloadAccounts = async () => {
+    const asset = activeAsset.value;
+    const protocol = draft.value.protocol;
+    if (!asset || !protocol) return;
+    const sequence = ++accountLoadSequence;
+    accountStatus.value = "loading";
+    asset.permedAccounts = [];
+    draft.value.account = "";
+    draft.value.accountId = undefined;
+    clearEnteredSecrets();
+    void loadPersonalCredentials(asset, protocol);
+    try {
+      const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.orgId, protocol);
+      if (sequence !== accountLoadSequence || scope?.active === false) return;
+      asset.permedProtocols = detail.permed_protocols ?? asset.permedProtocols;
+      const { source, protocol: selected } = initialSelection(asset, protocol);
+      if (detail.permed_protocols && selected !== protocol) {
+        accountStatus.value = "ready";
+        draft.value.protocol = selected;
+        return;
       }
-      void loadPersonalCredentials(asset, String(protocol || ""));
+      asset.permedAccounts = detail.permed_accounts ?? [];
+      const available = getConnectionAccounts(asset.permedAccounts, protocol);
+      Object.assign(draft.value, selectAccount(source, available));
+      accountStatus.value = "ready";
+      void loadPersonalCredentials(asset, protocol);
+    } catch {
+      if (sequence === accountLoadSequence) accountStatus.value = "error";
     }
-  );
+  };
+
+  watch([() => draft.value.protocol, () => userInfoStore.orgId, () => userInfoStore.currentAccountId], reloadAccounts, {
+    flush: "sync"
+  });
 
   const loadAssetDetails = async (asset: AssetItem, protocol?: string) => {
+    const account = userInfoStore.currentAccountId;
+    const orgId = userInfoStore.orgId;
     const hasDetails = asset.permedAccounts?.length && asset.permedProtocols?.length;
-    if (hasDetails && hasConnectionAccess(asset.permedAccounts, asset.permedProtocols) !== false) return { asset };
-    const loaded = await loadConnectionAsset(
-      asset.id,
-      asset.org_id || userInfoStore.currentUser?.org?.id || "",
-      protocol
-    );
-    if (!loaded) return null;
-    const { detail, grantedProtocol } = loaded;
-    // Batch and external-client launchers validate the form against the
-    // original asset after the dialog closes. Keep that grant up to date.
-    const updated = grantedProtocol ? asset : { ...asset };
-    updated.org_id = detail.org_id || asset.org_id;
-    updated.permedAccounts = detail.permed_accounts ?? asset.permedAccounts ?? [];
-    updated.permedProtocols = detail.permed_protocols ?? asset.permedProtocols ?? [];
-    return { asset: updated, grantedProtocol };
+    const updated = { ...asset };
+    if (!hasDetails || hasConnectionAccess(asset.permedAccounts, asset.permedProtocols) === false) {
+      const loaded = await loadConnectionAsset(
+        asset.id,
+        asset.org_id || userInfoStore.currentUser?.org?.id || "",
+        protocol
+      );
+      if (!loaded) return null;
+      const { detail, grantedProtocol } = loaded;
+      updated.org_id = detail.org_id || asset.org_id;
+      updated.permedAccounts = detail.permed_accounts ?? [];
+      updated.permedProtocols = detail.permed_protocols ?? asset.permedProtocols ?? [];
+      if (grantedProtocol) return { asset: updated, protocol: grantedProtocol, approved: true };
+    }
+    const initial = initialSelection(updated, protocol).protocol;
+    const loadProtocol = async (name: string) => {
+      const detail = await getAssetDetailRequest(asset.id, updated.org_id || orgId, name);
+      if (scope?.active === false || account !== userInfoStore.currentAccountId || orgId !== userInfoStore.orgId)
+        return false;
+      updated.permedAccounts = detail.permed_accounts ?? [];
+      updated.permedProtocols = detail.permed_protocols ?? updated.permedProtocols;
+      return true;
+    };
+    let selected = initial;
+    if (initial && updated.permedAccounts?.length) {
+      if (!(await loadProtocol(initial))) return null;
+      // Recent and batch entries can predate a grant change. Recheck the original preference once.
+      selected = initialSelection(updated, protocol).protocol;
+      if (selected && selected !== initial) {
+        if (!(await loadProtocol(selected))) return null;
+        if (!getVisibleConnectionProtocols(updated.permedProtocols).some((p) => p.name === selected))
+          throw new Error(t("ConnectError.ProtocolUnavailable"));
+      }
+    }
+    if (!selected) updated.permedAccounts = [];
+    return { asset: updated, protocol: selected, approved: false };
   };
 
   return {
+    accountStatus,
+    reloadAccounts,
     buildConnectionInfo,
     draft,
     initDraft,

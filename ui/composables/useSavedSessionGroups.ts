@@ -325,7 +325,7 @@ export function useSavedSessionGroups() {
             pane.status = "ready";
             return;
           }
-          const detail = await getAssetDetailRequest(source.asset.id, source.asset.org_id);
+          const detail = await getAssetDetailRequest(source.asset.id, source.asset.org_id, source.connection.protocol);
           assertCurrent();
           const asset = {
             ...transformAssetDetail(source.asset.id, detail),

@@ -31,6 +31,7 @@ const asset: AssetItem = {
 describe("personal credential connection form", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getAssetDetailRequest).mockReset();
     store.canRequestConnection = true;
     vi.stubGlobal("useI18n", () => ({ t: (key: string) => key }));
     vi.stubGlobal("isDesktopRuntime", () => false);
@@ -88,10 +89,11 @@ describe("personal credential connection form", () => {
       });
       expect(getAssetDetailRequest).toHaveBeenCalledTimes(connect ? 2 : 1);
       if (connect) {
-        expect(target.permedAccounts).toEqual([account]);
-        expect(target.permedProtocols.map((p) => p.name)).toEqual(["ssh", "rdp"]);
-        expect(result?.grantedProtocol).toBe("rdp");
-        state.initDraft(result!.asset, result!.grantedProtocol);
+        expect(getAssetDetailRequest).toHaveBeenLastCalledWith("asset", "org", "rdp");
+        expect(result?.asset.permedAccounts).toEqual([account]);
+        expect(result?.asset.permedProtocols?.map((p) => p.name)).toEqual(["ssh", "rdp"]);
+        expect(result).toMatchObject({ approved: true, protocol: "rdp" });
+        state.initDraft(result!.asset, result!.protocol);
         expect(state.draft.value.protocol).toBe("rdp");
       } else expect(result).toBeNull();
     }
@@ -120,6 +122,175 @@ describe("personal credential connection form", () => {
     } finally {
       scope.stop();
     }
+  });
+
+  const shell = {
+    id: "shell",
+    name: "ops",
+    alias: "ops",
+    username: "ops",
+    has_secret: true,
+    has_username: true,
+    date_expired: "",
+    secret_type: "password",
+    actions: [{ value: "connect", label: "Connect" }]
+  };
+  const linux = {
+    ...asset,
+    permedProtocols: ["ssh", "sftp"].map((name) => ({ name, port: 22, public: true })),
+    permedAccounts: [shell]
+  };
+  const files = { ...shell, id: "files", name: "transfer", alias: "transfer", username: "transfer" };
+
+  it.each(["", "ssh"])(
+    "reloads the SSH account when a cached SFTP-only asset gains SSH (requested %s)",
+    async (requested) => {
+      const state = useConnectionFormState();
+      const cached = { ...linux, permedProtocols: linux.permedProtocols.slice(1), permedAccounts: [files] };
+      const detail = vi
+        .mocked(getAssetDetailRequest)
+        .mockResolvedValueOnce({ permed_accounts: [files], permed_protocols: linux.permedProtocols })
+        .mockResolvedValueOnce({ permed_accounts: [shell], permed_protocols: linux.permedProtocols });
+      const loaded = await state.loadAssetDetails(cached, requested);
+      expect(detail.mock.calls.map((args) => args[2])).toEqual(["sftp", "ssh"]);
+      state.initDraft(loaded!.asset, loaded!.protocol);
+      expect(state.buildConnectionInfo(loaded!.asset)).toMatchObject({ protocol: "ssh", accountId: "shell" });
+      expect(cached.permedAccounts).toEqual([files]);
+    }
+  );
+
+  it("keeps the fallback account paired with SSH if SFTP returns during the second lookup", async () => {
+    const state = useConnectionFormState();
+    vi.mocked(getAssetDetailRequest)
+      .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: linux.permedProtocols.slice(0, 1) })
+      .mockResolvedValueOnce({ permed_accounts: [shell], permed_protocols: linux.permedProtocols });
+    const loaded = await state.loadAssetDetails(linux, "sftp");
+    expect(loaded?.protocol).toBe("ssh");
+    state.initDraft(loaded!.asset, loaded!.protocol);
+    expect(state.buildConnectionInfo(loaded!.asset)).toMatchObject({ protocol: "ssh", accountId: "shell" });
+  });
+
+  it("does not use fallback accounts when that protocol also becomes unavailable", async () => {
+    const state = useConnectionFormState();
+    vi.mocked(getAssetDetailRequest)
+      .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: linux.permedProtocols.slice(0, 1) })
+      .mockResolvedValueOnce({
+        permed_accounts: [shell],
+        permed_protocols: linux.permedProtocols.map((p) => ({ ...p, public: p.name === "sftp" }))
+      });
+    await expect(state.loadAssetDetails(linux, "sftp")).rejects.toThrow("ConnectError.ProtocolUnavailable");
+    expect(getAssetDetailRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses only the connection protocols returned for SSH, without changing the asset tree", async () => {
+    const state = useConnectionFormState();
+    const ssh = linux.permedProtocols.slice(0, 1);
+    vi.mocked(getAssetDetailRequest).mockResolvedValueOnce({ permed_accounts: [shell], permed_protocols: ssh });
+    const loaded = await state.loadAssetDetails(linux, "ssh");
+    expect(loaded?.asset.permedProtocols).toEqual(ssh);
+    expect(linux.permedProtocols.map((p) => p.name)).toEqual(["ssh", "sftp"]);
+    expect(getAssetDetailRequest).toHaveBeenCalledExactlyOnceWith("asset", "org", "ssh");
+  });
+
+  it("keeps SFTP selected with no account when only SSH can connect", async () => {
+    const state = useConnectionFormState();
+    const savedConnection = { protocol: "sftp", username: "ops", accountId: "shell" };
+    vi.mocked(getAssetDetailRequest).mockResolvedValueOnce({
+      permed_accounts: [],
+      permed_protocols: linux.permedProtocols
+    });
+    const loaded = await state.loadAssetDetails({ ...linux, savedConnection });
+    state.initDraft(loaded!.asset);
+    expect(state.draft.value).toMatchObject({ protocol: "sftp", account: "", accountId: undefined });
+    expect(state.buildConnectionInfo(loaded!.asset).availableProtocols).toEqual(["ssh", "sftp"]);
+    expect(getAssetDetailRequest).toHaveBeenCalledExactlyOnceWith("asset", "org", "sftp");
+  });
+
+  it("reloads SSH when the asset no longer offers the remembered SFTP protocol", async () => {
+    const state = useConnectionFormState();
+    const savedConnection = { protocol: "sftp", username: "ops", accountId: "shell" };
+    const ssh = linux.permedProtocols.slice(0, 1);
+    vi.mocked(getAssetDetailRequest)
+      .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: ssh })
+      .mockResolvedValueOnce({ permed_accounts: [shell], permed_protocols: ssh });
+    const loaded = await state.loadAssetDetails({ ...linux, savedConnection });
+    expect(getAssetDetailRequest).toHaveBeenNthCalledWith(1, "asset", "org", "sftp");
+    expect(getAssetDetailRequest).toHaveBeenNthCalledWith(2, "asset", "org", "ssh");
+    state.initDraft(loaded!.asset);
+    expect(state.draft.value).toMatchObject({ protocol: "ssh", account: "ops", accountId: "shell" });
+    expect(state.buildConnectionInfo(loaded!.asset).availableProtocols).toEqual(["ssh"]);
+  });
+
+  it("drops an SFTP tab revoked during a protocol switch and reloads the remaining protocol", async () => {
+    const state = useConnectionFormState();
+    const target = { ...linux };
+    state.initDraft(target, "ssh");
+    const ssh = linux.permedProtocols.slice(0, 1);
+    vi.mocked(getAssetDetailRequest)
+      .mockResolvedValueOnce({ permed_accounts: [], permed_protocols: ssh })
+      .mockResolvedValueOnce({ permed_accounts: [shell], permed_protocols: ssh });
+    state.draft.value.protocol = "sftp";
+    await vi.waitFor(() => expect(state.draft.value.accountId).toBe("shell"));
+    expect(state.draft.value.protocol).toBe("ssh");
+    expect(target.permedProtocols).toEqual(ssh);
+  });
+
+  it("does not restore credentials to a different account with the same name", () => {
+    const state = useConnectionFormState();
+    state.initDraft(linux, "ssh");
+    const previous = { ...state.draft.value, hostedSecret: "transient", personalCredentialId: "old-key" };
+    const updated = { ...linux, permedAccounts: [{ ...shell, id: "replacement" }] };
+    state.restoreDraft(updated, previous);
+    expect(state.draft.value).toMatchObject({ accountId: "replacement", hostedSecret: "", personalCredentialId: "" });
+  });
+
+  it("clears stale credentials immediately and ignores a late reply when switching back to SSH", async () => {
+    const state = useConnectionFormState();
+    const target = { ...linux };
+    state.initDraft(target, "ssh");
+    state.draft.value.hostedSecret = "transient";
+    state.draft.value.personalCredentialId = "saved";
+    const late = Promise.withResolvers<{ permed_accounts: [] }>();
+    vi.mocked(getAssetDetailRequest)
+      .mockReturnValueOnce(late.promise)
+      .mockResolvedValueOnce({ permed_accounts: [shell] });
+    state.draft.value.protocol = "sftp";
+    expect(getAssetDetailRequest).toHaveBeenLastCalledWith("asset", "org", "sftp");
+    expect(state.accountStatus.value).toBe("loading");
+    expect(target.permedAccounts).toEqual([]);
+    expect(state.draft.value).toMatchObject({
+      account: "",
+      accountId: undefined,
+      hostedSecret: "",
+      personalCredentialId: ""
+    });
+    state.draft.value.protocol = "ssh";
+    await nextTick();
+    late.resolve({ permed_accounts: [] });
+    await nextTick();
+    expect(getAssetDetailRequest).toHaveBeenLastCalledWith("asset", "org", "ssh");
+    expect(state.draft.value.accountId).toBe("shell");
+    expect(target.permedAccounts).toEqual([shell]);
+  });
+
+  it("distinguishes a failed lookup from missing access and reloads after approval", async () => {
+    const state = useConnectionFormState();
+    const target = { ...linux };
+    state.initDraft(target, "ssh");
+    const transfer = { ...shell, id: "files", actions: [{ value: "download", label: "Download" }] };
+    vi.mocked(getAssetDetailRequest)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce({ permed_accounts: [] })
+      .mockResolvedValueOnce({ permed_accounts: [transfer] });
+    state.draft.value.protocol = "sftp";
+    await nextTick();
+    expect(state.accountStatus.value).toBe("error");
+    expect(target.permedAccounts).toEqual([]);
+    await state.reloadAccounts();
+    expect(state.accountStatus.value).toBe("ready");
+    expect(state.draft.value.account).toBe("");
+    await state.reloadAccounts();
+    expect(state.buildConnectionInfo(target)).toMatchObject({ protocol: "sftp", accountId: "files" });
   });
 
   it("selects the desktop password account when switching from SSH to SVNC", async () => {
@@ -151,6 +322,7 @@ describe("personal credential connection form", () => {
     try {
       state.initDraft(target, "ssh");
       expect(state.draft.value.accountId).toBe("key");
+      vi.mocked(getAssetDetailRequest).mockResolvedValueOnce({ permed_accounts: target.permedAccounts });
       state.draft.value.protocol = "svnc";
       await nextTick();
       expect(state.draft.value.accountId).toBe("desktop");
@@ -184,6 +356,11 @@ describe("personal credential connection form", () => {
 
       load.mockResolvedValue([]);
       state.draft.value.personalCredentialId = "saved-key";
+      vi.mocked(getAssetDetailRequest).mockResolvedValueOnce({
+        permed_accounts: [
+          { id: "rdp", alias: "rdp", name: "rdp", username: "rdp", has_secret: false }
+        ] as AssetItem["permedAccounts"]
+      });
       state.draft.value.protocol = "rdp";
       await vi.waitFor(() => expect(load).toHaveBeenLastCalledWith("asset", "rdp", "org"));
       expect(state.personalCredentials.value).toEqual([]);

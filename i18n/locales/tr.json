@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "Varlık alınamadı, lütfen sayfayı yenileyip yeniden deneyin"
   },
   "Account": {
+    "NoProtocolPermission": "Bu protokolle bağlanma izniniz yok",
+    "Retry": "Yeniden dene",
     "NoAuthorizedAccounts": "Bu varlık için yetkilendirilmiş hesap yok",
     "Hosted": "Gizli bilgisi kayıtlı hesaplar",
     "Manual": "Elle girilen hesaplar",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "Kayıtlı kimlik bilgisi kullanılacak",
     "LoadPersonalCredentialsFailed": "Kayıtlı kimlik bilgileri yüklenemedi. Yine de elle girebilirsiniz.",
     "ShowPassword": "Parolayı göster",
-    "HidePassword": "Parolayı gizle"
+    "HidePassword": "Parolayı gizle",
+    "NoProtocolAccounts": "Bu protokol için kullanılabilir hesap yok"
   },
   "ConnectionSetup": {
     "MoveDialog": "Bağlantı penceresini taşı: başlık çubuğunu sürükleyin veya ok tuşlarını kullanın; ortalamak için Home",

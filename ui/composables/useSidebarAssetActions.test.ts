@@ -220,6 +220,24 @@ describe("sidebar asset actions", () => {
     expect(addToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ title: "Tree.MultiOpenSkipped" }));
   });
 
+  it("returns quick and batch connections to setup when the saved protocol has no accounts", async () => {
+    const protocols = [{ name: "ssh" }, { name: "sftp" }];
+    const cached = { ...asset, permedAccounts: [webAccount] };
+    getConnectionInfoForAsset.mockReturnValue({ ...savedWebConnection, protocol: "sftp" });
+    getAssetDetailRequest.mockResolvedValue({ permed_accounts: [], permed_protocols: protocols });
+    const actions = useSidebarAssetActions();
+    await actions.handleAssetConnect(cached);
+    await actions.handleOpenMultipleAssets([cached]);
+
+    expect(getAssetDetailRequest).toHaveBeenNthCalledWith(1, asset.id, asset.org_id, "sftp");
+    expect(getAssetDetailRequest).toHaveBeenNthCalledWith(2, asset.id, asset.org_id, "sftp");
+    const setup = expect.objectContaining({ permedAccounts: [], permedProtocols: protocols });
+    expect(openSetupSession).toHaveBeenCalledWith(setup);
+    expect(configure).toHaveBeenCalledWith(setup, { position: 1, total: 1 });
+    expect(confirmConnection).not.toHaveBeenCalled();
+    expect(launchWithInfo).not.toHaveBeenCalled();
+  });
+
   it("loads details for the selected asset when the details menu item is clicked", async () => {
     const actions = useSidebarAssetActions();
     const response = { address: "10.0.0.2", comment: "Production\nSSH only", org_name: "Operations" };

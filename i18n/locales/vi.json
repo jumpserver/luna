@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "Không thể lấy tài sản, hãy làm mới và thử lại"
   },
   "Account": {
+    "NoProtocolPermission": "Bạn không có quyền kết nối bằng giao thức này",
+    "Retry": "Thử lại",
     "NoAuthorizedAccounts": "Không có tài khoản nào được cấp quyền cho tài sản này",
     "Hosted": "Tài khoản có thông tin xác thực",
     "Manual": "Tài khoản thủ công",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "Sẽ sử dụng thông tin xác thực đã lưu",
     "LoadPersonalCredentialsFailed": "Không thể tải thông tin xác thực đã lưu. Bạn vẫn có thể nhập thủ công.",
     "ShowPassword": "Hiện mật khẩu",
-    "HidePassword": "Ẩn mật khẩu"
+    "HidePassword": "Ẩn mật khẩu",
+    "NoProtocolAccounts": "Không có tài khoản khả dụng cho giao thức này"
   },
   "ConnectionSetup": {
     "MoveDialog": "Di chuyển cửa sổ kết nối: kéo thanh tiêu đề hoặc dùng phím mũi tên; Home để căn giữa",

@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "Falha ao obter o ativo. Atualize e tente novamente"
   },
   "Account": {
+    "NoProtocolPermission": "Sem permissão para conectar com este protocolo",
+    "Retry": "Tentar novamente",
     "NoAuthorizedAccounts": "Nenhuma conta foi autorizada para este ativo",
     "Hosted": "Contas com credenciais",
     "Manual": "Contas manuais",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "Será usada a credencial salva",
     "LoadPersonalCredentialsFailed": "Não foi possível carregar as credenciais salvas. Você ainda pode inserir uma manualmente.",
     "ShowPassword": "Mostrar senha",
-    "HidePassword": "Ocultar senha"
+    "HidePassword": "Ocultar senha",
+    "NoProtocolAccounts": "Nenhuma conta disponível para este protocolo"
   },
   "ConnectionSetup": {
     "MoveDialog": "Mover janela de conexão: arraste a barra de título ou use as setas; Home para centralizar",

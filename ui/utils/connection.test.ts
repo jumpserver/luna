@@ -104,6 +104,14 @@ describe("connections requiring a one-time secret", () => {
     expect(isSavedConnectionAvailable(protocolAsset)).toBe(false);
   });
 
+  it("only matches a hosted account by name for legacy selections without an ID", () => {
+    const scoped = { ...asset, permedAccounts: [{ ...account, id: "another-id", has_secret: true }] };
+    expect(isSavedConnectionAvailable(scoped)).toBe(false);
+    expect(isSavedConnectionAvailable({ ...scoped, savedConnection: { protocol: "ssh", username: "root" } })).toBe(
+      true
+    );
+  });
+
   it("keeps stored-secret and anonymous accounts available", () => {
     expect(hasReusableSavedConnection({ ...asset, permedAccounts: [{ ...account, has_secret: true }] })).toBe(true);
     expect(isSavedConnectionAvailable({ ...asset, permedAccounts: [{ ...account, has_secret: true }] })).toBe(true);

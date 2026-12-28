@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "Get asset failed, please refresh and try again"
   },
   "Account": {
+    "NoProtocolPermission": "No permission to connect using this protocol",
+    "Retry": "Retry",
     "NoAuthorizedAccounts": "No accounts have been authorized for this asset",
     "Hosted": "With secret accounts",
     "Manual": "Manual accounts",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "Will use the saved credential",
     "LoadPersonalCredentialsFailed": "Saved credentials could not be loaded. You can still enter one manually.",
     "ShowPassword": "Show password",
-    "HidePassword": "Hide password"
+    "HidePassword": "Hide password",
+    "NoProtocolAccounts": "No accounts available for this protocol"
   },
   "ConnectionSetup": {
     "MoveDialog": "Move connection window: drag the title bar or use arrow keys; Home to center",

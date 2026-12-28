@@ -4,6 +4,7 @@ import {
   ApiRequestError,
   createConnectionToken,
   favoriteAssetsToFolder,
+  getAssetDetailRequest,
   getAuthorizedAssets,
   getConnectionRdpFile,
   getConnectionSvncFile,
@@ -35,6 +36,26 @@ beforeEach(() => {
 
 describe("aPI request headers", () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each([false, true])("scopes only protocol-specific asset details (desktop=%s)", async (desktop) => {
+    const fetch = vi.fn(async (_url: string) => new Response("{}"));
+    vi.stubGlobal("isDesktopRuntime", () => desktop);
+    vi.stubGlobal("withWebSitePrefix", (path: string) => path);
+    vi.stubGlobal("getWebApiHeaders", () => ({}));
+    vi.stubGlobal("fetch", fetch);
+    desktopInvoke.mockResolvedValue({});
+    const path = "/api/v1/perms/users/self/assets/asset/";
+    await getAssetDetailRequest("asset", "org");
+    await getAssetDetailRequest("asset", "org", "sftp");
+    if (desktop) {
+      expect(desktopInvoke.mock.calls.map(([, { request }]) => request.query)).toEqual([
+        undefined,
+        { protocol: "sftp" }
+      ]);
+    } else {
+      expect(fetch.mock.calls.map((call) => call[0])).toEqual([path, `${path}?protocol=sftp`]);
+    }
+  });
 
   it.each([false, true])("patches only the selected Luna preference (desktop=%s)", async (desktop) => {
     const body = { graphics: { rdp_resolution: "1024x768" } };

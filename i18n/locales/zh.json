@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "获取资产失败,请刷新重试"
   },
   "Account": {
+    "NoProtocolPermission": "当前协议无连接权限",
+    "Retry": "重试",
     "NoAuthorizedAccounts": "此资产未授权任何账号",
     "Hosted": "托管账号",
     "Manual": "手动账号",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "将使用已保存的凭据",
     "LoadPersonalCredentialsFailed": "无法加载已保存凭据，仍可手动输入。",
     "ShowPassword": "显示密码",
-    "HidePassword": "隐藏密码"
+    "HidePassword": "隐藏密码",
+    "NoProtocolAccounts": "当前协议无可用账号"
   },
   "ConnectionSetup": {
     "MoveDialog": "移动连接窗口：拖动标题栏或使用方向键，Home 键居中",

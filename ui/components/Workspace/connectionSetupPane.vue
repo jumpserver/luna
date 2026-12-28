@@ -32,6 +32,8 @@ const { confirmConnection } = useAssetConnection();
 const { getMethodsForProtocol } = useConnectMethods();
 const { closePane, markSessionFailed, resumeConnectionSetup, startSessionConnection } = useWorkspaceTabs();
 const {
+  accountStatus,
+  reloadAccounts,
   buildConnectionInfo,
   draft,
   initDraft,
@@ -120,14 +122,17 @@ async function loadAsset() {
 
   loading.value = true;
   try {
-    const loaded = await loadAssetDetails(asset, props.tab.protocol);
+    const loaded = await loadAssetDetails(asset, props.tab.setupDraft?.protocol || props.tab.protocol);
     if (!loaded) {
       closePane(props.tab.id);
       return;
     }
     currentAsset.value = loaded.asset;
-    if (props.tab.setupDraft && !loaded.grantedProtocol) restoreDraft(loaded.asset, props.tab.setupDraft);
-    else initDraft(loaded.asset, loaded.grantedProtocol || props.tab.protocol);
+    if (!loaded.approved && props.tab.setupDraft?.protocol === loaded.protocol) {
+      restoreDraft(loaded.asset, props.tab.setupDraft);
+    } else {
+      initDraft(loaded.asset, loaded.protocol);
+    }
   } catch (error) {
     addErrorToast({
       id: "asset-load-failed",
@@ -143,7 +148,7 @@ async function loadAsset() {
 }
 
 async function submit(downloadMethod = "") {
-  if (!currentAsset.value || connecting.value) return;
+  if (!currentAsset.value?.permedAccounts?.length || connecting.value) return;
 
   const info = buildConnectionInfo(currentAsset.value);
   if (downloadMethod) {
@@ -334,7 +339,8 @@ onMounted(loadAsset);
                 <div ref="headerActionTarget" class="contents" />
                 <span class="min-w-0 truncate text-sm font-semibold text-highlighted">
                   <template v-if="!compactLayout || loading || launchSuccessVisible">
-                    {{ t("ContextMenu.Connect") }}<template v-if="assetName || assetAddress"> · </template>
+                    {{ t("ContextMenu.Connect") }}
+                    <template v-if="assetName || assetAddress">·</template>
                   </template>
                   {{ assetName || assetAddress }}
                 </span>
@@ -445,6 +451,7 @@ onMounted(loadAsset);
                   <ConnectFormFields
                     v-model:draft="draft"
                     :asset="currentAsset"
+                    :account-status="accountStatus"
                     :asset-type="props.assetType"
                     :preferred-connect-method="preferredConnectMethod"
                     :personal-credentials="personalCredentials"
@@ -457,6 +464,7 @@ onMounted(loadAsset);
                     :header-action-target="headerActionTarget"
                     :disabled="connecting || !draft.protocol"
                     @ready="formReady = true"
+                    @reload-accounts="reloadAccounts"
                     @submit="submit()"
                     @download-file="submit"
                   />

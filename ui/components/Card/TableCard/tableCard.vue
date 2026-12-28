@@ -145,20 +145,7 @@ const buildMenuItems = computed(() => {
       const protocolItems: MenuItem[] = uniqueProtocols.map((name: string) => ({
         label: `${t("ContextMenu.Use")} ${name.toUpperCase()}`,
         icon: "i-lucide-plug",
-        onClick: () => {
-          if (name.toLowerCase() === "sftp") {
-            void handleAssetConnection(
-              displayUser(asset.id, asset.permedAccounts!),
-              asset.id,
-              displayProtocol(asset.id, asset.permedProtocols!),
-              asset.permedAccounts!,
-              name,
-              { asset }
-            );
-            return;
-          }
-          void connectWithProtocol(asset, name);
-        }
+        onClick: () => void connectWithProtocol(asset, name)
       }));
 
       const moreConnect: MenuItem = {
@@ -178,8 +165,8 @@ const buildMenuItems = computed(() => {
 
 async function connectWithProtocol(asset: AssetItem, protocol: string) {
   try {
-    const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.currentUser?.org?.id || "");
-    const accounts = detail.permed_accounts || asset.permedAccounts || [];
+    const detail = await getAssetDetailRequest(asset.id, asset.org_id || userInfoStore.orgId, protocol);
+    const accounts = detail.permed_accounts ?? [];
     const connectAsset = {
       ...asset,
       permedAccounts: accounts,
@@ -189,10 +176,10 @@ async function connectWithProtocol(asset: AssetItem, protocol: string) {
     const preferredId =
       userInfoStore.getConnectionPreferenceForAsset(asset.id)?.accountId ||
       currentConnectionInfoMap.value[asset.id]?.accountId;
-    const account =
-      (preferredId && accounts.find((item) => item.id === preferredId)) ||
-      accounts.find((item) => [item.id, item.name, item.username, item.alias].includes(selected));
-    if (protocol.toLowerCase() !== "sftp" && needsInputSecret(account)) {
+    const account = preferredId
+      ? accounts.find((item) => item.id === preferredId)
+      : accounts.find((item) => [item.id, item.name, item.username, item.alias].includes(selected));
+    if (!account || needsInputSecret(account)) {
       openSetupSession(connectAsset, { protocol });
       return;
     }

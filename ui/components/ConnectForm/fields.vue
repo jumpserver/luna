@@ -17,6 +17,7 @@ import { resolveOnlineSessionAccount } from "./onlineSession";
 const props = withDefaults(
   defineProps<{
     asset: AssetItem;
+    accountStatus: "ready" | "loading" | "error";
     assetType?: AssetPageType;
     disabled?: boolean;
     preferredConnectMethod?: string;
@@ -40,7 +41,7 @@ const props = withDefaults(
     submitting: false
   }
 );
-const emit = defineEmits<{ submit: []; downloadFile: [connectMethod: string]; ready: [] }>();
+const emit = defineEmits<{ submit: []; reloadAccounts: []; downloadFile: [connectMethod: string]; ready: [] }>();
 const draft = defineModel<ConnectionFormDraft>("draft", { required: true });
 
 const { t } = useI18n();
@@ -62,6 +63,12 @@ const onlineHint = computed(() =>
   showOnlineNum.value ? t("EditModal.CurrentOnline", { count: onlineNum.value ?? "-" }) : ""
 );
 const accounts = computed(() => getConnectionAccounts(props.asset.permedAccounts, draft.value.protocol));
+const accountPlaceholder = computed(() => {
+  if (accounts.value.length) return;
+  if (props.accountStatus === "loading") return t("Loading.Loading");
+  if (props.accountStatus === "error") return t("Asset.GetAssetFailed");
+  return t("Account.NoProtocolAccounts");
+});
 const credentialReady = computed(() => {
   const isManual = draft.value.account === "@INPUT" || draft.value.account === t("Account.ManualInput");
   if (isManual) return isManualCredentialReady(draft.value);
@@ -322,12 +329,23 @@ watchDebounced(
       :personal-credentials-load-failed="props.personalCredentialsLoadFailed"
       :accounts="accounts"
       :account-hint="onlineHint"
+      :account-placeholder="accountPlaceholder"
       :protocols="props.asset.permedProtocols || []"
       :asset-type="props.assetType"
       :has-x-pack="hasXPack"
       :applet-client-enabled="appletClientEnabled === true"
       :connection-token-reusable="connectionTokenReusable"
     >
+      <template v-if="accountStatus === 'error'" #account-action>
+        <UButton
+          type="button"
+          variant="link"
+          class="p-0"
+          :label="t('Account.Retry')"
+          @keydown.enter.stop
+          @click="emit('reloadAccounts')"
+        />
+      </template>
       <div class="connection-form-remember mt-4">
         <UCheckbox
           v-model="draft.rememberSelection"

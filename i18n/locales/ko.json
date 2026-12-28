@@ -1381,6 +1381,8 @@
     "GetAssetFailed": "자산을 가져오지 못했습니다. 새로 고침 후 다시 시도하세요"
   },
   "Account": {
+    "NoProtocolPermission": "이 프로토콜로 연결할 권한이 없습니다",
+    "Retry": "다시 시도",
     "NoAuthorizedAccounts": "이 자산에 승인된 계정이 없습니다",
     "Hosted": "관리형 계정",
     "Manual": "수동 계정",
@@ -1407,7 +1409,8 @@
     "UseSavedPassword": "저장된 자격 증명을 사용합니다",
     "LoadPersonalCredentialsFailed": "저장된 자격 증명을 불러오지 못했습니다. 계속 직접 입력할 수 있습니다.",
     "ShowPassword": "비밀번호 표시",
-    "HidePassword": "비밀번호 숨기기"
+    "HidePassword": "비밀번호 숨기기",
+    "NoProtocolAccounts": "이 프로토콜에서 사용할 수 있는 계정이 없습니다"
   },
   "ConnectionSetup": {
     "MoveDialog": "연결 창 이동: 제목 표시줄을 드래그하거나 방향키 사용, Home 키로 가운데 정렬",

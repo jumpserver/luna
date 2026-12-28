@@ -37,9 +37,9 @@ const request = vi.mocked(apiRequest);
 const close = vi.fn();
 let scope: ReturnType<typeof effectScope>;
 
-async function open(response: unknown) {
+async function open(response: unknown, protocol = target.protocol) {
   request.mockResolvedValueOnce(response);
-  const dialog = scope.run(() => useConnectionRequestState(target, close))!;
+  const dialog = scope.run(() => useConnectionRequestState({ ...target, protocol }, close))!;
   await vi.advanceTimersByTimeAsync(0);
   return dialog;
 }
@@ -64,7 +64,7 @@ describe("luna connection requests", () => {
     expect(dialog.canSubmit.value).toBe(false);
     expect(dialog.form).toMatchObject({
       accounts: [],
-      protocol: "ssh",
+      protocols: ["ssh"],
       duration: 7,
       unit: "day",
       workflow_id: "first"
@@ -97,6 +97,88 @@ describe("luna connection requests", () => {
       }
     });
     expect(dialog.waiting.value).toBe(true);
+  });
+
+  it.each(["ssh", "sftp"])(
+    "preselects SFTP alongside %s and submits both protocols in one ticket",
+    async (protocol) => {
+      const dialog = await open({ ...options, protocols: ["sftp", "ssh"] }, protocol);
+      expect(dialog.form.protocols).toEqual(protocol === "ssh" ? ["ssh", "sftp"] : ["sftp"]);
+      dialog.form.accounts = ["ops"];
+      dialog.form.protocols = [];
+      expect(dialog.canSubmit.value).toBe(false);
+      await dialog.refresh(true);
+      expect(request).toHaveBeenCalledOnce();
+      const other = protocol === "ssh" ? "sftp" : "ssh";
+      dialog.form.protocols = [other, protocol];
+      const protocols = [protocol, other];
+      const ticket = { ...pending.ticket, protocol, protocols };
+      request.mockResolvedValueOnce({ ...pending, ticket });
+      await dialog.refresh(true);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request.mock.calls[1]?.[0].body).toEqual({ ...dialog.form, protocols });
+      expect(dialog.progress.value?.ticket.protocols).toEqual(protocols);
+      request.mockResolvedValueOnce({
+        state: "approved",
+        asset,
+        can_connect: true,
+        ticket: { ...ticket, protocol: other, protocols: [other] }
+      });
+      await vi.advanceTimersByTimeAsync(5000);
+      dialog.finish(true);
+      expect(close).toHaveBeenCalledExactlyOnceWith(other);
+    }
+  );
+
+  it("only offers supported protocols, even if the previous connection used SFTP", async () => {
+    const dialog = await open({ ...options, protocols: ["ssh"] }, "sftp");
+    expect(dialog.options.value?.protocols).toEqual(["ssh"]);
+    expect(dialog.form.protocols).toEqual(["ssh"]);
+  });
+
+  it("omits SSH when the user explicitly selects only SFTP", async () => {
+    const dialog = await open({ ...options, protocols: ["ssh", "sftp"] });
+    dialog.form.accounts = ["ops"];
+    dialog.form.protocols = ["sftp"];
+    request.mockResolvedValueOnce(pending);
+    await dialog.refresh(true);
+    const body = request.mock.calls[1]?.[0].body;
+    expect(body).toMatchObject({ protocol: "sftp" });
+    expect(body).not.toHaveProperty("protocols");
+  });
+
+  it.each([
+    { protocol: "", protocols: ["sftp", "ssh"], expected: ["ssh", "sftp"] },
+    { protocol: "", protocols: ["rdp", "sftp"], expected: ["rdp"] },
+    { protocol: "", protocols: ["rdp", "sftp", "ssh"], expected: ["rdp"] },
+    { protocol: "RDP", protocols: ["rdp", "sftp", "ssh"], expected: ["rdp"] },
+    { protocol: "telnet", protocols: ["sftp", "ssh", "telnet"], expected: ["telnet"] },
+    { protocol: "vnc", protocols: ["sftp", "vnc"], expected: ["vnc"] }
+  ])("defaults to $expected for $protocol with $protocols", async ({ protocol, protocols, expected }) => {
+    const dialog = await open({ ...options, protocols }, protocol);
+    expect(dialog.form.protocols).toEqual(expected);
+    dialog.form.accounts = ["ops"];
+    request.mockResolvedValueOnce(pending);
+    await dialog.refresh(true);
+    const body = request.mock.calls[1]?.[0].body;
+    expect(body).toMatchObject(expected.length === 1 ? { protocol: expected[0] } : { protocols: expected });
+    expect(body).not.toHaveProperty(expected.length === 1 ? "protocols" : "protocol");
+  });
+
+  it("respects an explicit SSH-only selection on submit and reapply", async () => {
+    const available = { ...options, protocols: ["ssh", "sftp"] };
+    const dialog = await open(available);
+    dialog.form.accounts = ["ops"];
+    dialog.form.protocols = ["ssh"];
+    const reapply = { ...dialog.form, protocol: "ssh" };
+    request.mockResolvedValueOnce({ ...pending, state: "rejected", ticket: { ...pending.ticket, reapply } });
+    await dialog.refresh(true);
+    const body = request.mock.calls[1]?.[0].body;
+    expect(body).toMatchObject({ protocol: "ssh" });
+    expect(body).not.toHaveProperty("protocols");
+    request.mockResolvedValueOnce(available);
+    await dialog.refresh();
+    expect(dialog.form.protocols).toEqual(["ssh"]);
   });
 
   it("closes an open request and stops polling when the feature becomes unavailable", async () => {
@@ -161,7 +243,7 @@ describe("luna connection requests", () => {
     const dialog = await open(pending);
     const reapply = {
       accounts: ["audit", "ops"],
-      protocol: "rdp",
+      protocols: ["rdp", "ssh"],
       workflow_id: "second",
       duration: 1,
       unit: "hour",
@@ -179,7 +261,7 @@ describe("luna connection requests", () => {
     expect(request).toHaveBeenLastCalledWith(
       expect.objectContaining({
         method: "POST",
-        body: { ...reapply, accounts: ["audit"] }
+        body: { ...reapply, accounts: ["audit"], protocols: ["ssh", "rdp"] }
       })
     );
   });
@@ -187,7 +269,7 @@ describe("luna connection requests", () => {
   it("drops unavailable options and flags replacements when reapplying", async () => {
     const reapply = {
       accounts: ["removed", "ops"],
-      protocol: "telnet",
+      protocols: ["telnet", "rdp"],
       workflow_id: "deleted",
       duration: 24,
       unit: "hour",
@@ -196,7 +278,17 @@ describe("luna connection requests", () => {
     const dialog = await open({ ...pending, state: "rejected", ticket: { ...pending.ticket, reapply } });
     request.mockResolvedValueOnce(options);
     await dialog.refresh();
-    expect(dialog.form).toEqual({ ...reapply, accounts: ["ops"], protocol: "rdp", workflow_id: "first" });
+    expect(dialog.form).toEqual({ ...reapply, accounts: ["ops"], protocols: ["rdp"], workflow_id: "first" });
+    expect(dialog.error.value).toBe("ConnectionRequest.OptionsChanged");
+  });
+
+  it("does not substitute SSH when the only requested protocol is no longer supported", async () => {
+    const reapply = { accounts: ["ops"], protocol: "sftp", protocols: ["sftp"], workflow_id: "first" };
+    const dialog = await open({ ...pending, state: "rejected", ticket: { ...pending.ticket, reapply } });
+    request.mockResolvedValueOnce(options);
+    await dialog.refresh();
+    expect(dialog.form.protocols).toEqual([]);
+    expect(dialog.canSubmit.value).toBe(false);
     expect(dialog.error.value).toBe("ConnectionRequest.OptionsChanged");
   });
 
@@ -269,7 +361,8 @@ describe("luna connection requests", () => {
     expect(request).toHaveBeenCalledTimes(3);
     request.mockResolvedValueOnce(options);
     await dialog.refresh();
-    expect(dialog.form).toEqual(reapply);
+    const { protocol, ...rest } = reapply;
+    expect(dialog.form).toEqual({ ...rest, protocols: [protocol] });
     expect(close).not.toHaveBeenCalled();
   });
 
