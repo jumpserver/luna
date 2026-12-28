@@ -4540,7 +4540,8 @@
     "Reviewer": "Aprobador",
     "ValidUntil": "Válido hasta",
     "Withdraw": "Retirar solicitud",
-    "ConfirmWithdraw": "¿Retirar la solicitud de conexión del ticket {number}?"
+    "ConfirmWithdraw": "¿Retirar la solicitud de conexión del ticket {number}?",
+    "ApprovalNotice": "Solo puede ver los datos del activo. Para conectarse, envíe una solicitud y espere a que se apruebe y se active el acceso."
   },
   "SiteMessages": {
     "Title": "Mensaje interno",

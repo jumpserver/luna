@@ -4540,7 +4540,8 @@
     "Reviewer": "Aprovador",
     "ValidUntil": "Válido até",
     "Withdraw": "Retirar solicitação",
-    "ConfirmWithdraw": "Retirar a solicitação de conexão do chamado {number}?"
+    "ConfirmWithdraw": "Retirar a solicitação de conexão do chamado {number}?",
+    "ApprovalNotice": "Você só pode ver os detalhes do ativo. Para se conectar, envie uma solicitação e aguarde a aprovação e a ativação do acesso."
   },
   "SiteMessages": {
     "Title": "Mensagem interna",

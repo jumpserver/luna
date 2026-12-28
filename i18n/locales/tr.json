@@ -4540,7 +4540,8 @@
     "Reviewer": "Onaylayıcı",
     "ValidUntil": "Geçerlilik sonu",
     "Withdraw": "İsteği geri çek",
-    "ConfirmWithdraw": "{number} numaralı talebin bağlantı isteği geri çekilsin mi?"
+    "ConfirmWithdraw": "{number} numaralı talebin bağlantı isteği geri çekilsin mi?",
+    "ApprovalNotice": "Şu anda yalnızca varlık bilgilerini görüntüleyebilirsiniz. Bağlanmak için bir talep gönderin ve talebin onaylanıp erişimin etkinleşmesini bekleyin."
   },
   "SiteMessages": {
     "Title": "Site mesajları",

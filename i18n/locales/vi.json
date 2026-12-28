@@ -4540,7 +4540,8 @@
     "Reviewer": "Người phê duyệt",
     "ValidUntil": "Có hiệu lực đến",
     "Withdraw": "Rút yêu cầu",
-    "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?"
+    "ConfirmWithdraw": "Bạn có muốn rút yêu cầu kết nối của phiếu {number} không?",
+    "ApprovalNotice": "Hiện bạn chỉ có thể xem thông tin tài sản. Để kết nối, hãy gửi yêu cầu và chờ yêu cầu được phê duyệt và quyền truy cập có hiệu lực."
   },
   "SiteMessages": {
     "Title": "Thư nội bộ",
