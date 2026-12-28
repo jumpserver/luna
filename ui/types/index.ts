@@ -139,6 +139,7 @@ export interface CurrentOrg extends PermOrgItem {
 }
 
 export interface PermissionOrgs {
+  perms?: string[];
   pam_orgs?: PermOrgItem[];
   audit_orgs?: PermOrgItem[];
   console_orgs?: PermOrgItem[];

@@ -6,6 +6,7 @@ import { monitorEndpointUrl, useSessionMonitor } from "./useSessionMonitor";
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   endpoint: vi.fn(),
+  permissions: vi.fn(),
   fetch: vi.fn(),
   ticket: vi.fn(),
   toast: vi.fn(),
@@ -13,7 +14,11 @@ const mocks = vi.hoisted(() => ({
   invoke: vi.fn(async (_command, args) => args.endpointUrl),
   desktop: false
 }));
-vi.mock("~/composables/useApiRequest", () => ({ apiRequest: mocks.request, getSmartEndpoint: mocks.endpoint }));
+vi.mock("~/composables/useApiRequest", () => ({
+  apiRequest: mocks.request,
+  getSmartEndpoint: mocks.endpoint,
+  getUserPermissions: mocks.permissions
+}));
 vi.mock("~/shared/desktop/bridge", () => ({ desktopInvoke: mocks.invoke }));
 vi.mock("~/lion/hooks/useLionConnectTicket", () => ({ createLionConnectTicket: mocks.ticket }));
 vi.mock("~/store/modules/userInfo", () => ({
@@ -51,6 +56,7 @@ beforeEach(() => {
     org_id: "org"
   });
   mocks.endpoint.mockResolvedValue({ host: "endpoint.example", https_port: 9443 });
+  mocks.permissions.mockResolvedValue({ perms: ["terminal.terminate_session"] });
   mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ component: "lion" }) });
   mocks.ticket.mockResolvedValue("ticket");
 });
@@ -107,6 +113,44 @@ it("does not connect finished sessions", async () => {
 });
 
 it.each([
+  ["vnc", "razor", false],
+  ["svnc", "nec", true]
+] as const)("keeps %s watch-only without session control permission", async (protocol, type, locked) => {
+  mocks.permissions.mockResolvedValue({ perms: ["terminal.monitor_session"] });
+  mocks.request.mockResolvedValue({
+    protocol,
+    terminal: { type },
+    type: { value: "normal" },
+    org_id: "session-org",
+    can_join: true,
+    is_locked: locked
+  });
+  const state = useSessionMonitor("session", "", "route-org");
+  await mocks.mounted.mock.calls[0]![0]();
+  expect(state.component.value).toBe(type);
+  expect(state.supportedLock.value).toBe(true);
+  await state.togglePause();
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(mocks.permissions).toHaveBeenCalledWith("session-org");
+  expect(state.canToggleLock.value).toBe(false);
+  expect(state.session.value?.is_locked).toBe(locked);
+});
+
+it("keeps monitoring while permission lookup is pending or fails", async () => {
+  const permissions = Promise.withResolvers<never>();
+  mocks.permissions.mockReturnValue(permissions.promise);
+  const state = useSessionMonitor("session");
+  await mocks.mounted.mock.calls[0]![0]();
+  expect(state.component.value).toBe("lion");
+  expect(state.canToggleLock.value).toBe(false);
+  permissions.reject(new Error("Forbidden"));
+  await permissions.promise.catch(() => {});
+  await state.togglePause();
+  expect(mocks.request).toHaveBeenCalledTimes(1);
+  expect(state.error.value).toBe("");
+});
+
+it.each([
   ["koko", ""],
   ["koko", "ticket-id"],
   ["nec", ""],
@@ -118,6 +162,8 @@ it.each([
   await mocks.mounted.mock.calls[0]![0]();
   state.session.value = { ...state.session.value!, terminal: { type: component } };
   expect(state.supportedLock.value).toBe(true);
+  expect(state.canToggleLock.value).toBe(true);
+  if (ticketId) expect(mocks.permissions).not.toHaveBeenCalled();
   mocks.request.mockResolvedValue({ ok: ["session"] });
   await state.togglePause();
   expect(mocks.request).toHaveBeenLastCalledWith({
