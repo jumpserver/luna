@@ -384,7 +384,7 @@ export function changedLineCounts(before: string, after: string) {
 
 export function normalizePath(path: string) {
   const segments: string[] = [];
-  for (const segment of path.trim().split("/")) {
+  for (const segment of path.split("/")) {
     if (!segment || segment === ".") continue;
     if (segment === "..") segments.pop();
     else segments.push(segment);

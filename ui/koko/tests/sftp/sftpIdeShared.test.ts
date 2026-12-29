@@ -172,6 +172,9 @@ describe("sftp file editor directory navigation", () => {
     expect(treeState.canGoToParent.value).toBe(true);
     expect(treeState.canRestoreDefaultRoot.value).toBe(true);
 
+    treeState.setExplorerRoot("/home/user/logs ");
+    expect(listDirectory).toHaveBeenLastCalledWith("/home/user/logs ", { background: true });
+
     treeState.restoreExplorerRoot();
     expect(treeState.explorerRootPath.value).toBe("/root");
     expect(treeState.canGoToParent.value).toBe(true);
@@ -179,7 +182,8 @@ describe("sftp file editor directory navigation", () => {
     scope.stop();
   });
 
-  it("restores an explorer root above the session home directory", async () => {
+  it.each(["/", "/home/user/logs "])("restores the saved explorer root %j", async (savedRoot) => {
+    const child = joinPath(savedRoot, "etc");
     stubIdeAutoImports();
     const loadDirectory = vi.fn();
     const rootPath = ref("/root");
@@ -199,16 +203,16 @@ describe("sftp file editor directory navigation", () => {
           saveWorkspace: vi.fn(async () => undefined),
           loadWorkspace: vi.fn(async () => ({
             rootPath: "/root",
-            explorerRootPath: "/",
+            explorerRootPath: savedRoot,
             tabs: [],
             activePane: "left" as const,
             paneActivePaths: { left: "", right: "" },
             splitOpen: false,
             splitRatio: 50,
             explorerWidth: 280,
-            expanded: ["/", "/etc"],
+            expanded: [savedRoot, child],
             treeIncludesRoot: true,
-            selectedDirectory: "/etc",
+            selectedDirectory: child,
             directories: [],
             recentlyClosed: [],
             updatedAt: Date.now()
@@ -237,10 +241,10 @@ describe("sftp file editor directory navigation", () => {
 
     await workspace.restoreEditorState();
 
-    expect(explorerRootPath.value).toBe("/");
-    expect(selectedDirectory.value).toBe("/etc");
-    expect([...expanded.value].sort()).toEqual(["/", "/etc"]);
-    expect(loadDirectory).toHaveBeenCalledWith("/");
+    expect(explorerRootPath.value).toBe(savedRoot);
+    expect(selectedDirectory.value).toBe(child);
+    expect(expanded.value).toEqual(new Set([savedRoot, child]));
+    expect(loadDirectory).toHaveBeenCalledWith(savedRoot);
     scope.stop();
   });
 });
