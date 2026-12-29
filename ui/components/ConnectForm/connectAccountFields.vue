@@ -371,7 +371,7 @@ watch(
     secretVisible.value = false;
     keyReadError.value = false;
     keyReadGeneration += 1;
-    if (previous && current.some((value, index) => value !== previous[index])) {
+    if (previous.length && current.some((value, index) => value !== previous[index])) {
       personalCredentialId.value = "";
       savePersonalCredential.value = false;
       enteredSecrets.clear();

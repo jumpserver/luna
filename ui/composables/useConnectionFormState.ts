@@ -201,8 +201,6 @@ export function useConnectionFormState() {
     const protocols = getVisibleConnectionProtocols(asset.permedProtocols);
     const protocol = resolvePreferredProtocol(source, protocols, explicitProtocol);
     const accounts = getConnectionAccounts(asset.permedAccounts, protocol);
-    const savedCredentialMatchesProtocol =
-      !!saved?.personalCredentialId && saved.protocol?.toLowerCase() === protocol.toLowerCase();
     const nextPersonalCredentialScope = getPersonalCredentialScope(asset, protocol);
     if (personalCredentialScope !== nextPersonalCredentialScope) {
       personalCredentialLoadSequence += 1;
@@ -214,6 +212,12 @@ export function useConnectionFormState() {
     personalCredentialScope = nextPersonalCredentialScope;
 
     const account = resolvePreferredAccount(source, accounts);
+    const selection = saved ?? preferred;
+    const credentialId =
+      selection?.protocol?.toLowerCase() === protocol.toLowerCase() &&
+      (selection.accountMode !== "manual" || account === getManualInputLabel())
+        ? selection.personalCredentialId
+        : undefined;
     const hostedAccount =
       accounts.find((item) => !item.alias.startsWith("@") && item.id === source.accountId) ||
       accounts.find((item) => !item.alias.startsWith("@") && item.name === account);
@@ -225,10 +229,10 @@ export function useConnectionFormState() {
       manualPassword: "",
       hostedSecret: "",
       inputSecretType: "password",
-      personalCredentialId: savedCredentialMatchesProtocol ? saved?.personalCredentialId || "" : "",
-      personalCredentialVersion: savedCredentialMatchesProtocol ? saved?.personalCredentialVersion : undefined,
+      personalCredentialId: credentialId || "",
+      personalCredentialVersion: credentialId ? saved?.personalCredentialVersion : undefined,
       personalCredentialSecretType:
-        savedCredentialMatchesProtocol && saved?.personalCredentialSecretType
+        credentialId && saved?.personalCredentialSecretType
           ? saved.personalCredentialSecretType
           : resolvePersonalCredentialSecretType(protocol),
       savePersonalCredential: false,

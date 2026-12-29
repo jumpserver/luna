@@ -416,6 +416,20 @@ export const useAssetAction = () => {
       scope.currentOrgId === (userInfoStore.currentUser?.org?.id || "");
     if (!currentContextMatches) return;
 
+    // The form remembers the credential even when auto-connect is off.
+    if (body.save_personal_credential && body.account === "@INPUT") {
+      const preference = userInfoStore.getConnectionPreferenceForAsset(resolvedAssetId);
+      if (
+        preference?.accountMode === "manual" &&
+        preference.protocol === body.protocol &&
+        preference.manualUsername === body.input_username
+      ) {
+        userInfoStore.setConnectionPreferenceForAsset(resolvedAssetId, {
+          personalCredentialId: token.personal_credential_id
+        });
+      }
+    }
+
     const saved = userInfoStore.getConnectionInfoForAsset(resolvedAssetId);
     if (!saved || saved.protocol !== body.protocol) return;
     if (saved.accountMode === "manual" && body.account !== "@INPUT") return;
@@ -1042,6 +1056,8 @@ export const useAssetAction = () => {
         accountId:
           effectiveMode === "hosted" ? ephemeral?.accountId || matchedAccount?.id || saved?.accountId : undefined,
         accountMode: effectiveMode,
+        manualUsername: isManual ? input_username : undefined,
+        personalCredentialId: isManual && useSavedPersonalCredential ? personalCredentialId : undefined,
         connectMethod
       });
     const connectionBody: ConnectionBody = {
