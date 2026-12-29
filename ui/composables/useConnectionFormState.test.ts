@@ -215,6 +215,34 @@ describe("personal credential connection form", () => {
     }
   });
 
+  it("restores a manual credential only for its protocol without enabling auto-connect", () => {
+    const target = {
+      ...asset,
+      permedProtocols: [
+        { name: "rdp", port: 3389, public: true },
+        { name: "ssh", port: 22, public: true }
+      ],
+      permedAccounts: [{ alias: "@INPUT", name: "Manual input" }] as AssetItem["permedAccounts"]
+    };
+    const preference = {
+      protocol: "rdp",
+      accountMode: "manual",
+      manualUsername: "operator",
+      personalCredentialId: "saved"
+    };
+    store.getConnectionPreferenceForAsset.mockReturnValueOnce(preference).mockReturnValueOnce(preference);
+    vi.stubGlobal("getPersonalAssetCredentials", async () => []);
+    const state = useConnectionFormState();
+    state.initDraft(target);
+    expect(state.buildConnectionInfo(target)).toMatchObject({
+      personalCredentialId: "saved",
+      manualPassword: "",
+      rememberSelection: false
+    });
+    state.initDraft(target, "ssh");
+    expect(state.draft.value.personalCredentialId).toBe("");
+  });
+
   it("updates an existing K8s credential when the same username is saved again", () => {
     const state = useConnectionFormState();
     state.draft.value = {

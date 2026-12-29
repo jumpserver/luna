@@ -24,7 +24,7 @@ const account = {
   actions: []
 };
 
-function mountFields(selected = "@INPUT", protocol = "ssh") {
+function mountFields(selected = "@INPUT", protocol = "ssh", personalCredentialId = "") {
   const models = Vue.reactive({
     account: selected,
     accountId: selected === "root" ? account.id : "",
@@ -32,7 +32,7 @@ function mountFields(selected = "@INPUT", protocol = "ssh") {
     inputSecretType: "password",
     manualUsername: "root",
     manualPassword: "",
-    personalCredentialId: "",
+    personalCredentialId,
     personalCredentialVersion: undefined as number | undefined,
     personalCredentialSecretType: "password",
     savePersonalCredential: false,
@@ -333,6 +333,21 @@ describe("personal credential selection", () => {
       await Vue.nextTick();
       expect(models.accountId).toBe("root-account");
       expect(models.personalCredentialId).toBe("");
+    } finally {
+      unmount();
+    }
+  });
+
+  it("keeps a restored manual credential while the list loads", async () => {
+    const { state, models, props, unmount } = mountFields("@INPUT", "rdp", "saved");
+    try {
+      await Vue.nextTick();
+      expect(models.personalCredentialId).toBe("saved");
+      props.personalCredentials = [{ id: "saved", username: "operator", secret_type: "password", version: 2 }];
+      props.personalCredentialsLoaded = true;
+      await Vue.nextTick();
+      expect(state.usingSavedCredential.value).toBe(true);
+      expect(models).toMatchObject({ manualUsername: "operator", manualPassword: "", personalCredentialVersion: 2 });
     } finally {
       unmount();
     }
