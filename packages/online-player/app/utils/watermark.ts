@@ -105,10 +105,31 @@ function toRgba(rgb: Rgb | number[], alpha: number) {
   return `rgba(${rgb.map((channel) => Math.round(channel)).join(", ")}, ${Number(alpha.toFixed(3))})`;
 }
 
+// Nearest darker version of `rgb` that reaches `target` contrast against
+// `surface`. Needed when even a fully opaque glyph is too close to the surface,
+// e.g. white on a white page, where alpha alone can never help.
+function darkenForContrast(rgb: Rgb, surface: Rgb, target: number): Rgb {
+  if (contrastRatio(rgb, surface) >= target) return rgb;
+  let low = 0;
+  let high = 1;
+  for (let i = 0; i < 20; i++) {
+    const mid = (low + high) / 2;
+    const candidate = rgb.map((channel) => channel * mid) as Rgb;
+    if (contrastRatio(candidate, surface) >= target) {
+      low = mid;
+    } else {
+      high = mid;
+    }
+  }
+  return rgb.map((channel) => channel * low) as Rgb;
+}
+
 /**
  * Keeps the configured alpha as the only transparency, raises faint colours to
  * a light-mode visibility floor, and rescales the alpha on dark surfaces so the
- * watermark stays as subtle as the light one instead of disappearing. Dark
+ * watermark stays as subtle as the light one instead of disappearing. Colours
+ * too close to white to ever reach the floor (white or near-white) are darkened
+ * instead, otherwise they stay invisible no matter how opaque they are. Dark
  * configured colours are inverted on dark surfaces rather than lost.
  */
 export function adaptWatermarkColor(color: string, mode: "light" | "dark" = "light") {
@@ -116,15 +137,17 @@ export function adaptWatermarkColor(color: string, mode: "light" | "dark" = "lig
   if (!parsed) return color;
 
   const { rgb, alpha } = parsed;
-  const lightAlpha = Math.max(alpha, alphaForContrast(rgb, LIGHT_SURFACE, LIGHT_MIN_CONTRAST) ?? 1);
+  const floorAlpha = alphaForContrast(rgb, LIGHT_SURFACE, LIGHT_MIN_CONTRAST);
+  const visibleRgb = floorAlpha == null ? darkenForContrast(rgb, LIGHT_SURFACE, LIGHT_MIN_CONTRAST) : rgb;
+  const lightAlpha = Math.max(alpha, floorAlpha ?? alphaForContrast(visibleRgb, LIGHT_SURFACE, LIGHT_MIN_CONTRAST) ?? 1);
   if (mode !== "dark") {
-    if (lightAlpha <= alpha) return color;
-    return toRgba(rgb, lightAlpha);
+    if (visibleRgb === rgb && lightAlpha <= alpha) return color;
+    return toRgba(visibleRgb, lightAlpha);
   }
 
-  const target = contrastOn(rgb, lightAlpha, LIGHT_SURFACE);
-  const darkerThanSurface = contrastRatio(rgb, [0, 0, 0]) <= contrastRatio(DARK_SURFACE, [0, 0, 0]);
-  const channels = darkerThanSurface ? (rgb.map((channel) => 255 - channel) as Rgb) : rgb;
+  const target = contrastOn(visibleRgb, lightAlpha, LIGHT_SURFACE);
+  const darkerThanSurface = contrastRatio(visibleRgb, [0, 0, 0]) <= contrastRatio(DARK_SURFACE, [0, 0, 0]);
+  const channels = darkerThanSurface ? (visibleRgb.map((channel) => 255 - channel) as Rgb) : visibleRgb;
   const painted = alphaForContrast(channels, DARK_SURFACE, target) ?? 1;
   return toRgba(channels, painted);
 }

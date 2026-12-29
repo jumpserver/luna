@@ -98,6 +98,24 @@ describe("buildWatermarkViewer", () => {
 
 describe("adaptWatermarkColor", () => {
   const alphaOf = (color: string) => Number(color.match(/,\s*([\d.]+)\)$/)?.[1]);
+  const contrastOf = (color: string, surface: [number, number, number]) => {
+    const [r = 0, g = 0, b = 0, a = 1] = (color.match(/[\d.]+/g) ?? []).map(Number);
+    const compositeRgb: [number, number, number] = [
+      r * a + surface[0] * (1 - a),
+      g * a + surface[1] * (1 - a),
+      b * a + surface[2] * (1 - a)
+    ];
+    const luminanceOf = ([cr, cg, cb]: [number, number, number]) => {
+      const [lr = 0, lg = 0, lb = 0] = [cr, cg, cb].map((channel) => {
+        const value = channel / 255;
+        return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+    };
+    const painted = luminanceOf(compositeRgb);
+    const background = luminanceOf(surface);
+    return (Math.max(painted, background) + 0.05) / (Math.min(painted, background) + 0.05);
+  };
 
   it("keeps a visible light-mode colour untouched", () => {
     expect(adaptWatermarkColor("rgba(184, 184, 184, 0.8)", "light")).toBe("rgba(184, 184, 184, 0.8)");
@@ -120,6 +138,17 @@ describe("adaptWatermarkColor", () => {
   it("inverts dark configured colours on dark surfaces", () => {
     expect(adaptWatermarkColor("rgba(0, 0, 0, 0.15)", "dark")).toMatch(/^rgba\(255, 255, 255, /);
   });
+
+  it.each(["#ffffff", "#fafafa", "rgba(252, 252, 252, 0.6)"])(
+    "keeps white and near-white colours visible in both themes (%s)",
+    (configured) => {
+      const light = adaptWatermarkColor(configured, "light");
+      const dark = adaptWatermarkColor(configured, "dark");
+      expect(contrastOf(light, [255, 255, 255])).toBeGreaterThanOrEqual(1.49);
+      expect(contrastOf(dark, [29, 30, 31])).toBeGreaterThanOrEqual(1.49);
+      expect(alphaOf(dark)).toBeGreaterThan(0);
+    }
+  );
 
   it("passes unknown colour formats through untouched", () => {
     expect(adaptWatermarkColor("red", "dark")).toBe("red");
