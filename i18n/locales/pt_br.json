@@ -4542,5 +4542,31 @@
     "Withdraw": "Retirar solicitação",
     "ConfirmWithdraw": "Retirar a solicitação de conexão do chamado {number}?",
     "ApprovalNotice": "Você só pode ver os detalhes do ativo. Para se conectar, envie uma solicitação e aguarde a aprovação e a ativação do acesso."
+  },
+  "SiteMessages": {
+    "Title": "Mensagem interna",
+    "Label": "Mensagem Interna",
+    "Empty": "Nenhuma notificação não lida",
+    "Read": "Marcar como lido",
+    "ReadAll": "Marcar todas como lidas",
+    "ConfirmAll": "Tem certeza de que deseja marcar tudo como lido?",
+    "Info": "Informações",
+    "Confirm": "Confirmar",
+    "Cancel": "Cancelar",
+    "Reconnect": "As notificações em tempo real foram interrompidas. Reconectando automaticamente…",
+    "LoadFailed": "Falha ao carregar",
+    "Retry": "Tentar novamente",
+    "Total": "Total {count}",
+    "Prev": "Ir para a página anterior",
+    "Next": "Ir para a próxima página",
+    "PrevPages": "Voltar 3 páginas",
+    "NextPages": "Avançar 3 páginas",
+    "SecondsAgo": "há poucos segundos",
+    "MinuteAgo": "há um minuto",
+    "HourAgo": "há uma hora",
+    "DayAgo": "há um dia",
+    "Close": "Fechar esta caixa de diálogo",
+    "Refresh": "Atualizar",
+    "CloseDrawer": "Fechar"
   }
 }

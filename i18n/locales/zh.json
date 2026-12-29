@@ -4542,5 +4542,31 @@
     "Withdraw": "撤回申请",
     "ConfirmWithdraw": "确认撤回工单 {number} 的连接申请吗？",
     "ApprovalNotice": "当前仅可查看资产信息。请提交申请，审批通过且授权生效后即可连接。"
+  },
+  "SiteMessages": {
+    "Title": "站内信",
+    "Label": "站内信",
+    "Empty": "暂无未读通知",
+    "Read": "标记已读",
+    "ReadAll": "全部已读",
+    "ConfirmAll": "你确定全部标记为已读吗?",
+    "Info": "信息",
+    "Confirm": "确定",
+    "Cancel": "取消",
+    "Reconnect": "站内信实时推送已断开，正在自动重连…",
+    "LoadFailed": "加载失败",
+    "Retry": "重试",
+    "Total": "共 {count} 条",
+    "Prev": "上一页",
+    "Next": "下一页",
+    "PrevPages": "向前 3 页",
+    "NextPages": "向后 3 页",
+    "SecondsAgo": "几秒前",
+    "MinuteAgo": "1 分钟前",
+    "HourAgo": "1 小时前",
+    "DayAgo": "1 天前",
+    "Close": "关闭此对话框",
+    "Refresh": "刷新",
+    "CloseDrawer": "关闭"
   }
 }

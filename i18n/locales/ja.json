@@ -4542,5 +4542,31 @@
     "Withdraw": "申請を取り下げる",
     "ConfirmWithdraw": "チケット {number} の接続申請を取り下げますか？",
     "ApprovalNotice": "現在はアセット情報の閲覧のみ可能です。接続するには申請を送信し、承認されて権限が有効になるまでお待ちください。"
+  },
+  "SiteMessages": {
+    "Title": "内部メール",
+    "Label": "内部メール",
+    "Empty": "未読の通知はありません",
+    "Read": "既読マーク",
+    "ReadAll": "すべて既読",
+    "ConfirmAll": "すべてを既読にしますか？",
+    "Info": "情報",
+    "Confirm": "OK",
+    "Cancel": "キャンセル",
+    "Reconnect": "リアルタイム通知が切断されました。自動で再接続しています…",
+    "LoadFailed": "読み込みに失敗しました",
+    "Retry": "再試行",
+    "Total": "総計 {count} 件",
+    "Prev": "前のページへ",
+    "Next": "次のページへ",
+    "PrevPages": "3ページ戻る",
+    "NextPages": "3ページ進む",
+    "SecondsAgo": "数秒前",
+    "MinuteAgo": "1分前",
+    "HourAgo": "1時間前",
+    "DayAgo": "1日前",
+    "Close": "このダイアログを閉じる",
+    "Refresh": "更新",
+    "CloseDrawer": "閉じる"
   }
 }
