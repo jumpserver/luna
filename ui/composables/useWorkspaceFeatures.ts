@@ -3,6 +3,7 @@ import { useEventListener } from "@vueuse/core";
 import { computed, onScopeDispose, watch } from "vue";
 import { getPublicSettings } from "~/composables/useApiRequest";
 import { useClientSessionReady } from "~/composables/useClientLockState";
+import { useReplaySigner } from "~/composables/useReplaySigner";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { useLocalCodex } from "~/composables/useLocalCodex";
 import { setWorkspaceAiEnabled } from "~/shared/aiAvailability";
@@ -13,6 +14,7 @@ import { connectionRequestsEnabled } from "~/utils/connection";
 export function useWorkspaceFeatures(authReady: Ref<boolean>) {
   useLocalCodex(authReady);
   const userInfoStore = useUserInfoStore();
+  const { beginSignerRefresh, rememberSigner, siteSaveFailed } = useReplaySigner();
   const sessionReady = useClientSessionReady(() => userInfoStore.currentAccountId);
   const context = computed(() =>
     authReady.value && userInfoStore.loggedIn
@@ -26,12 +28,26 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
     if (!context.value || !sessionReady.value) return Promise.resolve();
     if (pending) return pending;
     const currentGeneration = generation;
+    const isCurrent = () => generation === currentGeneration;
+    const signerRequest = beginSignerRefresh(isCurrent);
     const request = getPublicSettings()
-      .then((settings) => {
+      .then(async (settings) => {
         if (generation !== currentGeneration) return;
         setWorkspaceAiEnabled(settings.CHAT_AI_ENABLED === true);
         userInfoStore.canRequestConnection = connectionRequestsEnabled(settings);
         userInfoStore.setCommandExecutionEnabled(settings.SECURITY_COMMAND_EXECUTION === true);
+        const result = await rememberSigner(
+          settings.REPLAY_SIGNING_KEY,
+          settings.REPLAY_SIGNING_CERTIFICATES,
+          signerRequest
+        );
+        if (result !== "conflict" || !isCurrent()) return;
+        // Retry once. If the site is offline or another write races the retry,
+        // both windows keep the more restrictive pins until the next refresh.
+        const retry = beginSignerRefresh(isCurrent);
+        const fresh = await getPublicSettings().catch(() => null);
+        if (fresh && isCurrent())
+          await rememberSigner(fresh.REPLAY_SIGNING_KEY, fresh.REPLAY_SIGNING_CERTIFICATES, retry);
       })
       .catch(() => {
         if (generation !== currentGeneration) return;
@@ -73,5 +89,5 @@ export function useWorkspaceFeatures(authReady: Ref<boolean>) {
     setWorkspaceAiEnabled(false);
   });
 
-  return { refresh };
+  return { refresh, siteSaveFailed, retrySiteSave: refresh };
 }

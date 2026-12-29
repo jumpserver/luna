@@ -2,9 +2,38 @@ export type ReplayType = "asciicast" | "guacamole" | "mp4" | "parts";
 
 export type ReplayLoadStatus = "idle" | "loading" | "converting" | "ready" | "not-found" | "error";
 
+export interface ReplayCertificate {
+  organization: string;
+  subject: string;
+  issuer: string;
+  serial: string;
+  not_before: string;
+  not_after: string;
+  fingerprint: string;
+  root_fingerprint: string;
+  path: string[];
+}
+
+export interface ReplaySignature {
+  status: "verified" | "matched" | "unsigned" | "missing" | "invalid" | "modified" | "untrusted" | "error";
+  parts_issue?: "checking" | "incomplete" | "size_mismatch" | "hash_mismatch" | "hash_unavailable";
+  issuer?: string;
+  certificate?: ReplayCertificate;
+  session_id?: string;
+  session_start?: string;
+  algorithm?: string;
+  key_id?: string;
+  signed_at?: string;
+  meta_sha256?: string;
+}
+
 export interface Replay {
   id: string;
   src?: string;
+  part_size?: number | null;
+  part_sha256?: string | null;
+  signature?: ReplaySignature;
+  manifest?: ReplayPartManifest;
   type?: ReplayType | string;
   status?: string;
   user?: string;
@@ -74,15 +103,20 @@ export interface ReplayIndex {
 
 export interface ReplayPartFile {
   track?: string;
+  sha256?: string;
   duration: number;
   end: number;
   name: string;
-  size: number;
+  size?: number | null;
   start: number;
 }
 
 export interface ReplayPartManifest {
   id?: string;
+  size_basis?: "stored";
+  user?: string;
+  asset?: string;
+  account?: string;
   type?: string;
   date_start?: string;
   files?: ReplayPartFile[];

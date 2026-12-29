@@ -3,8 +3,16 @@ import { gunzipSync } from "fflate";
 export type OfflineMediaType = "mp4" | "cast" | "gua";
 
 export interface ClassifiedName {
-  kind: "metadata" | OfflineMediaType | null;
+  kind: "metadata" | "signature" | "index" | OfflineMediaType | null;
   partIndex?: number;
+}
+
+export const MAX_REPLAY_MANIFEST_BYTES = 16 * 1024 * 1024;
+export const MAX_REPLAY_SIGNATURE_BYTES = 16 * 1024;
+
+export interface ReplaySidecar {
+  name: string;
+  bytes: ArrayBuffer;
 }
 
 export interface PlayableMedia {
@@ -147,6 +155,8 @@ export function classifyOfflineName(fileName: string): ClassifiedName {
   const lower = basename(fileName).toLowerCase();
   const partIndex = parsePartIndex(fileName);
 
+  if (lower.endsWith(".index.v1.json")) return { kind: "index" };
+  if (lower.endsWith(".replay.sig")) return { kind: "signature" };
   if (lower.endsWith(".json")) return { kind: "metadata" };
   if (lower.endsWith(".part.gz")) return { kind: "gua", partIndex };
   if (lower.endsWith(".part.mp4")) return { kind: "mp4", partIndex };
@@ -238,7 +248,7 @@ function isGuaBuffer(buffer: ArrayBuffer) {
 export function resolvePlayableMedia(fileName: string, buffer: ArrayBuffer): PlayableMedia | null {
   const named = classifyOfflineName(fileName);
 
-  if (named.kind === "metadata") return null;
+  if (named.kind === "metadata" || named.kind === "signature" || named.kind === "index") return null;
 
   const unwrapped = unwrapGzip(buffer);
 

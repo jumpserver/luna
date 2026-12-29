@@ -1,4 +1,5 @@
 import type { VideoPlayerItemType, VideoPlayerMeta } from "~/composables/useVideoPlayerParser";
+import type { ReplaySidecar } from "~/utils/offlineMedia";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 
 export interface OfflineRecordingEntry {
@@ -6,6 +7,8 @@ export interface OfflineRecordingEntry {
   source_name: string;
   media_type: VideoPlayerItemType | "part";
   byte_length: number;
+  source_size?: number;
+  source_sha256?: string;
   part_index?: number;
   part_total?: number;
   track?: string;
@@ -20,6 +23,8 @@ export interface OfflineRecordingManifest {
   label: string;
   metadata: VideoPlayerMeta;
   entries: OfflineRecordingEntry[];
+  replayManifest?: ReplaySidecar;
+  replaySignature?: ReplaySidecar;
 }
 
 export function useOfflineRecording() {

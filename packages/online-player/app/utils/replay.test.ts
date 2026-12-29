@@ -5,12 +5,44 @@ import {
   initialRailTab,
   isReplayApiPath,
   mapReplayCommands,
+  matchesReplaySize,
+  replayPartsIssue,
   replayRequestOrgId,
   nextReplayPollDelay,
   resolveReplayOverlay,
   resolveReplayPartPayload,
-  shouldShowReplayRail
+  shouldShowReplayRail,
+  usesLegacyGzipSize
 } from "#online-player/utils/replay";
+
+it("only compares the low 32 bits for old Guacamole stream lengths", () => {
+  expect(usesLegacyGzipSize("sid.0.part.gz")).toBe(true);
+  expect(usesLegacyGzipSize("sid.0.part.gz", "stored")).toBe(false);
+  expect(usesLegacyGzipSize("sid.0.part.cast.gz")).toBe(false);
+  expect(matchesReplaySize(null, 7, true)).toBe(false);
+  expect(matchesReplaySize(null, 7, false)).toBe(false);
+  expect(matchesReplaySize(7, undefined, false)).toBe(false);
+  expect(matchesReplaySize(2 ** 32 + 7, 7, true)).toBe(true);
+  expect(matchesReplaySize(2 ** 32 + 7, 7, false)).toBe(false);
+});
+
+it("compares all signed parts, including a same-length replacement after an unavailable digest", () => {
+  const sha256 = "ab".repeat(32);
+  const files = ["one", "two"].map((name) => ({ name, sha256, size: 10 }));
+  const parts = files.map(({ name }) => ({ name, part_size: 10, part_sha256: sha256.toUpperCase() }));
+  expect(replayPartsIssue(files, parts)).toBeUndefined();
+  expect(replayPartsIssue(files, [parts[1]!, parts[1]!])).toBe("incomplete");
+  expect(
+    replayPartsIssue(
+      files.map(({ name, size }) => ({ name, size })),
+      parts
+    )
+  ).toBe("hash_unavailable");
+  parts[0]!.part_sha256 = "";
+  expect(replayPartsIssue(files, parts)).toBe("hash_unavailable");
+  parts[1]!.part_sha256 = "c".repeat(64);
+  expect(replayPartsIssue(files, parts)).toBe("hash_mismatch");
+});
 
 describe("commandSeekLeadMs", () => {
   it("uses 10s for guacamole and 5s otherwise", () => {

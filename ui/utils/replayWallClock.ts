@@ -11,7 +11,7 @@ function pad2(value: number) {
 }
 
 export function parseSessionDate(raw?: string): { utcMs: number; tzMinutes: number } | undefined {
-  if (!raw?.trim()) return undefined;
+  if (typeof raw !== "string") return undefined;
 
   const match = raw.trim().match(SESSION_DATE_RE);
   if (!match) return undefined;

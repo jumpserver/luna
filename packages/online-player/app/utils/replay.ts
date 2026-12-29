@@ -1,4 +1,11 @@
-import type { Replay, ReplayCommand, ReplayCommandPayload, ReplayLoadStatus } from "#online-player/types";
+import type {
+  Replay,
+  ReplayCommand,
+  ReplayCommandPayload,
+  ReplayLoadStatus,
+  ReplayPartFile,
+  ReplaySignature
+} from "#online-player/types";
 import { COMMAND_SEEK_LEAD_MS, GUACAMOLE_COMMAND_SEEK_LEAD_MS } from "#online-player/types";
 import { formatClock, toStartMs } from "#online-player/utils/time";
 
@@ -39,6 +46,59 @@ export function isReplayApiPath(src: string) {
 export function replayRequestOrgId(search = "") {
   const query = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   return query.get("oid") || query.get("org") || undefined;
+}
+
+export function usesLegacyGzipSize(name: string, sizeBasis?: string) {
+  return sizeBasis === undefined && name.endsWith(".part.gz");
+}
+
+export function matchesReplaySize(
+  declared: number | null | undefined,
+  actual: number | null | undefined,
+  legacyGzip: boolean
+) {
+  if (declared == null) return false;
+  // Older Guacamole manifests declare the original length. ISIZE only contains
+  // the low 32 bits, while Electron can also report the full decoded length.
+  return (
+    Number.isSafeInteger(declared) &&
+    declared > 0 &&
+    (actual === declared || (legacyGzip && actual === declared % 2 ** 32))
+  );
+}
+
+export function isReplayDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/i.test(value);
+}
+
+export interface ReplayPartEvidence {
+  name: string;
+  part_size?: number | null;
+  part_sha256?: string | null;
+  uncompressedSize?: number;
+}
+
+// Compare only measured bytes with the signed manifest. A missing digest must
+// not conceal a different part whose size or content is known to be wrong.
+export function replayPartsIssue(
+  files: Pick<ReplayPartFile, "name" | "size" | "sha256">[] | undefined,
+  parts: ReplayPartEvidence[],
+  sizeBasis?: string
+): ReplaySignature["parts_issue"] {
+  if (!files?.length || files.length !== parts.length) return "incomplete";
+  const remaining = new Map(files.map((file) => [file.name, file]));
+  let unavailable = false;
+  for (const part of parts) {
+    const file = remaining.get(part.name);
+    if (!file) return "incomplete";
+    remaining.delete(part.name);
+    const legacyGzip = usesLegacyGzipSize(part.name, sizeBasis);
+    const size = legacyGzip ? (part.uncompressedSize ?? part.part_size) : part.part_size;
+    if (!matchesReplaySize(file.size, size, legacyGzip)) return "size_mismatch";
+    if (!isReplayDigest(file.sha256) || !isReplayDigest(part.part_sha256)) unavailable = true;
+    else if (file.sha256.toLowerCase() !== part.part_sha256.toLowerCase()) return "hash_mismatch";
+  }
+  return unavailable ? "hash_unavailable" : undefined;
 }
 
 export function resolveReplayPartPayload(

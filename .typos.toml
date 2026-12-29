@@ -18,6 +18,8 @@ extend-exclude = [
   "go-client/go.mod",
   "**/locales/**/{es,fr,pt_br,tr,vi}.{json,ts}",
   "ui/utils/frenchComponents.test.ts",
+  # Public JWS test vector. Its encoded fields must stay byte-for-byte identical.
+  "ui/utils/__fixtures__/replay-v1.json",
   "packages/guacamole/upstream",
   "packages/guacamole/types",
   "packages/guacamole/LICENSE",

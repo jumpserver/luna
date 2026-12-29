@@ -43,7 +43,7 @@ const expiredSessionNoticeOpen = computed({
 });
 const userInfoStore = useUserInfoStore();
 const { handleWebClientProtocolPayload } = useAssetAction();
-useWorkspaceFeatures(authSession.authReady);
+const { siteSaveFailed, retrySiteSave } = useWorkspaceFeatures(authSession.authReady);
 useTerminalPreferenceSync(authSession.authReady);
 const webWorkspaceBrand = useState<string>(WORKSPACE_BRAND_STATE_KEY, () => COMMUNITY_WORKSPACE_BRAND);
 const webWorkspaceFavicon = useState<string>(WORKSPACE_FAVICON_STATE_KEY, () => "");
@@ -495,6 +495,19 @@ onBeforeUnmount(() => {
         <NuxtLayout>
           <NuxtPage :page-key="pageKey" />
         </NuxtLayout>
+        <UAlert
+          v-if="siteSaveFailed"
+          role="alert"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-triangle-alert"
+          class="fixed right-4 bottom-4 z-50 max-w-sm"
+          :title="t('Replay.TrustNotSaved')"
+        >
+          <template #actions>
+            <UButton color="neutral" variant="outline" :label="t('ScreenLock.Retry')" @click="retrySiteSave()" />
+          </template>
+        </UAlert>
         <ConnectionFormModal />
         <SiteHttpConfirmationDialog v-if="isDesktopRuntime()" />
         <ClipboardHistory v-if="isDesktopRuntime()" />

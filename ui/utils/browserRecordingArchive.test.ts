@@ -72,7 +72,8 @@ afterEach(async () => {
 
 describe.skipIf(typeof document === "undefined")("browser recording archives", () => {
   it("streams original entry bytes through one bounded write at a time", async () => {
-    const gzipped = new Uint8Array(gzipSync(encoder.encode("4.sync,1.0;")));
+    const recording = encoder.encode("4.sync,1.0;");
+    const gzipped = new Uint8Array(gzipSync(recording));
     const large = new Uint8Array(BLOCK_SIZE + 31).fill(42);
     const file = tar([
       ...tarEntry("recording.0.part.gz", gzipped),
@@ -106,7 +107,19 @@ describe.skipIf(typeof document === "undefined")("browser recording archives", (
     expect(peakWrites).toBe(1);
     expect(await entryBytes(result.entries[0]!)).toEqual(gzipped);
     expect(await entryBytes(result.entries[2]!)).toEqual(large);
-    expect(Object.keys(result.entries[0]!).sort()).toEqual(["archiveId", "entryId", "name", "size"]);
+    expect(result.entries[0]!.uncompressedSize).toBe(recording.byteLength);
+    const digest = await crypto.subtle.digest("SHA-256", large);
+    expect(result.entries[2]!.sha256).toBe(
+      Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")
+    );
+    expect(Object.keys(result.entries[0]!).sort()).toEqual([
+      "archiveId",
+      "entryId",
+      "name",
+      "sha256",
+      "size",
+      "uncompressedSize"
+    ]);
   });
 
   it("handles USTAR prefixes, PAX paths/sizes and GNU long names while skipping non-files", async () => {
