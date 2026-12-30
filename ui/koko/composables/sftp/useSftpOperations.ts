@@ -1,3 +1,4 @@
+import type { FileTransferEndpoint } from "@jumpserver/connectors-core";
 import type { Ref } from "vue";
 import type {
   SftpDataMessage,
@@ -9,7 +10,12 @@ import type {
 import type { SftpSocketClient } from "./useSftpSocket";
 
 import { computed, ref } from "vue";
-import { createSftpMessageId, decodeSftpRawBytes, encodeSftpBytes, joinSftpPath } from "./core/codec";
+import { finalizeFileTransferChecksum } from "#koko/utils/file-transfer/checksum";
+import { copyTransferChunks } from "#koko/utils/file-transfer/copy";
+import { sha256Hex } from "#koko/utils/file-transfer/sha256";
+import { safeLocalDownloadName } from "./file-manager/selectors";
+import { readBrowserChunk } from "./file-manager/useBrowserUploadTransferEndpoint";
+import { createSftpMessageId, joinSftpPath, sftpBinaryPayloadMax } from "./core/codec";
 import { rejectPendingRequests } from "./core/pending";
 import { createSerialTaskQueue } from "./core/queues";
 import {
@@ -21,7 +27,6 @@ import {
   SFTP_PERMISSION_DENIED_ERROR,
   SFTP_REQUEST_TIMEOUT_ERROR,
   SftpCommand,
-  SftpDataStatus,
   SftpMessageType
 } from "./protocol";
 
@@ -47,12 +52,6 @@ interface PendingDownload {
 }
 
 interface PendingMutation {
-  resolve: () => void;
-  reject: (error: Error) => void;
-  timeout?: ReturnType<typeof setTimeout>;
-}
-
-interface PendingUploadAck {
   resolve: () => void;
   reject: (error: Error) => void;
   timeout?: ReturnType<typeof setTimeout>;
@@ -109,10 +108,7 @@ export interface SftpUploadTask {
   status: "queued" | "uploading";
 }
 
-export const SFTP_UPLOAD_CHUNK_SIZE = 256 * 1024;
 const requestTimeoutMs = 30_000;
-// ponytail: legacy downloads may not report progress before their first frame; use
-// ranged transfer reads once every supported Koko version exposes that protocol.
 const downloadIdleTimeoutMs = 120_000;
 const saveRequestTimeoutMs = 120_000;
 const transferCommands = new Set<SftpCommand>([
@@ -124,22 +120,18 @@ const transferCommands = new Set<SftpCommand>([
   SftpCommand.TransferCancel
 ]);
 
-export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketClient) {
+export function useSftpOperations(
+  currentPath: Ref<string>,
+  socket: SftpSocketClient,
+  transfer: FileTransferEndpoint,
+  pickDownload?: (name: string) => Promise<FileSystemFileHandle | undefined>
+) {
   const uploadTasks = ref<SftpUploadTask[]>([]);
-  let nextUploadMessageId = Date.now();
-
-  function takeUploadMessageId() {
-    nextUploadMessageId += 1;
-    return String(nextUploadMessageId);
-  }
 
   function patchUploadTask(id: string, patch: Partial<SftpUploadTask>) {
     uploadTasks.value = uploadTasks.value.map((task) => (task.id === id ? { ...task, ...patch } : task));
   }
 
-  function yieldUploadProgress() {
-    return new Promise<void>((resolve) => setTimeout(resolve, 0));
-  }
   const uploadProgress = computed(() => {
     const active = uploadTasks.value.find((task) => task.status === "uploading") || uploadTasks.value[0];
     return active?.progress || 0;
@@ -153,7 +145,6 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
   const pendingLists = new Map<string, PendingList>();
   const pendingDownloads = new Map<string, PendingDownload>();
   const pendingMutations = new Map<string, PendingMutation>();
-  const pendingUploadAcks = new Map<string, PendingUploadAck[]>();
   const pendingSaves = new Map<string, PendingSave>();
   const listListeners = new Set<
     (result: { entries: SftpFileEntry[]; currentPath?: string; background: boolean }) => void
@@ -182,53 +173,16 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     rejectPendingRequests(pendingLists.values(), error);
     rejectPendingRequests(pendingDownloads.values(), error);
     rejectPendingRequests(pendingMutations.values(), error);
-    for (const waiters of pendingUploadAcks.values()) {
-      rejectPendingRequests(waiters, error);
-    }
     rejectPendingRequests(pendingSaves.values(), error);
     pendingLists.clear();
     pendingDownloads.clear();
     pendingMutations.clear();
-    pendingUploadAcks.clear();
     pendingSaves.clear();
     uploadTasks.value = [];
   }
 
-  function send(command: SftpCommand, data: Record<string, unknown>, raw = "", id: string = createSftpMessageId()) {
+  function send(command: SftpCommand, data: Record<string, unknown>, id: string, raw?: Uint8Array) {
     socket.send({ id, type: SftpMessageType.Data, cmd: command, data: JSON.stringify(data), raw });
-    return id;
-  }
-
-  function waitForUploadAck(id: string) {
-    return new Promise<void>((resolve, reject) => {
-      const waiter: PendingUploadAck = { resolve, reject };
-      const waiters = pendingUploadAcks.get(id) || [];
-      waiter.timeout = setTimeout(() => {
-        const active = pendingUploadAcks.get(id) || [];
-        const remaining = active.filter((item) => item !== waiter);
-        if (remaining.length) pendingUploadAcks.set(id, remaining);
-        else pendingUploadAcks.delete(id);
-        reject(new Error(SFTP_REQUEST_TIMEOUT_ERROR));
-      }, requestTimeoutMs);
-      waiters.push(waiter);
-      pendingUploadAcks.set(id, waiters);
-    });
-  }
-
-  async function sendUpload(id: string, data: Record<string, unknown>, raw = "") {
-    const ack = waitForUploadAck(id);
-    try {
-      send(SftpCommand.Upload, data, raw, id);
-      await ack;
-    } catch (cause) {
-      const waiters = pendingUploadAcks.get(id) || [];
-      const waiter = waiters[0];
-      clearTimeout(waiter?.timeout);
-      const remaining = waiters.slice(1);
-      if (remaining.length) pendingUploadAcks.set(id, remaining);
-      else pendingUploadAcks.delete(id);
-      throw cause;
-    }
   }
 
   function handleList(message: SftpDataMessage) {
@@ -274,11 +228,9 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
       );
       return;
     }
-    const parts = pending.parts.map((part) => {
-      const copy = new Uint8Array(part.byteLength);
-      copy.set(part);
-      return copy.buffer as ArrayBuffer;
-    });
+    const parts = pending.parts.map((part) =>
+      part.buffer instanceof ArrayBuffer ? new Uint8Array(part.buffer, part.byteOffset, part.byteLength) : part.slice()
+    );
     const blob = new Blob(parts, { type: "application/octet-stream" });
     if (pending.saveAs && message.data) {
       const link = document.createElement("a");
@@ -305,25 +257,6 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
       clearTimeout(pending.timeout);
       pending.reject(cause instanceof Error ? cause : new Error(String(cause)));
     });
-  }
-
-  function handleUpload(message: SftpDataMessage) {
-    const waiters = pendingUploadAcks.get(message.id) || [];
-    const uploadError = errorFromSftpMessage(message);
-    if (uploadError) {
-      for (const waiter of waiters) {
-        clearTimeout(waiter.timeout);
-        waiter.reject(uploadError);
-      }
-      pendingUploadAcks.delete(message.id);
-      return;
-    }
-    if (message.data !== SftpDataStatus.Ok) return;
-    const waiter = waiters.shift();
-    clearTimeout(waiter?.timeout);
-    waiter?.resolve();
-    if (waiters.length) pendingUploadAcks.set(message.id, waiters);
-    else pendingUploadAcks.delete(message.id);
   }
 
   function handleSave(message: SftpDataMessage) {
@@ -357,7 +290,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     if (message.type === SftpMessageType.Binary) {
       const pending = pendingDownloads.get(message.id);
       if (pending) {
-        receiveDownloadChunk(message.id, pending, decodeSftpRawBytes(message.raw));
+        receiveDownloadChunk(message.id, pending, message.raw);
         armDownloadTimeout(message.id, pending);
       }
       return;
@@ -390,9 +323,6 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
         break;
       case SftpCommand.Download:
         handleDownload(message);
-        break;
-      case SftpCommand.Upload:
-        handleUpload(message);
         break;
       case SftpCommand.Save:
         handleSave(message);
@@ -427,7 +357,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
         }, requestTimeoutMs);
         pendingLists.set(id, pending);
         try {
-          send(SftpCommand.List, { path }, "", id);
+          send(SftpCommand.List, { path }, id);
         } catch (cause) {
           pendingLists.delete(id);
           clearTimeout(pending.timeout);
@@ -455,7 +385,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
           }, requestTimeoutMs);
           pendingMutations.set(id, pending);
           try {
-            send(command, { path, ...extra }, "", id);
+            send(command, { path, ...extra }, id);
           } catch (cause) {
             pendingMutations.delete(id);
             clearTimeout(pending.timeout);
@@ -469,7 +399,7 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     pendingDownloads.set(id, pending);
     armDownloadTimeout(id, pending);
     try {
-      send(SftpCommand.Download, data, "", id);
+      send(SftpCommand.Download, data, id);
     } catch (cause) {
       pendingDownloads.delete(id);
       clearTimeout(pending.timeout);
@@ -482,6 +412,36 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
       requestDownload({ path, is_dir: isDir }, { parts: [], saveAs, resolve, reject })
     );
 
+  const downloadPath: SftpFileOperations["downloadPath"] = async (path, isDir) => {
+    const handle = !isDir && (await pickDownload?.(safeLocalDownloadName(path.split("/").pop() || "")));
+    if (!handle) {
+      await readPath(path, true, isDir);
+      return;
+    }
+    const writer = await handle.createWritable();
+    try {
+      // Pull the next chunk only after the browser has accepted this one.
+      const transferId = createSftpMessageId();
+      let offset = 0;
+      for (;;) {
+        const chunk = await transfer.readChunk({ transferId, path, offset, length: sftpBinaryPayloadMax });
+        if (
+          chunk.offset !== offset ||
+          (!chunk.eof && !chunk.data.length) ||
+          (await sha256Hex(chunk.data)) !== chunk.sha256
+        )
+          throw new Error("Invalid SFTP download chunk");
+        if (chunk.data.length) await writer.write(chunk.data as Uint8Array<ArrayBuffer>);
+        if (chunk.eof) break;
+        offset += chunk.data.length;
+      }
+      await writer.close();
+    } catch (error) {
+      await writer.abort().catch(() => undefined);
+      throw error;
+    }
+  };
+
   const downloadArchive: SftpFileOperations["downloadArchive"] = (paths, options = {}) =>
     new Promise<string>((resolve, reject) =>
       requestDownload(
@@ -491,26 +451,39 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     );
 
   const uploadFile = (file: File, targetPath = joinSftpPath(currentPath.value, file.name)) => {
-    const id = takeUploadMessageId();
+    const id = createSftpMessageId().replaceAll(".", "-");
     uploadTasks.value = [...uploadTasks.value, { id, name: file.name, progress: 0, status: "queued" }];
     return uploadQueue.enqueue(async () => {
-      const chunks = Math.max(1, Math.ceil(file.size / SFTP_UPLOAD_CHUNK_SIZE));
+      const request = { transferId: id, targetPath, conflictPolicy: "session" as const };
+      let discard = false;
       try {
         patchUploadTask(id, { status: "uploading" });
-        for (let index = 0; index < chunks; index++) {
-          const bytes = new Uint8Array(
-            await file.slice(index * SFTP_UPLOAD_CHUNK_SIZE, (index + 1) * SFTP_UPLOAD_CHUNK_SIZE).arrayBuffer()
-          );
-
-          await sendUpload(
-            id,
-            { offset: index * SFTP_UPLOAD_CHUNK_SIZE, size: file.size, path: targetPath, chunk: chunks > 1 },
-            encodeSftpBytes(bytes)
-          );
-          patchUploadTask(id, { progress: Math.round(((index + 1) / chunks) * 100) });
-          await yieldUploadProgress();
+        const prepared = await transfer.prepareTransfer({ ...request, size: file.size, fileName: file.name });
+        if (prepared.state !== "ready" || prepared.committedBytes !== 0 || prepared.totalBytes !== file.size) {
+          throw new Error("Invalid IDE upload stage");
         }
-        if (chunks > 1) await sendUpload(id, { offset: 0, merge: true, size: 0, path: targetPath });
+        discard = true;
+        const state = await copyTransferChunks({
+          source: {
+            isAvailable: () => true,
+            localChunkChecksums: true,
+            readChunk: ({ offset, length }) => readBrowserChunk(file, offset, length)
+          },
+          destination: transfer,
+          transferId: id,
+          targetPath,
+          sourcePath: file.name,
+          size: file.size,
+          acknowledged: (bytes) => patchUploadTask(id, { progress: Math.round((bytes / file.size) * 100) })
+        });
+        await transfer.commitTransfer({
+          ...request,
+          totalBytes: file.size,
+          sha256: finalizeFileTransferChecksum(state)
+        });
+      } catch (error) {
+        await transfer.cancelTransfer({ transferId: id, targetPath, discard }).catch(() => undefined);
+        throw error;
       } finally {
         uploadTasks.value = uploadTasks.value.filter((item) => item.id !== id);
       }
@@ -538,8 +511,8 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
                 expected_version: options.expectedVersion,
                 force: Boolean(options.force)
               },
-              encodeSftpBytes(bytes),
-              id
+              id,
+              bytes
             );
           } catch (cause) {
             pendingSaves.delete(id);
@@ -559,9 +532,8 @@ export function useSftpOperations(currentPath: Ref<string>, socket: SftpSocketCl
     renamePath: (path, name) => mutatePath(SftpCommand.Rename, path, { new_name: name }),
     removeEntry: (entry) => mutatePath(SftpCommand.Remove, joinSftpPath(currentPath.value, entry.name)),
     removePath: (path) => mutatePath(SftpCommand.Remove, path),
-    downloadEntry: (entry) =>
-      readPath(joinSftpPath(currentPath.value, entry.name), true, entry.is_dir).then(() => undefined),
-    downloadPath: (path, isDir) => readPath(path, true, isDir).then(() => undefined),
+    downloadEntry: (entry) => downloadPath(joinSftpPath(currentPath.value, entry.name), entry.is_dir),
+    downloadPath,
     downloadArchive,
     readFile: (entry, targetPath) => readPath(targetPath || joinSftpPath(currentPath.value, entry.name), false),
     uploadFile,

@@ -3,6 +3,8 @@ import type { Ref } from "vue";
 import type { SftpCapabilities, SftpFileEntry, SftpIncomingMessage } from "./protocol";
 
 import { computed, onUnmounted, ref, shallowRef, watch } from "vue";
+import { useKokoHostAdapter } from "#koko/host";
+import { pickBrowserDownload } from "./file-manager/useBrowserDownloadTransferEndpoint";
 import { isSftpDirectoryAffectedByTransfer } from "./file-manager/selectors";
 import {
   isSftpDisconnectCause,
@@ -104,7 +106,21 @@ export function useSftpFileManager(ctx: Ref<ConnectorSessionContext | null>, tra
 
   const socket = useSftpSocket();
   const fileAiReadiness = createSftpFileAiReadiness(currentPath, loading);
-  const operationClient = useSftpOperations(currentPath, socket);
+  const transfer = useSftpTransferEndpoint(
+    socket,
+    transferRef ?? { id: "sftp:ide", label: "" },
+    async ({ targetPath, targetPaths = [targetPath] }) => {
+      const displayedDirectory = currentPath.value.replace(/\/+$/, "") || "/";
+      if (!targetPaths.some((path) => isSftpDirectoryAffectedByTransfer(displayedDirectory, path))) return;
+      await loadCurrentDirectory(currentPath.value, undefined, false);
+    }
+  );
+  const operationClient = useSftpOperations(
+    currentPath,
+    socket,
+    transfer,
+    useKokoHostAdapter().isDesktopRuntime?.() ? undefined : pickBrowserDownload
+  );
   const retryClient = useSftpRetry(activeContext, socket, {
     beforeReconnect: () => operationClient.rejectPending(SftpSocketFailureCode.ConnectionReset)
   });
@@ -155,19 +171,6 @@ export function useSftpFileManager(ctx: Ref<ConnectorSessionContext | null>, tra
       return false;
     }
   }
-
-  const transferEndpoint = transferRef
-    ? useSftpTransferEndpoint(
-        socket,
-        transferRef,
-        async ({ targetPath }) => {
-          const displayedDirectory = currentPath.value.replace(/\/+$/, "") || "/";
-          if (!isSftpDirectoryAffectedByTransfer(displayedDirectory, targetPath)) return;
-          await loadCurrentDirectory(currentPath.value, undefined, false);
-        },
-        () => capabilities.value?.transfer_binary === true
-      )
-    : null;
 
   function changeDirectory(entry: SftpFileEntry) {
     const path =
@@ -301,7 +304,7 @@ export function useSftpFileManager(ctx: Ref<ConnectorSessionContext | null>, tra
       ready: fileAiReadiness.ready,
       onMessage: socket.onMcp
     },
-    transferEndpoint,
+    transferEndpoint: transferRef ? transfer : null,
     retry: { reconnect },
     loadCurrentDirectory,
     changeDirectory,

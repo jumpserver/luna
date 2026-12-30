@@ -37,7 +37,7 @@ import remotePaneActions from "../../composables/sftp/file-manager/useSftpRemote
 import transferCoordinatorComposable from "../../composables/sftp/file-manager/useSftpTransferCoordinator.ts?raw";
 import workspacePanesComposable from "../../composables/sftp/file-manager/useSftpWorkspacePanes.ts?raw";
 import transferUiComposable from "../../composables/sftp/useSftpTransferUi.ts?raw";
-import transferPersistence from "../../utils/file-transfer/persistence.ts?raw";
+import { loadFileTransferState, saveFileTransferState } from "../../utils/file-transfer/persistence";
 import fileManagerSessionSurface from "../../workspaces/FileManagerSessionSurface.vue?raw";
 
 const localPaneImplementation = [fileManagementLocalPane, filePaneDropOverlay, filePaneTable].join("\n");
@@ -108,13 +108,24 @@ describe("sftp transfer center layout", () => {
     expect(transferActionsComponent).toContain('color="warning"');
   });
 
-  it("clears terminal rows individually or together and removes empty IndexedDB state", () => {
+  it("clears terminal rows individually or together", () => {
     expect(transferCenterComponent).toContain("hasFinishedTasks");
     expect(transferCenterComponent).toContain('icon="i-lucide-trash-2"');
     expect(transferCenterComponent).toContain('@clear="store.clearFinished([row.original.id])"');
     expect(transferActionsComponent).toContain("clear: []");
     expect(transferActionsComponent).toContain("emit('clear')");
-    expect(transferPersistence).toContain("objectStore.delete(recordKey)");
+  });
+
+  it("restores incremental checkpoints together and clears the complete IndexedDB state", async () => {
+    const first = { id: "first", confirmedBytes: 0, checksumState: "" } as FileTransferTask;
+    const second = { ...first, id: "second" };
+    const state = { tasks: [first, second], batches: [] };
+    await saveFileTransferState(state);
+    const updated = { ...first, confirmedBytes: 10, checksumState: "a".repeat(64) };
+    await saveFileTransferState(state, [updated]);
+    expect((await loadFileTransferState())?.tasks).toMatchObject([updated, second]);
+    await saveFileTransferState({ tasks: [], batches: [] });
+    expect(await loadFileTransferState()).toBeNull();
   });
 });
 

@@ -2,6 +2,7 @@ import type { ComputedRef, Ref } from "vue";
 import type { SftpEditorDraft } from "#koko/composables/sftp/useSftpEditorDrafts";
 import type { SftpFileEntry } from "#koko/composables/sftp/useSftpFileManager";
 import type { AlertTarget, EditorTab, LineEnding, SaveConflict, TextEncoding, TreeNode } from "./sftpIdeShared";
+import { sftpEditorPayloadMax } from "#koko/composables/sftp/core/codec";
 import { sortSftpEntries } from "#koko/composables/sftp/useSftpFileManager";
 import { SftpFileConflictError } from "#koko/composables/sftp/useSftpOperations";
 import {
@@ -20,8 +21,6 @@ import {
   TEXT_EXTENSIONS,
   updateDetectedLanguage
 } from "./sftpIdeShared";
-
-const defaultMaxEditorBytes = 10 * 1024 * 1024;
 
 interface UseSftpIdeSaveOptions {
   manager: {
@@ -72,7 +71,7 @@ export function useSftpIdeSave(options: UseSftpIdeSaveOptions) {
   let workspaceCloseResolver: ((confirmed: boolean) => void) | null = null;
   let workspaceClosePromise: Promise<boolean> | null = null;
   const maxEditorBytes = computed(() =>
-    Math.min(defaultMaxEditorBytes, options.fileEditorCapability.value?.save?.max_bytes || defaultMaxEditorBytes)
+    Math.min(sftpEditorPayloadMax, options.fileEditorCapability.value?.save?.max_bytes || sftpEditorPayloadMax)
   );
   const conflictComparison = computed(() => {
     const conflict = saveConflict.value;
@@ -128,9 +127,6 @@ export function useSftpIdeSave(options: UseSftpIdeSaveOptions) {
 
       const blob = await options.manager.operations.readFile(tab.entry, tab.path);
       if (!forceLarge && blob.size > maxEditorBytes.value) {
-        // ponytail: the legacy koko download command has no stat/range phase, so an
-        // unknown-size file is already transferred here. Upgrade to ranged reads when
-        // the server exposes metadata before content.
         blockLargeFile(tab);
         return;
       }

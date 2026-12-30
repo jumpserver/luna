@@ -1,23 +1,20 @@
 import type {
   CreateFileTransferTaskInput,
   FileTransferBatch,
+  FileTransferEndpoint,
   FileTransferEndpointRef,
   FileTransferStatus,
   FileTransferTask
 } from "@jumpserver/connectors-core";
 import { FileTransferUnavailableError, getFileTransferEndpoint } from "@jumpserver/connectors-core";
 import { defineStore } from "pinia";
-import {
-  finalizeFileTransferChecksum,
-  isFileTransferChecksumState,
-  updateFileTransferChecksum
-} from "#koko/utils/file-transfer/checksum";
+import { WEB_DOWNLOAD_ENDPOINT_ID } from "#koko/composables/sftp/file-manager/useBrowserDownloadTransferEndpoint";
+import { finalizeFileTransferChecksum, isFileTransferChecksumState } from "#koko/utils/file-transfer/checksum";
+import { copyTransferChunks, transferChunkSize } from "#koko/utils/file-transfer/copy";
 import { loadFileTransferState, saveFileTransferState } from "#koko/utils/file-transfer/persistence";
 
 const resumableStatuses = new Set<FileTransferStatus>(["queued", "preparing", "transferring", "verifying"]);
 const terminalStatuses = new Set<FileTransferStatus>(["completed", "skipped", "failed", "canceled"]);
-const transferChunkSize = 2 * 1024 * 1024;
-const transferWriteWindow = 2;
 const conflictError = "target_exists";
 const folderConflictError = "folder_exists";
 const fileTransferEndpointUnavailableError = "endpoint_unavailable";
@@ -55,10 +52,12 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
   const batches = ref<FileTransferBatch[]>([]);
   const restored = ref(false);
 
-  const runningEndpoints = new Set<string>();
+  const runningEndpoints = new Map<string, Set<FileTransferTask>>();
+  const pendingRefreshes = new Map<FileTransferEndpoint, Map<string, string>>();
   const runningTasks = new Map<string, Promise<void>>();
 
   let persistRequested = false;
+  let changes: Map<string, FileTransferTask> | undefined;
   let persisting = false;
   let persistenceWarningShown = false;
 
@@ -83,10 +82,13 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
     persisting = true;
     while (persistRequested) {
       persistRequested = false;
+      const pending = changes;
+      changes = new Map();
       try {
-        await saveFileTransferState({ batches: batches.value, tasks: tasks.value });
+        await saveFileTransferState({ batches: batches.value, tasks: tasks.value }, pending?.values());
         persistenceWarningShown = false;
       } catch (error) {
+        changes = undefined; // The next successful save must include the missed changes.
         if (!persistenceWarningShown) {
           console.warn("Unable to persist file transfer state", error);
           persistenceWarningShown = true;
@@ -96,8 +98,11 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
     persisting = false;
   }
 
-  function schedulePersist() {
+  function schedulePersist(task?: FileTransferTask) {
     if (!import.meta.client) return;
+    if (task) changes?.set(task.id, task);
+    else changes = undefined;
+    if (persistRequested) return;
     persistRequested = true;
     queueMicrotask(() => void flushPersistedState());
   }
@@ -108,10 +113,10 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
     const current = tasks.value[index];
     if (!current) return;
     tasks.value[index] = { ...current, ...patch, updatedAt: Date.now() } as FileTransferTask;
-    schedulePersist();
+    schedulePersist(tasks.value[index]);
   }
 
-  function enqueueBatch(inputs: CreateFileTransferTaskInput[]) {
+  function enqueueBatch(inputs: CreateFileTransferTaskInput[], stage?: (id: string) => void) {
     const now = Date.now();
     const batchId = inputs[0]?.batchId || taskId();
     const nextTasks = inputs.map<FileTransferTask>((input) => ({
@@ -131,6 +136,7 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
     }));
 
     if (!nextTasks.length) return null;
+    if (stage) for (const task of nextTasks) stage(task.id);
     batches.value = [...batches.value, { id: batchId, taskIds: nextTasks.map((task) => task.id), createdAt: now }];
     tasks.value = [...tasks.value, ...nextTasks];
     schedulePersist();
@@ -156,6 +162,11 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
         (task.sourceEndpoint.id === endpoint.id || task.destinationEndpoint.id === endpoint.id)
       ) {
         patchTask(task.id, { status: "failed", error: fileTransferEndpointUnavailableError });
+        if (task.destinationEndpoint.id === WEB_DOWNLOAD_ENDPOINT_ID && !runningTasks.has(task.id)) {
+          void getFileTransferEndpoint(WEB_DOWNLOAD_ENDPOINT_ID)
+            ?.cancelTransfer({ transferId: task.id, targetPath: targetPath(task), discard: true })
+            .catch(() => undefined);
+        }
       }
     }
   }
@@ -303,15 +314,20 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
 
   function taskStopped(id: string) {
     const status = tasks.value.find((task) => task.id === id)?.status;
-    return status === "paused" || Boolean(status && terminalStatuses.has(status));
+    return !status || status === "paused" || status === "queued" || terminalStatuses.has(status);
   }
 
-  async function notifyCommitted(
-    destination: NonNullable<ReturnType<typeof getFileTransferEndpoint>>,
-    currentTargetPath: string
-  ) {
+  function committed(destination: FileTransferEndpoint, path: string) {
+    if (!destination.ref.id.startsWith("sftp:")) return notifyCommitted(destination, path);
+    // Keep one representative path per changed directory, even if the final task fails.
+    const paths = pendingRefreshes.get(destination) ?? new Map<string, string>();
+    paths.set(path.slice(0, path.lastIndexOf("/")), path);
+    pendingRefreshes.set(destination, paths);
+  }
+
+  async function notifyCommitted(destination: FileTransferEndpoint, targetPath: string, targetPaths?: string[]) {
     try {
-      await destination.onTransferCommitted?.({ targetPath: currentTargetPath });
+      await destination.onTransferCommitted?.({ targetPath, targetPaths });
     } catch {
       // A committed transfer remains successful even if its visible directory
       // cannot be refreshed. The next manual refresh will reconcile the list.
@@ -328,9 +344,10 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
       return;
     }
 
+    const currentTargetPath = targetPath(task);
+    let releaseWriter = false;
     try {
       patchTask(task.id, { status: "preparing", error: undefined });
-      const currentTargetPath = targetPath(task);
       const prepareInput = {
         transferId: task.id,
         targetPath: currentTargetPath,
@@ -338,7 +355,9 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
         size: task.source.size,
         conflictPolicy: task.conflictPolicy
       };
+      releaseWriter = destination.parallelUploads === 2;
       let prepared = await destination.prepareTransfer(prepareInput);
+      releaseWriter &&= prepared.state === "ready";
 
       if (taskStopped(task.id)) return;
       if (prepared.state === "skipped") {
@@ -355,7 +374,7 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
       }
       if (prepared.state === "completed") {
         patchTask(task.id, { status: "completed", confirmedBytes: prepared.totalBytes });
-        await notifyCommitted(destination, currentTargetPath);
+        await committed(destination, currentTargetPath);
         return;
       }
       if (prepared.state !== "ready" || prepared.totalBytes !== task.source.size) {
@@ -363,111 +382,38 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
       }
 
       const checksumAligned =
-        prepared.committedBytes === task.confirmedBytes &&
-        (prepared.committedBytes === 0 || isFileTransferChecksumState(task.checksumState));
+        prepared.committedBytes === 0 ||
+        (prepared.committedBytes === task.confirmedBytes && isFileTransferChecksumState(task.checksumState));
       if (!checksumAligned) {
         await destination.cancelTransfer({
           transferId: task.id,
           targetPath: currentTargetPath,
           discard: true
         });
+        if (taskStopped(task.id)) return;
         prepared = await destination.prepareTransfer(prepareInput);
+        if (taskStopped(task.id)) return;
         if (prepared.state !== "ready" || prepared.committedBytes !== 0 || prepared.totalBytes !== task.source.size) {
           throw new Error("Unable to restart inconsistent file transfer state");
         }
       }
 
-      let offset = prepared.committedBytes;
+      const offset = prepared.committedBytes;
       let checksumState = offset === 0 ? "" : task.checksumState;
       patchTask(task.id, { status: "transferring", confirmedBytes: offset, checksumState });
 
-      const readAt = (at: number) =>
-        source.readChunk({
-          transferId: task.id,
-          path: task.source.path,
-          offset: at,
-          length: Math.min(transferChunkSize, task.source.size - at)
-        });
-
-      const writeWindow = task.destinationEndpoint.id.startsWith("sftp:") ? transferWriteWindow : 1;
-      let prefetch: ReturnType<typeof readAt> | undefined;
-      const inFlightWrites: {
-        promise: Promise<{ committedBytes: number; checksumState: string }>;
-        settled: boolean;
-      }[] = [];
-      const ackWrite = async () => {
-        const first = inFlightWrites.shift();
-        if (!first) return;
-        let ack = await first.promise;
-        while (inFlightWrites[0]?.settled) {
-          const next = inFlightWrites.shift();
-          if (!next) break;
-          ack = await next.promise;
-        }
-        patchTask(task.id, { confirmedBytes: ack.committedBytes, checksumState: ack.checksumState });
-      };
-      try {
-        while (offset < task.source.size) {
-          const current = tasks.value.find((item) => item.id === task.id);
-          if (!current || taskStopped(task.id)) break;
-          if (!source.isAvailable() || !destination.isAvailable()) throw new FileTransferUnavailableError();
-
-          const start = offset;
-          const chunk = await (prefetch ?? readAt(start));
-          prefetch = undefined;
-          if (taskStopped(task.id)) break;
-          if (chunk.offset !== start || !chunk.data.length || chunk.data.length > task.source.size - start) {
-            throw new Error("Invalid file transfer chunk response");
-          }
-
-          const nextOffset = start + chunk.data.length;
-          if (nextOffset < task.source.size) prefetch = readAt(nextOffset);
-
-          const checksum = await updateFileTransferChecksum(checksumState, chunk.data);
-          if (taskStopped(task.id)) break;
-          if (checksum.chunkChecksum !== chunk.sha256) throw new Error("Source file transfer chunk checksum mismatch");
-
-          const stateAfter = checksum.state;
-          checksumState = stateAfter;
-          const item = {
-            promise: destination
-              .writeChunk({
-                transferId: task.id,
-                targetPath: currentTargetPath,
-                totalBytes: task.source.size,
-                offset: start,
-                data: chunk.data,
-                sha256: checksum.chunkChecksum
-              })
-              .then((ack) => {
-                if (ack.committedBytes < nextOffset || ack.committedBytes > task.source.size) {
-                  throw new Error("Invalid file transfer write acknowledgement");
-                }
-                return { committedBytes: ack.committedBytes, checksumState: stateAfter };
-              }),
-            settled: false
-          };
-          void item.promise.then(
-            () => {
-              item.settled = true;
-            },
-            () => {
-              item.settled = true;
-            }
-          );
-          inFlightWrites.push(item);
-          offset = nextOffset;
-          if (inFlightWrites.length >= writeWindow) await ackWrite();
-        }
-        while (inFlightWrites.length) await ackWrite();
-      } finally {
-        if (prefetch)
-          await prefetch.then(
-            () => undefined,
-            () => undefined
-          );
-        await Promise.allSettled(inFlightWrites.map((item) => item.promise));
-      }
+      checksumState = await copyTransferChunks({
+        source,
+        destination,
+        sourcePath: task.source.path,
+        targetPath: currentTargetPath,
+        transferId: task.id,
+        size: task.source.size,
+        offset,
+        checksumState,
+        stopped: () => taskStopped(task.id),
+        acknowledged: (confirmedBytes, checksumState) => patchTask(task.id, { confirmedBytes, checksumState })
+      });
 
       if (taskStopped(task.id)) return;
       // Empty files skip the copy loop. Koko rejects length<=0, so probe with 1.
@@ -486,7 +432,7 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
       }
 
       patchTask(task.id, { status: "verifying" });
-      const checksum = await finalizeFileTransferChecksum(checksumState);
+      const checksum = finalizeFileTransferChecksum(checksumState);
       if (taskStopped(task.id)) return;
       await destination.commitTransfer({
         transferId: task.id,
@@ -495,8 +441,9 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
         sha256: checksum,
         conflictPolicy: task.conflictPolicy
       });
+      releaseWriter = false;
       patchTask(task.id, { status: "completed", confirmedBytes: task.source.size, checksum });
-      await notifyCommitted(destination, currentTargetPath);
+      await committed(destination, currentTargetPath);
     } catch (error) {
       const status = tasks.value.find((item) => item.id === task.id)?.status;
       if (status === "canceled" || status === "failed") return;
@@ -506,33 +453,79 @@ export const useFileTransferStore = defineStore("file-transfer", () => {
       } else {
         markFailed(task.id, error);
       }
+    } finally {
+      const download =
+        destination.ref.id === WEB_DOWNLOAD_ENDPOINT_ID ? tasks.value.find((item) => item.id === task.id) : undefined;
+      if ((releaseWriter || download?.status === "failed") && destination.isAvailable()) {
+        // Free the writer and keep the retry destination only if the task can resume.
+        const discard = !!download && isEndpointUnavailableError(download.error);
+        await destination
+          .cancelTransfer({ transferId: task.id, targetPath: currentTargetPath, discard })
+          .catch(() => undefined);
+      }
     }
   }
 
+  function canShareUpload(task: FileTransferTask) {
+    return (
+      task.source.size <= transferChunkSize &&
+      getFileTransferEndpoint(task.sourceEndpoint.id)?.localChunkChecksums === true &&
+      getFileTransferEndpoint(task.destinationEndpoint.id)?.parallelUploads === 2
+    );
+  }
+
+  function canStart(task: FileTransferTask) {
+    if (task.status !== "queued" || runningTasks.has(task.id)) return false;
+    const source = runningEndpoints.get(task.sourceEndpoint.id);
+    const destination = runningEndpoints.get(task.destinationEndpoint.id);
+    if (!source && !destination) return true;
+    // Only independent small local files can share an SFTP upload window.
+    if (!canShareUpload(task) || (source?.size ?? 0) >= 2 || (destination?.size ?? 0) >= 2) return false;
+    for (const active of [source, destination]) {
+      if (!active) continue;
+      for (const other of active) {
+        if (
+          other.destinationEndpoint.id !== task.destinationEndpoint.id ||
+          !canShareUpload(other) ||
+          targetPath(other) === targetPath(task)
+        )
+          return false;
+      }
+    }
+    return true;
+  }
+
   function kick() {
-    for (const queue of destinationQueues.value.values()) {
-      const next = queue.find(
-        (task) =>
-          task.status === "queued" &&
-          !runningEndpoints.has(task.sourceEndpoint.id) &&
-          !runningEndpoints.has(task.destinationEndpoint.id)
-      );
-      if (!next) continue;
+    for (const [destination, queue] of destinationQueues.value) {
+      for (const next of queue) {
+        const activeUploads = runningEndpoints.get(destination);
+        if (activeUploads && (activeUploads.size >= 2 || !Array.from(activeUploads).every(canShareUpload))) break;
+        if (!canStart(next)) continue;
+        const endpoints = [next.sourceEndpoint.id, next.destinationEndpoint.id];
+        for (const id of endpoints) {
+          const active = runningEndpoints.get(id) ?? new Set<FileTransferTask>();
+          active.add(next);
+          runningEndpoints.set(id, active);
+        }
 
-      runningEndpoints.add(next.sourceEndpoint.id);
-      runningEndpoints.add(next.destinationEndpoint.id);
-
-      const execution = runTask(next.id);
-      runningTasks.set(next.id, execution);
-
-      void execution.finally(() => {
-        if (runningTasks.get(next.id) === execution) runningTasks.delete(next.id);
-
-        runningEndpoints.delete(next.sourceEndpoint.id);
-        runningEndpoints.delete(next.destinationEndpoint.id);
-
-        kick();
-      });
+        const execution = runTask(next.id);
+        runningTasks.set(next.id, execution);
+        void execution.finally(() => {
+          runningTasks.delete(next.id);
+          for (const id of endpoints) {
+            const active = runningEndpoints.get(id);
+            active?.delete(next);
+            if (!active?.size) runningEndpoints.delete(id);
+          }
+          kick();
+        });
+      }
+    }
+    for (const [destination, paths] of pendingRefreshes) {
+      if (runningEndpoints.has(destination.ref.id)) continue;
+      pendingRefreshes.delete(destination);
+      const targets = [...paths.values()];
+      if (targets[0] && destination.isAvailable()) void notifyCommitted(destination, targets[0], targets);
     }
   }
 

@@ -38,7 +38,7 @@ import {
   uniqueRemotePanesForSend
 } from "./selectors";
 import { expandTransferSelection } from "./transfer";
-import { useBrowserDownloadTransferEndpoint } from "./useBrowserDownloadTransferEndpoint";
+import { pickBrowserDownload, useBrowserDownloadTransferEndpoint } from "./useBrowserDownloadTransferEndpoint";
 import { useBrowserUploadTransferEndpoint, WEB_UPLOAD_ENDPOINT_ID } from "./useBrowserUploadTransferEndpoint";
 import { resolveLocalFsDestinationPath, useLocalFileTransferEndpoint } from "./useLocalFileTransferEndpoint";
 
@@ -59,7 +59,7 @@ interface TransferCoordinatorOptions {
 const LOCAL_ENDPOINT_ID = "local:fs";
 const LOCAL_DOWNLOADS_ENDPOINT_ID = "local:downloads";
 const terminalTransferStatuses = new Set(["completed", "skipped", "failed", "canceled"]);
-let browserDownloadEndpoint: FileTransferEndpoint | undefined;
+let browserDownloadEndpoint: ReturnType<typeof useBrowserDownloadTransferEndpoint> | undefined;
 let localDownloadsEndpoint: FileTransferEndpoint | undefined;
 
 export function useSftpTransferCoordinator(options: TransferCoordinatorOptions) {
@@ -655,6 +655,11 @@ export function useSftpTransferCoordinator(options: TransferCoordinatorOptions) 
       return;
     }
     try {
+      // Open the picker during the click, even if this task must wait in the queue.
+      const handle =
+        !desktopRuntime && payload.entries.length === 1 && payload.entries[0]
+          ? await pickBrowserDownload(safeLocalDownloadName(payload.entries[0].name))
+          : undefined;
       const destinationPath = desktopRuntime ? await host.localFiles.downloadDir() : "/";
       const expanded = desktopRuntime
         ? await expandSourceSelection(payload)
@@ -671,7 +676,10 @@ export function useSftpTransferCoordinator(options: TransferCoordinatorOptions) 
         source: desktopRuntime ? { ...input.source, name: safeLocalDownloadName(input.source.name) } : input.source,
         conflictPolicy: desktopRuntime ? ("keep_both" as const) : input.conflictPolicy
       }));
-      const queued = fileTransferStore.enqueueBatch(inputs);
+      const queued = fileTransferStore.enqueueBatch(
+        inputs,
+        handle ? (id) => browserDownloadEndpoint?.stageFile(id, handle) : undefined
+      );
       if (queued && colliding.length) {
         pendingFolderConflicts.set(queued, {
           destination: downloadEndpoint.ref,
@@ -687,6 +695,7 @@ export function useSftpTransferCoordinator(options: TransferCoordinatorOptions) 
       if (queued) transferUi.signalQueued();
       else toast.add({ title: options.translate("koko.fileManagement.folderTransferCompleted"), color: "success" });
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       options.showError(options.translate("koko.fileManagement.operationFailed"), error);
     }
   }

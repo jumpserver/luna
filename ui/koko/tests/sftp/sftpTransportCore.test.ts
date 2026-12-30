@@ -5,11 +5,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, ref } from "vue";
 import {
   createSftpMessageId,
-  decodeSftpRawBytes,
   encodeSftpBinaryFrame,
-  encodeSftpBytes,
   joinSftpPath,
-  parseSftpBinaryFrame
+  parseSftpBinaryFrame,
+  sftpBinaryPayloadMax,
+  sftpEditorPayloadMax
 } from "#koko/composables/sftp/core/codec";
 import { createSerialTaskQueue } from "#koko/composables/sftp/core/queues";
 import { parseSftpTransferState, parseSftpTransferWriteAck } from "#koko/composables/sftp/core/transfer";
@@ -67,10 +67,6 @@ describe("sftp transport core helpers", () => {
     expect(createSftpMessageId()).toBe("request-1");
     expect(joinSftpPath("/", "file.txt")).toBe("/file.txt");
     expect(joinSftpPath("/tmp/", "file.txt")).toBe("/tmp/file.txt");
-    expect(decodeSftpRawBytes(encodeSftpBytes(bytes))).toEqual(bytes);
-    expect(decodeSftpRawBytes([4, 5, 6])).toEqual(new Uint8Array([4, 5, 6]));
-    expect(decodeSftpRawBytes(bytes)).toEqual(bytes);
-
     const frame = encodeSftpBinaryFrame({
       id: "req-1",
       type: SftpMessageType.Data,
@@ -87,6 +83,14 @@ describe("sftp transport core helpers", () => {
     });
     expect(parsed?.raw).toEqual(bytes);
     expect(parseSftpBinaryFrame(new Uint8Array([2, 0, 0, 0, 0]))).toBeNull();
+  });
+
+  it("keeps editor saves binary above the transfer chunk limit", () => {
+    const raw = new Uint8Array(sftpBinaryPayloadMax + 1);
+    const save = { id: "edit", type: SftpMessageType.Data, cmd: SftpCommand.Save, raw };
+    expect(parseSftpBinaryFrame(encodeSftpBinaryFrame(save))?.raw.byteLength).toBe(raw.byteLength);
+    expect(() => encodeSftpBinaryFrame({ ...save, cmd: SftpCommand.TransferWrite })).toThrow();
+    expect(() => encodeSftpBinaryFrame({ ...save, raw: new Uint8Array(sftpEditorPayloadMax + 1) })).toThrow();
   });
 
   it("keeps serial queues ordered even after a rejected task", async () => {
@@ -184,11 +188,10 @@ describe("useSftpTransferEndpoint transport core wiring", () => {
       data: JSON.stringify({
         transfer_id: "transfer-a",
         path: "/remote",
-        file_name: "demo.txt",
         size: 3,
         conflict_policy: "ask"
       }),
-      raw: ""
+      raw: undefined
     });
     socket.emitMessage({
       id: "request-1",
@@ -218,7 +221,7 @@ describe("useSftpTransferEndpoint transport core wiring", () => {
       id: "request-2",
       type: SftpMessageType.Binary,
       data: JSON.stringify({ offset: 0, sha256: "chunk-sha", eof: true }),
-      raw: [1, 2, 3]
+      raw: new Uint8Array([1, 2, 3])
     });
     await expect(readPromise).resolves.toEqual({
       offset: 0,
@@ -246,7 +249,7 @@ describe("useSftpTransferEndpoint transport core wiring", () => {
         offset: 0,
         sha256: "chunk-sha"
       }),
-      raw: "AQID"
+      raw: new Uint8Array([1, 2, 3])
     });
     socket.emitMessage({
       id: "request-3",
@@ -275,7 +278,7 @@ describe("useSftpTransferEndpoint transport core wiring", () => {
         chunk_size: 2 * 1024 * 1024,
         conflict_policy: "overwrite"
       }),
-      raw: ""
+      raw: undefined
     });
     socket.emitMessage({
       id: "request-4",
@@ -291,95 +294,45 @@ describe("useSftpTransferEndpoint transport core wiring", () => {
     await expect(commitPromise).resolves.toBeUndefined();
   });
 
-  it("sends transfer chunks as binary frames when the server advertises it", async () => {
+  it("rejects a successful-looking commit with missing bytes", async () => {
     const socket = createSocket();
-    const endpoint = useSftpTransferEndpoint(socket, { id: "target", label: "Target" }, undefined, () => true);
-    const data = new Uint8Array([1, 2, 3]);
-
-    const readPromise = endpoint.readChunk({
-      transferId: "transfer-b",
-      path: "/remote/demo.txt",
-      offset: 0,
-      length: 3
-    });
-    expect(socket.send).toHaveBeenCalledWith({
-      id: "request-1",
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.TransferRead,
-      data: JSON.stringify({
-        transfer_id: "transfer-b",
-        path: "/remote/demo.txt",
-        offset: 0,
-        length: 3,
-        binary: true
-      }),
-      raw: ""
+    const endpoint = useSftpTransferEndpoint(socket, { id: "target", label: "Target" });
+    const commit = endpoint.commitTransfer({
+      transferId: "incomplete",
+      targetPath: "/remote",
+      totalBytes: 4,
+      sha256: "file-chain",
+      conflictPolicy: "ask"
     });
     socket.emitMessage({
       id: "request-1",
-      type: SftpMessageType.Binary,
-      data: JSON.stringify({ offset: 0, sha256: "chunk-sha", eof: true }),
-      raw: data
-    });
-    await expect(readPromise).resolves.toEqual({
-      offset: 0,
-      sha256: "chunk-sha",
-      eof: true,
-      data
-    });
-
-    const writePromise = endpoint.writeChunk({
-      transferId: "transfer-b",
-      targetPath: "/remote/demo.txt",
-      totalBytes: 3,
-      offset: 0,
-      data,
-      sha256: "chunk-sha"
-    });
-    expect(socket.send).toHaveBeenLastCalledWith({
-      id: "request-2",
       type: SftpMessageType.Data,
-      cmd: SftpCommand.TransferWrite,
-      data: JSON.stringify({
-        transfer_id: "transfer-b",
-        path: "/remote/demo.txt",
-        size: 3,
-        offset: 0,
-        sha256: "chunk-sha"
-      }),
-      raw: data
+      cmd: SftpCommand.TransferCommit,
+      data: JSON.stringify({ transfer_id: "incomplete", committed_bytes: 3, total_bytes: 4, state: "completed" })
     });
-    socket.emitMessage({
-      id: "request-2",
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.TransferWrite,
-      data: JSON.stringify({ committed_bytes: 3, duplicate: false })
-    });
-    await expect(writePromise).resolves.toEqual({ committedBytes: 3, duplicate: false });
+    await expect(commit).rejects.toThrow("Invalid SFTP transfer response");
   });
 
-  it("accepts an empty EOF transfer chunk without sha256", async () => {
-    const socket = createSocket();
-    const endpoint = useSftpTransferEndpoint(socket, { id: "source", label: "Source" });
-    const readPromise = endpoint.readChunk({
-      transferId: "transfer-empty",
-      path: "/remote/empty.txt",
-      offset: 0,
-      length: 1
-    });
-    socket.emitMessage({
-      id: "request-1",
-      type: SftpMessageType.Binary,
-      data: JSON.stringify({ offset: 0, eof: true }),
-      raw: ""
-    });
-    await expect(readPromise).resolves.toEqual({
-      offset: 0,
-      eof: true,
-      sha256: "",
-      data: new Uint8Array()
-    });
-  });
+  it.each([undefined, "0".repeat(64)])(
+    "rejects an empty chunk with a missing or incorrect checksum %s",
+    async (sha256) => {
+      const socket = createSocket();
+      const endpoint = useSftpTransferEndpoint(socket, { id: "source", label: "Source" });
+      const readPromise = endpoint.readChunk({
+        transferId: "transfer-empty",
+        path: "/remote/empty.txt",
+        offset: 0,
+        length: 1
+      });
+      socket.emitMessage({
+        id: "request-1",
+        type: SftpMessageType.Binary,
+        data: JSON.stringify({ offset: 0, eof: true, sha256 }),
+        raw: new Uint8Array()
+      });
+      await expect(readPromise).rejects.toThrow("Invalid SFTP transfer chunk metadata");
+    }
+  );
 
   it("rejects in-flight reads when koko sends CLOSE with another id", async () => {
     const socket = createSocket();

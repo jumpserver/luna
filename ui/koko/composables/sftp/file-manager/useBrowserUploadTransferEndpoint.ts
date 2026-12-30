@@ -13,6 +13,17 @@ import { sha256Hex } from "#koko/utils/file-transfer/sha256";
 export const WEB_UPLOAD_ENDPOINT_ID = "web-upload";
 const STAGED_ROOT = "/web-upload";
 
+export async function readBrowserChunk(file: File, offset: number, length: number): Promise<FileTransferChunk> {
+  const end = Math.min(file.size, offset + length);
+  const buffer = new Uint8Array(await file.slice(offset, end).arrayBuffer());
+  return {
+    offset,
+    data: buffer,
+    sha256: await sha256Hex(buffer),
+    eof: end >= file.size
+  };
+}
+
 export interface BrowserStagedUpload {
   sourcePath: string;
   entries: SftpTransferEntry[];
@@ -70,6 +81,7 @@ export function useBrowserUploadTransferEndpoint(options: { label: string; id?: 
 
   return {
     ref,
+    localChunkChecksums: true,
     stageFiles,
     clearStaged,
     isAvailable: () => true,
@@ -87,14 +99,7 @@ export function useBrowserUploadTransferEndpoint(options: { label: string; id?: 
     }): Promise<FileTransferChunk> {
       const file = staged.get(input.path);
       if (!file) throw new Error(`Staged browser file not found: ${input.path}`);
-      const end = Math.min(file.size, input.offset + input.length);
-      const buffer = new Uint8Array(await file.slice(input.offset, end).arrayBuffer());
-      return {
-        offset: input.offset,
-        data: buffer,
-        sha256: await sha256Hex(buffer),
-        eof: end >= file.size
-      };
+      return readBrowserChunk(file, input.offset, input.length);
     },
 
     async writeChunk(_input: FileTransferWriteInput) {

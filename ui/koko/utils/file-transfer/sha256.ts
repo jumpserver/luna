@@ -129,7 +129,11 @@ function sha256HexJs(bytes: Uint8Array) {
 export async function sha256Hex(bytes: Uint8Array) {
   const subtle = globalThis.crypto?.subtle;
   if (subtle) {
-    const digest = await subtle.digest("SHA-256", bytes.slice());
+    const view =
+      bytes.buffer instanceof ArrayBuffer
+        ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+        : bytes.slice();
+    const digest = await subtle.digest("SHA-256", view);
     return hex(new Uint8Array(digest));
   }
   return sha256HexJs(bytes);

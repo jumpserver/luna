@@ -108,21 +108,7 @@ export function useSftpSocket(): SftpSocketClient {
     if (!target || target.readyState !== SOCKET_OPEN) {
       throw new Error(SftpSocketFailureCode.SendFailed);
     }
-    if (message.raw instanceof Uint8Array) {
-      target.send(
-        encodeSftpBinaryFrame({
-          id: message.id,
-          type: message.type,
-          cmd: "cmd" in message ? message.cmd : undefined,
-          data: message.data,
-          err: message.err,
-          error_code: message.error_code,
-          raw: message.raw
-        })
-      );
-      return;
-    }
-    target.send(JSON.stringify(message));
+    target.send(message.raw ? encodeSftpBinaryFrame(message) : JSON.stringify(message));
   }
 
   function sendPong(id: string) {
@@ -169,22 +155,12 @@ export function useSftpSocket(): SftpSocketClient {
     target.onmessage = (event) => {
       if (!isCurrent()) return;
       armIdleWatchdog();
-      if (event.data instanceof ArrayBuffer) {
-        const frame = parseSftpBinaryFrame(new Uint8Array(event.data));
-        const message = frame ? parseSftpIncomingMessage({ ...frame, raw: frame.raw }) : null;
-        if (!message) {
-          emitFailure({
-            code: SftpSocketFailureCode.MalformedMessage,
-            message: SftpSocketFailureCode.MalformedMessage
-          });
-          return;
-        }
-        deliverMessage(message);
-        return;
-      }
       let raw: unknown;
       try {
-        raw = JSON.parse(String(event.data));
+        raw =
+          event.data instanceof ArrayBuffer
+            ? parseSftpBinaryFrame(new Uint8Array(event.data))
+            : JSON.parse(String(event.data));
       } catch {
         emitFailure({ code: SftpSocketFailureCode.MalformedMessage, message: SftpSocketFailureCode.MalformedMessage });
         return;
