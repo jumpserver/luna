@@ -594,6 +594,7 @@ export function requestAcl(
       detail: token ? undefined : detail(error)
     });
     group.items.push(item);
+    if (code === "acl_reject") item.onReviewDeclined?.();
     resumeConnections(group);
   });
 }
