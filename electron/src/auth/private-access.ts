@@ -249,7 +249,7 @@ export class PrivateAccess {
 
   async close(owner: string) {
     const connection = this.current;
-    if (!connection || connection.owner !== owner) return;
+    if (connection?.owner !== owner) return;
     this.current = undefined;
     clearTimeout(connection.timer);
     connection.helper.close();

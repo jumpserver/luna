@@ -1095,6 +1095,18 @@ function sendMainWindowEvent(name, payload) {
   emit();
 }
 
+async function privateAccessBundleAvailable(): Promise<boolean> {
+  if (process.platform !== "darwin" || !app.isPackaged) return false;
+  const dir = path.join(process.resourcesPath, "private-access");
+  try {
+    await access(path.join(dir, "private-access-helper"), fsConstants.X_OK);
+    await access(path.join(dir, "install-macos.sh"), fsConstants.R_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function showPrivateAccess() {
   const site = authService.currentPrivateSite();
   const zh = prefersZh();
@@ -2268,14 +2280,7 @@ app.whenReady().then(async () => {
     fetchFromSite,
     privateProfile ? new PrivateAccess(privateProfile, fetchFromSite) : undefined
   );
-  if (
-    process.platform === "darwin" &&
-    app.isPackaged &&
-    (await access(path.join(process.resourcesPath, "private-access", "private-access-helper")).then(
-      () => true,
-      () => false
-    ))
-  ) {
+  if (await privateAccessBundleAvailable()) {
     authService.enableEnrollment(async (origin, bearer, required) => {
       if (!origin.startsWith("https://") || !siteCertificates.policy(origin).verifyCertificate) {
         if (required) throw new Error("Private access requires verified HTTPS");

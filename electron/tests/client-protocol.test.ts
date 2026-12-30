@@ -121,7 +121,7 @@ test("macOS activation waits for desktop services before opening a window", asyn
     app,
     path,
     process: { platform: "darwin", resourcesPath: "/app" },
-    access: async () => {},
+    privateAccessBundleAvailable: async () => true,
     authService: undefined as AuthService | undefined,
     DebugLogService: class {
       isEnabled = false;

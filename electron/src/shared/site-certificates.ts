@@ -233,16 +233,15 @@ export class SiteCertificateService {
       callback({ cancel: !allowed });
     });
     current.session.setCertificateVerifyProc((request, callback) => {
-      if (!current.retired) this.rememberCertificate(origin, request.certificate, request.verificationResult);
+      if (current.retired) {
+        callback(-2);
+        return;
+      }
+      this.rememberCertificate(origin, request.certificate, request.verificationResult);
       const hostname = (value: string) => value.replace(/^\[|\]$/g, "").toLowerCase();
       const pinned = privateLeafMatches(this.privateSite, origin, request.certificate.data, request.verificationResult);
-      callback(
-        current.retired
-          ? -2
-          : (skipVerification || pinned) && hostname(request.hostname) === hostname(new URL(origin).hostname)
-            ? 0
-            : -3
-      );
+      const sameHost = hostname(request.hostname) === hostname(new URL(origin).hostname);
+      callback((skipVerification || pinned) && sameHost ? 0 : -3);
     });
     this.networks.set(origin, current);
     return current;
@@ -252,7 +251,7 @@ export class SiteCertificateService {
     await this.changing;
     const origin = certificateSiteOrigin(toFetchUrl(input));
     const network = this.network(origin);
-    if (network.direct) await network.direct;
+    if (network.direct !== undefined) await network.direct;
     let response: Response;
     try {
       response = await network.session.fetch(input instanceof URL ? input.toString() : input, init);

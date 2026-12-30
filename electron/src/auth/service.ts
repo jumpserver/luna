@@ -1981,7 +1981,9 @@ export class DesktopAuthService {
     const token = this.tokens[sessionId];
     // Stop the local helper immediately. The lease DELETE needs a live
     // OAuth session, so wait for that bounded call before revoking it.
-    const closingLease = token?.private_access ? this.privateAccess?.close(sessionId) : undefined;
+    const closingLease = token?.private_access
+      ? this.privateAccess?.close(sessionId).catch(() => electronLog.warn("Could not release private lease"))
+      : undefined;
     if (token?.private_access) site = this.authOrigin(token.origin);
     this.lockState(this.sessionBindings?.get(token));
     delete this.tokens[sessionId];
@@ -1995,7 +1997,7 @@ export class DesktopAuthService {
       electronLog.warn("failed to remove logged out auth token", error);
     }
     if (!token) return;
-    if (closingLease) await closingLease.catch(() => electronLog.warn("Could not release private lease"));
+    if (token.private_access) await closingLease;
     const policy = token.client_login_policy;
     if (
       token.private_access ||
