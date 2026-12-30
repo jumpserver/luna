@@ -412,7 +412,9 @@
     "AssetSearchLimit": "Jusqu’à {limit} actifs",
     "NodeSearchLimit": "Jusqu’à {limit} nœuds",
     "SearchOrganizations": "Rechercher une organisation par nom",
-    "NoMatchingOrganizations": "Aucune organisation correspondante"
+    "NoMatchingOrganizations": "Aucune organisation correspondante",
+    "BottomIcons": "Utiliser la barre d’icônes en bas",
+    "BottomIconsDescription": "Ouvrez les panneaux via les icônes sous l’arborescence des actifs. Désactivez cette option pour afficher des sections repliables."
   },
   "RightPanel": {
     "AIClearLocalHistory": "Effacer l’historique local et le brouillon",
@@ -4477,7 +4479,9 @@
     "Test": "Tester la connexion",
     "ServerTime": "Heure du serveur",
     "Network": "Outils réseau",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "Gérer les identifiants",
+    "Overview": "Vue d’ensemble"
   },
   "AccountOverview": {
     "YourProfile": "Votre profil",

@@ -412,7 +412,9 @@
     "AssetSearchLimit": "最多顯示 {limit} 個資產",
     "NodeSearchLimit": "最多顯示 {limit} 個節點",
     "SearchOrganizations": "搜尋組織名稱",
-    "NoMatchingOrganizations": "沒有符合的組織"
+    "NoMatchingOrganizations": "沒有符合的組織",
+    "BottomIcons": "使用底部圖示列",
+    "BottomIconsDescription": "在資產樹下方用圖示開啟各個面板。關閉後恢復可摺疊的分欄。"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本機記錄和草稿",
@@ -4477,7 +4479,9 @@
     "Test": "測試連接",
     "ServerTime": "伺服器時間",
     "Network": "網路工具",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "管理憑證",
+    "Overview": "概覽"
   },
   "AccountOverview": {
     "YourProfile": "個人資訊",

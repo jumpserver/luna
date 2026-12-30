@@ -412,7 +412,9 @@
     "AssetSearchLimit": "До {limit} активов",
     "NodeSearchLimit": "До {limit} узлов",
     "SearchOrganizations": "Поиск организаций по названию",
-    "NoMatchingOrganizations": "Подходящие организации не найдены"
+    "NoMatchingOrganizations": "Подходящие организации не найдены",
+    "BottomIcons": "Показывать значки внизу",
+    "BottomIconsDescription": "Открывайте панели с помощью значков под деревом активов. Отключите эту настройку, чтобы вернуть сворачиваемые разделы."
   },
   "RightPanel": {
     "AIClearLocalHistory": "Очистить локальную историю и черновик",
@@ -4477,7 +4479,9 @@
     "Test": "Проверка соединения",
     "ServerTime": "Время сервера",
     "Network": "Сетевые инструменты",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "Управление учётными данными",
+    "Overview": "Обзор"
   },
   "AccountOverview": {
     "YourProfile": "Мой профиль",

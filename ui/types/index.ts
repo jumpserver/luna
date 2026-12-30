@@ -42,12 +42,13 @@ export type AssetPageType =
   | "device"
   | "web"
   | "favorite";
-export type SidebarSectionKey = "assets" | "favorites" | "snippets";
+export type SidebarSectionKey = keyof SidebarSectionVisibility;
 
 export interface SidebarSectionVisibility {
   assets: boolean;
   favorites: boolean;
   snippets: boolean;
+  credentials: boolean;
 }
 
 export interface ActionItem {

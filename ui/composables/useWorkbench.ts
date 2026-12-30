@@ -6,7 +6,6 @@ import { jobConsoleLink, taskTarget } from "~/utils/workbenchRoutes";
 
 export const workbenchIcons = {
   home: "i-lucide-house",
-  assets: "i-lucide-house",
   files: "i-lucide-folder-kanban",
   tickets: "i-lucide-tickets",
   assetList: "i-lucide-list",
@@ -24,7 +23,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
   const user = useUserInfoStore();
   const { currentUser, currentAccountId, currentSite, orgId, canRequestConnection } = storeToRefs(user);
   const { activeWorkspaceMode } = useWorkspaceMode();
-  const { openPage, activeTab, closeSession, tabs, setActiveSession } = useWorkspaceTabs();
+  const { openPage, activeTab, pinnedPage, homeTab, closeSession, tabs, setActiveSession } = useWorkspaceTabs();
   const { setCollapse } = useSettingManager();
   const narrow = useMediaQuery("(max-width: 767px)");
   const localePath = useLocalePath();
@@ -56,8 +55,9 @@ export function provideWorkbench(visible: Ref<boolean>) {
   });
   // Changing accounts or organizations invalidates these pages. Locking the desktop only pauses requests.
   watch(context, () => {
+    homeTab.value = "overview";
     for (const tab of [...tabs.value]) {
-      if (tab.page && tab.page !== "home") void closeSession(tab.id);
+      if (tab.page) void closeSession(tab.id);
     }
   });
   watch(
@@ -73,6 +73,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
       const profile = await getUserPermissions(orgId.value).catch(() => null);
       if (!stale) {
         permissions.value = new Set(profile?.perms || []);
+        if (!allowed.value.assetList) homeTab.value = "overview";
         loadedPermissions.value = true;
       }
     },
@@ -81,8 +82,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
 
   const labels = computed(() => ({
     home: t("Workbench.Home"),
-    assets: t("Menu.MyAssets"),
-    files: t("FileTransfer.Title"),
+    files: t("Menu.FileManager"),
     tickets: t("Workbench.Tickets"),
     tools: t("Workbench.Tools"),
     assetList: t("Workbench.AssetList"),
@@ -91,18 +91,39 @@ export function provideWorkbench(visible: Ref<boolean>) {
     logins: t("Workbench.Logins"),
     sessions: t("Workbench.Sessions")
   }));
-  const lastSession = ref("");
+  const route = useRoute();
+  // Deep links own their initial content until consumed.
+  const landingRoute = computed(
+    () => route.path.replace(/\/+$/, "") === "" && Object.keys(route.query).every((key) => key === "oid" || key === "_")
+  );
+  const active = computed(() => {
+    if (!scope.value) return;
+    if (pinnedPage.value === "files") return "files";
+    if (!activeTab.value && landingRoute.value) return "home";
+    return activeTab.value?.page;
+  });
+  const showOverview = computed(() => active.value === "home" && homeTab.value === "overview");
+
+  // File transfers live in the cached /files route, including when opened by a deep link.
+  let previousTab = "";
   watch(
-    activeTab,
-    (tab) => {
-      if (tab && !tab.page) lastSession.value = tab.id;
+    [activeWorkspaceMode, visible],
+    ([mode, ready]) => {
+      if (!ready) return;
+      if (mode === "files") {
+        previousTab = activeTab.value?.id || "";
+        openPage("files", labels.value.files);
+      } else if (mode === "assets" && pinnedPage.value === "files") {
+        if (tabs.value.some((tab) => tab.id === previousTab)) setActiveSession(previousTab);
+        else openPage("home", labels.value.home);
+      }
     },
     { immediate: true }
   );
-  const active = computed(() => {
-    if (activeWorkspaceMode.value === "files") return "files";
-    const page = activeTab.value?.page;
-    return page === "assetList" ? "assets" : page || "assets";
+  watch(pinnedPage, (page, previous) => {
+    if (previous === "files" && page !== "files" && visible.value && activeWorkspaceMode.value === "files") {
+      void navigateTo(localePath({ path: "/" }), { replace: true });
+    }
   });
   const openSitePage = async (path: string) => {
     const url = siteLink(path);
@@ -123,7 +144,7 @@ export function provideWorkbench(visible: Ref<boolean>) {
   async function openTask(path: string) {
     const target = taskTarget(path);
     if (!target || !allowed.value.tickets) return;
-    if (activeWorkspaceMode.value !== "assets") await navigateTo(localePath({ path: "/" }));
+    if (activeWorkspaceMode.value === "tools") await navigateTo(localePath({ path: "/" }));
     const title = target.path.startsWith("/tickets/tickets/")
       ? target.path.split("?")[0]?.endsWith("/create")
         ? t("TicketCenter.OpenTicket")
@@ -131,7 +152,6 @@ export function provideWorkbench(visible: Ref<boolean>) {
       : labels.value.tickets;
     openPage("tickets", title, target);
   }
-  const route = useRoute();
   const router = useRouter();
   let consumedLink = "";
   watch(
@@ -168,23 +188,15 @@ export function provideWorkbench(visible: Ref<boolean>) {
     { immediate: true }
   );
   async function select(item: keyof typeof workbenchIcons) {
-    if (item === "files") return openProfessional();
-    if (activeWorkspaceMode.value !== "assets") await navigateTo(localePath({ path: "/" }));
-    if (item === "assets") {
-      setCollapse(false);
-      const last = tabs.value.find((tab) => tab.id === lastSession.value) || tabs.value.find((tab) => !tab.page);
-      if (last) setActiveSession(last.id);
-      else if (allowed.value.assetList) {
-        if (narrow.value) setCollapse(true);
-        openPage("assetList", labels.value.assetList);
-      } else {
-        if (activeTab.value?.page && activeTab.value.page !== "home") openPage("home", labels.value.home);
-        await nextTick();
-        useEventBus().emit("workspaceQuickSearch", undefined);
-      }
-      return;
+    if (item === "files") {
+      if (narrow.value) setCollapse(true);
+      return openProfessional();
     }
+    if (activeWorkspaceMode.value === "tools") await navigateTo(localePath({ path: "/" }));
     if (!allowed.value[item]) return;
+    if (item === "home" && activeWorkspaceMode.value === "assets" && !landingRoute.value && !route.query.workbench) {
+      await navigateTo(localePath({ path: "/" }));
+    }
     if (item === "tickets") {
       const existing =
         tabs.value.find((tab) => tab.id === lastTicket.value) || tabs.value.find((tab) => tab.page === item);
@@ -194,12 +206,20 @@ export function provideWorkbench(visible: Ref<boolean>) {
     if (narrow.value) setCollapse(true);
     openPage(item, labels.value[item]);
   }
+  async function searchAssets() {
+    setCollapse(false);
+    await nextTick();
+    useEventBus().emit("workspaceQuickSearch", undefined);
+  }
   const workbench = {
+    searchAssets,
     orgId,
     openTask,
     permissions,
     select,
     active,
+    homeTab,
+    showOverview,
     allowed,
     labels,
     openLina,

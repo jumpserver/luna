@@ -412,7 +412,9 @@
     "AssetSearchLimit": "En fazla {limit} varlık",
     "NodeSearchLimit": "En fazla {limit} düğüm",
     "SearchOrganizations": "Kuruluşları ada göre ara",
-    "NoMatchingOrganizations": "Eşleşen kuruluş yok"
+    "NoMatchingOrganizations": "Eşleşen kuruluş yok",
+    "BottomIcons": "Alt simge çubuğunu kullan",
+    "BottomIconsDescription": "Panelleri varlık ağacının altındaki simgelerden açın. Daraltılabilir bölümleri göstermek için bu seçeneği kapatın."
   },
   "RightPanel": {
     "AIClearLocalHistory": "Yerel geçmişi ve taslağı temizle",
@@ -4477,7 +4479,9 @@
     "Test": "Bağlantıyı test et",
     "ServerTime": "Sunucu saati",
     "Network": "Ağ araçları",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "Kimlik bilgilerini yönet",
+    "Overview": "Genel bakış"
   },
   "AccountOverview": {
     "YourProfile": "Kişisel bilgiler",

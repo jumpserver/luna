@@ -1,5 +1,6 @@
 import type { Ref } from "vue";
 import type { UserSettingPersistedState } from "~/composables/useSettingStorage";
+import { useResizeObserver } from "@vueuse/core";
 import ts from "typescript";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as Vue from "vue";
@@ -51,7 +52,7 @@ function mountPanels(settings: Settings, visible = true, hideChrome = false) {
   const loadSnippets = vi.fn();
   const props = Vue.reactive({
     mainPanelOpen: settings.sidebarAssetsOpen.value,
-    visiblePanels: { favorites: visible, snippets: visible },
+    visiblePanels: { favorites: visible, snippets: visible, credentials: visible },
     hideChrome
   });
   const globals = {
@@ -73,11 +74,15 @@ function mountPanels(settings: Settings, visible = true, hideChrome = false) {
     "require",
     ...Object.keys(globals),
     `const exports = {};\n${outputText}\nreturn exports.default;`
-  )((name: string) => (name === "vue" ? Vue : {}), ...Object.values(globals));
+  )(
+    (name: string) => (name === "vue" ? Vue : name === "@vueuse/core" ? { useResizeObserver } : {}),
+    ...Object.values(globals)
+  );
   let state!: {
-    isOpen: (kind: "favorites" | "snippets") => boolean;
-    togglePanel: (kind: "favorites" | "snippets") => void;
+    isOpen: (kind: "favorites" | "snippets" | "credentials") => boolean;
+    togglePanel: (kind: "favorites" | "snippets" | "credentials") => void;
     sidebarOpenPanel: Ref<UserSettingPersistedState["sidebarOpenPanel"]>;
+    shelfButtons: Ref<Array<{ kind: string }>>;
   };
   const setup = component.setup;
   component.setup = (props: unknown, context: unknown) => {
@@ -147,6 +152,21 @@ it.each(["favorites", "snippets"] as const)("restores %s and loads its data afte
   expect(panel === "favorites" ? panels.loadFavorites : panels.loadSnippets).toHaveBeenCalledOnce();
 });
 
+it("restores the credentials panel without loading scripts or favorites", async () => {
+  const settings = await loadSettings();
+  const panels = mountPanels(settings);
+  panels.state.togglePanel("credentials");
+  await vi.waitFor(() => expect(disk.value.sidebarOpenPanel).toBe("credentials"));
+  unmounts.splice(0).forEach((unmount) => unmount());
+  vi.resetModules();
+  const restored = mountPanels(await loadSettings());
+  expect(restored.state.isOpen("credentials")).toBe(true);
+  expect(restored.loadFavorites).not.toHaveBeenCalled();
+  expect(restored.loadSnippets).not.toHaveBeenCalled();
+  restored.state.togglePanel("snippets");
+  expect(restored.state.isOpen("credentials")).toBe(false);
+});
+
 it("loads a restored panel when settings hydrate after component setup", async () => {
   disk.value = { sidebarAssetsOpen: false, sidebarOpenPanel: "favorites" };
   const { useSettingManager } = await import("~/composables/useSettingManager");
@@ -158,6 +178,31 @@ it("loads a restored panel when settings hydrate after component setup", async (
   expect(settings.sidebarAssetsOpen.value).toBe(false);
   expect(panels.state.isOpen("favorites")).toBe(true);
   expect(panels.loadFavorites).toHaveBeenCalledOnce();
+});
+
+it("shows only enabled sidebar icons and preserves the selected section when switching layouts", async () => {
+  const settings = await loadSettings();
+  const { props, state } = mountPanels(settings);
+  const buttons = () => state.shelfButtons.value.map((button) => button.kind);
+  expect(buttons()).toEqual(["favorites", "snippets", "credentials"]);
+  props.visiblePanels.snippets = false;
+  expect(buttons()).toEqual(["favorites", "credentials"]);
+  props.visiblePanels.favorites = false;
+  props.visiblePanels.credentials = false;
+  expect(buttons()).toEqual([]);
+  props.visiblePanels.credentials = true;
+  expect(buttons()).toEqual(["credentials"]);
+  state.togglePanel("credentials");
+  settings.setSidebarBottomIcons(false);
+  expect(buttons()).toEqual([]);
+  expect(state.isOpen("credentials")).toBe(true);
+  await vi.waitFor(() => expect(disk.value.sidebarBottomIcons).toBe(false));
+  vi.resetModules();
+  const restored = await loadSettings();
+  expect(restored.sidebarBottomIcons.value).toBe(false);
+  expect(restored.sidebarOpenPanel.value).toBe("credentials");
+  restored.setSidebarBottomIcons(true);
+  expect(mountPanels(restored).state.shelfButtons.value).toHaveLength(3);
 });
 
 it("keeps panels exclusive and remembers closing the active panel", async () => {

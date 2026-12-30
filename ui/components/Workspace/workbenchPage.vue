@@ -5,9 +5,10 @@ import type { TaskTarget } from "~/utils/workbenchRoutes";
 import { useNow } from "@vueuse/core";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
-const props = defineProps<{ page: WorkbenchPage; task?: TaskTarget }>();
+const props = defineProps<{ page: Exclude<WorkbenchPage, "files">; task?: TaskTarget }>();
 const { t } = useI18n();
-const { active, allowed, labels, select, openTask, settings, scope } = useWorkbench();
+const { allowed, homeTab, labels, select, searchAssets, openTask, settings, scope } = useWorkbench();
+const { hasSearchableSection } = useSidebarSectionControls();
 const user = useUserInfoStore();
 const { recentConnections } = useRecentConnections();
 const resolveAssetIcon = useAssetIcon();
@@ -35,16 +36,30 @@ function connect(asset: AssetItem) {
     savedConnection: user.getConnectionInfoForAsset(asset.id) || undefined
   });
 }
+const homeTabs = computed(() => {
+  const overview = {
+    value: "overview",
+    slot: "overview",
+    label: t("Workbench.Overview"),
+    icon: "i-lucide-layout-dashboard"
+  } as const;
+  const assets = {
+    value: "assetList",
+    slot: "assetList",
+    label: labels.value.assetList,
+    icon: workbenchIcons.assetList
+  } as const;
+  return allowed.value.assetList ? [overview, assets] : [overview];
+});
+// Keep the list mounted after the first visit to preserve its filters, page and selection.
+const visitedAssets = computed<boolean>((visited) => visited || homeTab.value === "assetList");
 const shortcuts = computed(() => [
   {
     name: t("ContextMenu.QuickConnect"),
     icon: "i-lucide-plug-zap",
     click: () => useEventBus().emit("workspaceNewSession", undefined)
   },
-  ...(allowed.value.assetList
-    ? [{ name: labels.value.assetList, icon: workbenchIcons.assetList, click: () => select("assetList") }]
-    : []),
-  { name: t("Menu.FileManager"), icon: workbenchIcons.files, click: () => select("files") },
+  { name: labels.value.files, icon: workbenchIcons.files, click: () => select("files") },
   ...(allowed.value.tickets
     ? [
         {
@@ -95,74 +110,96 @@ const home = computed(() => props.page === "home");
             @click="openSettings('/setting/shortcuts')"
           />
         </header>
-        <template v-if="home">
-          <div class="flex flex-wrap gap-2">
-            <UButton
-              v-for="(action, index) in shortcuts"
-              :key="action.name"
-              class="min-w-fit"
-              :color="index ? 'neutral' : 'primary'"
-              :variant="index ? 'outline' : 'solid'"
-              :icon="action.icon"
-              :label="action.name"
-              @click="action.click()"
-            />
-          </div>
-          <details v-if="announcement" class="workbench-section">
-            <summary class="flex cursor-pointer items-center gap-2 font-medium">
-              <UIcon name="i-lucide-megaphone" class="size-4 shrink-0 text-primary" />
-              <span class="min-w-0 flex-1 truncate">{{ announcement.SUBJECT || t("Workbench.Announcement") }}</span>
-              <UIcon name="i-lucide-chevron-down" class="size-4 shrink-0 text-muted" />
-            </summary>
-            <p class="mt-2 whitespace-pre-wrap break-words text-muted">{{ announcement.CONTENT }}</p>
-          </details>
-          <div v-if="scope && active === 'home'" :key="scope" class="activity-grid grid items-start gap-3">
-            <div class="grid min-w-0 gap-3">
-              <WorkspaceWorkbenchActivity v-if="allowed.tickets" />
-              <WorkspaceAccountHistory page="sessions" compact />
-              <section class="workbench-section">
-                <div class="workbench-heading">
-                  <UIcon name="i-lucide-history" class="size-4 text-muted" />
-                  <h2 class="font-semibold">{{ t("Menu.RecentConnections") }}</h2>
-                </div>
-                <button
-                  v-for="asset in recent"
-                  :key="asset.id"
-                  type="button"
-                  class="workbench-row"
-                  @click="connect(asset)"
-                >
-                  <span class="grid size-6 shrink-0 place-items-center">
-                    <AppAssetIcon v-bind="resolveAssetIcon(asset)" />
-                  </span>
-                  <span class="min-w-0 flex-1">
-                    <span class="block truncate font-medium">{{ asset.name }}</span>
-                    <span v-if="asset.address" class="block truncate font-ui-mono text-xs text-muted">
-                      {{ asset.address }}
-                    </span>
-                  </span>
-                  <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-muted" />
-                </button>
-                <div v-if="!recent.length" class="workbench-empty gap-3">
-                  <UIcon name="i-lucide-monitor" class="size-7 text-dimmed" />
-                  <span>{{ t("RecentConnections.Empty") }}</span>
-                  <UButton
-                    :label="t('Sidebar.SearchAssets')"
-                    icon="i-lucide-search"
-                    size="sm"
-                    variant="soft"
-                    @click="select('assets')"
-                  />
-                </div>
-              </section>
+        <UTabs
+          v-if="home"
+          v-model="homeTab"
+          :items="homeTabs"
+          :unmount-on-hide="false"
+          variant="link"
+          size="sm"
+          :ui="{
+            root: 'gap-3',
+            list: 'flex-wrap-reverse items-center gap-1 rounded-none p-0 pb-1',
+            trigger: allowed.assetList ? 'text-sm' : 'hidden',
+            indicator: allowed.assetList ? 'h-0.5' : 'hidden'
+          }"
+        >
+          <template #list-trailing>
+            <div class="flex flex-wrap gap-2" :class="{ 'ms-auto': allowed.assetList }">
+              <UButton
+                v-for="(action, index) in shortcuts"
+                :key="action.name"
+                class="min-w-fit"
+                :color="index ? 'neutral' : 'primary'"
+                :variant="index ? 'outline' : 'solid'"
+                :icon="action.icon"
+                :label="action.name"
+                @click="action.click()"
+              />
             </div>
+          </template>
+          <template #overview>
             <div class="grid min-w-0 gap-3">
-              <WorkspaceWorkbenchAccount />
-              <WorkspaceAccountHistory page="logins" compact />
+              <details v-if="announcement" class="workbench-section">
+                <summary class="flex cursor-pointer items-center gap-2 font-medium">
+                  <UIcon name="i-lucide-megaphone" class="size-4 shrink-0 text-primary" />
+                  <span class="min-w-0 flex-1 truncate">{{ announcement.SUBJECT || t("Workbench.Announcement") }}</span>
+                  <UIcon name="i-lucide-chevron-down" class="size-4 shrink-0 text-muted" />
+                </summary>
+                <p class="mt-2 whitespace-pre-wrap break-words text-muted">{{ announcement.CONTENT }}</p>
+              </details>
+              <div class="activity-grid grid items-start gap-3">
+                <div class="grid min-w-0 gap-3">
+                  <WorkspaceWorkbenchActivity v-if="allowed.tickets" />
+                  <section class="workbench-section">
+                    <div class="workbench-heading">
+                      <UIcon name="i-lucide-history" class="size-4 text-muted" />
+                      <h2 class="font-semibold">{{ t("Menu.RecentConnections") }}</h2>
+                    </div>
+                    <button
+                      v-for="asset in recent"
+                      :key="asset.id"
+                      type="button"
+                      class="workbench-row"
+                      @click="connect(asset)"
+                    >
+                      <span class="grid size-6 shrink-0 place-items-center">
+                        <AppAssetIcon v-bind="resolveAssetIcon(asset)" />
+                      </span>
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate font-medium">{{ asset.name }}</span>
+                        <span v-if="asset.address" class="block truncate font-ui-mono text-xs text-muted">
+                          {{ asset.address }}
+                        </span>
+                      </span>
+                      <UIcon name="i-lucide-chevron-right" class="size-4 shrink-0 text-muted" />
+                    </button>
+                    <div v-if="!recent.length" class="workbench-empty gap-3">
+                      <UIcon name="i-lucide-monitor" class="size-7 text-dimmed" />
+                      <span>{{ t("RecentConnections.Empty") }}</span>
+                      <UButton
+                        v-if="hasSearchableSection"
+                        :label="t('Sidebar.SearchAssets')"
+                        icon="i-lucide-search"
+                        size="sm"
+                        variant="soft"
+                        @click="searchAssets"
+                      />
+                    </div>
+                  </section>
+                  <WorkspaceAccountHistory page="sessions" compact />
+                  <WorkspaceAccountHistory page="logins" compact />
+                </div>
+                <div class="grid min-w-0 gap-3">
+                  <WorkspaceWorkbenchAccount />
+                </div>
+              </div>
             </div>
-          </div>
-        </template>
-        <LazyWorkspaceAssetList v-else-if="page === 'assetList' && scope" :key="scope" />
+          </template>
+          <template #assetList>
+            <LazyWorkspaceAssetList v-if="visitedAssets && allowed.assetList && scope" />
+          </template>
+        </UTabs>
         <LazyWorkspaceCredentials v-else-if="page === 'credentials' && scope" :key="scope" />
         <LazyWorkspaceAccountHistory
           v-else-if="(page === 'logins' || page === 'sessions') && scope"
@@ -193,6 +230,8 @@ const home = computed(() => props.page === "home");
   align-items: center;
   gap: 0.5rem;
   min-height: var(--workspace-toolbar-height);
+}
+.workbench:not([data-workbench-page="home"]) .workbench-header {
   border-bottom: 1px solid var(--app-border);
   padding-bottom: 0.5rem;
 }

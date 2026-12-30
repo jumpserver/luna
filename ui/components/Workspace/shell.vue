@@ -34,9 +34,11 @@ const isRightResizing = ref(false);
 let resizeStartX = 0;
 let resizeStartWidth = 0;
 const useIslandLayout = computed(() => modernIsland.value && !isNarrowScreen.value);
-const islandSidebarMounted = computed(() => Boolean(slots.sidebar) && props.sidebarVisible);
+const sidebarMounted = computed(() => Boolean(slots.sidebar) && props.sidebarVisible);
 const islandRightMounted = computed(() => Boolean(slots.rightPanel) && !props.focusMode);
-const showIslandSidebar = computed(() => islandSidebarMounted.value && !collapse.value && !props.focusMode);
+const showDockedSidebar = computed(
+  () => sidebarMounted.value && !isNarrowScreen.value && !collapse.value && !props.focusMode
+);
 const showIslandRight = computed(() => islandRightMounted.value && rightPanelOpen.value);
 const sidebarTransitionClass = computed(() => {
   if (isResizing.value || !props.sidebarVisible) return "";
@@ -45,10 +47,14 @@ const sidebarTransitionClass = computed(() => {
 const sidebarContentWidth = computed(() =>
   isNarrowScreen.value ? `min(${sidebarWidth.value}px, calc(100vw - 3rem))` : `${sidebarWidth.value}px`
 );
-const sidebarStyleWidth = computed(() => {
-  if (props.focusMode || !props.sidebarVisible || (collapse.value && !hoverPreviewOpen.value)) return "0px";
-  return sidebarContentWidth.value;
+const headerSidebarWidth = computed(() => {
+  if (!showDockedSidebar.value) return "0px";
+  if (!useIslandLayout.value) return sidebarContentWidth.value;
+  return `calc(${sidebarWidth.value}px + var(--workspace-island-inset) + var(--workspace-island-gap) / 2)`;
 });
+const sidebarHidden = computed(
+  () => props.focusMode || !props.sidebarVisible || (collapse.value && !hoverPreviewOpen.value)
+);
 const sidebarOverlay = computed(
   () => collapse.value && !isNarrowScreen.value && props.sidebarVisible && !props.focusMode
 );
@@ -138,7 +144,14 @@ onBeforeUnmount(() => {
     :data-island="useIslandLayout ? 'true' : undefined"
     :style="{ backgroundColor: 'var(--app-surface-frame)', color: 'var(--app-fg)' }"
   >
-    <div class="workspace-shell__header shrink-0" :style="{ backgroundColor: 'var(--app-header-bg)' }">
+    <div
+      class="workspace-shell__header shrink-0"
+      :style="{
+        backgroundColor: 'var(--app-header-bg)',
+        '--workspace-sidebar-width': headerSidebarWidth,
+        '--workspace-sidebar-duration': isResizing ? '0ms' : '240ms'
+      }"
+    >
       <slot name="header" />
     </div>
 
@@ -155,9 +168,10 @@ onBeforeUnmount(() => {
           hoverPreviewOpen ? 'workspace-shell__sidebar--preview border-r border-[var(--app-border)] shadow-xl' : ''
         ]"
         :style="{
-          width: sidebarStyleWidth,
+          width: sidebarHidden ? '0px' : sidebarContentWidth,
           backgroundColor: 'var(--app-sidebar-bg)'
         }"
+        :inert="sidebarHidden"
         @pointerenter="cancelHoverPreviewClose"
         @pointerleave="hoverPreviewOpen && scheduleHoverPreviewClose()"
       >
@@ -184,15 +198,15 @@ onBeforeUnmount(() => {
 
       <template v-if="useIslandLayout">
         <div
-          v-if="islandSidebarMounted"
+          v-if="sidebarMounted"
           class="workspace-island-slot"
           :class="{ 'is-resizing': isResizing }"
-          :style="{ width: showIslandSidebar ? `${sidebarWidth}px` : '0px' }"
-          :aria-hidden="!showIslandSidebar || undefined"
-          :inert="!showIslandSidebar"
+          :style="{ width: showDockedSidebar ? `${sidebarWidth}px` : '0px' }"
+          :aria-hidden="!showDockedSidebar || undefined"
+          :inert="!showDockedSidebar"
         >
           <div
-            v-if="showIslandSidebar"
+            v-if="showDockedSidebar"
             class="workspace-island workspace-island--sidebar"
             :style="{ width: `${sidebarWidth}px`, minWidth: `${sidebarWidth}px`, flex: '0 0 auto' }"
           >
@@ -200,14 +214,14 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div
-          v-if="islandSidebarMounted"
+          v-if="sidebarMounted"
           role="separator"
           aria-orientation="vertical"
           :aria-label="t('WorkspacePane.ResizeSidebar')"
           class="workspace-island-gap"
           :class="{ 'is-resizing': isResizing }"
-          :style="{ width: showIslandSidebar ? '12px' : '0px' }"
-          :aria-hidden="!showIslandSidebar || undefined"
+          :style="{ width: showDockedSidebar ? 'var(--workspace-island-gap)' : '0px' }"
+          :aria-hidden="!showDockedSidebar || undefined"
           @pointerdown="startResizing"
         />
         <div class="workspace-island workspace-island--main min-w-0" style="flex: 1 1 auto">

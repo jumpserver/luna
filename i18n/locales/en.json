@@ -412,7 +412,9 @@
     "AssetSearchLimit": "Up to {limit} assets",
     "NodeSearchLimit": "Up to {limit} nodes",
     "SearchOrganizations": "Search organizations by name",
-    "NoMatchingOrganizations": "No matching organizations"
+    "NoMatchingOrganizations": "No matching organizations",
+    "BottomIcons": "Use bottom icon bar",
+    "BottomIconsDescription": "Open panels from icons below the asset tree. Turn this off to show collapsible sections."
   },
   "RightPanel": {
     "AIClearLocalHistory": "Clear local history and draft",
@@ -4477,7 +4479,9 @@
     "Test": "Test connection",
     "ServerTime": "Server time",
     "Network": "Network tools",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "Manage credentials",
+    "Overview": "Overview"
   },
   "AccountOverview": {
     "YourProfile": "Your profile",

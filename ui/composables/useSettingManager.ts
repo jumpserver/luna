@@ -549,6 +549,10 @@ export const useSettingManager = () => {
     setModernIsland,
     setUiRadius,
     setDebugLog,
+    setSidebarBottomIcons: (enabled: boolean) => {
+      state.sidebarBottomIcons = enabled;
+      persist({ sidebarBottomIcons: enabled });
+    },
     setSidebarAssetsOpen: (open: boolean) => {
       state.sidebarAssetsOpen = open;
       persist({ sidebarAssetsOpen: open });

@@ -412,7 +412,9 @@
     "AssetSearchLimit": "アセットは最大 {limit} 件まで表示",
     "NodeSearchLimit": "ノードは最大 {limit} 件まで表示",
     "SearchOrganizations": "組織名で検索",
-    "NoMatchingOrganizations": "一致する組織がありません"
+    "NoMatchingOrganizations": "一致する組織がありません",
+    "BottomIcons": "下部のアイコンバーを使う",
+    "BottomIconsDescription": "資産ツリーの下のアイコンから各パネルを開きます。オフにすると折りたたみ式のセクションに戻ります。"
   },
   "RightPanel": {
     "AIClearLocalHistory": "ローカル履歴と下書きを消去",
@@ -4477,7 +4479,9 @@
     "Test": "接続テスト",
     "ServerTime": "サーバータイム",
     "Network": "ネットワークツール",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "認証情報を管理",
+    "Overview": "概要"
   },
   "AccountOverview": {
     "YourProfile": "個人情報",

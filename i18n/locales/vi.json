@@ -412,7 +412,9 @@
     "AssetSearchLimit": "Hiển thị tối đa {limit} tài sản",
     "NodeSearchLimit": "Hiển thị tối đa {limit} nút",
     "SearchOrganizations": "Tìm tổ chức theo tên",
-    "NoMatchingOrganizations": "Không có tổ chức phù hợp"
+    "NoMatchingOrganizations": "Không có tổ chức phù hợp",
+    "BottomIcons": "Dùng thanh biểu tượng phía dưới",
+    "BottomIconsDescription": "Mở các bảng bằng biểu tượng bên dưới cây tài sản. Tắt tùy chọn này để hiển thị các mục có thể thu gọn."
   },
   "RightPanel": {
     "AIClearLocalHistory": "Xóa lịch sử cục bộ và bản nháp",
@@ -4477,7 +4479,9 @@
     "Test": "Kiểm tra kết nối",
     "ServerTime": "Thời gian máy chủ",
     "Network": "Công cụ mạng",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "Quản lý thông tin xác thực",
+    "Overview": "Tổng quan"
   },
   "AccountOverview": {
     "YourProfile": "Thông tin cá nhân",

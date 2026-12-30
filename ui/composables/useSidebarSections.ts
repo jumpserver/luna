@@ -1,11 +1,12 @@
 import type { SidebarSectionVisibility } from "~/types";
 
-export const SIDEBAR_SECTION_KEYS = ["assets", "favorites", "snippets"] as const;
+export const SIDEBAR_SECTION_KEYS = ["assets", "favorites", "snippets", "credentials"] as const;
 
 export const DEFAULT_SIDEBAR_SECTIONS: SidebarSectionVisibility = {
   assets: true,
   favorites: true,
-  snippets: true
+  snippets: true,
+  credentials: true
 };
 
 const hasVisibleSections = (sections: SidebarSectionVisibility) => Object.values(sections).some(Boolean);

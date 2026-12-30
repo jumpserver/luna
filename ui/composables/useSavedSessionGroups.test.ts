@@ -405,23 +405,79 @@ describe("workspace restore", () => {
     while (takeClosedTab());
   });
 
+  it("switches pinned pages without creating closable tabs or disturbing sessions", async () => {
+    const session = open("terminal");
+    const original = snapshotWorkspace(workspace.tabs.value, session.id);
+    for (const page of ["files", "home", "files", "home"] as const) {
+      workspace.openPage(page, page);
+      expect(workspace.pinnedPage.value).toBe(page);
+      expect(workspace.activeTab.value).toBeNull();
+      expect(workspace.activePaneId.value).toBe("");
+      expect(workspace.tabs.value).toEqual([session]);
+      expect(snapshotWorkspace(workspace.tabs.value, workspace.activeTabId.value)).toEqual(original);
+    }
+    workspace.setActiveSession(session.id);
+    expect(workspace.pinnedPage.value).toBeNull();
+    await workspace.closeSession(session.id);
+    expect(workspace.pinnedPage.value).toBe("home");
+    expect(workspace.tabs.value).toHaveLength(0);
+  });
+
+  it("opens the asset list inside Home without adding or replacing session tabs", () => {
+    const session = open("terminal");
+    workspace.openPage("assetList", "Assets");
+    expect(workspace.pinnedPage.value).toBe("home");
+    expect(workspace.activeTab.value).toBeNull();
+    expect(workspace.homeTab.value).toBe("assetList");
+    workspace.setActiveSession(session.id);
+    workspace.openPage("home", "Home");
+    expect(workspace.homeTab.value).toBe("assetList");
+    workspace.homeTab.value = "overview";
+    expect(workspace.pinnedPage.value).toBe("home");
+    expect(workspace.tabs.value).toEqual([session]);
+  });
+
+  it("keeps the overview outside the session list and resumes the same session by keyboard", async () => {
+    const session = open("terminal");
+    const pane = session.panes[0]!;
+    const original = snapshotWorkspace(workspace.tabs.value, session.id);
+    workspace.openPage("home", "Home");
+    expect(workspace.activeTab.value).toBeNull();
+    expect(workspace.activePaneId.value).toBe("");
+    expect(workspace.tabs.value).toHaveLength(1);
+    expect(snapshotWorkspace(workspace.tabs.value, workspace.activeTabId.value)).toEqual(original);
+    workspace.activateAdjacentSession("next");
+    expect(workspace.activeTab.value).toBe(session);
+    expect(workspace.activePaneId.value).toBe(pane.id);
+    const second = open("other");
+    workspace.openPage("home", "Home");
+    workspace.activateAdjacentSession("previous");
+    expect(workspace.activeTab.value).toBe(second);
+    workspace.openPage("home", "Home");
+    workspace.activateAdjacentSession("next");
+    expect(workspace.activeTab.value).toBe(session);
+    expect(session.panes[0]).toBe(pane);
+    await workspace.closeAllSessions({ force: true });
+    expect(workspace.activeTab.value).toBeNull();
+  });
+
   it("switches singleton workbench pages without splitting, saving, or closing the session", async () => {
     const session = open("terminal");
     const original = snapshotWorkspace(workspace.tabs.value, session.id);
-    workspace.openPage("home", "Home");
-    const home = workspace.activeTab.value!;
+    workspace.openPage("security", "Security");
+    const security = workspace.activeTab.value!;
     workspace.openPage("credentials", "Personal credentials");
-    workspace.openPage("home", "Home");
+    workspace.openPage("security", "Security");
     expect(workspace.tabs.value).toHaveLength(3);
-    expect(workspace.activeTab.value).toBe(home);
+    expect(workspace.activeTab.value).toBe(security);
     expect(workspace.activePaneId.value).toBe("");
-    expect(workspace.canSplitWorkspace(home.id, "horizontal")).toBe(false);
-    expect(workspace.canMergeTabs(session.id, home.id)).toBe(false);
-    expect(workspace.groupTabs(home.id, session.id)).toBe(false);
-    expect(workspace.groupTabs(session.id, home.id)).toBe(false);
-    expect(workspace.createTabGroup(home.id, "Pages")).toBeNull();
-    expect(snapshotWorkspace(workspace.tabs.value, home.id)).toEqual(original);
-    await workspace.closeSession(home.id);
+    expect(workspace.canSplitWorkspace(security.id, "horizontal")).toBe(false);
+    expect(workspace.canMergeTabs(session.id, security.id)).toBe(false);
+    expect(workspace.groupTabs(security.id, session.id)).toBe(false);
+    expect(workspace.groupTabs(session.id, security.id)).toBe(false);
+    expect(workspace.createTabGroup(security.id, "Pages")).toBeNull();
+    expect(snapshotWorkspace(workspace.tabs.value, security.id)).toEqual(original);
+    await workspace.closeSession(security.id);
     expect(workspace.activeTab.value).toBe(session);
     expect(workspace.activePaneId.value).toBe(session.panes[0]!.id);
     expect(canReopenClosedTab.value).toBe(false);

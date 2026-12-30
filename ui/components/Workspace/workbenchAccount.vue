@@ -22,7 +22,7 @@ interface SecurityOverview {
 }
 
 const { t, locale } = useI18n();
-const { permissions, settings, orgId, select, openLina, openMfa } = useWorkbench();
+const { showOverview, permissions, settings, orgId, select, openLina, openMfa } = useWorkbench();
 const user = useUserInfoStore();
 const { openSettings } = useSettingsWindow();
 const { siteLink } = useShareLink();
@@ -57,9 +57,14 @@ const {
   }
 );
 const refresh = () => {
-  if (!isLoading.value) void execute();
+  if (showOverview.value && !isLoading.value) void execute();
 };
 useEventListener("focus", refresh);
+watch(showOverview, (visible) => {
+  if (!visible) return;
+  refresh();
+  void reloadProfile();
+});
 watch(overview, (value, _, onCleanup) => {
   if (!value) return;
   const tokens = value.temp_tokens;

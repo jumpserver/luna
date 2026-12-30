@@ -279,6 +279,7 @@ export function invalidatePersonalAssetCredentialCache(filter: PersonalCredentia
   for (const [key, entry] of personalCredentialRequests) {
     if (matchesPersonalCredentialCacheFilter(entry.scope, filter)) personalCredentialRequests.delete(key);
   }
+  if (filter.assetId && filter.orgId) useEventBus().emit("personalCredentialsChanged", filter.orgId);
 }
 
 const isAuthFailure = (error: unknown) => {

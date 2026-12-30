@@ -30,6 +30,7 @@ type BusEvents = {
     permedAccounts: PermedAccount[];
     permedProtocols: PermedProtocol[];
   };
+  personalCredentialsChanged: string;
   workspaceAssetDetails: AssetItem;
   workspaceBatchConnect: AssetItem[];
   workspaceConnectAsset: AssetItem;

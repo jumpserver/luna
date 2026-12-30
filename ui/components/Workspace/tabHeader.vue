@@ -13,12 +13,15 @@ import { useAssetIcon } from "~/composables/useAssetIcon";
 import { sessionGroupSaveError } from "~/composables/useSavedSessionGroups";
 import { hasUnreadTerminalAlarm, hasUnreadTerminalNotification } from "~/composables/useTerminalAlarms";
 import { hasUnreadTerminalOutput } from "~/composables/useTerminalUnreadOutput";
+import { workbenchIcons } from "~/composables/useWorkbench";
 import { useWorkspaceRestore } from "~/composables/useWorkspaceRestore";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(defineProps<{ standalone?: boolean }>(), { standalone: false });
 
 const { t } = useI18n();
+const workbench = useOptionalWorkbench();
+const pinnedPages = ["home", "files"] as const;
 const toast = useToast();
 watch(sessionGroupSaveError, (error) => {
   if (error) toast.add({ title: t(error), color: "error" });
@@ -908,11 +911,44 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
 </script>
 
 <template>
-  <div data-ai-context="workspace" class="workspace-tab-header flex h-full min-w-0 items-center gap-2 px-1">
+  <div
+    data-ai-context="workspace"
+    class="workspace-tab-header flex h-full min-w-0 items-center gap-1 pe-1 sm:gap-2"
+    :class="{ 'ps-1': !$slots.leading }"
+  >
+    <div
+      v-if="!props.standalone && ($slots.leading || workbench?.scope.value)"
+      class="workspace-tab-leading flex h-full min-w-max shrink-0 items-center gap-1.5"
+    >
+      <slot name="leading" />
+      <nav
+        v-if="workbench?.scope.value"
+        class="flex shrink-0 items-center gap-0.5 sm:gap-1"
+        :aria-label="t('Common.Workspace')"
+      >
+        <UTooltip v-for="page in pinnedPages" :key="page" :text="workbench.labels.value[page]" :delay-duration="150">
+          <button
+            type="button"
+            class="workspace-session-tab grid size-7 shrink-0 place-items-center rounded-md transition-colors sm:w-8"
+            :class="workbench.active.value === page ? 'workspace-session-tab-active' : 'text-muted'"
+            :aria-label="workbench.labels.value[page]"
+            :aria-current="workbench.active.value === page ? 'page' : undefined"
+            @click="workbench.select(page)"
+          >
+            <UIcon
+              :name="workbenchIcons[page]"
+              class="size-4"
+              :class="{ 'text-primary': workbench.active.value === page }"
+            />
+          </button>
+        </UTooltip>
+      </nav>
+    </div>
+
     <UTooltip v-if="!props.standalone && hasLeftHidden" :text="t('TabMenu.ScrollLeft')" :delay-duration="150">
       <button
         type="button"
-        class="workspace-tab-overflow flex size-5 shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-default disabled:opacity-40"
+        class="workspace-tab-overflow hidden size-5 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex disabled:cursor-default disabled:opacity-40"
         :disabled="!hasLeftHidden"
         :aria-label="t('TabMenu.ScrollLeft')"
         @click="scrollTabStrip('left')"
@@ -1072,7 +1108,7 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
     <UTooltip v-if="!props.standalone && hasRightHidden" :text="t('TabMenu.ScrollRight')" :delay-duration="150">
       <button
         type="button"
-        class="workspace-tab-overflow flex size-5 shrink-0 items-center justify-center rounded-lg transition-colors disabled:cursor-default disabled:opacity-40"
+        class="workspace-tab-overflow hidden size-5 shrink-0 items-center justify-center rounded-lg transition-colors sm:flex disabled:cursor-default disabled:opacity-40"
         :disabled="!hasRightHidden"
         :aria-label="t('TabMenu.ScrollRight')"
         @click="scrollTabStrip('right')"
@@ -1179,6 +1215,17 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
   background: var(--app-header-bg);
 }
 
+.workspace-tab-leading {
+  width: var(--workspace-sidebar-width, 0px);
+  transition: width var(--workspace-sidebar-duration, 240ms) cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-tab-leading {
+    transition: none;
+  }
+}
+
 .workspace-tab-capsule {
   background: transparent;
 }
@@ -1256,6 +1303,16 @@ watch(activeTabId, () => nextTick(scrollActiveTabIntoView));
   padding-block: 4px;
   scrollbar-width: none;
   -ms-overflow-style: none;
+}
+
+@media (max-width: 639px) {
+  .workspace-tab-strip {
+    scroll-snap-type: x mandatory;
+  }
+
+  .workspace-tab-strip > * {
+    scroll-snap-align: start;
+  }
 }
 
 .workspace-tab-strip::-webkit-scrollbar {

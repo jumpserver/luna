@@ -4,6 +4,11 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const WorkbenchPageView = defineAsyncComponent(() => import("./workbenchPage.vue"));
 const { activeTab, activePaneId, activeTabId, tabs } = useWorkspaceTabs();
+const { active, scope } = useWorkbench();
+// Keep the overview mounted after its first visit within this account and organization.
+const homeScope = computed<string>((previous) =>
+  active.value === "home" || scope.value === previous ? scope.value : ""
+);
 const { activeWorkspaceMode } = useWorkspaceMode();
 const userInfoStore = useUserInfoStore();
 const { loggedIn } = storeToRefs(userInfoStore);
@@ -73,7 +78,7 @@ const supportsTerminalAiCommand = computed(() => {
         </div>
       </div>
 
-      <div v-if="activeTab" v-show="!showLoginPrompt" class="h-full min-h-0">
+      <div v-show="activeTab && !showLoginPrompt" class="h-full min-h-0">
         <template v-for="tab in tabs" :key="tab.id">
           <WorkbenchPageView v-if="tab.page" v-show="activeTabId === tab.id" :page="tab.page" :task="tab.task" />
           <WorkspaceSessionPane v-else v-show="activeTabId === tab.id" :tab="tab" class="h-full min-h-0" />
@@ -81,8 +86,9 @@ const supportsTerminalAiCommand = computed(() => {
         <WorkspacePaneSurfaceHost v-for="pane in panes" :key="pane.id" :pane="pane" />
       </div>
 
+      <WorkbenchPageView v-if="homeScope" v-show="active === 'home'" :key="`home:${homeScope}`" page="home" />
       <div
-        v-else-if="!showLoginPrompt"
+        v-if="!activeTab && !active && !showLoginPrompt"
         class="h-full min-h-0 grid place-items-center text-sm"
         :style="{ color: 'var(--app-muted)' }"
       >

@@ -190,6 +190,18 @@ it("leaves split keys to editors and inputs and blocks inactive or modal workspa
   expect(rt.actions.splitWorkspace).not.toHaveBeenCalled();
 });
 
+it("allows jumping from the pinned overview to a single session without targeting it for close", () => {
+  const rt = setup();
+  rt.state.activeTabId.value = "";
+  rt.state.tabs.value.length = 1;
+  rt.press("Digit1", { ctrlKey: true });
+  expect(rt.actions.setActiveSession).toHaveBeenCalledExactlyOnceWith("one");
+  rt.press("ArrowRight", { altKey: true, shiftKey: true });
+  expect(rt.actions.activateAdjacentSession).toHaveBeenCalledExactlyOnceWith("next");
+  rt.press("KeyW", { altKey: true, shiftKey: true });
+  expect(rt.actions.closeSession).not.toHaveBeenCalled();
+});
+
 it("keeps number navigation out of editors, inputs and disabled groups", () => {
   const rt = setup();
   for (const kind of ["editor", "input"]) {

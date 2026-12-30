@@ -4,6 +4,7 @@ import type { AssetTreeSearchResult } from "~/composables/useAssetTree";
 import type { FavoriteFolder } from "~/composables/useFavoriteFolders";
 import type { Snippet } from "~/composables/useSnippets";
 import type { AssetItem, AssetTreeSearchTarget } from "~/types";
+import { useResizeObserver } from "@vueuse/core";
 import { useTemplateRef } from "vue";
 import { resolveTerminalCommandProfile } from "#koko/composables/terminal/terminalCommandSuggestions";
 import { reconcileFavoriteAssets } from "~/composables/useApiRequest";
@@ -23,6 +24,7 @@ const props = defineProps<{
   visiblePanels: {
     favorites: boolean;
     snippets: boolean;
+    credentials: boolean;
   };
   hideChrome?: boolean;
 }>();
@@ -33,7 +35,7 @@ const emit = defineEmits<{
   contextmenu: [asset: AssetItem, event: MouseEvent];
 }>();
 
-type PanelKind = "favorites" | "snippets";
+type PanelKind = "favorites" | "snippets" | "credentials";
 type SnippetGroupKey = "shell" | "win_shell" | "python" | "raw" | "database" | "other";
 
 const DATABASE_SNIPPET_MODULES = new Set(["mysql", "mariadb", "postgresql", "sqlserver", "oracle", "dameng"]);
@@ -41,7 +43,7 @@ const DATABASE_SNIPPET_MODULES = new Set(["mysql", "mariadb", "postgresql", "sql
 const { t } = useI18n();
 const toast = useToast();
 const { addErrorToast } = useErrorToast();
-const { sidebarOpenPanel, setSidebarOpenPanel } = useSettingManager();
+const { sidebarBottomIcons, sidebarOpenPanel, setSidebarOpenPanel } = useSettingManager();
 const {
   folders: favoriteFolders,
   root: favoriteRoot,
@@ -271,12 +273,33 @@ const updateDeleteModal = (open: boolean) => {
   if (!open) deleteTarget.value = null;
 };
 
-const panelConfig = {
-  favorites: { exclusiveGroup: "asset-shelves", preferredHeight: 280, minHeight: 128, maxHeight: "50%" },
-  snippets: { exclusiveGroup: "asset-shelves", preferredHeight: 280, minHeight: 128, maxHeight: "50%" }
-} as const;
+const shelfButtons = computed(() => {
+  if (!sidebarBottomIcons.value || props.hideChrome) return [];
+  return [
+    { kind: "favorites" as const, label: t("Menu.Favorite"), icon: "i-lucide-star" },
+    { kind: "snippets" as const, label: t("Menu.Snippets"), icon: "i-lucide-scroll-text" },
+    { kind: "credentials" as const, label: t("Account.PersonalCredential"), icon: "i-lucide-key-round" }
+  ].filter(({ kind }) => props.visiblePanels[kind]);
+});
+const shelfActions = useTemplateRef<HTMLElement>("shelfActions");
+const shelfContents = useTemplateRef<HTMLElement[]>("shelfContents");
+const showShelfLabels = ref(false);
 
-const panelMaxHeight = (kind: PanelKind) => (props.mainPanelOpen ? panelConfig[kind].maxHeight : "100%");
+// Measure the full contents even in icon mode so resizing never oscillates between layouts.
+useResizeObserver(
+  () => [shelfActions.value, ...(shelfContents.value || [])],
+  () => {
+    const row = shelfActions.value;
+    const items = shelfContents.value;
+    if (!row || !items?.length) return;
+    const gap = parseFloat(getComputedStyle(row).columnGap);
+    const width = items.reduce((total, item) => total + item.getBoundingClientRect().width, 0);
+    showShelfLabels.value = width + gap * (items.length - 1) <= row.clientWidth;
+  }
+);
+
+const panelConfig = { exclusiveGroup: "asset-shelves", preferredHeight: 280, minHeight: 128 };
+const panelMaxHeight = computed(() => (props.mainPanelOpen ? "50%" : "100%"));
 
 const togglePanel = (kind: PanelKind) => {
   if (searching.value) {
@@ -286,7 +309,7 @@ const togglePanel = (kind: PanelKind) => {
   setSidebarOpenPanel(isOpen(kind) ? null : kind);
 };
 
-const loadPanel = async (kind: PanelKind, refresh = false) => {
+const loadPanel = async (kind: "favorites" | "snippets", refresh = false) => {
   try {
     if (kind === "favorites") await loadFavorites(refresh);
     else await loadSnippets();
@@ -312,7 +335,7 @@ const reconcileFavorites = async () => {
   }
 };
 
-const refreshPanel = async (kind: PanelKind) => {
+const refreshPanel = async (kind: "favorites" | "snippets") => {
   const pending = kind === "favorites" ? favoriteRefresh : snippetRefresh;
   if (pending.value) return pending.value;
   const request = kind === "favorites" ? reconcileFavorites() : loadPanel(kind, true);
@@ -642,11 +665,12 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
   <div class="contents">
     <SideBarCollapsiblePanel
       v-if="visiblePanels.favorites"
+      v-show="!sidebarBottomIcons || favoritesOpen"
+      :workspace-tour="sidebarBottomIcons ? undefined : 'favorites'"
       :open="favoritesOpen"
       :title="t('Menu.Favorite')"
-      workspace-tour="favorites"
-      v-bind="panelConfig.favorites"
-      :max-height="panelMaxHeight('favorites')"
+      v-bind="panelConfig"
+      :max-height="panelMaxHeight"
       :fill-available="!mainPanelOpen"
       :hide-chrome="hideChrome"
       content-overflow="hidden"
@@ -707,10 +731,11 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
 
     <SideBarCollapsiblePanel
       v-if="visiblePanels.snippets"
+      v-show="!sidebarBottomIcons || hideChrome || isOpen('snippets')"
       :open="hideChrome || isOpen('snippets')"
       :title="t('Menu.Snippets')"
-      v-bind="panelConfig.snippets"
-      :max-height="panelMaxHeight('snippets')"
+      v-bind="panelConfig"
+      :max-height="panelMaxHeight"
       :fill-available="!mainPanelOpen"
       :hide-chrome="hideChrome"
       @toggle="togglePanel('snippets')"
@@ -831,6 +856,47 @@ const folderMenuItems = computed<DropdownMenuItem[]>(() => {
         </div>
       </div>
     </SideBarCollapsiblePanel>
+
+    <SideBarCollapsiblePanel
+      v-if="visiblePanels.credentials"
+      v-show="!sidebarBottomIcons || hideChrome || isOpen('credentials')"
+      :hide-chrome="hideChrome"
+      :open="hideChrome || isOpen('credentials')"
+      :title="t('Account.PersonalCredential')"
+      v-bind="panelConfig"
+      :max-height="panelMaxHeight"
+      :fill-available="!mainPanelOpen"
+      content-overflow="hidden"
+      @toggle="togglePanel('credentials')"
+    >
+      <slot v-if="hideChrome || isOpen('credentials')" name="credentials" />
+    </SideBarCollapsiblePanel>
+
+    <div
+      v-if="shelfButtons.length"
+      class="sidebar-shelf mt-auto flex h-9 shrink-0 items-center gap-1 border-t border-default px-2"
+    >
+      <div ref="shelfActions" class="flex min-w-0 flex-1 items-center gap-2">
+        <UTooltip v-for="button in shelfButtons" :key="button.kind" :text="button.label" :disabled="showShelfLabels">
+          <UButton
+            :aria-label="button.label"
+            :aria-expanded="isOpen(button.kind)"
+            :data-workspace-tour="button.kind === 'favorites' ? 'favorites' : undefined"
+            :color="isOpen(button.kind) ? 'primary' : 'neutral'"
+            :variant="isOpen(button.kind) ? 'soft' : 'ghost'"
+            class="h-7 shrink-0 justify-start overflow-hidden p-0 text-xs"
+            :class="[!showShelfLabels && 'w-7', !isOpen(button.kind) && 'text-muted hover:text-highlighted']"
+            @click="togglePanel(button.kind)"
+          >
+            <span ref="shelfContents" class="flex w-max shrink-0 items-center gap-1 whitespace-nowrap px-1.5">
+              <UIcon :name="button.icon" class="size-4 shrink-0" />
+              <span :class="{ invisible: !showShelfLabels }">{{ button.label }}</span>
+            </span>
+          </UButton>
+        </UTooltip>
+      </div>
+      <slot name="settings" />
+    </div>
   </div>
 
   <ModalAlertDialog

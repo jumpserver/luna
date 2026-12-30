@@ -22,7 +22,7 @@ const isToolRoute = computed(() => {
 });
 const showSidebarChrome = computed(() => loggedIn.value && !isToolRoute.value);
 const showAssetTabs = computed(
-  () => activeWorkspaceMode.value === "assets" && (loggedIn.value || tabs.value.length > 0 || isDesktopRuntime())
+  () => activeWorkspaceMode.value !== "tools" && (loggedIn.value || tabs.value.length > 0 || isDesktopRuntime())
 );
 const showWorkspaceHeader = computed(
   () => !focusMode.value && (!showTitleBarMenu.value || showAssetTabs.value || isToolRoute.value)
@@ -93,11 +93,8 @@ const pageHeader = computed(() => {
         @click="exitFocusMode"
       />
     </div>
-    <WorkspaceTopHeader v-show="showWorkspaceHeader" :show-profile="!showTitleBarMenu">
-      <template v-if="showSidebarChrome" #leading>
-        <SideBarTopControls />
-      </template>
-      <template v-else-if="pageHeader" #leading>
+    <WorkspaceTopHeader v-show="showWorkspaceHeader" :show-profile="!showTitleBarMenu" :flush-start="showSidebarChrome">
+      <template v-if="!showSidebarChrome && pageHeader" #leading>
         <div class="flex h-full items-center" :class="hasMacTrafficLightInset ? 'pl-[88px] pr-2' : 'px-2.5'">
           <UTooltip arrow :text="t('ToolTips.Back')">
             <UButton
@@ -116,7 +113,11 @@ const pageHeader = computed(() => {
       <WorkspaceTabHeader
         v-if="showAssetTabs"
         :class="hasMacTrafficLightInset && !showSidebarChrome ? 'pl-[88px]' : undefined"
-      />
+      >
+        <template v-if="showSidebarChrome" #leading>
+          <SideBarTopControls />
+        </template>
+      </WorkspaceTabHeader>
 
       <div v-else-if="pageHeader" class="relative h-full min-w-0 flex items-center justify-center px-10">
         <div class="flex min-w-0 items-center justify-center gap-2">

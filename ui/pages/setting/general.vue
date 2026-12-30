@@ -5,6 +5,8 @@ import { useUserInfoStore } from "~/store/modules/userInfo";
 const { t } = useI18n();
 const { sectionItems } = useSidebarSectionControls();
 const {
+  sidebarBottomIcons,
+  setSidebarBottomIcons,
   assetTreeOrder,
   setAssetTreeOrder,
   showAssetAddress,
@@ -62,6 +64,13 @@ async function clearConnections() {
 
     <SettingsSection :title="t('Setting.Sidebar')">
       <SettingsGroup>
+        <SettingsRow :title="t('Sidebar.BottomIcons')" :description="t('Sidebar.BottomIconsDescription')">
+          <USwitch
+            :model-value="sidebarBottomIcons"
+            :aria-label="t('Sidebar.BottomIcons')"
+            @update:model-value="setSidebarBottomIcons"
+          />
+        </SettingsRow>
         <SettingsRow
           v-for="item in sectionItems"
           :key="item.key"

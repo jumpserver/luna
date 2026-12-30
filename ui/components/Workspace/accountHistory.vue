@@ -21,7 +21,7 @@ interface Entry {
 }
 const props = defineProps<{ page: "logins" | "sessions"; compact?: boolean }>();
 const { t, locale } = useI18n();
-const { allowed, permissions, openLina, select, orgId, scope } = useWorkbench();
+const { showOverview, allowed, permissions, openLina, select, orgId, scope } = useWorkbench();
 const { addErrorToast } = useErrorToast();
 const bus = useEventBus();
 const connecting = ref("");
@@ -67,6 +67,11 @@ const { page, limit, count, rows, failed, loading, refresh } = useWorkbenchList<
   undefined,
   props.compact ? 5 : undefined
 );
+if (props.compact) {
+  watch(showOverview, (visible) => {
+    if (visible) refresh();
+  });
+}
 </script>
 <template>
   <section v-if="compact" class="workbench-section">

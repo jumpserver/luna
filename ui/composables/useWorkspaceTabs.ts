@@ -95,10 +95,10 @@ export interface WorkspaceTabGroup {
   savePending?: boolean;
 }
 
+export type PinnedWorkbenchPage = "home" | "files";
 export type WorkbenchPage =
-  | "home"
+  | PinnedWorkbenchPage
   | "tickets"
-  | "assetList"
   | "credentials"
   | "security"
   | "logins"
@@ -107,7 +107,7 @@ export type WorkbenchPage =
 
 export interface WorkspaceSessionTab extends WorkspaceSurfaceSession {
   // Pages share tab ordering and selection with sessions but own no connector panes.
-  page?: WorkbenchPage;
+  page?: Exclude<WorkbenchPage, PinnedWorkbenchPage>;
   task?: TaskTarget;
   title?: string;
   savedTabId?: string;
@@ -130,6 +130,8 @@ export interface ScriptEditorInput {
 
 const tabs = ref<WorkspaceSessionTab[]>([]);
 const activeTabId = ref("");
+const pinnedPage = ref<PinnedWorkbenchPage | null>("home");
+const homeTab = ref<"overview" | "assetList">("overview");
 interface TemporaryWorkspaceLayout {
   targetId: string;
   imports: WorkspaceSessionTab[];
@@ -170,7 +172,14 @@ const expandTabGroup = (tabId: string) => {
   const group = tabs.value.find((tab) => tab.id === tabId)?.group;
   if (group) group.collapsed = false;
 };
-watch(activeTabId, expandTabGroup, { flush: "sync" });
+watch(
+  activeTabId,
+  (id) => {
+    pinnedPage.value = id ? null : "home";
+    expandTabGroup(id);
+  },
+  { flush: "sync" }
+);
 const activePaneId = ref("");
 const draggedTabId = ref("");
 const focusModeTabId = ref("");
@@ -1426,10 +1435,21 @@ export const useWorkspaceTabs = () => {
     ensureActivePaneForTab(id);
   };
 
-  const openPage = (page: WorkbenchPage, title: string, task?: TaskTarget) => {
+  const openPage = (page: WorkbenchPage | "assetList", title: string, task?: TaskTarget) => {
+    // Older workbench links can address the asset list directly, but it belongs to Home.
+    if (page === "assetList") {
+      homeTab.value = page;
+      page = "home";
+    }
+    // Pins are never closed, grouped, saved or counted in session shortcuts.
+    if (page === "home" || page === "files") {
+      setActiveSession("");
+      pinnedPage.value = page;
+      return;
+    }
     const id = task ? JSON.stringify([page, task.path]) : `page:${page}`;
     if (!tabs.value.some((tab) => tab.id === id)) {
-      tabs.value.push({
+      const tab: WorkspaceSessionTab = {
         ...blankSurface(),
         id,
         page,
@@ -1439,7 +1459,8 @@ export const useWorkspaceTabs = () => {
         status: "ready",
         layoutMode: "single",
         panes: []
-      });
+      };
+      tabs.value.push(tab);
     }
     setActiveSession(id);
   };
@@ -1478,17 +1499,11 @@ export const useWorkspaceTabs = () => {
   };
 
   const activateAdjacentSession = (direction: "previous" | "next") => {
-    if (tabs.value.length < 2) return;
-
-    const currentIndex = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
-    const normalizedIndex = currentIndex === -1 ? 0 : currentIndex;
-    const nextIndex =
-      direction === "next"
-        ? (normalizedIndex + 1) % tabs.value.length
-        : (normalizedIndex - 1 + tabs.value.length) % tabs.value.length;
-
-    activeTabId.value = tabs.value[nextIndex]!.id;
-    ensureActivePaneForTab(activeTabId.value);
+    const count = tabs.value.length;
+    if (!count) return;
+    const current = tabs.value.findIndex((tab) => tab.id === activeTabId.value);
+    const next = direction === "next" ? current + 1 : Math.max(0, current) - 1;
+    setActiveSession(tabs.value[(next + count) % count]!.id);
   };
 
   const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeTabId.value) || null);
@@ -1506,6 +1521,8 @@ export const useWorkspaceTabs = () => {
     toggleTabGroup,
     ungroupTabs,
     activeTab,
+    pinnedPage,
+    homeTab,
     activeTabId,
     activePaneId,
     activateAdjacentSession,

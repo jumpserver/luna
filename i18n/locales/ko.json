@@ -412,7 +412,9 @@
     "AssetSearchLimit": "자산을 최대 {limit}개까지 표시",
     "NodeSearchLimit": "노드를 최대 {limit}개까지 표시",
     "SearchOrganizations": "조직 이름으로 검색",
-    "NoMatchingOrganizations": "일치하는 조직이 없습니다"
+    "NoMatchingOrganizations": "일치하는 조직이 없습니다",
+    "BottomIcons": "하단 아이콘 모음 사용",
+    "BottomIconsDescription": "자산 트리 아래의 아이콘으로 패널을 엽니다. 끄면 접을 수 있는 섹션으로 표시됩니다."
   },
   "RightPanel": {
     "AIClearLocalHistory": "로컬 기록 및 초안 지우기",
@@ -4477,7 +4479,9 @@
     "Test": "연결 테스트",
     "ServerTime": "서버 시간",
     "Network": "네트워크 도구",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "자격 증명 관리",
+    "Overview": "개요"
   },
   "AccountOverview": {
     "YourProfile": "개인 정보",

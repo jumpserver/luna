@@ -1,25 +1,14 @@
 <script setup lang="ts">
 import { desktopWindow } from "~/shared/desktop/bridge";
 
-const props = withDefaults(defineProps<{ showActions?: boolean; showProfile?: boolean }>(), {
+const props = withDefaults(defineProps<{ showActions?: boolean; showProfile?: boolean; flushStart?: boolean }>(), {
   showActions: true,
   showProfile: true
 });
-const { collapse, modernIsland } = useSettingManager();
-const { sidebarWidth } = useSidebarLayout();
+const { modernIsland } = useSettingManager();
 const { isWindows, isLoading } = usePlatform();
 const canDragWindow = computed(() => isDesktopRuntime() && !isLoading.value && !isWindows.value);
 const isNarrowScreen = useMediaQuery("(max-width: 767px)");
-const leadingAreaStyle = computed(() => {
-  if (collapse.value || isNarrowScreen.value) return { width: "fit-content" };
-  if (modernIsland.value && !isNarrowScreen.value) {
-    return {
-      width: `calc(var(--workspace-island-inset) + ${sidebarWidth.value}px + var(--workspace-island-gap))`
-    };
-  }
-  return { width: `${sidebarWidth.value}px` };
-});
-
 const handleWindowDrag = async (event: MouseEvent) => {
   if (!canDragWindow.value) return;
 
@@ -53,17 +42,13 @@ const handleWindowDrag = async (event: MouseEvent) => {
     }"
     @mousedown="handleWindowDrag"
   >
-    <div
-      v-if="$slots.leading"
-      class="h-full min-w-max shrink-0 transition-[width] duration-200"
-      :style="leadingAreaStyle"
-    >
+    <div v-if="$slots.leading" class="h-full shrink-0">
       <slot name="leading" />
     </div>
 
     <div
       class="h-full min-w-0 flex-1 overflow-hidden"
-      :class="modernIsland && !isNarrowScreen ? 'px-0' : 'px-0.5 sm:px-1.5'"
+      :class="modernIsland && !isNarrowScreen ? 'px-0' : props.flushStart ? 'pe-0.5 sm:pe-1.5' : 'px-0.5 sm:px-1.5'"
     >
       <slot />
     </div>

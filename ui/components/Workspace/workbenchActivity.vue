@@ -15,13 +15,16 @@ interface Row {
   date_created?: string;
 }
 const { t, locale } = useI18n();
-const { scope, openTask, allowed } = useWorkbench();
+const { scope, openTask, allowed, showOverview } = useWorkbench();
 const user = useUserInfoStore();
 const rows = shallowRef<Row[]>([]);
 const count = ref(0);
 const loading = ref(false);
 const failed = ref(false);
 const refresh = ref(0);
+watch(showOverview, (visible) => {
+  if (visible) refresh.value++;
+});
 const date = computed(
   () =>
     new Intl.DateTimeFormat(locale.value.replace("_", "-"), {

@@ -412,7 +412,9 @@
     "AssetSearchLimit": "最多显示 {limit} 个资产",
     "NodeSearchLimit": "最多显示 {limit} 个节点",
     "SearchOrganizations": "搜索组织名称",
-    "NoMatchingOrganizations": "没有匹配的组织"
+    "NoMatchingOrganizations": "没有匹配的组织",
+    "BottomIcons": "使用底部图标栏",
+    "BottomIconsDescription": "在资产树下方用图标打开各个面板。关闭后恢复可折叠的分栏。"
   },
   "RightPanel": {
     "AIClearLocalHistory": "清空本地记录和草稿",
@@ -4477,7 +4479,9 @@
     "Test": "测试连接",
     "ServerTime": "服务器时间",
     "Network": "网络工具",
-    "Ping": "Ping"
+    "Ping": "Ping",
+    "ManageCredentials": "管理凭据",
+    "Overview": "概览"
   },
   "AccountOverview": {
     "YourProfile": "个人信息",
