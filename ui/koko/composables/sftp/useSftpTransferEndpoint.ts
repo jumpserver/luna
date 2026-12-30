@@ -10,7 +10,9 @@ import type { SftpIncomingMessage } from "./protocol";
 import type { SftpSocketClient } from "./useSftpSocket";
 import { FileTransferUnavailableError } from "@jumpserver/connectors-core";
 import { getCurrentInstance, onUnmounted, watch } from "vue";
-import { createSftpMessageId, decodeSftpRawBytes, encodeSftpBytes } from "./core/codec";
+import { transferChunkSize } from "#koko/utils/file-transfer/copy";
+import { sha256Hex } from "#koko/utils/file-transfer/sha256";
+import { createSftpMessageId } from "./core/codec";
 import { rejectPendingRequests } from "./core/pending";
 import { parseSftpTransferState, parseSftpTransferWriteAck } from "./core/transfer";
 import { SftpCommand, SftpMessageType } from "./protocol";
@@ -27,8 +29,7 @@ interface PendingRequest {
 export function useSftpTransferEndpoint(
   socket: SftpSocketClient,
   ref: FileTransferEndpointRef,
-  onTransferCommitted?: FileTransferEndpoint["onTransferCommitted"],
-  usesTransferBinary?: () => boolean
+  onTransferCommitted?: FileTransferEndpoint["onTransferCommitted"]
 ): FileTransferEndpoint {
   const pending = new Map<string, PendingRequest>();
   const rejectAllPending = (error: Error) => {
@@ -76,7 +77,7 @@ export function useSftpTransferEndpoint(
     });
   }
 
-  function request(command: SftpCommand, data: Record<string, unknown>, raw: string | Uint8Array = "") {
+  function request(command: SftpCommand, data: Record<string, unknown>, raw?: Uint8Array) {
     if (!socket.connected.value) return Promise.reject(new FileTransferUnavailableError());
     const id = createSftpMessageId();
     return new Promise<SftpIncomingMessage>((resolve, reject) => {
@@ -103,18 +104,28 @@ export function useSftpTransferEndpoint(
   const requestState = async (command: SftpCommand, data: Record<string, unknown>) => {
     const message = await request(command, data);
     if (message.type !== SftpMessageType.Data) throw new Error("Invalid SFTP transfer response");
-    return parseSftpTransferState(message);
+    const state = parseSftpTransferState(message);
+    if (
+      state.transferId !== data.transfer_id ||
+      (data.size !== undefined && state.totalBytes !== data.size) ||
+      state.committedBytes < 0 ||
+      state.committedBytes > state.totalBytes ||
+      (state.state === "completed" && state.committedBytes !== state.totalBytes) ||
+      (command === SftpCommand.TransferCommit && state.state !== "completed")
+    )
+      throw new Error("Invalid SFTP transfer response");
+    return state;
   };
 
   return {
     ref,
+    parallelUploads: 2,
     isAvailable: () => socket.connected.value,
     onTransferCommitted,
     prepareTransfer: (input: FileTransferPrepareInput) =>
       requestState(SftpCommand.TransferPrepare, {
         transfer_id: input.transferId,
         path: input.targetPath,
-        file_name: input.fileName,
         size: input.size,
         conflict_policy: input.conflictPolicy
       }),
@@ -123,8 +134,7 @@ export function useSftpTransferEndpoint(
         transfer_id: input.transferId,
         path: input.path,
         offset: input.offset,
-        length: input.length,
-        ...(usesTransferBinary?.() ? { binary: true } : {})
+        length: input.length
       });
       if (message.type !== SftpMessageType.Binary) throw new Error("Invalid SFTP transfer chunk response");
       let metadata: Omit<FileTransferChunk, "data">;
@@ -133,10 +143,18 @@ export function useSftpTransferEndpoint(
       } catch {
         throw new Error("Invalid SFTP transfer chunk metadata");
       }
-      const data = decodeSftpRawBytes(message.raw);
-      if (!Number.isSafeInteger(metadata.offset) || (data.length > 0 && !metadata.sha256))
+      const data = message.raw;
+      if (
+        metadata.offset !== input.offset ||
+        typeof metadata.eof !== "boolean" ||
+        data.length > input.length ||
+        (!metadata.eof && !data.length) ||
+        typeof metadata.sha256 !== "string" ||
+        !metadata.sha256 ||
+        (!data.length && metadata.sha256 !== (await sha256Hex(data)))
+      )
         throw new Error("Invalid SFTP transfer chunk metadata");
-      return { ...metadata, sha256: metadata.sha256 || "", data };
+      return { ...metadata, data };
     },
     writeChunk: async (input: FileTransferWriteInput) => {
       const message = await request(
@@ -148,7 +166,7 @@ export function useSftpTransferEndpoint(
           offset: input.offset,
           sha256: input.sha256
         },
-        usesTransferBinary?.() ? input.data : encodeSftpBytes(input.data)
+        input.data
       );
       if (message.type !== SftpMessageType.Data) throw new Error("Invalid SFTP transfer write acknowledgement");
       return parseSftpTransferWriteAck(message);
@@ -165,7 +183,7 @@ export function useSftpTransferEndpoint(
         path: input.targetPath,
         size: input.totalBytes,
         sha256: input.sha256,
-        chunk_size: 2 * 1024 * 1024,
+        chunk_size: transferChunkSize,
         conflict_policy: input.conflictPolicy
       });
     },

@@ -1,3 +1,5 @@
+import { SftpCommand, SftpMessageType } from "../protocol";
+
 export function createSftpMessageId() {
   return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 }
@@ -10,28 +12,14 @@ export function joinSftpPath(currentPath: string, name: string) {
 const sftpBinaryVersion = 1;
 const sftpBinaryHeaderSize = 5;
 const sftpBinaryJsonMax = 64 * 1024;
-const sftpBinaryPayloadMax = 2 * 1024 * 1024;
+export const sftpBinaryPayloadMax = 2 * 1024 * 1024;
 
-export function decodeSftpRawBytes(raw: unknown) {
-  if (raw instanceof Uint8Array) return raw;
-  if (typeof raw === "string") {
-    if (!raw) return new Uint8Array();
+export const sftpEditorPayloadMax = 10 * 1024 * 1024;
 
-    const binary = atob(raw);
-    return Uint8Array.from(binary, (char) => char.charCodeAt(0));
-  }
-
-  if (Array.isArray(raw)) return Uint8Array.from(raw);
-
-  return new Uint8Array();
-}
-
-export function encodeSftpBytes(bytes: Uint8Array) {
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-  }
-  return btoa(binary);
+function payloadLimit(message: { type?: string; cmd?: string }) {
+  return message.type === SftpMessageType.Data && message.cmd === SftpCommand.Save
+    ? sftpEditorPayloadMax
+    : sftpBinaryPayloadMax;
 }
 
 export function encodeSftpBinaryFrame(message: {
@@ -53,7 +41,7 @@ export function encodeSftpBinaryFrame(message: {
   });
   const headerBytes = new TextEncoder().encode(header);
   const payload = message.raw || new Uint8Array();
-  if (headerBytes.length > sftpBinaryJsonMax || payload.length > sftpBinaryPayloadMax) {
+  if (headerBytes.length > sftpBinaryJsonMax || payload.length > payloadLimit(message)) {
     throw new Error("sftp binary frame too large");
   }
   const frame = new Uint8Array(sftpBinaryHeaderSize + headerBytes.length + payload.length);
@@ -68,7 +56,7 @@ export function parseSftpBinaryFrame(frame: Uint8Array) {
   if (frame.length < sftpBinaryHeaderSize || frame[0] !== sftpBinaryVersion) return null;
   const jsonLen = new DataView(frame.buffer, frame.byteOffset, frame.byteLength).getUint32(1);
   const headerEnd = sftpBinaryHeaderSize + jsonLen;
-  if (jsonLen > sftpBinaryJsonMax || headerEnd > frame.length || frame.length - headerEnd > sftpBinaryPayloadMax) {
+  if (jsonLen > sftpBinaryJsonMax || headerEnd > frame.length) {
     return null;
   }
   let header: {
@@ -84,7 +72,7 @@ export function parseSftpBinaryFrame(frame: Uint8Array) {
   } catch {
     return null;
   }
-  if (!header.id || !header.type) return null;
+  if (!header?.id || !header.type || frame.length - headerEnd > payloadLimit(header)) return null;
   return {
     id: header.id,
     type: header.type,

@@ -17,7 +17,6 @@ export enum SftpMessageType {
 export enum SftpCommand {
   List = "list",
   Download = "download",
-  Upload = "upload",
   Save = "save",
   TransferPrepare = "transfer_prepare",
   TransferRead = "transfer_read",
@@ -171,7 +170,6 @@ export interface SftpFileEditorCapability {
 
 export interface SftpCapabilities {
   schema_version: number;
-  transfer_binary?: boolean;
   /** Koko streams one zip for several paths (`download` with `paths`). */
   download_archive?: boolean;
   file_editor: SftpFileEditorCapability;
@@ -180,7 +178,7 @@ export interface SftpCapabilities {
 interface SftpMessageBase {
   id: string;
   data?: string;
-  raw?: string | number[] | Uint8Array;
+  raw?: Uint8Array;
   err?: string;
   error_code?: string;
   current_path?: string;
@@ -195,6 +193,7 @@ export interface SftpDataMessage extends SftpMessageBase {
 
 export interface SftpBinaryMessage extends SftpMessageBase {
   type: SftpMessageType.Binary;
+  raw: Uint8Array;
 }
 
 export interface SftpMcpMessage extends SftpMessageBase {
@@ -260,13 +259,6 @@ function optionalString(value: unknown) {
   return typeof value === "string" ? value : undefined;
 }
 
-function optionalRaw(value: unknown): string | number[] | Uint8Array | undefined {
-  if (value instanceof Uint8Array) return value;
-  if (typeof value === "string") return value;
-  if (Array.isArray(value) && value.every((item) => typeof item === "number")) return value;
-  return undefined;
-}
-
 export function isSftpCommand(value: unknown): value is SftpCommand {
   return typeof value === "string" && commands.has(value);
 }
@@ -290,7 +282,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export function sftpCanUpload(capabilities: SftpCapabilities | null | undefined) {
-  return capabilities?.file_editor.write !== false;
+  return capabilities?.file_editor.write === true;
 }
 
 export function parseSftpCapabilities(data?: string): SftpCapabilities | null {
@@ -327,7 +319,6 @@ export function parseSftpCapabilities(data?: string): SftpCapabilities | null {
 
     return {
       schema_version: schemaVersion,
-      transfer_binary: capability.transfer_binary === true,
       download_archive: capability.download_archive === 1,
       file_editor: {
         enabled: editor.enabled,
@@ -354,7 +345,6 @@ export function parseSftpIncomingMessage(raw: unknown): SftpIncomingMessage | nu
   const base = {
     id: message.id,
     data: optionalString(message.data),
-    raw: optionalRaw(message.raw),
     err: optionalString(message.err),
     error_code: optionalString(message.error_code),
     current_path: optionalString(message.current_path),
@@ -367,7 +357,10 @@ export function parseSftpIncomingMessage(raw: unknown): SftpIncomingMessage | nu
     return { ...base, type: message.type, cmd: message.cmd };
   }
 
-  if (message.type === SftpMessageType.Binary) return { ...base, type: message.type };
+  if (message.type === SftpMessageType.Binary) {
+    if (!(message.raw instanceof Uint8Array)) return null;
+    return { ...base, type: message.type, raw: message.raw };
+  }
   if (isSftpMcpMessageType(message.type)) {
     if (typeof message.data !== "string" || typeof message.version !== "number") return null;
     if (typeof message.resource_session_id !== "string" || !message.resource_session_id) return null;

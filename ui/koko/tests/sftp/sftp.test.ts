@@ -2,7 +2,7 @@ import type { FileTransferStatus, FileTransferTask } from "@jumpserver/connector
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { effectScope, ref } from "vue";
 
-import { encodeSftpBinaryFrame, parseSftpBinaryFrame } from "#koko/composables/sftp/core/codec";
+import { encodeSftpBinaryFrame, parseSftpBinaryFrame, sftpBinaryPayloadMax } from "#koko/composables/sftp/core/codec";
 import {
   classifySftpWireError,
   isSftpDisconnectCause,
@@ -21,13 +21,14 @@ import {
 } from "#koko/composables/sftp/protocol";
 import { useSftpFileManager } from "#koko/composables/sftp/useSftpFileManager";
 import {
-  SFTP_UPLOAD_CHUNK_SIZE,
   SftpPathNotFoundError,
   SftpPermissionDeniedError,
   useSftpOperations
 } from "#koko/composables/sftp/useSftpOperations";
 import { useSftpRetry } from "#koko/composables/sftp/useSftpRetry";
 import { useSftpSocket } from "#koko/composables/sftp/useSftpSocket";
+import { useSftpTransferEndpoint } from "#koko/composables/sftp/useSftpTransferEndpoint";
+import { chainTransferChecksum, emptyTransferChecksumState, sha256Hex } from "#koko/utils/file-transfer/sha256";
 import { buildSftpDistributionGroups } from "#koko/utils/sftpDistribution";
 import { buildSftpTourSteps, SFTP_TOUR_STORAGE_KEY } from "#koko/utils/sftpTour";
 import { finishedTransferCount, sftpTransferGroupStatus, sftpTransferProgress } from "#koko/utils/sftpTransferSummary";
@@ -77,6 +78,16 @@ class FakeWebSocket {
     this.onmessage?.({ data: JSON.stringify(message) } as MessageEvent);
   }
 
+  receiveChunk(id: string, text: string, data?: string) {
+    const frame = encodeSftpBinaryFrame({
+      id,
+      type: SftpMessageType.Binary,
+      data,
+      raw: new TextEncoder().encode(text)
+    });
+    this.receiveBinary(frame.buffer);
+  }
+
   receiveBinary(data: ArrayBuffer) {
     this.onmessage?.({ data } as MessageEvent);
   }
@@ -84,6 +95,15 @@ class FakeWebSocket {
   send(data: unknown) {
     this.sent.push(data);
   }
+}
+
+function operationsFor(
+  socket: ReturnType<typeof useSftpSocket>,
+  path: string,
+  pickDownload?: () => Promise<FileSystemFileHandle>
+) {
+  const endpoint = useSftpTransferEndpoint(socket, { id: "sftp:ide", label: "IDE" });
+  return useSftpOperations(ref(path), socket, endpoint, pickDownload);
 }
 
 function lastSent(socket: FakeWebSocket) {
@@ -300,7 +320,7 @@ describe("sFTP browser protocol", () => {
 
   it("correlates concurrent background list requests", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/"), socket).operations;
+    const operations = operationsFor(socket, "/").operations;
     const first = operations.listDirectory("/first");
     const second = operations.listDirectory("/second", { background: true });
     await vi.waitFor(() => expect(fake.sent).toHaveLength(2));
@@ -338,7 +358,7 @@ describe("sFTP browser protocol", () => {
 
   it("keeps the socket connected when a directory does not exist", async () => {
     const { fake, socket } = openSocket();
-    const list = useSftpOperations(ref("/home/tester"), socket).operations.listDirectory("/missing");
+    const list = operationsFor(socket, "/home/tester").operations.listDirectory("/missing");
     await nextMessage();
     const request = lastSent(fake);
     fake.receive({
@@ -356,7 +376,7 @@ describe("sFTP browser protocol", () => {
 
   it("rejects listing a directory without permission", async () => {
     const { fake, socket } = openSocket();
-    const list = useSftpOperations(ref("/home/tester"), socket).operations.listDirectory("/root");
+    const list = operationsFor(socket, "/home/tester").operations.listDirectory("/root");
     await nextMessage();
     const request = lastSent(fake);
     fake.receive({
@@ -373,7 +393,7 @@ describe("sFTP browser protocol", () => {
 
   it("uses the server canonical path for file and AI context", async () => {
     const { fake, socket } = openSocket();
-    const client = useSftpOperations(ref("/"), socket);
+    const client = operationsFor(socket, "/");
     const paths: Array<string | undefined> = [];
     client.onList(({ currentPath, background }) => {
       if (!background) paths.push(currentPath);
@@ -396,19 +416,39 @@ describe("sFTP browser protocol", () => {
 
   it("assembles binary download fragments", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
 
     const read = operations.readFile({ name: "readme.txt", size: "", perm: "", mod_time: "", type: "", is_dir: false });
     await nextMessage();
     const download = lastSent(fake);
-    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("hello") });
+    fake.receiveChunk(download.id, "hello");
     fake.receive({ id: download.id, type: SftpMessageType.Data, cmd: SftpCommand.Download, data: "readme.txt" });
     await expect(read.then((blob) => blob.text())).resolves.toBe("hello");
   });
 
+  it("streams IDE downloads to the chosen file and aborts a corrupt chunk", async () => {
+    const { fake, socket } = openSocket();
+    const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn(async () => undefined) };
+    const handle = { createWritable: async () => writer } as unknown as FileSystemFileHandle;
+    const operations = operationsFor(socket, "/", async () => handle).operations;
+    for (const valid of [true, false]) {
+      const download = operations.downloadPath("/test", false);
+      await vi.waitFor(() => expect(fake.sent).toHaveLength(valid ? 1 : 2));
+      const request = lastSent(fake);
+      expect(request.cmd).toBe(SftpCommand.TransferRead);
+      const sha256 = valid ? await sha256Hex(Uint8Array.of(65)) : "incorrect";
+      fake.receiveChunk(request.id, "A", JSON.stringify({ offset: 0, sha256, eof: true }));
+      if (valid) await expect(download).resolves.toBeUndefined();
+      else await expect(download).rejects.toThrow("Invalid SFTP download chunk");
+    }
+    expect(writer.write).toHaveBeenCalledOnce();
+    expect(writer.close).toHaveBeenCalledOnce();
+    expect(writer.abort).toHaveBeenCalledOnce();
+  });
+
   it("streams a multi-path archive to its sink in order before resolving", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
     const written: string[] = [];
     const progress: number[] = [];
 
@@ -422,8 +462,8 @@ describe("sFTP browser protocol", () => {
     await nextMessage();
     const download = lastSent(fake);
     expect(JSON.parse(download.data || "{}")).toEqual({ paths: ["/workspace/a", "/workspace/.env"] });
-    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("PK") });
-    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("zip") });
+    fake.receiveChunk(download.id, "PK");
+    fake.receiveChunk(download.id, "zip");
     fake.receive({ id: download.id, type: SftpMessageType.Data, cmd: SftpCommand.Download, data: "workspace.zip" });
 
     await expect(archive).resolves.toBe("workspace.zip");
@@ -434,7 +474,7 @@ describe("sFTP browser protocol", () => {
   it("allows downloads to wait longer than ordinary SFTP requests", async () => {
     vi.useFakeTimers();
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
 
     const read = operations.readFile({
       name: "large.log",
@@ -452,106 +492,111 @@ describe("sFTP browser protocol", () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect(settled).not.toHaveBeenCalled();
 
-    fake.receive({ id: download.id, type: SftpMessageType.Binary, raw: btoa("hello") });
+    fake.receiveChunk(download.id, "hello");
     fake.receive({ id: download.id, type: SftpMessageType.Data, cmd: SftpCommand.Download, data: "large.log" });
     await expect(read.then((blob) => blob.text())).resolves.toBe("hello");
   });
 
-  it("serializes uploads while awaiting their acknowledgements", async () => {
+  it("verifies both IDE chunks and waits for their acknowledgements before committing", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
-
-    const firstUpload = operations.uploadFile(new File(["first"], "first.txt"));
-    const secondUpload = operations.uploadFile(new File(["second"], "second.txt"));
+    const client = operationsFor(socket, "/workspace");
+    const size = sftpBinaryPayloadMax + 1;
+    const upload = client.operations.uploadFile(new File([new Uint8Array(size)], "large"));
     await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
-    const firstRequest = lastSent(fake);
-    fake.receive({ id: firstRequest.id, type: SftpMessageType.Data, cmd: SftpCommand.Upload, data: SftpDataStatus.Ok });
-    await expect(firstUpload).resolves.toBeUndefined();
-    await vi.waitFor(() => expect(fake.sent).toHaveLength(2));
-
-    const secondRequest = lastSent(fake);
-    fake.receive({
-      id: secondRequest.id,
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.Upload,
-      data: SftpDataStatus.Ok
-    });
-    await expect(secondUpload).resolves.toBeUndefined();
+    const prepare = lastSent(fake);
+    expect(prepare.cmd).toBe(SftpCommand.TransferPrepare);
+    const { transfer_id } = JSON.parse(prepare.data!);
+    expect(JSON.parse(prepare.data!)).toMatchObject({ path: "/workspace/large", conflict_policy: "session", size });
+    const reply = (id: string, cmd: SftpCommand, committed_bytes: number, state = "ready") =>
+      fake.receive({
+        id,
+        type: SftpMessageType.Data,
+        cmd,
+        data: JSON.stringify({ transfer_id, state, total_bytes: size, committed_bytes })
+      });
+    reply(prepare.id, SftpCommand.TransferPrepare, 0);
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(3));
+    let state = emptyTransferChecksumState();
+    const chunks = fake.sent.slice(1).map((frame) => parseSftpBinaryFrame(frame as Uint8Array)!);
+    for (const chunk of chunks) {
+      expect(chunk.cmd).toBe(SftpCommand.TransferWrite);
+      const sha256 = await sha256Hex(chunk.raw);
+      expect(JSON.parse(chunk.data!)).toMatchObject({ sha256, transfer_id });
+      state = await chainTransferChecksum(state, sha256);
+    }
+    reply(chunks[1]!.id, SftpCommand.TransferWrite, size);
+    expect(fake.sent).toHaveLength(3);
+    reply(chunks[0]!.id, SftpCommand.TransferWrite, sftpBinaryPayloadMax);
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(4));
+    const commit = lastSent(fake);
+    expect(JSON.parse(commit.data!)).toMatchObject({ sha256: state, size, conflict_policy: "session" });
+    reply(commit.id, SftpCommand.TransferCommit, size, "completed");
+    await expect(upload).resolves.toBeUndefined();
   });
 
-  it("registers every upload immediately and updates progress per chunk", async () => {
+  it("queues an empty IDE upload behind a file until the first commit succeeds", async () => {
     const { fake, socket } = openSocket();
-    const client = useSftpOperations(ref("/workspace"), socket);
-    const first = client.operations.uploadFile(new File([new Uint8Array(SFTP_UPLOAD_CHUNK_SIZE + 1)], "big.bin"));
-    const second = client.operations.uploadFile(new File(["x"], "small.txt"));
-
-    expect(client.uploadTasks.value.map((task) => task.name)).toEqual(["big.bin", "small.txt"]);
-    await vi.waitFor(() =>
-      expect(client.uploadTasks.value.map((task) => task.status)).toEqual(["uploading", "queued"])
-    );
-
+    const client = operationsFor(socket, "/workspace");
+    const first = client.operations.uploadFile(new File(["x"], "first"));
+    const second = client.operations.uploadFile(new File([], "empty"));
+    const reply = (id: string, cmd: SftpCommand, transfer_id: string, total_bytes: number, committed_bytes: number) =>
+      fake.receive({
+        id,
+        type: SftpMessageType.Data,
+        cmd,
+        data: JSON.stringify({
+          transfer_id,
+          total_bytes,
+          committed_bytes,
+          state: cmd === SftpCommand.TransferCommit ? "completed" : "ready"
+        })
+      });
     await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
-    fake.receive({
-      id: lastSent(fake).id,
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.Upload,
-      data: SftpDataStatus.Ok
-    });
-    await vi.waitFor(() => expect(client.uploadTasks.value[0]?.progress).toBe(50));
-
+    expect(client.uploadTasks.value.map((task) => task.status)).toEqual(["uploading", "queued"]);
+    const prepare = lastSent(fake);
+    const id = JSON.parse(prepare.data!).transfer_id;
+    reply(prepare.id, SftpCommand.TransferPrepare, id, 1, 0);
     await vi.waitFor(() => expect(fake.sent).toHaveLength(2));
-    fake.receive({
-      id: lastSent(fake).id,
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.Upload,
-      data: SftpDataStatus.Ok
-    });
-    await vi.waitFor(() => expect(client.uploadTasks.value[0]?.progress).toBe(100));
-
+    const chunk = parseSftpBinaryFrame(fake.sent[1] as Uint8Array)!;
+    reply(chunk.id, SftpCommand.TransferWrite, id, 1, 1);
     await vi.waitFor(() => expect(fake.sent).toHaveLength(3));
-    expect(JSON.parse(lastSent(fake).data || "{}")).toMatchObject({ merge: true });
-    fake.receive({
-      id: lastSent(fake).id,
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.Upload,
-      data: SftpDataStatus.Ok
-    });
-    await expect(first).resolves.toBeUndefined();
-
+    expect(client.uploadProgress.value).toBe(100);
+    reply(lastSent(fake).id, SftpCommand.TransferCommit, id, 1, 1);
+    await first;
     await vi.waitFor(() => expect(fake.sent).toHaveLength(4));
-    fake.receive({
-      id: lastSent(fake).id,
-      type: SftpMessageType.Data,
-      cmd: SftpCommand.Upload,
-      data: SftpDataStatus.Ok
-    });
-    await expect(second).resolves.toBeUndefined();
+    const empty = lastSent(fake);
+    const emptyId = JSON.parse(empty.data!).transfer_id;
+    expect(emptyId).not.toBe(id);
+    reply(empty.id, SftpCommand.TransferPrepare, emptyId, 0, 0);
+    await vi.waitFor(() => expect(fake.sent).toHaveLength(5));
+    const commit = lastSent(fake);
+    expect(commit.cmd).toBe(SftpCommand.TransferCommit);
+    expect(JSON.parse(commit.data!)).toMatchObject({ size: 0, sha256: emptyTransferChecksumState() });
+    reply(commit.id, SftpCommand.TransferCommit, emptyId, 0, 0);
+    await second;
     expect(client.uploadTasks.value).toEqual([]);
   });
 
-  it("uses a numeric upload ID when creating an empty file", async () => {
+  it("creates an empty file without overwriting an existing one", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
-
+    const operations = operationsFor(socket, "/workspace").operations;
     const create = operations.createFileAt("/workspace/new.txt");
     await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
-    const request = lastSent(fake);
-
-    expect(request).toMatchObject({ type: SftpMessageType.Data, cmd: SftpCommand.Upload });
-    expect(request.id).toMatch(/^\d+$/);
-    expect(JSON.parse(request.data || "{}")).toMatchObject({
+    const request = parseSftpBinaryFrame(fake.sent[0] as Uint8Array)!;
+    expect(request.cmd).toBe(SftpCommand.Save);
+    expect(request.raw).toHaveLength(0);
+    expect(JSON.parse(request.data!)).toMatchObject({
       path: "/workspace/new.txt",
       size: 0,
-      chunk: false
+      expected_version: "absent"
     });
-
-    fake.receive({ id: request.id, type: SftpMessageType.Data, cmd: SftpCommand.Upload, data: SftpDataStatus.Ok });
+    fake.receive({ id: request.id, type: SftpMessageType.Data, cmd: SftpCommand.Save, data: "{}" });
     await expect(create).resolves.toBeUndefined();
   });
 
   it("rejects failed mutations", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
 
     const remove = operations.removePath("/workspace/readme.txt");
     await nextMessage();
@@ -567,7 +612,7 @@ describe("sFTP browser protocol", () => {
 
   it("renames an entry over the mutation channel", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
 
     const rename = operations.renamePath("/workspace/old.txt", "new.txt");
     await nextMessage();
@@ -586,7 +631,7 @@ describe("sFTP browser protocol", () => {
 
   it("saves file bytes and returns the remote entry", async () => {
     const { fake, socket } = openSocket();
-    const operations = useSftpOperations(ref("/workspace"), socket).operations;
+    const operations = operationsFor(socket, "/workspace").operations;
     const entry = {
       name: "readme.txt",
       size: "2",
@@ -600,8 +645,9 @@ describe("sFTP browser protocol", () => {
       expectedVersion: "3"
     });
     await vi.waitFor(() => expect(fake.sent).toHaveLength(1));
-    const request = lastSent(fake);
+    const request = parseSftpBinaryFrame(fake.sent[0] as Uint8Array)!;
     expect(request).toMatchObject({ type: SftpMessageType.Data, cmd: SftpCommand.Save });
+    expect(new TextDecoder().decode(request.raw)).toBe("hi");
     expect(JSON.parse(request.data || "{}")).toMatchObject({
       path: "/workspace/readme.txt",
       size: 2,
@@ -782,8 +828,8 @@ describe("sftp wire errors", () => {
 });
 
 describe("sftp upload permission", () => {
-  it("blocks create when connect capabilities set write to false", () => {
-    expect(sftpCanUpload(null)).toBe(true);
+  it("requires an explicit write permission in the connection capabilities", () => {
+    expect(sftpCanUpload(null)).toBe(false);
     expect(
       sftpCanUpload(
         parseSftpCapabilities(
@@ -803,12 +849,11 @@ describe("sftp upload permission", () => {
         )
       )
     ).toBe(false);
-    const withBinary = parseSftpCapabilities(
+    const writable = parseSftpCapabilities(
       JSON.stringify({
         capabilities: {
           web_sftp: {
             schema_version: 1,
-            transfer_binary: true,
             file_editor: {
               enabled: true,
               read: true,
@@ -819,7 +864,6 @@ describe("sftp upload permission", () => {
         }
       })
     );
-    expect(sftpCanUpload(withBinary)).toBe(true);
-    expect(withBinary?.transfer_binary).toBe(true);
+    expect(sftpCanUpload(writable)).toBe(true);
   });
 });

@@ -5,6 +5,7 @@ import { sftpOperationErrorMessage } from "#koko/composables/sftp/protocol";
 import { kokoHostAdapterKey } from "#koko/host";
 import { formatSftpFileSize } from "./filePresentation";
 import { safeLocalDownloadName } from "./selectors";
+import { pickBrowserDownload } from "./useBrowserDownloadTransferEndpoint";
 
 /**
  * One zip for a folder or several items, streamed by Koko while it walks SFTP. Web saves the
@@ -85,9 +86,18 @@ export function useSftpArchiveDownload(options: {
     let temporary = "";
     try {
       if (!localFiles || !directory) {
-        // ponytail: web keeps the zip in memory before saving, as folder downloads always did;
-        // stream to disk with the File System Access API if web archives get too large.
-        await options.manager.operations.downloadArchive(paths, { onProgress });
+        const handle = !host?.isDesktopRuntime() && (await pickBrowserDownload(safeLocalDownloadName(`${label}.zip`)));
+        const writer = handle ? await handle.createWritable() : undefined;
+        try {
+          await options.manager.operations.downloadArchive(paths, {
+            onProgress,
+            write: writer ? (bytes) => writer.write(bytes as Uint8Array<ArrayBuffer>) : undefined
+          });
+          await writer?.close();
+        } catch (error) {
+          await writer?.abort().catch(() => undefined);
+          throw error;
+        }
         toast.add({ title: t("koko.fileManagement.entryDownloaded", { name: label }), color: "success" });
         return;
       }
@@ -122,6 +132,7 @@ export function useSftpArchiveDownload(options: {
         ]
       });
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
       toast.add({
         title: t("koko.fileManagement.operationFailed"),
         description: sftpOperationErrorMessage(error, t),

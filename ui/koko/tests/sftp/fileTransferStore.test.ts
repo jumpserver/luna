@@ -8,7 +8,7 @@ import { loadFileTransferState } from "#koko/utils/file-transfer/persistence";
 vi.mock("#koko/utils/file-transfer/checksum", () => ({
   isFileTransferChecksumState: vi.fn((state: string) => state === "checksum-state"),
   updateFileTransferChecksum: vi.fn(async () => ({ chunkChecksum: "chunk-checksum", state: "checksum-state" })),
-  finalizeFileTransferChecksum: vi.fn(async () => "file-checksum")
+  finalizeFileTransferChecksum: vi.fn(() => "file-checksum")
 }));
 
 vi.mock("#koko/utils/file-transfer/persistence", () => ({
@@ -289,6 +289,96 @@ describe("file transfer store recovery actions", () => {
     expect(store.tasks[0]?.error).toBeUndefined();
   });
 
+  it("refreshes committed SFTP directories once after a batch, including a failed last file", async () => {
+    let sequence = 0;
+    vi.stubGlobal("crypto", { randomUUID: () => String(++sequence) });
+    const source = { ref: { id: "web-upload", label: "Local" }, isAvailable: () => true } as FileTransferEndpoint;
+    const destination = {
+      ref: endpoint,
+      isAvailable: () => true,
+      prepareTransfer: vi
+        .fn()
+        .mockResolvedValueOnce({ state: "completed", totalBytes: 1 })
+        .mockResolvedValueOnce({ state: "completed", totalBytes: 1 })
+        .mockResolvedValueOnce({ state: "completed", totalBytes: 1 })
+        .mockRejectedValueOnce(new Error("failed")),
+      onTransferCommitted: vi.fn()
+    } as unknown as FileTransferEndpoint;
+    const removeSource = registerFileTransferEndpoint(source);
+    const removeDestination = registerFileTransferEndpoint(destination);
+    try {
+      const store = useFileTransferStore();
+      store.enqueueBatch(
+        ["/a", "/a", "/b", "/b"].map((destinationPath, index) => ({
+          batchId: "batch-refresh",
+          sourceEndpoint: source.ref,
+          destinationEndpoint: endpoint,
+          source: { path: `/${index}`, name: String(index), size: 1 },
+          destinationPath,
+          conflictPolicy: "ask" as const
+        }))
+      );
+      await vi.waitFor(() => expect(store.tasks[3]?.status).toBe("failed"));
+      expect(destination.onTransferCommitted).toHaveBeenCalledTimes(1);
+      expect(destination.onTransferCommitted).toHaveBeenCalledWith({
+        targetPath: "/a/1",
+        targetPaths: ["/a/1", "/b/2"]
+      });
+    } finally {
+      removeSource();
+      removeDestination();
+    }
+  });
+
+  it("runs at most two small uploads, serializes identical targets and refreshes once", async () => {
+    let sequence = 0;
+    vi.stubGlobal("crypto", { randomUUID: () => String(++sequence) });
+    const source = {
+      ref: { id: "web-upload", label: "Local" },
+      localChunkChecksums: true,
+      isAvailable: () => true
+    } as FileTransferEndpoint;
+    const started: string[] = [];
+    let finish!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const destination = {
+      ref: endpoint,
+      isAvailable: () => true,
+      parallelUploads: 2,
+      prepareTransfer: async ({ targetPath }: { targetPath: string }) => {
+        started.push(targetPath);
+        await gate;
+        return { state: "completed", totalBytes: 1 };
+      },
+      onTransferCommitted: vi.fn()
+    } as unknown as FileTransferEndpoint;
+    const removeSource = registerFileTransferEndpoint(source);
+    const removeDestination = registerFileTransferEndpoint(destination);
+    try {
+      const store = useFileTransferStore();
+      store.enqueueBatch(
+        ["a", "a", "b", "c"].map((name) => ({
+          batchId: "parallel",
+          sourceEndpoint: source.ref,
+          destinationEndpoint: endpoint,
+          source: { path: name, name, size: 1 },
+          destinationPath: "/target",
+          conflictPolicy: "ask" as const
+        }))
+      );
+      expect(started).toEqual(["/target/a", "/target/b"]);
+      finish();
+      await vi.waitFor(() => expect(store.completedTasks).toHaveLength(4));
+      expect(destination.onTransferCommitted).toHaveBeenCalledOnce();
+    } finally {
+      finish();
+      removeSource();
+      removeDestination();
+    }
+  });
+
   it("prefetches the next read while the current write is in flight", async () => {
     const sourceRef = { id: "sftp:source", label: "Source" };
     const destinationRef = { id: "sftp:target", label: "Target" };
@@ -428,14 +518,33 @@ describe("file transfer store recovery actions", () => {
     }
   });
 
-  it("does not complete a 0-byte download without reading the source", async () => {
+  it("releases a paused browser download if its source disconnects", () => {
+    const cancelTransfer = vi.fn(async () => undefined);
+    const destination = {
+      ref: { id: "web-download", label: "Download" },
+      cancelTransfer
+    } as unknown as FileTransferEndpoint;
+    const unregister = registerFileTransferEndpoint(destination);
+    try {
+      const store = useFileTransferStore();
+      const paused = task("large.bin", "paused", destination.ref.id);
+      store.tasks = [paused];
+      store.failUnavailableEndpoint(paused.sourceEndpoint);
+      expect(cancelTransfer).toHaveBeenCalledWith(expect.objectContaining({ transferId: paused.id, discard: true }));
+    } finally {
+      unregister();
+    }
+  });
+
+  it.each([0, 1])("rejects stale or unavailable downloads advertised as %i bytes", async (size) => {
     const sourceRef = { id: "sftp:source", label: "Source" };
     const destinationRef = { id: "web-download", label: "Download" };
     const source = {
       ref: sourceRef,
       isAvailable: () => true,
       readChunk: vi.fn(async () => {
-        throw new FileTransferUnavailableError();
+        if (!size) throw new FileTransferUnavailableError();
+        return { offset: 0, data: Uint8Array.of(1), sha256: "chunk-checksum", eof: false };
       })
     } as unknown as FileTransferEndpoint;
     const destination = {
@@ -444,9 +553,10 @@ describe("file transfer store recovery actions", () => {
       prepareTransfer: vi.fn(async () => ({
         transferId: "generated-id",
         committedBytes: 0,
-        totalBytes: 0,
+        totalBytes: size,
         state: "ready" as const
       })),
+      cancelTransfer: vi.fn(async () => undefined),
       commitTransfer: vi.fn(async () => undefined)
     } as unknown as FileTransferEndpoint;
     const unregisterSource = registerFileTransferEndpoint(source);
@@ -459,16 +569,20 @@ describe("file transfer store recovery actions", () => {
           batchId: "batch-empty",
           sourceEndpoint: sourceRef,
           destinationEndpoint: destinationRef,
-          source: { path: "/source/empty.txt", name: "empty.txt", size: 0 },
+          source: { path: "/source/empty.txt", name: "empty.txt", size },
           destinationPath: "empty.txt",
           conflictPolicy: "ask"
         }
       ]);
       await vi.waitFor(() => {
-        expect(store.tasks[0]).toMatchObject({ status: "failed", error: "endpoint_unavailable" });
+        expect(store.tasks[0]).toMatchObject({
+          status: "failed",
+          error: size ? "Source file size changed during transfer" : "endpoint_unavailable"
+        });
       });
       expect(source.readChunk).toHaveBeenCalledOnce();
       expect(destination.commitTransfer).not.toHaveBeenCalled();
+      expect(destination.cancelTransfer).toHaveBeenCalledWith(expect.objectContaining({ discard: !size }));
     } finally {
       unregisterSource();
       unregisterDestination();

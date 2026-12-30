@@ -80,6 +80,7 @@ export function useLocalFileTransferEndpoint(options: {
 
   return {
     ref,
+    localChunkChecksums: true,
     isAvailable: () => options.isAvailable?.() ?? true,
     onTransferCommitted: options.onTransferCommitted,
 

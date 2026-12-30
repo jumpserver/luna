@@ -242,6 +242,28 @@ describe("browser download transfer endpoint", () => {
     revokeObjectUrl.mockRestore();
   });
 
+  it("awaits disk writes, closes only on commit and aborts discarded downloads", async () => {
+    const endpoint = useBrowserDownloadTransferEndpoint({ label: "Download" });
+    const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn(async () => undefined) };
+    const handle = { createWritable: async () => writer } as unknown as FileSystemFileHandle;
+    const target = { targetPath: "/file", totalBytes: 1, sha256: "unused", conflictPolicy: "ask" as const };
+    for (const transferId of ["completed", "canceled", "failed"]) {
+      endpoint.stageFile(transferId, handle);
+      const input = { ...target, transferId };
+      await endpoint.prepareTransfer({ ...input, size: 1, fileName: "file" });
+      await endpoint.writeChunk({ ...input, offset: 0, data: Uint8Array.of(42) });
+      if (transferId === "completed") await endpoint.commitTransfer(input);
+      else await endpoint.cancelTransfer({ ...input, discard: transferId === "canceled" });
+    }
+    const retry = { ...target, transferId: "failed", size: 1, fileName: "file" };
+    await expect(endpoint.prepareTransfer(retry)).resolves.toMatchObject({ committedBytes: 0 });
+    await endpoint.writeChunk({ ...retry, offset: 0, data: Uint8Array.of(42) });
+    await endpoint.commitTransfer(retry);
+    expect(writer.write).toHaveBeenCalledTimes(4);
+    expect(writer.close).toHaveBeenCalledTimes(2);
+    expect(writer.abort).toHaveBeenCalledTimes(2);
+  });
+
   it("prepares multi-gigabyte downloads without allocating the whole file", async () => {
     const endpoint = useBrowserDownloadTransferEndpoint({ label: "Download" });
     const size = 3 * 1024 * 1024 * 1024;

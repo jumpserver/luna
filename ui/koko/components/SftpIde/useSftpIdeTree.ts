@@ -30,7 +30,7 @@ interface UseSftpIdeTreeOptions {
       createFileAt: (path: string) => Promise<unknown>;
       createDirectoryAt: (path: string) => Promise<unknown>;
       renamePath: (path: string, name: string) => Promise<unknown>;
-      downloadPath: (path: string, isDir: boolean) => void;
+      downloadPath: (path: string, isDir: boolean) => Promise<void> | void;
       uploadFile: (file: File, dest: string) => Promise<unknown>;
     };
   };
@@ -450,11 +450,20 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
     await loadDirectory(parentPath(path), true);
   }
 
-  function downloadContextTarget() {
+  async function downloadContextTarget() {
     const target = contextTarget.value;
     if (!target) return;
     hideContextMenu();
-    options.manager.operations.downloadPath(target.path, target.entry.is_dir);
+    try {
+      await options.manager.operations.downloadPath(target.path, target.entry.is_dir);
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      toast.add({
+        title: t("koko.fileManagement.operationFailed"),
+        description: options.formatError(cause),
+        color: "error"
+      });
+    }
   }
 
   function openContextTargetToSide() {

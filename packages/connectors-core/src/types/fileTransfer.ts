@@ -30,7 +30,7 @@ export interface FileTransferPrepareInput {
   targetPath: string;
   fileName: string;
   size: number;
-  conflictPolicy: FileTransferConflictPolicy;
+  conflictPolicy: FileTransferConflictPolicy | "session";
 }
 
 export interface FileTransferResumeState {
@@ -66,7 +66,7 @@ export interface FileTransferCommitInput {
   targetPath: string;
   totalBytes: number;
   sha256: string;
-  conflictPolicy: FileTransferConflictPolicy;
+  conflictPolicy: FileTransferConflictPolicy | "session";
 }
 
 /**
@@ -75,6 +75,9 @@ export interface FileTransferCommitInput {
  */
 export interface FileTransferEndpoint {
   ref: FileTransferEndpointRef;
+  /** Set only by local adapters hashing the actual bytes returned by readChunk. */
+  readonly localChunkChecksums?: boolean;
+  readonly parallelUploads?: number;
   isAvailable: () => boolean;
   prepareTransfer: (input: FileTransferPrepareInput) => Promise<FileTransferResumeState>;
   readChunk: (input: {
@@ -91,7 +94,7 @@ export interface FileTransferEndpoint {
   }) => Promise<FileTransferResumeState>;
   commitTransfer: (input: FileTransferCommitInput) => Promise<void>;
   cancelTransfer: (input: { transferId: string; targetPath: string; discard: boolean }) => Promise<void>;
-  onTransferCommitted?: (input: { targetPath: string }) => Promise<void> | void;
+  onTransferCommitted?: (input: { targetPath: string; targetPaths?: string[] }) => Promise<void> | void;
 }
 
 export interface FileTransferTask {
