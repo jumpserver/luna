@@ -2344,7 +2344,8 @@
       "closeAllTabs": "Fechar todas as abas",
       "closeTabsTitle": "Fechar {count} abas",
       "closeTabsConfirm": "{dirty} destes arquivos têm alterações não salvas. Deseja salvá-los antes de fechar?",
-      "plainText": "Texto simples"
+      "plainText": "Texto simples",
+      "goToParentDirectory": "Diretório pai"
     },
     "workspace": {
       "preparingSftp": "Preparando o gerenciamento de arquivos SFTP...",

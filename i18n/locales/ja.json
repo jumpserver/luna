@@ -2344,7 +2344,8 @@
       "closeAllTabs": "すべてのタブを閉じる",
       "closeTabsTitle": "{count} 個のタブを閉じる",
       "closeTabsConfirm": "これらのファイルのうち {dirty} 個に未保存の変更があります。閉じる前に保存しますか？",
-      "plainText": "プレーンテキスト"
+      "plainText": "プレーンテキスト",
+      "goToParentDirectory": "親ディレクトリへ"
     },
     "workspace": {
       "preparingSftp": "SFTP ファイル管理を準備中...",

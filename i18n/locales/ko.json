@@ -2344,7 +2344,8 @@
       "closeAllTabs": "모든 탭 닫기",
       "closeTabsTitle": "탭 {count}개 닫기",
       "closeTabsConfirm": "이 파일들 중 {dirty}개에 저장되지 않은 변경 사항이 있습니다. 닫기 전에 저장하시겠습니까?",
-      "plainText": "일반 텍스트"
+      "plainText": "일반 텍스트",
+      "goToParentDirectory": "상위 디렉터리"
     },
     "workspace": {
       "preparingSftp": "SFTP 파일 관리 준비 중...",

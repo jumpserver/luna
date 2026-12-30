@@ -127,7 +127,7 @@ export function useSftpFileManager(ctx: Ref<ConnectorSessionContext | null>, tra
 
   function setList(items: SftpFileEntry[]) {
     const sortedItems = sortSftpEntries(items);
-    const atRoot = currentPath.value === "/" || currentPath.value === initialPath.value;
+    const atRoot = !currentPath.value || currentPath.value === "/";
     entries.value = atRoot
       ? sortedItems
       : [{ name: "..", size: "", perm: "", mod_time: "", type: "", is_dir: true }, ...sortedItems];

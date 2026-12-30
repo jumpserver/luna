@@ -2344,7 +2344,8 @@
       "closeAllTabs": "關閉全部標籤",
       "closeTabsTitle": "關閉 {count} 個標籤",
       "closeTabsConfirm": "其中有 {dirty} 個檔案尚未儲存。要先儲存這些修改嗎？",
-      "plainText": "純文字"
+      "plainText": "純文字",
+      "goToParentDirectory": "上一層目錄"
     },
     "workspace": {
       "preparingSftp": "正在準備 SFTP 檔案管理...",

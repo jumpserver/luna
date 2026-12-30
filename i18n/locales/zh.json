@@ -2521,7 +2521,8 @@
       "closeAllTabs": "关闭全部标签",
       "closeTabsTitle": "关闭 {count} 个标签",
       "closeTabsConfirm": "其中有 {dirty} 个文件尚未保存。要先保存这些修改吗？",
-      "plainText": "纯文本"
+      "plainText": "纯文本",
+      "goToParentDirectory": "上一级目录"
     },
     "workspace": {
       "preparingSftp": "正在准备 SFTP 文件管理...",

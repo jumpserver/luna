@@ -2344,7 +2344,8 @@
       "closeAllTabs": "Cerrar todas las pestañas",
       "closeTabsTitle": "Cerrar {count} pestañas",
       "closeTabsConfirm": "{dirty} de estos archivos tienen cambios sin guardar. ¿Guardarlos antes de cerrar?",
-      "plainText": "Texto sin formato"
+      "plainText": "Texto sin formato",
+      "goToParentDirectory": "Directorio superior"
     },
     "workspace": {
       "preparingSftp": "Preparando la gestión de archivos SFTP...",

@@ -2521,7 +2521,8 @@
       "closeTabsToRight": "Sağdaki sekmeleri kapat",
       "closeAllTabs": "Tüm sekmeleri kapat",
       "closeTabsTitle": "{count} sekmeyi kapat",
-      "closeTabsConfirm": "Bu dosyalardan {dirty} tanesinde kaydedilmemiş değişiklikler var. Kapatmadan önce kaydedilsin mi?"
+      "closeTabsConfirm": "Bu dosyalardan {dirty} tanesinde kaydedilmemiş değişiklikler var. Kapatmadan önce kaydedilsin mi?",
+      "goToParentDirectory": "Üst dizin"
     },
     "workspace": {
       "preparingSftp": "SFTP dosya yönetimi hazırlanıyor...",

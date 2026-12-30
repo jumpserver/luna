@@ -208,6 +208,8 @@ const {
   tree,
   expanded,
   explorerRootPath,
+  canGoToParent,
+  canRestoreDefaultRoot,
   selectedDirectory,
   pendingName,
   pendingError,
@@ -240,7 +242,9 @@ const {
   submitRename,
   removeEntry,
   uploadFiles,
-  beginExplorerResize
+  beginExplorerResize,
+  goToParentDirectory,
+  restoreExplorerRoot
 } = useSftpIdeTree({
   manager,
   fileEditorSupported,
@@ -641,6 +645,8 @@ onUnmounted(() => {
       :responsive-explorer-width="responsiveExplorerWidth"
       :root-path="rootPath"
       :explorer-root-path="explorerRootPath"
+      :can-go-to-parent="canGoToParent"
+      :can-restore-default-root="canRestoreDefaultRoot"
       :selected-directory="selectedDirectory"
       :active-path="activePath"
       :tree="tree"
@@ -652,6 +658,8 @@ onUnmounted(() => {
       :context-menu-position="contextMenuPosition"
       :quick-open-items="quickOpenItems"
       @refresh-tree="refreshTree"
+      @go-to-parent="goToParentDirectory"
+      @restore-root="restoreExplorerRoot"
       @open-entry="openEntry"
       @pin-tab="pinTab"
       @tree-keydown="handleTreeKeydown"
