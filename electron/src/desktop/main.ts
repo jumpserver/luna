@@ -50,6 +50,8 @@ import { ApplicationConfigService } from "../apps/application-config";
 import { LocalApplicationLauncher } from "../apps/local-app-launcher";
 import { listSystemFonts } from "../apps/system-fonts";
 import { DesktopAuthService } from "../auth/service";
+import { discoverProfile, installProfile } from "../auth/enroll";
+import { installedProfile, PrivateAccess } from "../auth/private-access";
 import { isOAuthCallbackUrl } from "../auth/oauth-callback";
 import { FaceEngineManager } from "../face/manager";
 import { isFaceLiveWebSocket } from "../face/socket-policy";
@@ -1093,6 +1095,30 @@ function sendMainWindowEvent(name, payload) {
   emit();
 }
 
+async function showPrivateAccess() {
+  const site = authService.currentPrivateSite();
+  const zh = prefersZh();
+  if (!site) {
+    await dialog.showMessageBox({
+      message: zh ? "私网未连接" : "Private access disconnected",
+      detail: zh ? "请先通过站点的公网地址登录。" : "Sign in with the public site address first."
+    });
+    return;
+  }
+  const result = await dialog.showMessageBox({
+    message: zh ? "私网已连接" : "Private access connected",
+    detail: `${site.origin}  ·  ${site.address}`,
+    buttons: zh ? ["用 Chrome 打开 JumpServer", "关闭"] : ["Open JumpServer in Chrome", "Close"],
+    cancelId: 1
+  });
+  if (result.response === 0 && authService.currentPrivateSite()?.origin === site.origin) {
+    const { execFile } = await import("node:child_process");
+    execFile("/usr/bin/open", ["-a", "Google Chrome", `${site.origin}/ui/`], (error) => {
+      if (error) dialog.showErrorBox("Google Chrome", error.message);
+    });
+  }
+}
+
 function buildMenu() {
   const labels = menuLabels();
   const appSubmenu: MenuItemConstructorOptions[] = [
@@ -1109,6 +1135,9 @@ function buildMenu() {
     { label: labels.minimize, accelerator: "CmdOrCtrl+M", role: "minimize" }
   ];
   if (process.platform === "darwin") {
+    if (siteCertificates.hasPrivateProfile()) {
+      appSubmenu.splice(1, 0, { label: prefersZh() ? "私网接入…" : "Private Access…", click: showPrivateAccess });
+    }
     appSubmenu.push(
       { type: "separator" },
       { label: labels.hide, accelerator: "CmdOrCtrl+H", role: "hide" },
@@ -1935,7 +1964,10 @@ async function handleInvoke(event, request) {
   if (command === "update_custom_terminal") {
     return applicationConfig.updateCustomTerminal({ ...args, path: resolveExecutablePath(args.path) });
   }
-  if (command === "pull_up") return withIpcErrorLog("pull_up", () => localApplicationLauncher.launch(args.url));
+  if (command === "pull_up")
+    return withIpcErrorLog("pull_up", () =>
+      localApplicationLauncher.launch(authService.localClientUrl(args.url, binding))
+    );
   if (command === "take_web_protocol_payloads") return takePendingWebProtocolPayloads();
   if (command === "list_system_fonts") return listSystemFonts();
   if (command === "cancel_transcode") return replayTranscoder.cancelCurrent(labelForWindow(win));
@@ -2220,12 +2252,64 @@ app.whenReady().then(async () => {
   applicationConfig = new ApplicationConfigService(app, projectRoot);
   await applicationConfig.initialize();
   localApplicationLauncher = new LocalApplicationLauncher(app, projectRoot, applicationConfig, shell, !isDevelopment);
+  const privateProfile = await installedProfile().catch(() => {
+    electronLog.warn("Ignoring an invalid private access profile");
+    return undefined;
+  });
   siteCertificates = new SiteCertificateService(
     path.join(app.getPath("userData"), "site-certificates.json"),
-    (policy) => emitDesktopEvent("site-certificate-policy-changed", policy)
+    (policy) => emitDesktopEvent("site-certificate-policy-changed", policy),
+    privateProfile
   );
   await siteCertificates.initialize();
-  authService = new DesktopAuthService(emitDesktopEvent, (url, init) => siteCertificates.fetch(url, init));
+  const fetchFromSite = (url, init) => siteCertificates.fetch(url, init);
+  authService = new DesktopAuthService(
+    emitDesktopEvent,
+    fetchFromSite,
+    privateProfile ? new PrivateAccess(privateProfile, fetchFromSite) : undefined
+  );
+  if (
+    process.platform === "darwin" &&
+    app.isPackaged &&
+    (await access(path.join(process.resourcesPath, "private-access", "private-access-helper")).then(
+      () => true,
+      () => false
+    ))
+  ) {
+    authService.enableEnrollment(async (origin, bearer, required) => {
+      if (!origin.startsWith("https://") || !siteCertificates.policy(origin).verifyCertificate) {
+        if (required) throw new Error("Private access requires verified HTTPS");
+        return;
+      }
+      const profile = await discoverProfile(origin, bearer, fetchFromSite, required);
+      if (!profile) return;
+      const zh = prefersZh();
+      const choice = await dialog.showMessageBox({
+        type: "question",
+        message: zh ? "启用本站点的私网接入？" : "Enable private access for this site?",
+        detail: [
+          origin,
+          profile.endpoint,
+          profile.service_origin,
+          profile.server_public_key,
+          zh
+            ? "仅分流此站点。安装网络助手会替换上次的站点配置。"
+            : "Only this site will be routed. This replaces the previous helper profile."
+        ].join("\n"),
+        buttons: zh
+          ? ["安装并连接", required ? "取消" : "使用公网登录"]
+          : ["Install and connect", required ? "Cancel" : "Use public access"],
+        checkboxLabel: zh ? "隧道 UDP 通过物理网卡直连" : "Send tunnel UDP directly via a physical network interface",
+        cancelId: 1,
+        defaultId: 0
+      });
+      if (choice.response !== 0) return;
+      await installProfile(profile, choice.checkboxChecked);
+      await siteCertificates.bindPrivateSite(profile);
+      buildMenu();
+      return new PrivateAccess(profile, fetchFromSite);
+    });
+  }
   await authService.initialize();
   // Keep main-process downloads strict. Only our renderer windows can opt into
   // a user-confirmed exception, scoped to the full request origin (including port).
@@ -2234,7 +2318,7 @@ app.whenReady().then(async () => {
     if (!ownWindow) return;
     siteCertificates.rememberCertificate(url, certificate, error);
     event.preventDefault();
-    callback(siteCertificates.rendererCertificateAllowed(url));
+    callback(siteCertificates.rendererCertificateAllowed(url, certificate, error));
   });
   const quitAfterProtocolLaunch = await drainPendingProtocolUrls();
   if (quitAfterProtocolLaunch) {

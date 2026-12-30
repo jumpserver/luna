@@ -107,6 +107,7 @@ test("macOS activation waits for desktop services before opening a window", asyn
     async initialize() {}
   }
   class AuthService extends Service {
+    enableEnrollment() {}
     scheduleSessionCheck() {}
     startSessionMonitor() {}
   }
@@ -119,7 +120,8 @@ test("macOS activation waits for desktop services before opening a window", asyn
   const context = {
     app,
     path,
-    process: { platform: "darwin" },
+    process: { platform: "darwin", resourcesPath: "/app" },
+    access: async () => {},
     authService: undefined as AuthService | undefined,
     DebugLogService: class {
       isEnabled = false;
@@ -131,6 +133,7 @@ test("macOS activation waits for desktop services before opening a window", asyn
     ApplicationConfigService: Service,
     LocalApplicationLauncher: Service,
     SiteCertificateService: Service,
+    installedProfile: async () => undefined,
     OfflineRecordingStore: Service,
     FfmpegPluginManager: Service,
     FaceEngineManager: Service,

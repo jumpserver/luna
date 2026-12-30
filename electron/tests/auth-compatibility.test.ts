@@ -44,6 +44,7 @@ function setup(
 ) {
   const calls: string[] = [];
   const events: [string, unknown][] = [];
+  const saved: string[] = [];
   const auth = runInNewContext(script, {
     app: { getPath: () => "/tmp/compatibility-test", getVersion: () => "5.2.0" },
     path,
@@ -55,6 +56,16 @@ function setup(
     checkSiteCompatibility,
     createHash,
     randomBytes,
+    safeStorage: {
+      isEncryptionAvailable: () => true,
+      encryptString(data: string) {
+        saved.push(data);
+        return Buffer.from("encrypted");
+      }
+    },
+    mkdir: async () => {},
+    writeFile: async () => {},
+    rename: async () => {},
     CLIENT_AUTH_CALLBACK: "jms2://auth/callback",
     AbortSignal,
     URLSearchParams,
@@ -104,7 +115,7 @@ function setup(
   auth.persistTokens = async () => {
     calls.push("persist");
   };
-  return { auth, calls, events };
+  return { auth, calls, events, saved };
 }
 
 function snapshot(auth: any) {
@@ -399,4 +410,151 @@ test("an obsolete authentication error cannot change a newer connection", async 
   assert.equal((await first).status, "stale");
   assert.equal(auth.pendingConnection.generation, second.connection_id);
   assert.equal(auth.currentSessionKey, "a");
+});
+
+const issuer = "https://login.example.test";
+const service = "https://10.203.77.1";
+
+function privateLogin(installed = true, required = true, version?: number) {
+  const fixture = setup();
+  const { auth, calls } = fixture;
+  delete auth.checkCompatibility;
+  delete auth.exchangeToken;
+  delete auth.persistTokens;
+  auth.fetchSite = async (target: string, init: RequestInit) => {
+    const url = new URL(target);
+    assert.equal(url.origin, issuer);
+    calls.push(url.pathname);
+    if (url.pathname.endsWith("/compatibility/")) {
+      assert.equal(init.credentials, "omit");
+      return Response.json({ schema_version: 1, core_version: "5.2.0", min_client_version: "5.2.0" });
+    }
+    if (url.pathname.endsWith("/token/")) return Response.json({ access_token: "token-b" });
+    if (url.pathname.endsWith("/revoke/")) return new Response(null, { status: 204 });
+    return Response.json({
+      client_id: "test-client",
+      private_access_required: required,
+      private_access_version: version,
+      client_login_policy: { reauth_on_exit: false, idle_lock_time: 0, max_session_time: 0 }
+    });
+  };
+  let owner = "";
+  if (installed)
+    auth.privateAccess = {
+      profile: { auth_origin: issuer, service_origin: service },
+      matches: (site: string) => site === issuer || site === service,
+      active: (key: string) => owner === key,
+      activate: (key: string) => owner === key,
+      async open(key: string, bearer: string) {
+        assert.equal(bearer, "token-b");
+        calls.push("open");
+        owner = key;
+      },
+      cancelPending() {
+        owner = "";
+      },
+      async close(key: string) {
+        assert.equal(key, owner);
+        calls.push("close");
+        owner = "";
+      }
+    };
+  return fixture;
+}
+
+test("private mode requires both an installed site and a matching discovery response before opening a browser", async () => {
+  for (const installed of [true, false]) {
+    const { auth, events, calls } = privateLogin(installed, !installed);
+    await assert.rejects(auth.authLogin({ site: issuer, sessionId: "b" }), /matching, administrator-installed/);
+    assert.equal(
+      events.some(([name]) => name === "auth_url"),
+      false
+    );
+    assert.equal(calls.includes("open"), false);
+    assert.equal(auth.currentSessionKey, "a");
+  }
+});
+
+test("pilot sites support ordinary logins and preinstalled profiles without an enrollment bundle", async () => {
+  for (const installed of [false, true]) {
+    const { auth, calls } = privateLogin(installed, false, 1);
+    const result = await auth.authLogin({ site: issuer, sessionId: "b" });
+    assert.equal(result.resolved_site, installed ? service : issuer);
+    assert.equal(Boolean(auth.tokens.b.private_access), installed);
+    assert.equal(calls.includes("open"), installed);
+  }
+});
+
+test("a private-only site cannot fall back to public access with a missing or incompatible helper", async () => {
+  for (const [installed, version] of [
+    [false, 1],
+    [true, 2]
+  ] as const) {
+    const { auth, calls } = privateLogin(installed, true, version);
+    await assert.rejects(auth.authLogin({ site: issuer, sessionId: "b" }), /matching, administrator-installed/);
+    assert.equal(calls.includes("profile"), false);
+  }
+});
+
+test("private credentials are memory-only and manual lock disconnects the route and publishes a logout", async () => {
+  const { auth, calls, events, saved } = privateLogin();
+  const args = { site: issuer, sessionId: "b" };
+  assert.equal((await auth.bootstrapAuthSession(args)).status, "auth-required");
+  const result = await auth.authLogin(args);
+  const authUrl = events.find(([name]) => name === "auth_url")?.[1];
+  assert.equal(new URL(String(authUrl)).origin, issuer);
+  assert.equal(result.resolved_site, service);
+  assert.equal(auth.tokens.b.private_access, true);
+  assert.ok(calls.includes("open") && calls.indexOf("profile") > calls.indexOf("open"));
+  assert.ok(saved.length && saved.every((snapshot) => JSON.parse(snapshot).a && !snapshot.includes("token-b")));
+  const login = { sessionKey: "b", origin: service, connectionId: result.connection_id };
+  assert.equal(auth.setSession({ ...login, origin: issuer }).status, "stale");
+  assert.equal(auth.setSession(login).status, "success");
+  const binding = auth.captureSessionBinding();
+  auth.lockSessions(true);
+  assert.equal(calls.includes("close"), true);
+  assert.equal(auth.tokens.b, undefined);
+  assert.throws(() => auth.getRequestSession(binding));
+  assert.equal(
+    events.some(([name]) => name === "auth-session-expired"),
+    true
+  );
+});
+
+test("a failed local save cannot leave a usable bearer or pending private session", async () => {
+  const { auth, calls } = privateLogin();
+  auth.persistTokens = async () => {
+    throw new Error("write failed");
+  };
+  await assert.rejects(auth.authLogin({ site: issuer, sessionId: "b" }), /write failed/);
+  assert.equal(auth.tokens.b, undefined);
+  assert.equal(auth.pendingConnection, null);
+  assert.equal(auth.privateAccess.active("b"), false);
+  assert.equal(calls.includes("close"), true);
+  assert.equal(auth.currentSessionKey, "a");
+});
+
+test("logout disconnects immediately but releases the lease before revoking its OAuth session", async () => {
+  const { auth, calls } = privateLogin();
+  const { connection_id } = await auth.authLogin({ site: issuer, sessionId: "b" });
+  assert.equal(auth.setSession({ sessionKey: "b", origin: service, connectionId: connection_id }).status, "success");
+  let finishDelete!: () => void;
+  const closed = new Promise<void>((resolve) => {
+    finishDelete = resolve;
+  });
+  const helperClose = auth.privateAccess.close;
+  auth.privateAccess.close = async (key: string) => {
+    await helperClose(key);
+    await closed;
+    calls.push("released");
+  };
+  const revokePath = "/api/v1/authentication/client-login-session/revoke/";
+  const loggedOut = auth.logout({ site: service, sessionId: "b" });
+  assert.equal(auth.tokens.b, undefined);
+  assert.equal(auth.privateAccess.active("b"), false);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(!calls.includes(revokePath));
+  finishDelete();
+  await loggedOut;
+  assert.ok(calls.indexOf(revokePath) > calls.indexOf("released"));
 });

@@ -10,6 +10,7 @@ import { electronLog } from "../shared/debug-log";
 import { parseUrl } from "../shared/url";
 import { isOAuthCallbackUrl, parseOAuthCallback } from "./oauth-callback";
 import { checkSiteCompatibility, normalizeCompatibilitySite } from "./compatibility";
+import type { PrivateAccess } from "./private-access";
 import type { ClientLoginSession } from "../../../ui/types/index";
 
 // Main-process-only identity: keep the original object, never reconstruct it from renderer data.
@@ -241,7 +242,19 @@ export class DesktopAuthService {
   // ponytail: migration keeps legacy dynamic state; replace with explicit auth/session types when strict mode is enabled.
   [key: string]: any;
 
-  constructor(emitEvent, fetchResponse = (url, init) => net.fetch(url, init)) {
+  private privateAccess?: PrivateAccess;
+  private enroll?: (origin: string, bearer: string, required: boolean) => Promise<PrivateAccess | undefined>;
+
+  enableEnrollment(handler: NonNullable<DesktopAuthService["enroll"]>) {
+    this.enroll = handler;
+  }
+
+  currentPrivateSite() {
+    return this.privateAccess?.connectedSite(this.currentSessionKey);
+  }
+
+  constructor(emitEvent, fetchResponse = (url, init) => net.fetch(url, init), privateAccess?: PrivateAccess) {
+    this.privateAccess = privateAccess;
     this.emitEvent = emitEvent;
     this.fetchResponse = fetchResponse;
     this.sessions = new Map();
@@ -384,6 +397,21 @@ export class DesktopAuthService {
     }
   }
 
+  // Keep the business identity stable across account storage and all workspace
+  // protocols. Only these OAuth calls go to the administrator-pinned issuer.
+  authOrigin(site: string) {
+    return this.privateAccess?.matches(site) ? this.privateAccess.profile.auth_origin : site;
+  }
+
+  finishPrivateSession(sessionId: string) {
+    const token = this.tokens[sessionId];
+    if (!token?.private_access) return;
+    void this.logout({ site: token.origin, sessionId }).catch(() =>
+      electronLog.warn("Could not finish private session revocation")
+    );
+    this.emitEvent("auth-session-expired", { sessionId, reason: "lock_logout" }, "main");
+  }
+
   fetchSite(url, init) {
     return this.fetchResponse(url, init);
   }
@@ -399,7 +427,12 @@ export class DesktopAuthService {
       this.restoredSessionIds = new Set(Object.keys(this.tokens));
       // Migrate any credentials written by an older client after this policy was enabled.
       for (const [sessionId, token] of Object.entries(this.tokens) as [string, any][]) {
-        if (token.client_login_policy?.reauth_on_exit) delete this.tokens[sessionId];
+        if (
+          token.client_login_policy?.reauth_on_exit ||
+          token.private_access ||
+          this.privateAccess?.matches(token.origin)
+        )
+          delete this.tokens[sessionId];
       }
       await this.persistTokens();
       electronLog.info(`auth tokens restored sites=${Object.keys(this.tokens).length}`);
@@ -415,7 +448,9 @@ export class DesktopAuthService {
       .then(async () => {
         if (!safeStorage.isEncryptionAvailable()) return;
         const persistent = Object.fromEntries(
-          Object.entries(this.tokens).filter(([, token]: [string, any]) => !token.client_login_policy?.reauth_on_exit)
+          Object.entries(this.tokens).filter(
+            ([, token]: [string, any]) => !token.private_access && !token.client_login_policy?.reauth_on_exit
+          )
         );
         const encrypted = safeStorage.encryptString(JSON.stringify(persistent));
         const tempFile = `${this.tokenFile}.pending`;
@@ -429,7 +464,7 @@ export class DesktopAuthService {
   }
 
   async fetchOAuthConfig(site, sessionId) {
-    const response = await this.fetchSite(endpoint(site, OAUTH_WELL_KNOWN), {
+    const response = await this.fetchSite(endpoint(this.authOrigin(site), OAUTH_WELL_KNOWN), {
       headers: { "Cache-Control": "no-cache" },
       signal: AbortSignal.timeout(10_000)
     });
@@ -439,6 +474,16 @@ export class DesktopAuthService {
         `OAuth config endpoint returned ${response.status}: ${compactApiErrorBody(text, response.headers.get("content-type") || "")}`
       );
     const config = parseJsonResponse(text);
+    const installed = this.privateAccess?.matches(site);
+    const required = config.private_access_required === true;
+    const supportsEnrollment = config.private_access_version === 1;
+    // A pilot site can use a preinstalled profile even in a build without the installer.
+    // Never silently downgrade a pinned site or a mandatory private login to public access.
+    if (
+      (required && !installed && !(supportsEnrollment && this.enroll)) ||
+      (installed && !supportsEnrollment && !(required && config.private_access_version === undefined))
+    )
+      throw new Error("Private access requires a matching, administrator-installed profile");
     // Supported servers must provide the current policy before saved credentials can be restored.
     const policy = validateClientLoginPolicy(config.client_login_policy);
     config.client_login_policy = policy;
@@ -508,7 +553,12 @@ export class DesktopAuthService {
       (current?.sessionKey !== sessionKey ||
         current?.origin !== origin ||
         (current.loginBinding && current.loginBinding !== loginBinding));
-    if (switching) beforeSwitch?.();
+    if (this.tokens[sessionKey]?.private_access && !this.privateAccess?.activate(sessionKey))
+      return { status: "stale" };
+    if (switching) {
+      beforeSwitch?.();
+      if (current && sessionKey !== current.sessionKey) this.finishPrivateSession(current.sessionKey);
+    }
     this.currentSessionKey = sessionKey;
     if (approved) {
       this.sessions.set(sessionKey, {
@@ -615,6 +665,16 @@ export class DesktopAuthService {
   }
 
   cancelAuth() {
+    if (
+      this.pendingConnection &&
+      this.tokens[this.pendingConnection.sessionId]?.private_access &&
+      this.pendingConnection.sessionId !== this.currentSessionKey
+    ) {
+      const id = this.pendingConnection.sessionId;
+      this.pendingConnection = null;
+      this.finishPrivateSession(id);
+    }
+    this.privateAccess?.cancelPending();
     this.connectionGeneration += 1;
     this.pendingConnection = null;
     this.pendingCompatibility = null;
@@ -644,11 +704,13 @@ export class DesktopAuthService {
   }
 
   checkCompatibility({ site }) {
-    return checkSiteCompatibility(site, app.getVersion(), (url, init) => this.fetchSite(url, init));
+    return checkSiteCompatibility(this.authOrigin(site), app.getVersion(), (url, init) => this.fetchSite(url, init));
   }
 
   async prepareConnection(site, sessionId, compatibilityConfirmationId?: number, restoreActiveSession = false) {
     site = normalizeCompatibilitySite(site);
+    const privateSite = this.privateAccess?.matches(site);
+    if (privateSite) site = this.privateAccess.profile.service_origin;
     if (compatibilityConfirmationId !== undefined) {
       const pending = this.pendingCompatibility;
       if (
@@ -679,7 +741,7 @@ export class DesktopAuthService {
         : { generation, site, sessionId };
       return { status: "confirmation-required", compatibility, compatibility_confirmation_id: generation };
     }
-    return { status: "ready", generation, site: compatibility.site };
+    return { status: "ready", generation, site: privateSite ? site : compatibility.site };
   }
 
   approveConnection(attempt, sessionId, payload) {
@@ -756,7 +818,7 @@ export class DesktopAuthService {
     const challenge = base64Url(createHash("sha256").update(verifier).digest());
     const state = base64Url(randomBytes(24));
     const redirectUri = this.redirectUri;
-    const authorizeUrl = parseUrl(endpoint(site, OAUTH_AUTHORIZE));
+    const authorizeUrl = parseUrl(endpoint(this.authOrigin(site), OAUTH_AUTHORIZE));
     authorizeUrl.searchParams.set("response_type", "code");
     authorizeUrl.searchParams.set("client_id", clientId);
     authorizeUrl.searchParams.set("state", state);
@@ -776,6 +838,8 @@ export class DesktopAuthService {
     if (result.state !== state) throw new Error("OAuth state mismatch");
     if (result.error) throw new Error(`OAuth authorization failed: ${result.error}`);
 
+    let tunnel = this.privateAccess?.matches(site) ? this.privateAccess : undefined;
+    let approvedPrivate = false;
     try {
       const token = await this.exchangeToken(site, {
         grant_type: "authorization_code",
@@ -790,17 +854,38 @@ export class DesktopAuthService {
       const policy = token.client_login_policy ?? oauthConfig.client_login_policy;
       if (token.client_login_policy) await this.applyClientLoginPolicy(site, sessionId, policy);
       if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
+      if (!tunnel && this.enroll && oauthConfig.private_access_version === 1) {
+        if (this.privateAccess?.busy) throw new Error("Disconnect the other private site before enrolling");
+        const next = await this.enroll(site, token.access_token, oauthConfig.private_access_required === true);
+        if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
+        if (next) {
+          if (next.profile.auth_origin !== site) throw new Error("Unexpected authentication origin");
+          tunnel = this.privateAccess = next;
+          site = attempt.site = next.profile.service_origin;
+        } else if (oauthConfig.private_access_required) throw new Error("Private access is required");
+      }
+      if (tunnel) {
+        await tunnel.open(
+          sessionId,
+          token.access_token,
+          () => this.freshToken(site, sessionId),
+          () => this.finishPrivateSession(sessionId)
+        );
+        if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
+      }
       const payload = {
         ...(await this.buildLoginPayload(site, token.access_token, token.client_login_session_receipt)),
         client_login_policy: policy,
         client_login_session: token.client_login_session
       };
+      if (tunnel && !tunnel.active(sessionId)) throw new Error("Private connection ended");
       const approved = this.approveConnection(attempt, sessionId, payload);
       if (!approved.connection_id) {
         return approved.status === "success" ? { ...approved, status: "failure" } : approved;
       }
       this.tokens[sessionId] = {
         ...token,
+        ...(tunnel ? { private_access: true } : {}),
         client_id: clientId,
         origin: site,
         client_login_policy: policy,
@@ -811,16 +896,24 @@ export class DesktopAuthService {
       this.recordClientLoginSession(sessionId, token.access_token, token);
       await this.persistTokens();
       if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
+      approvedPrivate = Boolean(tunnel);
       electronLog.info(`auth login success ${site}`);
       return approved;
     } catch (error) {
       if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
       throw error;
+    } finally {
+      if (tunnel && !approvedPrivate && attempt.generation === this.connectionGeneration) {
+        // A disk write may have failed after the profile was approved. Do
+        // not leave a pending connection or bearer available to setSession.
+        if (this.pendingConnection?.generation === attempt.generation) this.finishPrivateSession(sessionId);
+        tunnel.cancelPending();
+      }
     }
   }
 
   async exchangeToken(site, parameters) {
-    const response = await this.fetchSite(endpoint(site, OAUTH_TOKEN), {
+    const response = await this.fetchSite(endpoint(this.authOrigin(site), OAUTH_TOKEN), {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: new URLSearchParams(parameters).toString(),
@@ -992,6 +1085,7 @@ export class DesktopAuthService {
     const token = this.tokens[sessionId];
     const binding = this.sessionBindings?.get(token);
     if ((binding?.logoutAt || 0) > Date.now()) return;
+    if (token?.private_access) void this.privateAccess?.close(sessionId);
     const existed = Boolean(this.tokens[sessionId] || this.sessions?.has(sessionId));
     const { locked } = this.lockState(binding);
     delete this.tokens[sessionId];
@@ -1052,6 +1146,12 @@ export class DesktopAuthService {
     const attempt = await this.prepareConnection(site, sessionId, compatibilityConfirmationId, true);
     if (attempt.status !== "ready") return attempt;
     site = attempt.site;
+    const stored = this.tokens[sessionId];
+    if (this.privateAccess?.matches(site) || stored?.private_access) {
+      // Always require an interactive login to create another system route.
+      if (!stored?.private_access || stored.origin !== site || !this.privateAccess?.active(sessionId))
+        return { status: "auth-required" };
+    }
     try {
       // Only credentials restored from disk need a policy preflight. Active in-memory
       // sessions are already bound to the policy used by their real authentication.
@@ -1259,6 +1359,12 @@ export class DesktopAuthService {
     for (const binding of bindings) {
       const token = this.boundToken(binding);
       if (!token) continue;
+      if (token.private_access) {
+        // The unlock endpoint is deliberately private. Close the route now
+        // and require the ordinary browser login to establish another one.
+        this.finishPrivateSession(binding.sessionKey);
+        continue;
+      }
       token.client_locked = true;
       token.client_lock_pending = true;
       const state = binding as ClientSessionBindingState;
@@ -1654,6 +1760,12 @@ export class DesktopAuthService {
     return this.lockState(binding);
   }
 
+  localClientUrl(raw: string, binding: ClientSessionBinding | null) {
+    if (!binding || !this.privateAccess?.matches(binding.origin)) return raw;
+    const session = this.getRequestSession(binding);
+    return this.privateAccess.clientUrl(session.sessionKey, raw);
+  }
+
   async apiRequest(request, binding?: ClientSessionBinding | null) {
     const session = this.getRequestSession(binding);
     return this.sendApiRequest(session, request, "", binding);
@@ -1662,6 +1774,8 @@ export class DesktopAuthService {
   getRequestSession(binding?: ClientSessionBinding | null) {
     // Undefined is an internal current-account call; null is an unbound window.
     const session = binding === undefined ? this.currentSession() : this.getBoundSession(binding);
+    if (this.tokens?.[session.sessionKey]?.private_access && !this.privateAccess?.active(session.sessionKey))
+      throw new Error("Private session ended");
     if (binding && this.lockState(binding).locked) throw new Error("Client login is locked");
     return session;
   }
@@ -1681,7 +1795,9 @@ export class DesktopAuthService {
       throw new Error("Kael desktop request login changed");
     session.bearerToken = bearer;
     const lockRevision = this.sessionBindings?.get(this.tokens?.[session.sessionKey])?.lockRevision || 0;
-    const url = parseUrl(endpoint(requestSite(session, request), request.path));
+    const site = this.privateAccess?.matches(session.origin) ? session.origin : requestSite(session, request);
+    const url = parseUrl(endpoint(site, request.path));
+    if (this.privateAccess?.matches(site) && url.origin !== site) throw new Error("Unexpected private service origin");
     for (const [key, value] of Object.entries(request.query || {})) {
       if (value === undefined || value === null) continue;
       if (Array.isArray(value)) {
@@ -1729,6 +1845,10 @@ export class DesktopAuthService {
     if (!text.trim()) return null;
     if (request.responseType === "text") return text;
     const data = parseJsonResponse(text);
+    if (this.privateAccess?.matches(session.origin)) {
+      const id = /^\/api\/v1\/authentication\/connection-token\/([0-9a-f-]+)\/client-url\/$/i.exec(url.pathname)?.[1];
+      if (id) data.url = this.privateAccess.clientUrl(session.sessionKey, data.url, id);
+    }
     if (
       request.service !== "kael" &&
       request.path === "/api/v1/users/profile/idle-lock/" &&
@@ -1756,7 +1876,9 @@ export class DesktopAuthService {
       throw new Error("Client login changed during request");
     session.bearerToken = bearer;
     const lockRevision = this.sessionBindings?.get(this.tokens?.[session.sessionKey])?.lockRevision || 0;
-    const url = parseUrl(endpoint(requestSite(session, request), request.path));
+    const site = this.privateAccess?.matches(session.origin) ? session.origin : requestSite(session, request);
+    const url = parseUrl(endpoint(site, request.path));
+    if (this.privateAccess?.matches(site) && url.origin !== site) throw new Error("Unexpected private service origin");
     for (const [key, value] of Object.entries(request.query || {})) {
       if (value === undefined || value === null) continue;
       if (Array.isArray(value)) {
@@ -1811,7 +1933,7 @@ export class DesktopAuthService {
     session.bearerToken = bearer;
     const ticketOrgId = orgId || session.orgId || "";
 
-    const base = parseUrl(baseUrl);
+    const base = parseUrl(this.privateAccess?.matches(session.origin) ? session.origin : baseUrl);
     if (!["http:", "https:"].includes(base.protocol) || !base.hostname || base.username || base.password) {
       throw new Error("Koko endpoint must be an HTTP/HTTPS URL without embedded credentials");
     }
@@ -1841,13 +1963,15 @@ export class DesktopAuthService {
   }
 
   hasExitSessions() {
-    return Object.values(this.tokens).some((token: any) => token.client_login_policy?.reauth_on_exit);
+    return Object.values(this.tokens).some(
+      (token: any) => token.private_access || token.client_login_policy?.reauth_on_exit
+    );
   }
 
   async revokeOnExit() {
     await Promise.allSettled(
       Object.entries(this.tokens)
-        .filter(([, token]: [string, any]) => token.client_login_policy?.reauth_on_exit)
+        .filter(([, token]: [string, any]) => token.private_access || token.client_login_policy?.reauth_on_exit)
         .map(([sessionId, token]: [string, any]) => this.logout({ site: token.origin, sessionId, reason: "app_exit" }))
     );
   }
@@ -1855,6 +1979,10 @@ export class DesktopAuthService {
   async logout({ site, sessionId, reason = "logout" }) {
     electronLog.info(`auth logout ${site}`);
     const token = this.tokens[sessionId];
+    // Stop the local helper immediately. The lease DELETE needs a live
+    // OAuth session, so wait for that bounded call before revoking it.
+    const closingLease = token?.private_access ? this.privateAccess?.close(sessionId) : undefined;
+    if (token?.private_access) site = this.authOrigin(token.origin);
     this.lockState(this.sessionBindings?.get(token));
     delete this.tokens[sessionId];
     this.sessions.delete(sessionId);
@@ -1867,8 +1995,12 @@ export class DesktopAuthService {
       electronLog.warn("failed to remove logged out auth token", error);
     }
     if (!token) return;
+    if (closingLease) await closingLease.catch(() => electronLog.warn("Could not release private lease"));
     const policy = token.client_login_policy;
-    if (policy && (policy.reauth_on_exit || policy.idle_lock_time || policy.max_session_time)) {
+    if (
+      token.private_access ||
+      (policy && (policy.reauth_on_exit || policy.idle_lock_time || policy.max_session_time))
+    ) {
       try {
         const response = await this.fetchSite(endpoint(site, CLIENT_SESSION_REVOKE), {
           method: "POST",

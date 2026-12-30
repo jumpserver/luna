@@ -108,6 +108,9 @@ const config: ForgeConfig = {
       ...["dist", "plugins", "icons", "face-engine"]
         .map((name) => path.join(stagedResources, name))
         .filter((candidate) => existsSync(candidate)),
+      ...(process.platform === "darwin" && process.env.JMS_PRIVATE_ACCESS_BUNDLE
+        ? [path.join(stagedResources, "private-access")]
+        : []),
       path.join(stagedResources, "bin")
     ],
     ignore: (file) => {
