@@ -211,8 +211,11 @@ The web build and unconfigured sites keep their usual connection behavior.
   Both HTTPS origins need valid certificates trusted by the client and browser.
 * To include first-login setup in the macOS app, set `JMS_PRIVATE_ACCESS_BUNDLE`
   to a directory containing the matching Go binary `private-access-helper`
-  and `install-macos.sh` from the client repository. Build with
-  `pnpm electron:package:dir`. The authorized user can confirm the site's
+  and `install-macos.sh` from the client repository. Use the normal Apple
+  signing identity and build with `pnpm electron:package:dir`. Enrollment
+  requires an intact app seal, matching Apple team IDs, a hardened helper
+  and resources that are not writable by group or others. Unsigned previews
+  can still use administrator-provisioned profiles. The authorized user can confirm the site's
   public profile after OAuth and approve installation in macOS. Selecting
   direct UDP scopes the outer tunnel socket to the physical network interface.
 * For manual provisioning, distribute only the exported public profile

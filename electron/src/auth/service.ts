@@ -243,7 +243,13 @@ export class DesktopAuthService {
   [key: string]: any;
 
   private privateAccess?: PrivateAccess;
-  private enroll?: (origin: string, bearer: string, required: boolean) => Promise<PrivateAccess | undefined>;
+  private enrollmentPending = false;
+  private enroll?: (
+    origin: string,
+    bearer: string,
+    required: boolean,
+    isCurrent: () => boolean
+  ) => Promise<PrivateAccess | undefined>;
 
   enableEnrollment(handler: NonNullable<DesktopAuthService["enroll"]>) {
     this.enroll = handler;
@@ -710,6 +716,7 @@ export class DesktopAuthService {
   async prepareConnection(site, sessionId, compatibilityConfirmationId?: number, restoreActiveSession = false) {
     site = normalizeCompatibilitySite(site);
     const privateSite = this.privateAccess?.matches(site);
+    if (privateSite && this.enrollmentPending) throw new Error("Private access enrollment in progress");
     if (privateSite) site = this.privateAccess.profile.service_origin;
     if (compatibilityConfirmationId !== undefined) {
       const pending = this.pendingCompatibility;
@@ -856,11 +863,24 @@ export class DesktopAuthService {
       if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
       if (!tunnel && this.enroll && oauthConfig.private_access_version === 1) {
         if (this.privateAccess?.busy) throw new Error("Disconnect the other private site before enrolling");
-        const next = await this.enroll(site, token.access_token, oauthConfig.private_access_required === true);
-        if (attempt.generation !== this.connectionGeneration) return { status: "stale" };
+        if (this.enrollmentPending) throw new Error("Private access enrollment in progress");
+        const isCurrent = () => attempt.generation === this.connectionGeneration;
+        let next: PrivateAccess | undefined;
+        this.enrollmentPending = true;
+        try {
+          next = await this.enroll(site, token.access_token, oauthConfig.private_access_required === true, isCurrent);
+          // macOS can finish installation after OAuth cancellation. Retain
+          // the installed identity without activating the stale session.
+          if (next) {
+            if (next.profile.auth_origin !== site) throw new Error("Unexpected authentication origin");
+            this.privateAccess = next;
+          }
+        } finally {
+          this.enrollmentPending = false;
+        }
+        if (!isCurrent()) return { status: "stale" };
         if (next) {
-          if (next.profile.auth_origin !== site) throw new Error("Unexpected authentication origin");
-          tunnel = this.privateAccess = next;
+          tunnel = next;
           site = attempt.site = next.profile.service_origin;
         } else if (oauthConfig.private_access_required) throw new Error("Private access is required");
       }

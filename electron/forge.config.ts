@@ -46,14 +46,21 @@ async function verifyMacPackageSignatures(outputPaths: string[]) {
     );
     if (!appEntry) throw new Error(`packaged macOS application not found in ${outputPath}`);
     const appPath = path.join(outputPath, appEntry.name);
-    const helperPath = path.join(appPath, "Contents", "Resources", "bin", "jms-ssh");
-    await commandOutput("codesign", ["--verify", "--strict", "--verbose=2", helperPath]);
-    const details = await commandOutput("codesign", ["--display", "--verbose=2", helperPath]);
-    if (details.stderr.includes("Signature=adhoc") || !details.stderr.includes("Authority=")) {
-      throw new Error("packaged jms-ssh helper is not signed with an Apple signing identity");
-    }
-    if (appleTeamId && !details.stderr.includes(`TeamIdentifier=${appleTeamId}`)) {
-      throw new Error("packaged jms-ssh helper was signed by an unexpected Apple team");
+    const helpers = ["bin/jms-ssh"];
+    if (process.env.JMS_PRIVATE_ACCESS_BUNDLE) helpers.push("private-access/private-access-helper");
+    for (const helper of helpers) {
+      const helperPath = path.join(appPath, "Contents", "Resources", helper);
+      await commandOutput("codesign", ["--verify", "--strict", "--verbose=2", helperPath]);
+      const details = await commandOutput("codesign", ["--display", "--verbose=2", helperPath]);
+      if (details.stderr.includes("Signature=adhoc") || !details.stderr.includes("Authority=")) {
+        throw new Error(`packaged ${helper} is not signed with an Apple signing identity`);
+      }
+      if (appleTeamId && !details.stderr.includes(`TeamIdentifier=${appleTeamId}`)) {
+        throw new Error(`packaged ${helper} was signed by an unexpected Apple team`);
+      }
+      if (helper.startsWith("private-access/") && !/flags=.*\bruntime\b/.test(details.stderr)) {
+        throw new Error("private access helper requires hardened runtime");
+      }
     }
     await commandOutput("codesign", ["--verify", "--deep", "--strict", "--verbose=2", appPath]);
   }
@@ -127,7 +134,8 @@ const config: ForgeConfig = {
       ? {
           identity: macSigningIdentity,
           optionsForFile: (filePath) =>
-            filePath.endsWith(`${path.sep}Resources${path.sep}bin${path.sep}jms-ssh`)
+            filePath.endsWith(path.join("Resources", "bin", "jms-ssh")) ||
+            filePath.endsWith(path.join("Resources", "private-access", "private-access-helper"))
               ? { entitlements: helperEntitlements, hardenedRuntime: true }
               : {}
         }

@@ -3,6 +3,10 @@ import { execFileSync } from "node:child_process";
 import { isIP } from "node:net";
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { inspectBundle, installSnapshot, signingTeam } from "../src/auth/enrollment-bundle.ts";
 import ts from "typescript";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
@@ -27,7 +31,7 @@ const url = (protocol = "ssh") =>
     })
   ).toString("base64")}`;
 
-function setup(change: Record<string, unknown> = {}) {
+function setup(change: Record<string, unknown> = {}, stallRenewal = false, date?: string) {
   const operations: string[] = [];
   const applied: unknown[] = [];
   let terminate: () => void;
@@ -43,16 +47,19 @@ function setup(change: Record<string, unknown> = {}) {
     operations.push(init.method);
     if (init.method === "DELETE") return new Response(null, { status: 204 });
     assert.deepEqual(JSON.parse(String(init.body)), { public_key: publicKey });
-    return Response.json({
-      address: "10.203.77.2/32",
-      lease_id: "fixture",
-      expires_at: new Date(Date.now() + 90_000).toISOString(),
-      endpoint: profile.endpoint,
-      service_url: profile.service_origin,
-      server_public_key: profile.server_public_key,
-      allowed_ips: [`${profile.vip}/32`],
-      ...change
-    });
+    return Response.json(
+      {
+        address: "10.203.77.2/32",
+        lease_id: "fixture",
+        expires_at: new Date(Date.now() + 90_000).toISOString(),
+        endpoint: profile.endpoint,
+        service_url: profile.service_origin,
+        server_public_key: profile.server_public_key,
+        allowed_ips: [`${profile.vip}/32`],
+        ...change
+      },
+      date ? { headers: { date } } : undefined
+    );
   };
   const tunnel = new PrivateAccess(profile, transport, (onStop) => {
     terminate = onStop;
@@ -60,6 +67,7 @@ function setup(change: Record<string, unknown> = {}) {
       read: async () => ({ public_key: publicKey }),
       apply: async (grant) => {
         applied.push(grant);
+        if (stallRenewal && applied.length > 1) await new Promise(() => {});
       },
       close() {
         operations.push("close");
@@ -75,6 +83,35 @@ function setup(change: Record<string, unknown> = {}) {
     );
   return { tunnel, connect, operations, applied, exitHandler: () => terminate };
 }
+
+test("relative lifetime survives clock offsets and older servers can still use Date or expires_at", async () => {
+  const server = new Date(Date.now() + 3600_000);
+  for (const fixture of [
+    setup({ ttl_seconds: 300, expires_at: new Date(Date.now() - 3600_000).toISOString() }),
+    setup({ ttl_seconds: 300, expires_at: new Date(Date.now() + 3600_000).toISOString() }),
+    setup({ expires_at: new Date(server.getTime() + 300_000).toISOString() }, false, server.toUTCString()),
+    setup({ expires_at: new Date(Date.now() + 302_000).toISOString() })
+  ]) {
+    await fixture.connect();
+    const { ttl_seconds } = fixture.applied[0] as { ttl_seconds: number };
+    assert.ok(ttl_seconds > 295 && ttl_seconds <= 300);
+    await fixture.tunnel.close("a");
+  }
+});
+
+test("a stalled helper acknowledgement ends the renewal and releases exactly once", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { connect, tunnel, operations, applied } = setup({ ttl_seconds: 90 }, true);
+  await connect();
+  assert.equal(tunnel.activate("a"), true);
+  t.mock.timers.tick(30_010);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(applied.length, 2);
+  t.mock.timers.tick(5_010);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tunnel.active("a"), false);
+  assert.deepEqual(operations, ["POST", "ready", "POST", "close", "DELETE", "lost"]);
+});
 
 test("private SSH and SFTP use the tunnel regardless of smart-endpoint selection", async () => {
   const { tunnel, connect, applied, operations } = setup();
@@ -126,6 +163,11 @@ test("a lease cannot redirect, widen or outlive the site profile", async () => {
     { server_public_key: publicKey },
     { expires_at: new Date(Date.now() + 3600_000).toISOString() },
     { expires_at: "2000-01-01T00:00:00Z" },
+    { ttl_seconds: null },
+    { ttl_seconds: 301 },
+    { ttl_seconds: 1.5 },
+    { ttl_seconds: 0 },
+    { ttl_seconds: 120, expires_at: "not a date" },
     { address: "10.203.77.1/32" },
     { address: "10.203.77.2/24" },
     { address: "10.203.78.2/32" },
@@ -150,6 +192,8 @@ test("the configured issuer must be an HTTPS origin distinct from the private ad
     { client_pool: "10.203.77.1/24" },
     { client_pool: "10.203.77.0/16" },
     { endpoint: "10.203.77.16:443" },
+    { endpoint: "127.1.2.3:443" },
+    { endpoint: "169.254.1.3:443" },
     { endpoint: "10.203.77.0:443" },
     { endpoint: "10.203.77.255:443" },
     { endpoint: "10.203.77.3:443", client_pool: "10.203.77.0/30" },
@@ -158,6 +202,48 @@ test("the configured issuer must be an HTTPS origin distinct from the private ad
   ])
     assert.throws(() => new PrivateAccess({ ...profile, ...invalid }, async () => new Response("unused")));
 });
+
+test("privileged enrollment requires a team signature and hardened helper", () => {
+  const signed = "Authority=Developer ID Application: Test\nTeamIdentifier=ABCDEFGHIJ\n";
+  assert.throws(() => signingTeam("Signature=adhoc", false));
+  assert.throws(() => signingTeam(signed, true));
+  assert.equal(signingTeam(`${signed}flags=0x10000(runtime)`, true), "ABCDEFGHIJ");
+});
+
+test(
+  "enrollment rejects unsafe assets and checks the staged snapshot after the prompt",
+  {
+    skip: process.platform !== "darwin"
+  },
+  async (t) => {
+    const root = await mkdtemp(path.join(tmpdir(), "jms-bundle-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const resources = path.join(root, "Contents", "Resources");
+    const dir = path.join(resources, "private-access");
+    await mkdir(dir, { recursive: true });
+    const script = path.join(dir, "install-macos.sh");
+    const helper = path.join(dir, "private-access-helper");
+    await writeFile(script, 'cat "$2"', { mode: 0o644 });
+    await writeFile(helper, "fixture", { mode: 0o755 });
+    const { scriptHash, helperHash } = await inspectBundle(resources);
+    const config = JSON.stringify({ site: "test with 'quotes'" });
+    // Run a harmless fixture as the current user, without AppleScript or sudo.
+    const run = () =>
+      execFileSync(
+        "/bin/sh",
+        ["-c", installSnapshot, "fixture", script, helper, scriptHash, helperHash, config, "test"],
+        { encoding: "utf8", stdio: "pipe" }
+      );
+    assert.ok(run().endsWith(config));
+    await writeFile(helper, "modified");
+    assert.throws(run);
+    await chmod(helper, 0o777);
+    await assert.rejects(inspectBundle(resources));
+    await rm(helper);
+    await symlink(script, helper);
+    await assert.rejects(inspectBundle(resources));
+  }
+);
 
 // Keep this at the Electron boundary. Exercise the real policy with an old
 // preference file and isolated session partitions, without changing OS trust.

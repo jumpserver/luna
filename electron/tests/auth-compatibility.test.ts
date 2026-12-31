@@ -462,6 +462,38 @@ function privateLogin(installed = true, required = true, version?: number) {
   return fixture;
 }
 
+test("install completion after cancellation updates the profile without starting a tunnel", async () => {
+  const { auth, calls } = privateLogin(false, false, 1);
+  const entered = deferred<void>();
+  const finish = deferred<void>();
+  const installed = {
+    profile: { auth_origin: issuer, service_origin: service },
+    matches: (site: string) => site === issuer || site === service,
+    open() {
+      calls.push("open");
+    }
+  };
+  let count = 0;
+  auth.enableEnrollment(async (_site: string, _bearer: string, _required: boolean, isCurrent: () => boolean) => {
+    count++;
+    assert.ok(isCurrent());
+    entered.resolve();
+    await finish.promise;
+    assert.equal(isCurrent(), false);
+    return installed;
+  });
+  const login = auth.authLogin({ site: issuer, sessionId: "b" });
+  await entered.promise;
+  auth.cancelAuth();
+  await assert.rejects(auth.authLogin({ site: issuer, sessionId: "c" }), /enrollment in progress/);
+  finish.resolve();
+  assert.equal((await login).status, "stale");
+  assert.equal(count, 1);
+  assert.equal(auth.privateAccess, installed);
+  assert.equal(auth.tokens.b, undefined);
+  assert.equal(calls.includes("open"), false);
+});
+
 test("private mode requires both an installed site and a matching discovery response before opening a browser", async () => {
   for (const installed of [true, false]) {
     const { auth, events, calls } = privateLogin(installed, !installed);

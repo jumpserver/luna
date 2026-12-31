@@ -1,10 +1,9 @@
 // Only main-process code calls this after a first-party OAuth exchange.
 import { execFile } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir, userInfo } from "node:os";
-import path from "node:path";
+import { userInfo } from "node:os";
 import { promisify } from "node:util";
 import { installedProfile, validateProfile } from "./private-access";
+import { installSnapshot, verifiedBundle } from "./enrollment-bundle";
 import type { Profile } from "./private-access";
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
@@ -38,39 +37,39 @@ export async function discoverProfile(origin: string, bearer: string, request: T
   return profile;
 }
 
-export async function installProfile(profile: Profile, direct: boolean) {
-  const dir = await mkdtemp(path.join(tmpdir(), "jms-enroll-"));
-  try {
-    const config = path.join(dir, "site.json");
-    await writeFile(config, JSON.stringify({ ...profile, direct_udp: direct }), { flag: "wx", mode: 0o600 });
-    const assets = path.join(process.resourcesPath, "private-access");
-    // No OAuth credentials or server strings are interpolated into the command.
-    const script = [
-      "on run argv",
-      'set cmd to "/bin/sh"',
-      "repeat with arg in argv",
-      'set cmd to cmd & " " & quoted form of (contents of arg)',
-      "end repeat",
-      "do shell script cmd with administrator privileges",
-      "end run"
-    ].join("\n");
-    await promisify(execFile)(
-      "/usr/bin/osascript",
-      [
-        "-e",
-        script,
-        "--",
-        path.join(assets, "install-macos.sh"),
-        path.join(assets, "private-access-helper"),
-        config,
-        userInfo().username
-      ],
-      { timeout: 120000 }
-    );
-    const saved = await installedProfile();
-    if (!saved || Object.keys(profile).some((key) => saved[key as keyof Profile] !== profile[key as keyof Profile]))
-      throw new Error("Profile installation failed");
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+export async function installProfile(profile: Profile, direct: boolean, isCurrent: () => boolean) {
+  validateProfile(profile);
+  const bundle = await verifiedBundle();
+  if (!isCurrent()) throw new Error("Private access enrollment cancelled");
+  // No OAuth credentials or server strings are interpolated into the command.
+  const script = [
+    "on run argv",
+    'set cmd to "/bin/sh"',
+    "repeat with arg in argv",
+    'set cmd to cmd & " " & quoted form of (contents of arg)',
+    "end repeat",
+    "do shell script cmd with administrator privileges",
+    "end run"
+  ].join("\n");
+  await promisify(execFile)(
+    "/usr/bin/osascript",
+    [
+      "-e",
+      script,
+      "--",
+      "-c",
+      installSnapshot,
+      "jms-enroll",
+      bundle.script,
+      bundle.helper,
+      bundle.scriptHash,
+      bundle.helperHash,
+      JSON.stringify({ ...profile, direct_udp: direct }),
+      userInfo().username
+    ],
+    { timeout: 120000 }
+  );
+  const saved = await installedProfile();
+  if (!saved || Object.keys(profile).some((key) => saved[key as keyof Profile] !== profile[key as keyof Profile]))
+    throw new Error("Profile installation failed");
 }

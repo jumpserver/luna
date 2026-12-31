@@ -51,6 +51,7 @@ import { LocalApplicationLauncher } from "../apps/local-app-launcher";
 import { listSystemFonts } from "../apps/system-fonts";
 import { DesktopAuthService } from "../auth/service";
 import { discoverProfile, installProfile } from "../auth/enroll";
+import { verifiedBundle } from "../auth/enrollment-bundle";
 import { installedProfile, PrivateAccess } from "../auth/private-access";
 import { isOAuthCallbackUrl } from "../auth/oauth-callback";
 import { FaceEngineManager } from "../face/manager";
@@ -1097,10 +1098,8 @@ function sendMainWindowEvent(name, payload) {
 
 async function privateAccessBundleAvailable(): Promise<boolean> {
   if (process.platform !== "darwin" || !app.isPackaged) return false;
-  const dir = path.join(process.resourcesPath, "private-access");
   try {
-    await access(path.join(dir, "private-access-helper"), fsConstants.X_OK);
-    await access(path.join(dir, "install-macos.sh"), fsConstants.R_OK);
+    await verifiedBundle();
     return true;
   } catch {
     return false;
@@ -2281,13 +2280,13 @@ app.whenReady().then(async () => {
     privateProfile ? new PrivateAccess(privateProfile, fetchFromSite) : undefined
   );
   if (await privateAccessBundleAvailable()) {
-    authService.enableEnrollment(async (origin, bearer, required) => {
+    authService.enableEnrollment(async (origin, bearer, required, isCurrent) => {
       if (!origin.startsWith("https://") || !siteCertificates.policy(origin).verifyCertificate) {
         if (required) throw new Error("Private access requires verified HTTPS");
         return;
       }
       const profile = await discoverProfile(origin, bearer, fetchFromSite, required);
-      if (!profile) return;
+      if (!profile || !isCurrent()) return;
       const zh = prefersZh();
       const choice = await dialog.showMessageBox({
         type: "question",
@@ -2308,8 +2307,8 @@ app.whenReady().then(async () => {
         cancelId: 1,
         defaultId: 0
       });
-      if (choice.response !== 0) return;
-      await installProfile(profile, choice.checkboxChecked);
+      if (choice.response !== 0 || !isCurrent()) return;
+      await installProfile(profile, choice.checkboxChecked, isCurrent);
       await siteCertificates.bindPrivateSite(profile);
       buildMenu();
       return new PrivateAccess(profile, fetchFromSite);

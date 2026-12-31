@@ -41,6 +41,37 @@ function requireValid(ok: unknown): asserts ok {
   if (!ok) throw new Error("Invalid private access configuration or lease");
 }
 
+// Use server time and a monotonic deadline. Deduct the full round trip,
+// including for older issuers that provide HTTP Date but no relative lifetime.
+function leaseDeadline(seconds: unknown, expiry: string, date: string | null, started: number) {
+  const absolute = Date.parse(expiry);
+  requireValid(Number.isFinite(absolute));
+  if (seconds !== undefined) {
+    requireValid(typeof seconds === "number" && Number.isInteger(seconds) && seconds >= 1 && seconds <= 300);
+    return started + seconds * 1000;
+  }
+  const server = Date.parse(date ?? "");
+  if (Number.isFinite(server)) return started + absolute - server;
+  const remaining = absolute - Date.now();
+  // Old proxies may omit Date. Tolerate small skew without granting > 300s.
+  requireValid(remaining <= 305_000);
+  return performance.now() + Math.min(remaining, 300_000);
+}
+
+async function bounded(operation: Promise<void>, timeout: number) {
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      operation,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Private access renewal timed out")), timeout);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function keyValid(key: unknown): key is string {
   if (typeof key !== "string" || key.length !== 44) return false;
   const bytes = Buffer.from(key, "base64");
@@ -77,11 +108,13 @@ export function validateProfile(profile: Profile) {
       service_origin === `https://${vip}`
   );
   const [ip, port] = endpoint.split(":");
-  const first = Number(ip.split(".")[0]);
+  const [first, second] = ip.split(".").map(Number);
   requireValid(
     isIPv4(ip) &&
       first > 0 &&
       first < 224 &&
+      first !== 127 &&
+      !(first === 169 && second === 254) &&
       Number.isInteger(Number(port)) &&
       Number(port) > 0 &&
       Number(port) <= 65535 &&
@@ -216,7 +249,7 @@ export class PrivateAccess {
 
   active(owner: string) {
     const current = this.current;
-    return !!current && current.owner === owner && !!current.lease && current.expires > Date.now();
+    return !!current && current.owner === owner && !!current.lease && current.expires > performance.now();
   }
 
   clientUrl(owner: string, raw: string, expectedTokenId?: string) {
@@ -323,6 +356,7 @@ export class PrivateAccess {
 
   private async grant(connection: Connection, fresh: () => Promise<string>) {
     const p = this.profile;
+    const started = performance.now();
     const res = await this.fetch(p.auth_origin + LEASE, {
       method: "POST",
       redirect: "manual",
@@ -350,25 +384,30 @@ export class PrivateAccess {
         address !== allowed_ips[0]
     );
     if (connection.lease) requireValid(connection.lease.id === lease_id && connection.lease.address === address);
-    const expires = Date.parse(expires_at);
-    const ttl = Math.floor((expires - Date.now()) / 1000);
+    const expires = leaseDeadline(grant.ttl_seconds, expires_at, res.headers.get("date"), started);
+    const ttl = Math.floor((expires - performance.now()) / 1000);
     requireValid(ttl >= 1 && ttl <= 300);
-    await connection.helper.apply({ address, ttl_seconds: ttl });
-    requireValid(this.current === connection && expires > Date.now());
+    await bounded(connection.helper.apply({ address, ttl_seconds: ttl }), Math.min(5000, ttl * 1000));
+    requireValid(this.current === connection && expires > performance.now());
     connection.lease = { id: lease_id, address };
     connection.expires = expires;
     connection.timer = setTimeout(
       async () => {
         if (this.current !== connection) return;
-        if (!connection.activated || expires <= Date.now()) return this.fail(connection);
+        if (!connection.activated || expires <= performance.now()) return this.fail(connection);
         try {
-          connection.bearer = await fresh();
-          if (this.current === connection) await this.grant(connection, fresh);
+          await bounded(
+            (async () => {
+              connection.bearer = await fresh();
+              if (this.current === connection) await this.grant(connection, fresh);
+            })(),
+            Math.min(15_000, expires - performance.now())
+          );
         } catch {
           this.fail(connection);
         }
       },
-      Math.max(500, Math.floor((expires - Date.now()) / 3))
+      Math.max(500, Math.floor((expires - performance.now()) / 3))
     );
     connection.timer.unref();
   }
