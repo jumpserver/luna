@@ -1,10 +1,12 @@
 import type { LoginSitePrefill } from "~/composables/useEventBus";
 import type { DesktopUnlistenFn } from "~/shared/desktop/bridge";
+import type { PrivateLoginSite } from "~/shared/privateAccess";
 import type { UserData } from "~/types";
 import { createSharedComposable } from "@vueuse/core";
 import { useClientCompatibility } from "~/composables/useClientCompatibility";
 import { closeCurrentSiteWorkspace, confirmLeaveCurrentSiteSessions } from "~/composables/useSiteAccountSwitch";
 import { desktopInvoke, desktopListen, openDesktopAuthUrl } from "~/shared/desktop/bridge";
+import { loginSiteAddress } from "~/shared/privateAccess";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 // One controller is shared by the inline login form and the add-site dialog.
@@ -21,6 +23,7 @@ export const useDesktopLogin = createSharedComposable(() => {
   const inlineVisible = ref(false);
   const inputSite = ref("");
   const inputSiteName = ref("");
+  const installedSite = shallowRef<PrivateLoginSite>();
   const siteNameEdited = ref(false);
   const editingAccountId = ref("");
   const errorMessage = ref("");
@@ -155,7 +158,7 @@ export const useDesktopLogin = createSharedComposable(() => {
       const url = new URL(normalized);
       // A login site has no credentials or query/fragment authentication data.
       if (!url.hostname || url.username || url.password || /[?#]/.test(url.href)) return "";
-      return normalizeSite(url.href);
+      return loginSiteAddress(normalizeSite(url.href), installedSite.value);
     } catch {
       return "";
     }
@@ -228,7 +231,7 @@ export const useDesktopLogin = createSharedComposable(() => {
     const reauthUser = userMap.value[reauthAccountId];
     if (reauthUser && !loggedIn.value) userInfoStore.selectAccountForLogin(reauthAccountId);
     editingAccountId.value = reauthUser ? reauthAccountId : "";
-    inputSite.value = reauthUser?.site || prefill?.site || "";
+    inputSite.value = loginSiteAddress(reauthUser?.site || prefill?.site || "", installedSite.value);
     inputSiteName.value = reauthUser?.siteName || reauthUser?.site || prefill?.siteName || prefill?.site || "";
     siteNameEdited.value = Boolean(reauthUser || prefill);
     openModal.value = !inlineVisible.value;
@@ -236,6 +239,16 @@ export const useDesktopLogin = createSharedComposable(() => {
     validationField.value = null;
     errorMessage.value = "";
     focusInput();
+  }
+
+  async function loadPrivateLoginSite() {
+    const saved = editingAccountId.value;
+    const before = inputSite.value;
+    const pair = await desktopInvoke<PrivateLoginSite | undefined>("private_access_login_site").catch(() => undefined);
+    if (!inlineVisible.value || loggedIn.value || !desktopListenersActive) return;
+    installedSite.value = pair;
+    if (saved && editingAccountId.value === saved && inputSite.value === before)
+      inputSite.value = loginSiteAddress(before, pair);
   }
 
   /**
@@ -551,6 +564,7 @@ export const useDesktopLogin = createSharedComposable(() => {
     removeRecentSite,
     clearRecentSites,
     selectSiteSuggestion,
+    loadPrivateLoginSite,
     openLoginPage,
     backToLogin,
     closeLoginDialog,

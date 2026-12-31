@@ -1,18 +1,21 @@
-import { CLIENT_PROTOCOL, decodeClientProtocolPayload } from "../shared/client-protocol";
+import type { Stats } from "node:fs";
+import type { PrivateEvent, PrivateOptions, PrivateSnapshot, TunnelCounters } from "../../../ui/shared/privateAccess";
 import { spawn } from "node:child_process";
-import { constants } from "node:fs";
+import { constants, unwatchFile, watchFile } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { isIPv4 } from "node:net";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
+import { CLIENT_PROTOCOL, decodeClientProtocolPayload } from "../shared/client-protocol";
 
 const PROFILE = "/Library/Application Support/JumpServer/private-access.json";
-const HELPER = "/Library/PrivilegedHelperTools/org.jumpserver.private-access";
+export const HELPER = "/Library/PrivilegedHelperTools/org.jumpserver.private-access";
 const LEASE = "/api/v1/authentication/private-access/lease/";
 
 type Transport = (url: string, options: RequestInit) => Promise<Response>;
 export interface Profile {
+  direct_udp?: boolean;
   auth_origin: string;
   service_origin: string;
   vip: string;
@@ -22,14 +25,23 @@ export interface Profile {
 }
 interface Helper {
   read: () => Promise<unknown>;
-  apply: (grant: { address: string; ttl_seconds: number }) => Promise<void>;
-  close: () => void;
+  status?: () => Promise<TunnelCounters | undefined>;
+  apply: (grant: { address: string; ttl_seconds: number; direct_udp?: boolean }) => Promise<void>;
+  close: () => void | Promise<void>;
 }
 interface Connection {
+  id: symbol;
+  stop: AbortController;
+  probe?: { at: number; result: Promise<number | null> };
   owner: string;
   helper: Helper;
   bearer: string;
   publicKey?: string;
+  started: number;
+  direct: boolean;
+  supportsStatus: boolean;
+  retryCount: number;
+  sample?: { at: number; result: Promise<TunnelCounters | undefined> };
   lease?: { id: string; address: string };
   timer?: NodeJS.Timeout;
   activated: boolean;
@@ -91,6 +103,7 @@ function inPool(pool: string, ip: string, hostsOnly = false) {
 
 export function validateProfile(profile: Profile) {
   const { auth_origin, service_origin, vip, client_pool, endpoint, server_public_key } = profile;
+  requireValid(profile.direct_udp === undefined || typeof profile.direct_udp === "boolean");
   const auth = new URL(auth_origin);
   requireValid(
     auth.protocol === "https:" && auth.origin === auth_origin && !auth.port && auth_origin !== service_origin
@@ -161,20 +174,51 @@ function startHelper(onStop: () => void): Helper {
   child.once("error", onStop);
   child.once("exit", onStop);
   child.stdin.on("error", onStop);
+  // A Mac app can be moved to Trash while still running. Fail closed if
+  // this executable disappears or is replaced, even if the window is hidden.
+  const watchExecutable = (now: Stats, before: Stats) => {
+    if (!now.nlink || now.ino !== before.ino || now.dev !== before.dev) onStop();
+  };
+  watchFile(process.execPath, { interval: 3000, persistent: false }, watchExecutable);
+  const closed = new Promise<void>((resolve) =>
+    child.once("close", () => {
+      unwatchFile(process.execPath, watchExecutable);
+      resolve();
+    })
+  );
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   const read = async () => {
     const result = await lines.next();
     if (result.done || result.value.length > 1024) throw new Error("Private access helper unavailable");
     return JSON.parse(result.value);
   };
+  // One request per reply. Do not let telemetry steal a lease acknowledgement.
+  let pending: Promise<void> = Promise.resolve();
+  const request = (payload: unknown) => {
+    const reply = pending.then(async () => {
+      if (!child.stdin.writable) throw new Error("Private access helper unavailable");
+      child.stdin.write(`${JSON.stringify(payload)}\n`);
+      return read();
+    });
+    pending = reply.then(
+      () => {},
+      () => {}
+    );
+    return reply;
+  };
   return {
     read,
     async apply(grant) {
-      child.stdin.write(`${JSON.stringify(grant)}\n`);
-      requireValid((await read()).ready === true);
+      requireValid((await request(grant)).ready === true);
+    },
+    async status() {
+      const { rx, tx, handshake } = await request({ status: true });
+      if (![rx, tx, handshake].every((v) => Number.isSafeInteger(v) && v >= 0)) return;
+      return { rx, tx, handshake };
     },
     close() {
       child.stdin.end();
+      return bounded(closed, 3000);
     }
   };
 }
@@ -224,7 +268,62 @@ function validateRdp(content: unknown, vip: string) {
   requireValid(primary === 1);
 }
 
+class TemporaryGatewayError extends Error {}
+
 export class PrivateAccess {
+  options: PrivateOptions;
+  private readonly events: PrivateSnapshot["events"] = [];
+
+  private record(kind: PrivateEvent) {
+    this.events.unshift({ kind, at: Date.now() });
+    if (this.events.length > 40) this.events.pop();
+  }
+
+  async snapshot(): Promise<Omit<PrivateSnapshot, "available" | "managed"> | undefined> {
+    const c = this.current;
+    let counters: TunnelCounters | undefined;
+    if (c?.activated && c.supportsStatus && c.helper.status && this.active(c.owner)) {
+      if (!c.sample || performance.now() - c.sample.at >= 1500) {
+        const result = c.helper.status().catch(() => undefined);
+        c.sample = { at: performance.now(), result };
+      }
+      const sample = c.sample;
+      counters = await Promise.race([sample.result, delay(1000).then(() => undefined)]);
+    }
+    if (c !== this.current) return;
+    const live = c?.activated && this.active(c.owner);
+    return {
+      issuer: this.profile.auth_origin,
+      origin: this.profile.service_origin,
+      endpoint: this.profile.endpoint,
+      pool: this.profile.client_pool,
+      address: live ? c.lease?.address : undefined,
+      direct: live ? c.direct : undefined,
+      started: live ? c.started : undefined,
+      status: live ? (c.retryCount ? "retrying" : "connected") : c && !c.activated ? "connecting" : "offline",
+      remaining: live ? Math.max(0, Math.floor((c.expires - performance.now()) / 1000)) : 0,
+      options: { ...this.options },
+      events: this.events.slice(),
+      counters: live ? counters : undefined
+    };
+  }
+
+  async checkIssuer() {
+    try {
+      const r = await this.fetch(`${this.profile.auth_origin}/api/v1/settings/client/compatibility/`, {
+        method: "GET",
+        credentials: "omit",
+        cache: "no-store",
+        redirect: "error",
+        signal: AbortSignal.timeout(4000)
+      });
+      await r.body?.cancel();
+      return r.status === 200;
+    } catch {
+      return false;
+    }
+  }
+
   private current?: Connection;
   constructor(
     readonly profile: Profile,
@@ -232,6 +331,7 @@ export class PrivateAccess {
     private readonly helper = startHelper
   ) {
     validateProfile(profile);
+    this.options = { auto: false, retry: true, direct: profile.direct_udp === true };
   }
 
   matches(site: string) {
@@ -242,9 +342,50 @@ export class PrivateAccess {
     return Boolean(this.current);
   }
 
-  connectedSite(owner: string) {
-    if (!this.active(owner) || !this.current?.activated) return;
-    return { origin: this.profile.service_origin, address: this.current.lease?.address };
+  connectedSite() {
+    const current = this.current;
+    if (!current?.activated || !this.active(current.owner)) return;
+    return {
+      id: current.id,
+      owner: current.owner,
+      origin: this.profile.service_origin,
+      address: current.lease?.address
+    };
+  }
+
+  // A short burst on the pinned, direct HTTPS partition estimates the
+  // private gateway round trip. Never probe renderer-supplied hosts or
+  // refresh the lease from a status check. Coalesce menu and footer reads.
+  async latency(owner: string) {
+    const connection = this.current;
+    if (!connection?.activated || !this.active(owner)) return;
+    const now = performance.now();
+    if (!connection.probe || now - connection.probe.at >= 3000) {
+      connection.probe = { at: now, result: this.measure(connection).catch(() => null) };
+    }
+    const milliseconds = await connection.probe.result;
+    if (this.current === connection && this.active(owner)) return { milliseconds };
+  }
+
+  private async measure(connection: Connection) {
+    const signal = AbortSignal.any([connection.stop.signal, AbortSignal.timeout(2500)]);
+    const samples: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      signal.throwIfAborted();
+      if (!this.active(connection.owner)) throw new Error("Private session ended");
+      const start = performance.now();
+      const response = await this.fetch(`${this.profile.service_origin}/web/health/`, {
+        method: "GET",
+        cache: "no-store",
+        credentials: "omit",
+        redirect: "error",
+        signal
+      });
+      samples.push(performance.now() - start);
+      await response.body?.cancel();
+      if (response.status !== 200) throw new Error("Private gateway unavailable");
+    }
+    return Math.max(1, Math.round(samples.sort((a, b) => a - b)[1]));
   }
 
   active(owner: string) {
@@ -272,6 +413,7 @@ export class PrivateAccess {
 
   activate(owner: string) {
     if (!this.active(owner)) return false;
+    if (!this.current!.activated) this.record("up");
     this.current!.activated = true;
     return true;
   }
@@ -284,8 +426,12 @@ export class PrivateAccess {
     const connection = this.current;
     if (connection?.owner !== owner) return;
     this.current = undefined;
+    this.record("closed");
     clearTimeout(connection.timer);
-    connection.helper.close();
+    connection.stop.abort();
+    // Cleanup cannot wait forever for sudo. The helper also enforces an
+    // independent deadline and holds the install lock until the route is gone.
+    const stopped = Promise.resolve(connection.helper.close()).catch(() => {});
     if (connection.publicKey) {
       try {
         await this.fetch(this.profile.auth_origin + LEASE, {
@@ -298,11 +444,18 @@ export class PrivateAccess {
         // Core and the gateway also enforce short expiry independently.
       }
     }
+    await stopped;
   }
 
   async open(owner: string, bearer: string, fresh: () => Promise<string>, lost: () => void) {
     if (this.current) throw new Error("A private access session is already active");
     const connection: Connection = {
+      id: Symbol("private connection"),
+      started: Date.now(),
+      direct: this.options.direct,
+      supportsStatus: false,
+      retryCount: 0,
+      stop: new AbortController(),
       owner,
       bearer,
       lost,
@@ -311,10 +464,14 @@ export class PrivateAccess {
       expires: 0
     };
     this.current = connection;
+    this.record("opening");
     const timeout = AbortSignal.timeout(20_000);
     const establish = async () => {
-      const reply = (await connection.helper.read()) as { public_key: string };
+      const reply = (await connection.helper.read()) as { public_key: string; control?: string };
       requireValid(this.current === connection && keyValid(reply.public_key));
+      connection.supportsStatus = reply.control === "v1";
+      if (!connection.supportsStatus && connection.direct !== !!this.profile.direct_udp)
+        throw new Error("Update the private access helper first");
       connection.publicKey = reply.public_key;
       await this.grant(connection, fresh);
       // The host's peer list is refreshed asynchronously. Wait for a TLS
@@ -322,7 +479,7 @@ export class PrivateAccess {
       while (this.current === connection && !timeout.aborted) {
         try {
           const res = await this.fetch(`${this.profile.service_origin}/api/v1/settings/client/compatibility/`, {
-            signal: AbortSignal.timeout(2000),
+            signal: AbortSignal.any([connection.stop.signal, AbortSignal.timeout(2000)]),
             cache: "no-store",
             redirect: "manual"
           });
@@ -343,7 +500,10 @@ export class PrivateAccess {
         })
       ]);
     } catch (error) {
-      if (this.current === connection) await this.close(owner);
+      if (this.current === connection) {
+        this.record("failed");
+        await this.close(owner);
+      }
       throw error;
     }
   }
@@ -354,17 +514,67 @@ export class PrivateAccess {
     connection.lost();
   }
 
+  private async renew(connection: Connection, fresh: () => Promise<string>) {
+    if (this.current !== connection) return;
+    const remaining = connection.expires - performance.now();
+    if (!connection.activated || remaining <= 0) {
+      this.record("expired");
+      return this.fail(connection);
+    }
+    if (connection.retryCount && !this.options.retry) {
+      this.record("failed");
+      return this.fail(connection);
+    }
+    try {
+      await bounded(
+        (async () => {
+          const bearer = await fresh();
+          if (this.current !== connection) return;
+          requireValid(this.active(connection.owner));
+          connection.bearer = bearer;
+          await this.grant(connection, fresh);
+        })(),
+        Math.min(15_000, remaining)
+      );
+    } catch (error) {
+      if (this.current !== connection) return;
+      const retryMs = Math.min(15000, 2000 * 2 ** connection.retryCount);
+      // A retry may not outlive the existing local grant. Invalid grants,
+      // auth failures, helper errors and revocations always fail closed.
+      if (
+        error instanceof TemporaryGatewayError &&
+        this.options.retry &&
+        connection.expires - performance.now() > retryMs + 1000
+      ) {
+        connection.retryCount++;
+        this.record("retry");
+        connection.timer = setTimeout(() => void this.renew(connection, fresh), retryMs);
+        connection.timer.unref();
+        return;
+      }
+      this.record(connection.expires <= performance.now() ? "expired" : "failed");
+      this.fail(connection);
+    }
+  }
+
   private async grant(connection: Connection, fresh: () => Promise<string>) {
     const p = this.profile;
     const started = performance.now();
     const res = await this.fetch(p.auth_origin + LEASE, {
       method: "POST",
       redirect: "manual",
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.any([connection.stop.signal, AbortSignal.timeout(6000)]),
       headers: { Authorization: `Bearer ${connection.bearer}`, "Content-Type": "application/json" },
       body: JSON.stringify({ public_key: connection.publicKey })
+    }).catch((error) => {
+      if (connection.stop.signal.aborted) throw error;
+      throw new TemporaryGatewayError();
     });
-    if (!res.ok) throw new Error(`Private access denied (${res.status})`);
+    if (res.status >= 500 && res.status <= 599) throw new TemporaryGatewayError();
+    if (!res.ok) {
+      this.record("denied");
+      throw new Error(`Private access denied (${res.status})`);
+    }
     const grant = (await res.json()) as Record<string, unknown>;
     const { allowed_ips, address, lease_id, expires_at } = grant;
     requireValid(
@@ -387,26 +597,21 @@ export class PrivateAccess {
     const expires = leaseDeadline(grant.ttl_seconds, expires_at, res.headers.get("date"), started);
     const ttl = Math.floor((expires - performance.now()) / 1000);
     requireValid(ttl >= 1 && ttl <= 300);
-    await bounded(connection.helper.apply({ address, ttl_seconds: ttl }), Math.min(5000, ttl * 1000));
+    const first = !connection.lease;
+    if (!first) requireValid(this.active(connection.owner));
+    const mode =
+      first && connection.supportsStatus && connection.direct !== !!p.direct_udp
+        ? { direct_udp: connection.direct }
+        : {};
+    await bounded(connection.helper.apply({ address, ttl_seconds: ttl, ...mode }), Math.min(5000, ttl * 1000));
+    if (!first) requireValid(this.active(connection.owner));
     requireValid(this.current === connection && expires > performance.now());
     connection.lease = { id: lease_id, address };
     connection.expires = expires;
+    connection.retryCount = 0;
+    if (!first) this.record("renew");
     connection.timer = setTimeout(
-      async () => {
-        if (this.current !== connection) return;
-        if (!connection.activated || expires <= performance.now()) return this.fail(connection);
-        try {
-          await bounded(
-            (async () => {
-              connection.bearer = await fresh();
-              if (this.current === connection) await this.grant(connection, fresh);
-            })(),
-            Math.min(15_000, expires - performance.now())
-          );
-        } catch {
-          this.fail(connection);
-        }
-      },
+      () => void this.renew(connection, fresh),
       Math.max(500, Math.floor((expires - performance.now()) / 3))
     );
     connection.timer.unref();

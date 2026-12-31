@@ -1,31 +1,15 @@
-import {
-  matchesShortcut,
-  normalizeShortcutOverrides,
-  shortcutAccelerator,
-  shortcutBindings,
-  shortcutDefinitions
-} from "../../../ui/shared/shortcuts";
-import type { ShortcutOverrides } from "../../../ui/shared/shortcuts";
-import { clientLoginExpiryMessage } from "../../../ui/utils/clientLoginPolicy";
-import type { ClientLoginPolicy, ClientLoginSession, ClientPolicyNotice } from "../../../ui/types/index";
-import { normalizeLanguageCode } from "../../../i18n/language";
-import enMessages from "../../../i18n/locales/en.json";
-import esMessages from "../../../i18n/locales/es.json";
-import frMessages from "../../../i18n/locales/fr.json";
-import jaMessages from "../../../i18n/locales/ja.json";
-import koMessages from "../../../i18n/locales/ko.json";
-import ptBrMessages from "../../../i18n/locales/pt_br.json";
-import ruMessages from "../../../i18n/locales/ru.json";
-import trMessages from "../../../i18n/locales/tr.json";
-import viMessages from "../../../i18n/locales/vi.json";
-import zhMessages from "../../../i18n/locales/zh.json";
-import zhHantMessages from "../../../i18n/locales/zh_hant.json";
+import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import type { MenuItemConstructorOptions, WebContents } from "electron";
+import type { ShortcutOverrides } from "../../../ui/shared/shortcuts";
+import type { ClientLoginPolicy, ClientLoginSession, ClientPolicyNotice } from "../../../ui/types/index";
+import type { ClientSessionBinding } from "../auth/service";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, constants as fsConstants } from "node:fs";
 import { access, mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
 import {
   app,
   BrowserWindow,
@@ -45,15 +29,39 @@ import {
   Tray
 } from "electron";
 import * as pty from "node-pty";
+import { normalizeLanguageCode } from "../../../i18n/language";
+import enMessages from "../../../i18n/locales/en.json";
+import esMessages from "../../../i18n/locales/es.json";
+import frMessages from "../../../i18n/locales/fr.json";
+import jaMessages from "../../../i18n/locales/ja.json";
+import koMessages from "../../../i18n/locales/ko.json";
+import ptBrMessages from "../../../i18n/locales/pt_br.json";
+import ruMessages from "../../../i18n/locales/ru.json";
+import trMessages from "../../../i18n/locales/tr.json";
+import viMessages from "../../../i18n/locales/vi.json";
+import zhMessages from "../../../i18n/locales/zh.json";
+import zhHantMessages from "../../../i18n/locales/zh_hant.json";
+import { isLocalAiSettingsCommand, LocalAiError, withLocalAiErrors } from "../../../ui/shared/codex/errorProtocol";
+import {
+  matchesShortcut,
+  normalizeShortcutOverrides,
+  shortcutAccelerator,
+  shortcutBindings,
+  shortcutDefinitions
+} from "../../../ui/shared/shortcuts";
+import { clientLoginExpiryMessage } from "../../../ui/utils/clientLoginPolicy";
 import runtimePackage from "../../package.json";
 import { ApplicationConfigService } from "../apps/application-config";
 import { LocalApplicationLauncher } from "../apps/local-app-launcher";
 import { listSystemFonts } from "../apps/system-fonts";
-import { DesktopAuthService } from "../auth/service";
-import { discoverProfile, installProfile } from "../auth/enroll";
+import { discoverProfile, installedHelperAvailable, installProfile, uninstallProfile } from "../auth/enroll";
 import { verifiedBundle } from "../auth/enrollment-bundle";
-import { installedProfile, PrivateAccess } from "../auth/private-access";
 import { isOAuthCallbackUrl } from "../auth/oauth-callback";
+import { installedProfile, PrivateAccess } from "../auth/private-access";
+import { loadPrivateOptions, preferencesFile, savePrivateOption } from "../auth/private-preferences";
+import { DesktopAuthService } from "../auth/service";
+import { CodexInstallation } from "../codex/installation";
+import { LocalCodexService } from "../codex/service";
 import { FaceEngineManager } from "../face/manager";
 import { isFaceLiveWebSocket } from "../face/socket-policy";
 import { FfmpegPluginManager } from "../replay/ffmpeg-plugin";
@@ -64,8 +72,10 @@ import { readableToWebBody } from "../shared/bytes";
 import {
   decodeClientProtocolPayload,
   findClientProtocolUrl,
+  isOpenClientUrl,
   isWebAssetClientProtocolPayload,
-  normalizeClientProtocolUrl
+  normalizeClientProtocolUrl,
+  openClientSite
 } from "../shared/client-protocol";
 import {
   activateDebugLogService,
@@ -75,21 +85,14 @@ import {
 } from "../shared/debug-log";
 import { editCopyAccelerator, menuCommandTargetLabel } from "../shared/menu-command";
 import { productNameAllowsDevTools } from "../shared/product-name";
-import { parseUrl, toFetchUrl } from "../shared/url";
 import { certificateSiteOrigin, SiteCertificateService } from "../shared/site-certificates";
-import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
-import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
+import { parseUrl, toFetchUrl } from "../shared/url";
+import { chenExportTarget, saveChenDownload } from "./chen-export";
+import { ClientPolicyNoticeLayers } from "./client-policy-notices";
+import { ClipboardHistoryService } from "./clipboard-history";
 import { resolveExecutablePath } from "./executable-path";
 import { statBatch } from "./file-metadata";
-import { chenExportTarget, saveChenDownload } from "./chen-export";
 import { extractZipArchive } from "./zip-extract";
-import { createHash, randomUUID } from "node:crypto";
-import { LocalCodexService } from "../codex/service";
-import { CodexInstallation } from "../codex/installation";
-import { isLocalAiSettingsCommand, LocalAiError, withLocalAiErrors } from "../../../ui/shared/codex/errorProtocol";
-import type { ClientSessionBinding } from "../auth/service";
-import { ClipboardHistoryService } from "./clipboard-history";
-import { ClientPolicyNoticeLayers } from "./client-policy-notices";
 
 const electronDir = __dirname;
 const appRoot = app.getAppPath();
@@ -467,6 +470,7 @@ function closeExpiredSessionWindows(sessionId: string) {
 function emitDesktopEvent(name: string, payload: unknown, targetLabel?: string) {
   if (name === "auth-session-expired") {
     closeExpiredSessionWindows((payload as { sessionId?: string })?.sessionId || "");
+    refreshTrayMenu();
   }
   if (name === "client-policy-notices" && !targetLabel) {
     const { sessionId, notices } = payload as { sessionId: string; notices: ClientPolicyNotice[] };
@@ -522,6 +526,7 @@ function activateApiSession(args, lockedSwitchSource?: ReturnType<DesktopAuthSer
     : authService.setSession(args, beforeSwitch);
   if (result.status === "success") {
     const binding = authService.captureSessionBinding();
+    refreshTrayMenu();
     for (const [label, target] of windows) {
       const previous = windowSessionBindings.get(target.webContents);
       // Existing asset windows belong to this same login; a real account change closes them above.
@@ -543,6 +548,22 @@ function checkIdleLocks() {
   authService.updatePolicyNotices(idleSeconds);
 }
 
+function desktopMessages(language = normalizeLanguageCode(authService?.currentLanguage || app.getLocale())) {
+  return {
+    en: enMessages,
+    es: esMessages,
+    fr: frMessages,
+    ja: jaMessages,
+    ko: koMessages,
+    pt_br: ptBrMessages,
+    ru: ruMessages,
+    tr: trMessages,
+    vi: viMessages,
+    zh: zhMessages,
+    zh_hant: zhHantMessages
+  }[language];
+}
+
 function notifyClientLoginExpired(payload: {
   reason?: string;
   policy?: ClientLoginPolicy;
@@ -552,19 +573,7 @@ function notifyClientLoginExpired(payload: {
   const win = windows.get("main");
   if (!win || win.isDestroyed() || win.isFocused() || !Notification.isSupported()) return;
   const language = normalizeLanguageCode(authService?.currentLanguage || app.getLocale());
-  const messages = {
-    en: enMessages.Login,
-    es: esMessages.Login,
-    fr: frMessages.Login,
-    ja: jaMessages.Login,
-    ko: koMessages.Login,
-    pt_br: ptBrMessages.Login,
-    ru: ruMessages.Login,
-    tr: trMessages.Login,
-    vi: viMessages.Login,
-    zh: zhMessages.Login,
-    zh_hant: zhHantMessages.Login
-  }[language];
+  const messages = desktopMessages(language).Login;
   const message = clientLoginExpiryMessage(payload?.reason, payload?.policy, payload?.session, language);
   if (!message) return;
   const key = message.key.slice("Login.".length) as keyof typeof messages;
@@ -1107,27 +1116,161 @@ async function privateAccessBundleAvailable(): Promise<boolean> {
   }
 }
 
-async function showPrivateAccess() {
+let pendingLoginSite: string | undefined;
+let managingPrivateAccess = false;
+let signedPrivateBundle = false;
+let pendingPrivateLogin: { gateway: PrivateAccess; deadline: number } | undefined;
+
+function requestPrivateLogin(gateway: PrivateAccess) {
+  if (!authService.canSuggestLoginSite() || authService.gateway !== gateway) return false;
+  pendingLoginSite = undefined;
+  pendingPrivateLogin = { gateway, deadline: performance.now() + 30000 };
+  sendMainWindowEvent("login-site-ready", null);
+  return true;
+}
+
+function checkPrivateAccess(win: BrowserWindow, binding: ClientSessionBinding | null) {
+  if (
+    process.platform !== "darwin" ||
+    !authService.canShowPrivateAccess() ||
+    !win ||
+    win !== windows.get("main") ||
+    win.isDestroyed() ||
+    (windowSessionBindings.get(win.webContents) ?? null) !== binding ||
+    authService.lockState(binding).locked
+  )
+    throw new Error("Private access requires an unlocked main window");
   const site = authService.currentPrivateSite();
-  const zh = prefersZh();
-  if (!site) {
-    await dialog.showMessageBox({
-      message: zh ? "私网未连接" : "Private access disconnected",
-      detail: zh ? "请先通过站点的公网地址登录。" : "Sign in with the public site address first."
-    });
+  if (site && (!binding || authService.getRequestSession(binding).sessionKey !== site.owner))
+    throw new Error("Private login changed");
+  return site;
+}
+
+async function managePrivateAccess(
+  win: BrowserWindow,
+  binding: ClientSessionBinding | null,
+  command: string,
+  args: Record<string, unknown>
+) {
+  const site = checkPrivateAccess(win, binding);
+  const gateway = authService.gateway;
+  if (!gateway) return;
+  const stillCurrent = () => checkPrivateAccess(win, binding)?.id === site?.id && authService.gateway === gateway;
+  const idle = () => !gateway.busy && authService.canSuggestLoginSite();
+  const p = gateway.profile;
+  if (command === "private_access_status") {
+    const state = await gateway.snapshot();
+    if (!state || !stillCurrent()) return;
+    return { ...state, available: idle() || Boolean(site), managed: signedPrivateBundle };
+  }
+  if (command === "private_access_diagnose") {
+    const [reachable, helper, latency] = await Promise.all([
+      gateway.checkIssuer(),
+      installedHelperAvailable(p),
+      site ? authService.privateLatency(site.owner) : undefined
+    ]);
+    if (stillCurrent()) return { public: reachable, helper, latency: latency?.milliseconds ?? null };
     return;
   }
-  const result = await dialog.showMessageBox({
-    message: zh ? "私网已连接" : "Private access connected",
-    detail: `${site.origin}  ·  ${site.address}`,
-    buttons: zh ? ["用 Chrome 打开 JumpServer", "关闭"] : ["Open JumpServer in Chrome", "Close"],
-    cancelId: 1
-  });
-  if (result.response === 0 && authService.currentPrivateSite()?.origin === site.origin) {
-    const { execFile } = await import("node:child_process");
-    execFile("/usr/bin/open", ["-a", "Google Chrome", `${site.origin}/ui/`], (error) => {
-      if (error) dialog.showErrorBox("Google Chrome", error.message);
+  if (managingPrivateAccess) return false;
+  managingPrivateAccess = true;
+  const { PrivateAccess: labels, Common: common } = desktopMessages();
+  const confirm = async (message: string, detail: string, accept: string) => {
+    const choice = await dialog.showMessageBox(win, {
+      type: "question",
+      message,
+      detail,
+      buttons: [accept, common.Cancel],
+      defaultId: 1,
+      cancelId: 1
     });
+    return choice.response === 0 && stillCurrent();
+  };
+  const file = preferencesFile(app.getPath("userData"));
+  try {
+    if (command === "private_access_option") {
+      if (!site && !idle()) return false;
+      if (args.name !== "auto" && args.name !== "retry" && args.name !== "direct") return false;
+      if (typeof args.enabled !== "boolean") return false;
+      if (
+        args.name === "direct" &&
+        args.enabled !== gateway.options.direct &&
+        !(await confirm(labels.Direct, args.enabled ? labels.DirectNote : labels.SystemRoute, common.Confirm))
+      )
+        return false;
+      if (
+        args.name === "auto" &&
+        args.enabled &&
+        !(await confirm(labels.Auto, `${labels.AutoNote}\n${p.auth_origin}`, common.Confirm))
+      )
+        return false;
+      if (!stillCurrent()) return false;
+      await savePrivateOption(file, gateway, args.name, args.enabled);
+      return true;
+    }
+    if (command !== "private_access_action") return false;
+    switch (args.action) {
+      case "chrome":
+        if (!site) return false;
+        await new Promise<void>((resolve, reject) => {
+          import("node:child_process")
+            .then(({ execFile }) =>
+              execFile("/usr/bin/open", ["-a", "Google Chrome", `${p.service_origin}/ui/`], (error) =>
+                error ? reject(error) : resolve()
+              )
+            )
+            .catch(reject);
+        });
+        return true;
+      case "connect":
+        return idle() && requestPrivateLogin(gateway);
+      case "disconnect":
+      case "reauth": {
+        const restart = args.action === "reauth";
+        if (
+          !site ||
+          !(await confirm(
+            restart ? labels.Reauth : labels.Disconnect,
+            restart ? labels.ReauthNote : labels.DisconnectNote,
+            restart ? labels.Reauth : labels.SignOut
+          ))
+        )
+          return false;
+        if (!(await authService.disconnectPrivateSite(site.id))) return false;
+        return !restart || requestPrivateLogin(gateway);
+      }
+      case "repair":
+        if (!idle()) return false;
+        if (!signedPrivateBundle) {
+          // Preview builds cannot install privileged code. Use the station's managed package.
+          await shell.openExternal(`${p.auth_origin}/`);
+          return true;
+        }
+        if (!(await confirm(labels.Repair, labels.RepairNote, labels.Repair)) || !idle()) return false;
+        await authService.reinstallPrivateProfile(() =>
+          installProfile(p, !!p.direct_udp, () => authService.gateway === gateway && !gateway.busy)
+        );
+        return true;
+      case "remove":
+        if (!idle() || !(await confirm(labels.Remove, labels.RemoveNote, labels.Remove)) || !idle()) return false;
+        await authService.removePrivateProfile(uninstallProfile);
+        await rm(file, { force: true }).catch(() => {});
+        await dialog.showMessageBox({
+          message: labels.Removed,
+          detail: labels.Reinstall,
+          buttons: [menuLabels().quit]
+        });
+        app.quit();
+        return true;
+      default:
+        return false;
+    }
+  } catch (error) {
+    const cancelled = error instanceof Error && error.message.includes("(-128)");
+    if (!cancelled) throw new Error("Private access operation failed");
+    return false;
+  } finally {
+    managingPrivateAccess = false;
   }
 }
 
@@ -1147,9 +1290,6 @@ function buildMenu() {
     { label: labels.minimize, accelerator: "CmdOrCtrl+M", role: "minimize" }
   ];
   if (process.platform === "darwin") {
-    if (siteCertificates.hasPrivateProfile()) {
-      appSubmenu.splice(1, 0, { label: prefersZh() ? "私网接入…" : "Private Access…", click: showPrivateAccess });
-    }
     appSubmenu.push(
       { type: "separator" },
       { label: labels.hide, accelerator: "CmdOrCtrl+H", role: "hide" },
@@ -1291,6 +1431,16 @@ function refreshTrayMenu() {
       click: () => sendMenuCommand("search-connect")
     },
     { label: labels.recentConnections, submenu: recentItems },
+    ...(process.platform === "darwin" && authService.canShowPrivateAccess()
+      ? [
+          {
+            label: `${desktopMessages().PrivateAccess.Name}…`,
+            click: () => {
+              if (authService.canShowPrivateAccess()) sendMainWindowEvent("settings-navigate", "/setting/network");
+            }
+          }
+        ]
+      : []),
     { type: "separator" },
     { label: labels.settings, click: openSettingsWindow },
     { label: labels.about, click: openAboutWindow },
@@ -1466,6 +1616,43 @@ async function handleInvoke(event, request) {
     throw new Error("client_locked");
   }
 
+  if (command === "private_access_available")
+    return windows.get("main") === win && process.platform === "darwin" && authService.canShowPrivateAccess();
+  if (command === "private_access_login_site") {
+    if (windows.get("main") !== win || !authService.canShowPrivateAccess()) return;
+    const p = authService.gateway?.profile;
+    return p && { issuer: p.auth_origin, origin: p.service_origin };
+  }
+  if (command === "take_private_login") {
+    if (win !== windows.get("main")) return;
+    const pending = pendingPrivateLogin;
+    pendingPrivateLogin = undefined;
+    if (
+      pending &&
+      !pendingLoginSite &&
+      pending.gateway === authService.gateway &&
+      performance.now() < pending.deadline &&
+      authService.canSuggestLoginSite()
+    )
+      return pending.gateway.profile.auth_origin;
+    return;
+  }
+  if (
+    ["private_access_status", "private_access_action", "private_access_option", "private_access_diagnose"].includes(
+      command
+    )
+  )
+    return managePrivateAccess(win, binding, command, args);
+  if (command === "private_access_latency") {
+    if (
+      windows.get("main") !== win ||
+      !binding ||
+      !authService.canShowPrivateAccess() ||
+      binding.sessionKey !== authService.currentPrivateSite()?.owner
+    )
+      return;
+    return authService.privateLatency(authService.getRequestSession(binding).sessionKey);
+  }
   if (command === "client_lock") {
     authService.getBoundSession(binding);
     return authService.lockAllSessions();
@@ -1823,6 +2010,8 @@ async function handleInvoke(event, request) {
       (args.sessionKey !== binding?.sessionKey || args.origin !== binding?.origin || !authService.boundToken(binding))
     )
       throw new Error("Account switching requires the main window");
+    pendingLoginSite = undefined;
+    pendingPrivateLogin = undefined;
     return activateApiSession(args);
   }
   if (command === "set_api_org") {
@@ -1832,6 +2021,8 @@ async function handleInvoke(event, request) {
   if (command === "sync_backend_language") return authService.syncBackendLanguage(args, binding);
   if (command === "init_http_callback_server") return authService.startCallbackServer();
   if (command === "auth_login") {
+    pendingLoginSite = undefined;
+    pendingPrivateLogin = undefined;
     if (!(await confirmHttpConnection(args.site, win, args.httpRiskAccepted)))
       return { status: "http-confirmation-required", origin: certificateSiteOrigin(args.site) };
     return withIpcErrorLog("auth_login", () => authService.authLogin(args));
@@ -1929,6 +2120,7 @@ async function handleInvoke(event, request) {
   if (command === "logout")
     return withIpcErrorLog("logout", () => {
       const result = authService.logout(args);
+      refreshTrayMenu();
       closeExpiredSessionWindows(args.sessionId);
       const main = windows.get("main");
       if (main) syncWindowLock(main);
@@ -1981,6 +2173,12 @@ async function handleInvoke(event, request) {
     return withIpcErrorLog("pull_up", () =>
       localApplicationLauncher.launch(authService.localClientUrl(args.url, binding))
     );
+  if (command === "take_login_site") {
+    if (win !== windows.get("main")) return;
+    const site = pendingLoginSite;
+    pendingLoginSite = undefined;
+    return authService.canSuggestLoginSite() ? site : undefined;
+  }
   if (command === "take_web_protocol_payloads") return takePendingWebProtocolPayloads();
   if (command === "list_system_fonts") return listSystemFonts();
   if (command === "cancel_transcode") return replayTranscoder.cancelCurrent(labelForWindow(win));
@@ -2141,12 +2339,23 @@ function takePendingWebProtocolPayloads() {
 
 function describeProtocolUrl(rawUrl) {
   const value = String(rawUrl || "");
+  if (isOpenClientUrl(value)) return "open-client";
   if (isOAuthCallbackUrl(value)) return "auth-callback";
   if (value.startsWith("jms2://")) return "jms2-launch";
   return "unknown";
 }
 
 async function processIncomingProtocolUrl(value: string) {
+  if (isOpenClientUrl(value)) {
+    // Cold starts deliver the URL before the renderer exists. Keep one
+    // suggestion for the login screen, never switch a live session.
+    if (authService.canSuggestLoginSite()) {
+      pendingPrivateLogin = undefined;
+      pendingLoginSite = openClientSite(value);
+      if (startupFinished && pendingLoginSite) sendMainWindowEvent("login-site-ready", null);
+    }
+    return false;
+  }
   const binding = authService.captureSessionBinding();
   if (authService.lockState(binding).locked) {
     showMainWindow();
@@ -2281,7 +2490,10 @@ app.whenReady().then(async () => {
     fetchFromSite,
     privateProfile ? new PrivateAccess(privateProfile, fetchFromSite) : undefined
   );
+  if (privateProfile && authService.gateway)
+    await loadPrivateOptions(preferencesFile(app.getPath("userData")), authService.gateway);
   if (await privateAccessBundleAvailable()) {
+    signedPrivateBundle = true;
     authService.enableEnrollment(async (origin, bearer, required, isCurrent) => {
       if (!origin.startsWith("https://") || !siteCertificates.policy(origin).verifyCertificate) {
         if (required) throw new Error("Private access requires verified HTTPS");
@@ -2312,8 +2524,10 @@ app.whenReady().then(async () => {
       if (choice.response !== 0 || !isCurrent()) return;
       await installProfile(profile, choice.checkboxChecked, isCurrent);
       await siteCertificates.bindPrivateSite(profile);
-      buildMenu();
-      return new PrivateAccess(profile, fetchFromSite);
+      refreshTrayMenu();
+      const next = new PrivateAccess({ ...profile, direct_udp: choice.checkboxChecked === true }, fetchFromSite);
+      await loadPrivateOptions(preferencesFile(app.getPath("userData")), next);
+      return next;
     });
   }
   await authService.initialize();
@@ -2331,6 +2545,8 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  if (privateProfile && authService.gateway?.options.auto && !pendingLoginSite && authService.canSuggestLoginSite())
+    pendingPrivateLogin = { gateway: authService.gateway, deadline: performance.now() + 30000 };
   startupFinished = true;
   offlineRecordings = new OfflineRecordingStore(path.join(app.getPath("userData"), "offline-recordings"));
   await offlineRecordings.initialize();

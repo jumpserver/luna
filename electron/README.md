@@ -236,6 +236,50 @@ The web build and unconfigured sites keep their usual connection behavior.
   account switch, logout and exit close the route. Sign in again to reconnect.
   Private OAuth credentials stay in memory. The helper receives a leased
   address and a short TTL over stdin. It keeps its WireGuard key locally.
+* The public guide uses `jms2://open?site=https%3A%2F%2Fgateway.example.org`.
+  Only an HTTPS origin can prefill the idle login screen. Certificate
+  checks and sign-in start on user confirmation. Existing sessions and
+  ongoing browser logins stay in place. Plain `jms2://open` and unsupported
+  parameters only bring the main window to the front.
+* The saved account retains its private service origin. On subsequent
+  sign-ins, the installed profile maps that exact origin back to the public
+  issuer. The two addresses share an account name. A link cannot define
+  another alias.
+* Community sessions hide the private settings, tray entry and latency
+  indicator. The main process also checks the active private session and
+  Core's edition and license flags before serving management requests.
+  A provisioned Mac can still repair or remove its helper from the signed-out
+  login screen. The preview package uses the site's download page for repairs.
+* The desktop status bar shows private latency while the private workspace
+  is visible. Click it or select Private Access from the right-hand macOS
+  tray icon to open Settings → Network & connections → Private Access.
+  The panel shows the gateway, tunnel address, remaining lease and a
+  one-minute history of latency and throughput. The helper reports only
+  handshake time and byte counters. Older helpers omit these readings.
+  Status and diagnostic requests cannot extend a lease.
+
+  The value is the median time to response headers for three uncached HTTPS
+  requests to `/web/health/` on the configured private gateway. It includes
+  HTTP and transport overhead. The footer refreshes every 30 seconds. The
+  open panel polls every two seconds and shares a three-second probe
+  cache with the footer. Measurements have
+  a combined 2.5 second deadline and never renew or revoke the lease.
+* Startup connection is opt-in per site and still requires browser sign-in.
+  Automatic retries cover network errors and temporary server failures during
+  renewal, only while the current lease remains valid. An access denial,
+  disconnect or lock stops retries. The physical-interface switch applies to
+  the outer UDP transport on the next connection. It leaves system proxy
+  settings and the single VIP route unchanged.
+* Choose Disconnect in Private Access to sign out of
+  the private site. Closing a window keeps the desktop client running.
+  After disconnecting, reopen Private Access and choose Remove Private Access
+  to remove the managed helper, site profile and sudoers entry. This requires
+  administrator approval and a matching helper with the `uninstall` command.
+  To remove the app, quit and move it to Trash. If already deleted, an
+  administrator can use
+  `sudo /Library/PrivilegedHelperTools/org.jumpserver.private-access uninstall`.
+  Other accounts, recordings and VPNs are preserved. Reinstall the client and
+  enroll again, or reinstall the site-specific preview package before login.
 * Test a private login with `pnpm test:electron` and the installer's isolated
   network tests. On a provisioned Mac, also check browser callback handling,
   lease renewal, SSH/SFTP to the private KoKo endpoint, sleep/wake, route

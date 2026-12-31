@@ -8,6 +8,21 @@ export default defineConfig({
   usage: {
     // ui/lion/utils/keyboard.ts labels, looked up by key in pages/setting/session.vue.
     keysInUse: [
+      // Localized native menu and dialogs in electron/src/desktop/main.ts.
+      "PrivateAccess.Name",
+      "PrivateAccess.SystemRoute",
+      "PrivateAccess.Connected",
+      "PrivateAccess.Offline",
+      "PrivateAccess.OpenChrome",
+      "PrivateAccess.Disconnect",
+      "PrivateAccess.DisconnectNote",
+      "PrivateAccess.SignOut",
+      "PrivateAccess.Remove",
+      "PrivateAccess.RemoveNote",
+      "PrivateAccess.Removed",
+      "PrivateAccess.Reinstall",
+      "PrivateAccess.Cancelled",
+      "PrivateAccess.Failure",
       "KeyboardGermanQwertz",
       "KeyboardUsEnglishQwerty",
       "KeyboardSpanishQwerty",

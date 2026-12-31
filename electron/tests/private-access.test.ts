@@ -1,16 +1,18 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { isIP } from "node:net";
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { isIP } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { inspectBundle, installSnapshot, signingTeam } from "../src/auth/enrollment-bundle.ts";
-import ts from "typescript";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import { tunnelRate } from "../../ui/shared/privateAccess.ts";
+import { inspectBundle, installSnapshot, signingTeam } from "../src/auth/enrollment-bundle.ts";
 import { PrivateAccess } from "../src/auth/private-access.ts";
+import { loadPrivateOptions, preferencesFile, savePrivateOption } from "../src/auth/private-preferences.ts";
 import { decodeClientProtocolPayload } from "../src/shared/client-protocol.ts";
 
 const profile = {
@@ -31,11 +33,19 @@ const url = (protocol = "ssh") =>
     })
   ).toString("base64")}`;
 
-function setup(change: Record<string, unknown> = {}, stallRenewal = false, date?: string) {
+function setup(
+  change: Record<string, unknown> = {},
+  stallRenewal = false,
+  date?: string,
+  health?: (init: RequestInit) => Promise<Response>,
+  control = false,
+  renewals: number[] = []
+) {
   const operations: string[] = [];
   const applied: unknown[] = [];
   let terminate: () => void;
   const transport = async (target: string, init: RequestInit) => {
+    if (target === `${profile.service_origin}/web/health/` && health) return health(init);
     if (target.startsWith(`${profile.service_origin}/`)) {
       assert.equal(init.headers, undefined);
       operations.push("ready");
@@ -47,6 +57,8 @@ function setup(change: Record<string, unknown> = {}, stallRenewal = false, date?
     operations.push(init.method);
     if (init.method === "DELETE") return new Response(null, { status: 204 });
     assert.deepEqual(JSON.parse(String(init.body)), { public_key: publicKey });
+    const status = applied.length ? renewals.shift() : undefined;
+    if (status) return new Response(null, { status });
     return Response.json(
       {
         address: "10.203.77.2/32",
@@ -64,7 +76,11 @@ function setup(change: Record<string, unknown> = {}, stallRenewal = false, date?
   const tunnel = new PrivateAccess(profile, transport, (onStop) => {
     terminate = onStop;
     return {
-      read: async () => ({ public_key: publicKey }),
+      read: async () => ({ public_key: publicKey, control: control ? "v1" : undefined }),
+      status: async () => {
+        operations.push("stats");
+        return { rx: 300, tx: 17, handshake: 1234 };
+      },
       apply: async (grant) => {
         applied.push(grant);
         if (stallRenewal && applied.length > 1) await new Promise(() => {});
@@ -83,6 +99,76 @@ function setup(change: Record<string, unknown> = {}, stallRenewal = false, date?
     );
   return { tunnel, connect, operations, applied, exitHandler: () => terminate };
 }
+
+test("latency is private, anonymous, cached per connection and does not renew a lease", async (t) => {
+  let probes = 0;
+  let elapsed = performance.now();
+  t.mock.method(performance, "now", () => elapsed);
+  const { tunnel, connect, operations } = setup({}, false, undefined, async (init) => {
+    assert.equal(init.credentials, "omit");
+    assert.equal(init.redirect, "error");
+    assert.equal(init.headers, undefined);
+    assert.equal(init.cache, "no-store");
+    elapsed += [90, 8, 12][probes++];
+    return Response.json({ status: "ok" });
+  });
+  await connect();
+  assert.equal(await tunnel.latency("a"), undefined);
+  tunnel.activate("a");
+  assert.equal(await tunnel.latency("other"), undefined);
+  const [first, second] = await Promise.all([tunnel.latency("a"), tunnel.latency("a")]);
+  assert.deepEqual(first, { milliseconds: 12 });
+  assert.deepEqual(second, first);
+  assert.equal(probes, 3);
+  assert.deepEqual(operations, ["POST", "ready"]);
+  await tunnel.close("a");
+  assert.equal(await tunnel.latency("a"), undefined);
+});
+
+test("measurement failures never end a lease, and disconnect aborts a pending sample", async () => {
+  let signal: AbortSignal | undefined;
+  const { tunnel, connect } = setup({}, false, undefined, async (init) => {
+    if (!signal) {
+      signal = init.signal!;
+      return new Response(null, { status: 503 });
+    }
+    signal = init.signal!;
+    return new Promise((_resolve, reject) => signal!.addEventListener("abort", () => reject(new Error("aborted"))));
+  });
+  await connect();
+  tunnel.activate("a");
+  assert.deepEqual(await tunnel.latency("a"), { milliseconds: null });
+  assert.equal(tunnel.active("a"), true);
+  await tunnel.close("a");
+  await connect();
+  tunnel.activate("a");
+  const pending = tunnel.latency("a");
+  await tunnel.close("a");
+  assert.equal(signal?.aborted, true);
+  assert.equal(await pending, undefined);
+});
+
+test("disconnect stops renewals, ignores old helpers and permits a fresh tunnel", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { tunnel, connect, operations, exitHandler } = setup({ ttl_seconds: 90 });
+  await connect();
+  assert.equal(tunnel.connectedSite(), undefined);
+  tunnel.activate("a");
+  const id = tunnel.connectedSite()!.id;
+  const exit = exitHandler();
+  await Promise.all([tunnel.close("a"), tunnel.close("a")]);
+  t.mock.timers.tick(120000);
+  assert.equal(tunnel.connectedSite(), undefined);
+  assert.deepEqual(operations, ["POST", "ready", "close", "DELETE"]);
+  await connect();
+  tunnel.activate("a");
+  exit();
+  assert.notEqual(tunnel.connectedSite()!.id, id);
+  assert.equal(tunnel.connectedSite()!.owner, "a");
+  exitHandler()();
+  assert.equal(tunnel.busy, false);
+  assert.deepEqual(operations.slice(-3), ["close", "DELETE", "lost"]);
+});
 
 test("relative lifetime survives clock offsets and older servers can still use Date or expires_at", async () => {
   const server = new Date(Date.now() + 3600_000);
@@ -428,4 +514,125 @@ test("business protocols stay on the VIP and signed RDP content is preserved", a
   } finally {
     await tunnel.close("a");
   }
+});
+
+test("status is scoped, read-only, and reveals no keys, tokens, or leases", async () => {
+  for (const supported of [false, true]) {
+    const { tunnel, connect, operations, applied } = setup({}, false, undefined, undefined, supported);
+    tunnel.options.direct = supported;
+    await connect();
+    assert.equal((await tunnel.snapshot())?.status, "connecting");
+    assert.ok(tunnel.activate("a"));
+    const stats = await tunnel.snapshot();
+    assert.equal(stats.status, "connected");
+    assert.equal(stats.address, "10.203.77.2/32");
+    assert.equal(stats.direct, supported);
+    assert.equal(stats.counters?.rx, supported ? 300 : undefined);
+    assert.ok(stats.remaining > 0);
+    const serialized = JSON.stringify(stats);
+    for (const hidden of [publicKey, profile.server_public_key, "fixture", "lease_id", "bearer"])
+      assert.equal(serialized.includes(hidden), false);
+    await tunnel.snapshot();
+    assert.deepEqual(operations, supported ? ["POST", "ready", "stats"] : ["POST", "ready"]);
+    assert.equal((applied[0] as Record<string, unknown>).direct_udp, supported ? true : undefined);
+    await tunnel.close("a");
+    const after = await tunnel.snapshot();
+    assert.equal(after.status, "offline");
+    assert.equal(after.counters, undefined);
+    assert.equal(after.remaining, 0);
+  }
+});
+
+test("retry a 503 within the original grant only, never overwrite an active UDP binding", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { tunnel, connect, operations, applied } = setup({ ttl_seconds: 90 }, false, undefined, undefined, true, [503]);
+  await connect();
+  tunnel.activate("a");
+  tunnel.options.direct = true;
+  t.mock.timers.tick(30010);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await tunnel.snapshot()).status, "retrying");
+  assert.equal(applied.length, 1);
+  t.mock.timers.tick(2020);
+  await new Promise((resolve) => setImmediate(resolve));
+  const view = await tunnel.snapshot();
+  assert.equal(view.status, "connected");
+  assert.equal(view.direct, false);
+  assert.equal(applied.length, 2);
+  assert.equal((applied[1] as Record<string, unknown>).direct_udp, undefined);
+  assert.equal(operations.filter((op) => op === "lost").length, 0);
+  await tunnel.close("a");
+});
+
+test("revocation, disabled retry, and manual disconnect cannot restart a tunnel", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  for (const [status, retry] of [
+    [403, true],
+    [401, true],
+    [503, false],
+    [503, true]
+  ] as const) {
+    const { tunnel, connect, operations } = setup({ ttl_seconds: 90 }, false, undefined, undefined, false, [status]);
+    tunnel.options.retry = retry;
+    await connect();
+    tunnel.activate("a");
+    t.mock.timers.tick(30020);
+    await new Promise((resolve) => setImmediate(resolve));
+    if (status === 503 && retry) await tunnel.close("a");
+    assert.equal(tunnel.active("a"), false);
+    t.mock.timers.tick(120000);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(operations.filter((op) => op === "POST").length, 2);
+    assert.equal(operations.filter((op) => op === "DELETE").length, 1);
+  }
+});
+
+test("turning retries off during backoff cancels the queued renewal", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { tunnel, connect, operations } = setup({ ttl_seconds: 90 }, false, undefined, undefined, false, [503]);
+  await connect();
+  tunnel.activate("a");
+  t.mock.timers.tick(30020);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal((await tunnel.snapshot()).status, "retrying");
+  tunnel.options.retry = false;
+  t.mock.timers.tick(2100);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(tunnel.active("a"), false);
+  assert.equal(operations.filter((op) => op === "POST").length, 2);
+  assert.equal(operations.filter((op) => op === "DELETE").length, 1);
+  assert.equal((await tunnel.snapshot()).events.some((event) => event.kind === "expired"), false);
+});
+
+test("gateway settings never restore another site's opt-ins", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "jms-options-"));
+  const file = preferencesFile(dir);
+  try {
+    const { tunnel } = setup();
+    await savePrivateOption(file, tunnel, "auto", true);
+    await savePrivateOption(file, tunnel, "retry", false);
+    assert.ok(!readFileSync(file, "utf8").includes(profile.auth_origin));
+    const restored = setup().tunnel;
+    await loadPrivateOptions(file, restored);
+    assert.deepEqual(restored.options, { auto: true, retry: false, direct: false });
+    const other = new PrivateAccess({ ...profile, endpoint: "192.0.2.15:443" }, async () => {
+      throw new Error("network");
+    });
+    await loadPrivateOptions(file, other);
+    assert.deepEqual(other.options, { auto: false, retry: true, direct: false });
+    await writeFile(file, "not JSON");
+    await loadPrivateOptions(file, other);
+    assert.equal(other.options.auto, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("rates use elapsed time and ignore resets, gaps and missing readings", () => {
+  const before = { rx: 100, tx: 25, handshake: 0 };
+  const after = { rx: 150, tx: 225, handshake: 0 };
+  assert.deepEqual(tunnelRate(before, after, 2000), { rx: 25, tx: 100 });
+  assert.equal(tunnelRate(after, before, 2000), undefined);
+  assert.equal(tunnelRate(before, after, 15000), undefined);
+  assert.equal(tunnelRate(undefined, before, 1000), undefined);
 });

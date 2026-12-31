@@ -14,10 +14,72 @@ import {
   CLIENT_AUTH_CALLBACK,
   decodeClientProtocolPayload,
   findClientProtocolUrl,
+  isOpenClientUrl,
   isWebAssetClientProtocolPayload,
   normalizeClientProtocolUrl,
+  openClientSite,
   registerClientProtocol
 } from "../src/shared/client-protocol.ts";
+
+test("plain open still focuses the client, independent of assets and authentication", () => {
+  for (const url of ["jms2://open", "JMS2://OPEN/", '"jms2://open"', "jms2%3A%2F%2Fopen"]) {
+    const normalized = findClientProtocolUrl(["app", url])!;
+    assert.ok(isOpenClientUrl(normalized));
+    assert.equal(openClientSite(normalized), undefined);
+  }
+  for (const url of [
+    CLIENT_AUTH_CALLBACK,
+    "jms://open",
+    "jms2://open/auth",
+    "jms2://open@site",
+    "jms2://eyJpZCI6MX0="
+  ]) {
+    assert.equal(isOpenClientUrl(url), false);
+  }
+});
+
+test("a guide link can only suggest its HTTPS origin on startup or second-instance delivery", () => {
+  for (const site of ["https://gateway.example.org:8443", "https://192.0.2.10", "https://[2001:db8::1]:4443"]) {
+    const url = `jms2://open?site=${encodeURIComponent(site)}`;
+    for (const incoming of [
+      findClientProtocolUrl(["app", url]),
+      findClientProtocolUrl(["app", encodeURIComponent(url)]),
+      findClientProtocolUrl([], { protocolUrl: url.replace("open?", "open/?") })
+    ]) {
+      assert.ok(incoming && isOpenClientUrl(incoming));
+      assert.equal(openClientSite(incoming), site);
+    }
+  }
+});
+
+test("bad launch hints only focus the app and never enter the asset decoder", () => {
+  for (const part of [
+    "#token",
+    "?site=x",
+    "?site=%FF",
+    "?site=https://a.test&site=https://b.test",
+    "?site=https://a.test&next=asset",
+    "?site=https://a.test#fragment",
+    ...[
+      "http://a.test",
+      "file:///a",
+      "https://a.test/auth",
+      "https://a.test/..",
+      "https://a.test?token=x",
+      "https://a.test#x",
+      "https://user:pw@a.test",
+      "https://a.test\\@other",
+      "https://a.test:0",
+      "https://a.test\n",
+      "https://a.test:99999",
+      `https://${"x".repeat(2048)}.test`
+    ].map((value) => `?site=${encodeURIComponent(value)}`)
+  ]) {
+    const url = `jms2://open${part}`;
+    assert.ok(isOpenClientUrl(url));
+    assert.equal(openClientSite(url), undefined);
+  }
+});
 
 function loadTestDependency(require: NodeJS.Require, name: string) {
   switch (name) {

@@ -10,6 +10,7 @@ import {
   SettingsAppearancePage,
   SettingsApplicationPage,
   SettingsGeneralPage,
+  SettingsNetworkPage,
   SettingsSessionPage,
   SettingsShortcutsPage,
   SettingsUserPage
@@ -65,6 +66,7 @@ const { recentConnections } = useRecentConnections();
 const settingsSectionPages = {
   user: SettingsUserPage,
   general: SettingsGeneralPage,
+  network: SettingsNetworkPage,
   advanced: SettingsAdvancedPage,
   session: SettingsSessionPage,
   ai: SettingsAiPage,

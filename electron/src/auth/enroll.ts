@@ -1,12 +1,49 @@
+import type { Profile } from "./private-access";
 // Only main-process code calls this after a first-party OAuth exchange.
 import { execFile } from "node:child_process";
+import { lstat } from "node:fs/promises";
 import { userInfo } from "node:os";
+import path from "node:path";
 import { promisify } from "node:util";
-import { installedProfile, validateProfile } from "./private-access";
 import { installSnapshot, verifiedBundle } from "./enrollment-bundle";
-import type { Profile } from "./private-access";
+import { HELPER, installedProfile, validateProfile } from "./private-access";
 
 type Transport = (url: string, init: RequestInit) => Promise<Response>;
+
+export async function installedHelperAvailable(profile: Profile) {
+  try {
+    const saved = await installedProfile();
+    const file = await lstat(HELPER);
+    return (
+      !!saved &&
+      file.isFile() &&
+      file.uid === 0 &&
+      !(file.mode & 0o022) &&
+      !!(file.mode & 0o111) &&
+      saved.auth_origin === profile.auth_origin &&
+      saved.endpoint === profile.endpoint &&
+      saved.service_origin === profile.service_origin &&
+      saved.server_public_key === profile.server_public_key
+    );
+  } catch {
+    return false;
+  }
+}
+
+// Main process only. Uninstall is deliberately outside the serve-only
+// sudoers entry. Never pass a URL, a site value or a renderer argument.
+export async function uninstallProfile() {
+  const dir = await lstat(path.dirname(HELPER));
+  const file = await lstat(HELPER);
+  if (!dir.isDirectory() || !file.isFile() || dir.uid || file.uid || (dir.mode | file.mode) & 0o022)
+    throw new Error("Untrusted network helper");
+  await promisify(execFile)(
+    "/usr/bin/osascript",
+    ["-e", `do shell script "${HELPER} uninstall" with administrator privileges`],
+    { timeout: 120000 }
+  );
+  if (await installedProfile()) throw new Error("Private access profile was not removed");
+}
 
 export async function discoverProfile(origin: string, bearer: string, request: Transport, required: boolean) {
   if (new URL(origin).origin !== origin || !origin.startsWith("https://"))

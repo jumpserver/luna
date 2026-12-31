@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { desktopInvoke, desktopListen, useDesktopSubscription } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 interface SiteSuggestion {
@@ -19,6 +20,7 @@ const {
   openModal,
   inlineVisible,
   loginBtn,
+  browserAuthUrl,
   validationField,
   errorMessage,
   hasValidationError,
@@ -26,6 +28,7 @@ const {
   removeRecentSite,
   clearRecentSites,
   selectSiteSuggestion,
+  loadPrivateLoginSite,
   openLoginPage,
   updateSite,
   handleClearInput,
@@ -61,15 +64,35 @@ const certificateAllowsLogin = computed(
     !/^https:/i.test(normalizedInputSite.value) ||
     certificateSettingsRef.value?.canLogin(normalizedInputSite.value) === true
 );
-const loginDisabled = computed(() => loginBtn.value || !certificateAllowsLogin.value);
+// A custom protocol can be invoked by any site. Never start network
+// requests just because a link supplied an address.
+const guideSite = ref("");
+const checkingGuideSite = ref(false);
+watch(inputSite, (site) => {
+  if (site !== guideSite.value) guideSite.value = "";
+});
+const loginDisabled = computed(
+  () => loginBtn.value || checkingGuideSite.value || (!guideSite.value && !certificateAllowsLogin.value)
+);
 const loginDisabledReason = computed(() => {
-  if (loginBtn.value) return t("Loading.Loading");
-  if (certificateAllowsLogin.value) return "";
+  if (loginBtn.value || checkingGuideSite.value) return t("Loading.Loading");
+  if (guideSite.value || certificateAllowsLogin.value) return "";
   return certificateSettingsRef.value?.loginDisabledReason(normalizedInputSite.value) || t("Loading.Loading");
 });
-const submitLogin = async () => {
+const submitLogin = async (expectedSite?: string) => {
   // A disabled button is not enough: implicit form submissions must use the same certificate gate.
   await nextTick();
+  if (loginBtn.value || checkingGuideSite.value || (expectedSite && expectedSite !== guideSite.value)) return;
+  if (guideSite.value) {
+    const site = guideSite.value;
+    checkingGuideSite.value = true;
+    try {
+      await certificateSettingsRef.value?.checkCertificate();
+    } finally {
+      checkingGuideSite.value = false;
+    }
+    if (site !== guideSite.value || !inlineVisible.value) return;
+  }
   if (!certificateAllowsLogin.value) return;
   await handleConfirm();
 };
@@ -120,6 +143,7 @@ const clearSiteInput = async () => {
   suggestionsOpen.value = true;
 };
 const handleSiteBlur = (event: FocusEvent) => {
+  if (guideSite.value) return;
   // Closing the menu also emits a synthetic blur while the native input still has focus.
   if (event.target !== inputRef.value?.inputRef) return;
   // A pointer press focuses the option before its click selects the address.
@@ -128,10 +152,38 @@ const handleSiteBlur = (event: FocusEvent) => {
   if (event.relatedTarget instanceof Element && event.relatedTarget.closest("[data-certificate-view]")) return;
   void nextTick(() => certificateSettingsRef.value?.checkCertificate());
 };
+async function takeGuideSite() {
+  // Only the main process can request a sign-in for the installed profile.
+  // A jms2 URL remains a suggestion and always needs a separate user click.
+  const suggestion = await desktopInvoke<string | undefined>("take_login_site");
+  const site = suggestion || (await desktopInvoke<string | undefined>("take_private_login"));
+  if (
+    !site ||
+    !inlineVisible.value ||
+    userInfoStore.loggedIn ||
+    loginBtn.value ||
+    browserAuthUrl.value ||
+    checkingGuideSite.value
+  )
+    return;
+  selectSiteSuggestion(site);
+  if (inputSite.value !== site) return;
+  guideSite.value = site;
+  suggestionQuery.value = site.toLowerCase();
+  suggestionsOpen.value = false;
+  if (!suggestion) await submitLogin(site);
+}
 onMounted(() => {
   if (!props.inline) return;
   inlineVisible.value = true;
   openLoginPage();
+  useDesktopSubscription(async () => {
+    await loadPrivateLoginSite();
+    if (!inlineVisible.value) return () => {};
+    const off = await desktopListen("login-site-ready", () => void takeGuideSite());
+    void takeGuideSite();
+    return off;
+  });
 });
 onBeforeUnmount(() => {
   if (props.inline) inlineVisible.value = false;
@@ -140,7 +192,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="space-y-5">
-    <form class="space-y-4" @submit.prevent="submitLogin">
+    <form class="space-y-4" @submit.prevent="submitLogin()">
       <UFormField
         :label="t('Login.SiteAddress')"
         name="site"
