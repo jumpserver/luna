@@ -3,7 +3,14 @@ import type { SftpEditorDraft, SftpEditorWorkspaceState } from "#koko/composable
 import type { SftpFileEntry } from "#koko/composables/sftp/useSftpFileManager";
 import type { EditorPane, EditorTab, LineEnding, TextEncoding, TreeNode } from "./sftpIdeShared";
 import { sortSftpEntries } from "#koko/composables/sftp/useSftpFileManager";
-import { isDirtyTab as dirty, metadataVersion, parentPath, updateDetectedLanguage } from "./sftpIdeShared";
+import {
+  isDirtyTab as dirty,
+  metadataVersion,
+  normalizePath,
+  parentPath,
+  pathHasPrefix,
+  updateDetectedLanguage
+} from "./sftpIdeShared";
 
 interface UseSftpIdeWorkspaceOptions {
   manager: {
@@ -213,19 +220,16 @@ export function useSftpIdeWorkspace(options: UseSftpIdeWorkspaceOptions) {
 
       options.explorerWidth.value = Math.min(480, Math.max(220, state.explorerWidth || 280));
       options.splitRatio.value = Math.min(80, Math.max(20, state.splitRatio || 50));
-      const sessionRootPrefix = `${options.rootPath.value.replace(/\/$/, "")}/`;
-      const storedExplorerRoot = state.explorerRootPath || options.rootPath.value;
-      options.explorerRootPath.value =
-        storedExplorerRoot === options.rootPath.value || storedExplorerRoot.startsWith(sessionRootPrefix)
-          ? storedExplorerRoot
-          : options.rootPath.value;
-      const rootPrefix = `${options.explorerRootPath.value.replace(/\/$/, "")}/`;
+      const storedExplorerRoot = state.explorerRootPath?.trim()
+        ? normalizePath(state.explorerRootPath)
+        : options.rootPath.value;
+      options.explorerRootPath.value = storedExplorerRoot;
       options.selectedDirectory.value =
-        state.selectedDirectory === options.explorerRootPath.value || state.selectedDirectory.startsWith(rootPrefix)
+        state.selectedDirectory && pathHasPrefix(state.selectedDirectory, options.explorerRootPath.value)
           ? state.selectedDirectory
           : options.explorerRootPath.value;
       const restoredExpanded = new Set(
-        state.expanded.filter((path) => path === options.explorerRootPath.value || path.startsWith(rootPrefix))
+        state.expanded.filter((path) => pathHasPrefix(path, options.explorerRootPath.value))
       );
       if (!state.treeIncludesRoot) restoredExpanded.add(options.explorerRootPath.value);
       options.expanded.value = restoredExpanded;
@@ -275,8 +279,8 @@ export function useSftpIdeWorkspace(options: UseSftpIdeWorkspaceOptions) {
       const selectedPath = options.paneActivePaths[options.activePane.value];
       if (selectedPath) options.focusPane(options.activePane.value, selectedPath);
 
-      const refreshPaths = [options.explorerRootPath.value, ...options.expanded.value]
-        .filter((path) => options.tree.value[path])
+      const refreshPaths = [...new Set([options.explorerRootPath.value, ...options.expanded.value])]
+        .filter((path) => path === options.explorerRootPath.value || Boolean(options.tree.value[path]))
         .slice(0, 20);
       refreshPaths.forEach((path) => void options.loadDirectory(path));
     } catch {

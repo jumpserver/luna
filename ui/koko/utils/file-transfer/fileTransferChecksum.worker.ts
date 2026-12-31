@@ -2,9 +2,8 @@ import { chainTransferChecksum, emptyTransferChecksumState, sha256Hex } from "./
 
 interface ChecksumRequest {
   id: string;
-  kind: "update" | "finalize";
   state: string;
-  data?: ArrayBuffer;
+  data: ArrayBuffer;
 }
 
 interface ChecksumWorkerScope {
@@ -20,12 +19,7 @@ workerScope.onmessage = async (event) => {
     const request = event.data;
     const state = request.state || emptyTransferChecksumState();
 
-    if (request.kind === "finalize") {
-      workerScope.postMessage({ id: request.id, checksum: state, state });
-      return;
-    }
-
-    const bytes = new Uint8Array(request.data || new ArrayBuffer(0));
+    const bytes = new Uint8Array(request.data);
     const chunkChecksum = await sha256Hex(bytes);
 
     workerScope.postMessage({

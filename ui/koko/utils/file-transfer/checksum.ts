@@ -1,7 +1,8 @@
+import { chainTransferChecksum, emptyTransferChecksumState, sha256Hex } from "./sha256";
+
 interface ChecksumWorkerResponse {
   id: string;
   chunkChecksum?: string;
-  checksum?: string;
   state?: string;
   error?: string;
 }
@@ -37,28 +38,28 @@ function checksumWorker() {
   return worker;
 }
 
-function send(request: { kind: "update" | "finalize"; state: string; data?: ArrayBuffer }, transfer?: Transferable[]) {
-  const id = requestId();
-  return new Promise<ChecksumWorkerResponse>((resolve, reject) => {
-    pending.set(id, { resolve, reject });
-    checksumWorker().postMessage({ ...request, id }, transfer || []);
-  });
-}
-
 export function isFileTransferChecksumState(state: string) {
   return /^[0-9a-f]{64}$/i.test(state);
 }
 
-export async function updateFileTransferChecksum(state: string, bytes: Uint8Array) {
+export async function updateFileTransferChecksum(state: string, bytes: Uint8Array, localDigest?: string) {
+  if (localDigest || globalThis.crypto?.subtle) {
+    const chunkChecksum = localDigest || (await sha256Hex(bytes));
+    return { chunkChecksum, state: await chainTransferChecksum(state || emptyTransferChecksumState(), chunkChecksum) };
+  }
+  // On insecure origins the JS fallback runs off the main thread.
   const copy = bytes.slice();
-  const response = await send({ kind: "update", state, data: copy.buffer }, [copy.buffer]);
+  const target = checksumWorker();
+  const id = requestId();
+  const response = await new Promise<ChecksumWorkerResponse>((resolve, reject) => {
+    pending.set(id, { resolve, reject });
+    target.postMessage({ id, state, data: copy.buffer }, [copy.buffer]);
+  });
   if (!response.chunkChecksum || response.state === undefined)
     throw new Error("Invalid file transfer checksum response");
   return { chunkChecksum: response.chunkChecksum, state: response.state };
 }
 
-export async function finalizeFileTransferChecksum(state: string) {
-  const response = await send({ kind: "finalize", state });
-  if (!response.checksum) throw new Error("Invalid file transfer checksum response");
-  return response.checksum;
+export function finalizeFileTransferChecksum(state: string) {
+  return state || emptyTransferChecksumState();
 }

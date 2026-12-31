@@ -6,11 +6,12 @@ definePageMeta({
   layout: "lion"
 });
 
+const attempt = ref(0);
 const { statusBarVisible } = useSettingManager();
 </script>
 
 <template>
-  <ConnectView>
+  <ConnectView :key="attempt" @reconnect="attempt++">
     <template #footer="{ session }">
       <KokoSftpTransferCenter />
       <WorkspaceStatusFooter v-if="statusBarVisible" standalone :session="session" />

@@ -242,6 +242,28 @@ describe("browser download transfer endpoint", () => {
     revokeObjectUrl.mockRestore();
   });
 
+  it("awaits disk writes, closes only on commit and aborts discarded downloads", async () => {
+    const endpoint = useBrowserDownloadTransferEndpoint({ label: "Download" });
+    const writer = { write: vi.fn(), close: vi.fn(), abort: vi.fn(async () => undefined) };
+    const handle = { createWritable: async () => writer } as unknown as FileSystemFileHandle;
+    const target = { targetPath: "/file", totalBytes: 1, sha256: "unused", conflictPolicy: "ask" as const };
+    for (const transferId of ["completed", "canceled", "failed"]) {
+      endpoint.stageFile(transferId, handle);
+      const input = { ...target, transferId };
+      await endpoint.prepareTransfer({ ...input, size: 1, fileName: "file" });
+      await endpoint.writeChunk({ ...input, offset: 0, data: Uint8Array.of(42) });
+      if (transferId === "completed") await endpoint.commitTransfer(input);
+      else await endpoint.cancelTransfer({ ...input, discard: transferId === "canceled" });
+    }
+    const retry = { ...target, transferId: "failed", size: 1, fileName: "file" };
+    await expect(endpoint.prepareTransfer(retry)).resolves.toMatchObject({ committedBytes: 0 });
+    await endpoint.writeChunk({ ...retry, offset: 0, data: Uint8Array.of(42) });
+    await endpoint.commitTransfer(retry);
+    expect(writer.write).toHaveBeenCalledTimes(4);
+    expect(writer.close).toHaveBeenCalledTimes(2);
+    expect(writer.abort).toHaveBeenCalledTimes(2);
+  });
+
   it("prepares multi-gigabyte downloads without allocating the whole file", async () => {
     const endpoint = useBrowserDownloadTransferEndpoint({ label: "Download" });
     const size = 3 * 1024 * 1024 * 1024;
@@ -359,6 +381,19 @@ describe("file pane sorting", () => {
 });
 
 describe("file pane selection composable", () => {
+  it.each(["Shift+click", "Shift+End"])("selects only the %s target when the range anchor disappears", (gesture) => {
+    const visibleEntries = ref([...entries]);
+    const selection = useSftpPaneSelection({ visibleEntries });
+    const shift = { shiftKey: true, ctrlKey: false, metaKey: false };
+    selection.selectEntry(entries[1]!);
+    selection.selectEntry(entries[2]!, shift);
+    visibleEntries.value = entries.filter((entry) => entry.name !== "alpha.txt");
+
+    if (gesture === "Shift+click") selection.selectEntry(entries[4]!, shift);
+    else selection.moveSelectionToBoundary("end", true);
+    expect(selection.selectedEntries.value.map((entry) => entry.name)).toEqual(["delta.txt"]);
+  });
+
   it("resets the range anchor after sorting without clearing selected files", () => {
     const visibleEntries = ref([...entries]);
     const selection = useSftpPaneSelection({ visibleEntries });

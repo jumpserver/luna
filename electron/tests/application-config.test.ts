@@ -1179,6 +1179,159 @@ test("custom star-delimited args templates remove grouping quotes around argumen
   assert.deepEqual(capturedArgs, ["--profile", "Alice Smith", "--pw", 'sec*ret "1"', "JMS-token-id@10.0.0.1"]);
 });
 
+test("custom terminals alias telnet to ssh when launching via ssh helper", async (context) => {
+  const appData = await mkdtemp(path.join(os.tmpdir(), "jms-electron-custom-telnet-"));
+  context.after(() => rm(appData, { recursive: true, force: true }));
+  const app = { getPath: () => appData, isPackaged: false };
+  const service = new ApplicationConfigService(app, projectRoot);
+  await service.initialize();
+  await service.createCustomTerminal({
+    name: "Custom Telnet Term",
+    path: process.execPath,
+    template: "-e {helper} {protocol} {username}@{host} -p {port} -P {value}"
+  });
+  const pluginId = "custom.terminal.custom-telnet-term";
+  await service.updateSelection({
+    category: "terminal",
+    protocol: "telnet",
+    name: "custom_telnet_term",
+    pluginId,
+    path: undefined,
+    makeDefault: true
+  });
+  const config = await service.getConfig();
+  const terminal = config.terminal.find((item) => item.plugin_id === pluginId);
+  assert.ok(terminal);
+  assert.deepEqual(terminal.protocol_aliases, { telnet: "ssh" });
+
+  const launcher = new LocalApplicationLauncher(app, projectRoot, service, null);
+  let capturedArgs;
+  launcher.launchExecutable = async (selected, argumentString, _values, options) => {
+    assert.equal(selected.plugin_id, pluginId);
+    capturedArgs = Array.isArray(argumentString)
+      ? argumentString
+      : localAppLauncherInternals.splitArguments(argumentString, options);
+  };
+  const payload = {
+    protocol: "telnet",
+    name: "switch-telnet",
+    endpoint: { host: "10.0.0.1", port: 2222 },
+    token: { id: "token-id", value: "secret" }
+  };
+  await launcher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedArgs, [
+    "-e",
+    launcher.helperExecutable(),
+    "ssh",
+    "JMS-token-id@10.0.0.1",
+    "-p",
+    "2222",
+    "-P",
+    "secret"
+  ]);
+});
+
+test("legacy custom terminals backfill telnet alias and args templates preserve Windows helper paths", async (context) => {
+  const appData = await mkdtemp(path.join(os.tmpdir(), "jms-electron-legacy-custom-telnet-"));
+  context.after(() => rm(appData, { recursive: true, force: true }));
+  const legacyDir = path.join(appData, "jumpserver-client", "plugins", "custom.terminal.legacy-term");
+  await mkdir(legacyDir, { recursive: true });
+  await writeFile(
+    path.join(legacyDir, "manifest.json"),
+    JSON.stringify({
+      id: "custom.terminal.legacy-term",
+      name: "legacy_term",
+      display_name: "Legacy Term",
+      version: "1.0.0",
+      category: "terminal",
+      protocols: ["ssh", "telnet"],
+      builtin: false
+    })
+  );
+  const currentPlatform = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "macos" : "linux";
+  await writeFile(
+    path.join(legacyDir, "connect.json"),
+    JSON.stringify({
+      platforms: {
+        [currentPlatform]: {
+          is_default: false,
+          is_set: false,
+          is_internal: false,
+          executable: { type: "user_path", default: process.execPath, required: false },
+          launch: {
+            type: "args",
+            use_ssh_helper: true,
+            template: "-e {helper} {protocol} {username}@{host} -p {port} -P {value}"
+          },
+          display_name: "Legacy Term"
+        }
+      }
+    })
+  );
+
+  const app = { getPath: () => appData, isPackaged: false };
+  const service = new ApplicationConfigService(app, projectRoot);
+  await service.initialize();
+  await service.updateSelection({
+    category: "terminal",
+    protocol: "telnet",
+    name: "legacy_term",
+    pluginId: "custom.terminal.legacy-term",
+    path: undefined,
+    makeDefault: true
+  });
+  const config = await service.getConfig();
+  const legacyTerminal = config.terminal.find((item) => item.plugin_id === "custom.terminal.legacy-term");
+  assert.ok(legacyTerminal);
+  assert.deepEqual(legacyTerminal.protocol_aliases, { telnet: "ssh" });
+
+  const windowsHelperPath = "C:\\Program Files\\JumpServer Client\\resources\\bin\\jms-ssh.exe";
+  const launcher = new LocalApplicationLauncher(app, projectRoot, service, null);
+  launcher.helperExecutable = () => windowsHelperPath;
+  launcher.helperCommand = () => `"${windowsHelperPath}"`;
+
+  let capturedArgs;
+  launcher.launchExecutable = async (selected, argumentString, _values, options) => {
+    assert.equal(selected.plugin_id, "custom.terminal.legacy-term");
+    capturedArgs = Array.isArray(argumentString)
+      ? argumentString
+      : localAppLauncherInternals.splitArguments(argumentString, options);
+  };
+  const payload = {
+    protocol: "telnet",
+    name: "switch-telnet",
+    endpoint: { host: "10.0.0.1", port: 2222 },
+    token: { id: "token-id", value: 'sec\\ret "1"' }
+  };
+  await launcher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedArgs, [
+    "-e",
+    windowsHelperPath,
+    "ssh",
+    "JMS-token-id@10.0.0.1",
+    "-p",
+    "2222",
+    "-P",
+    'sec\\ret "1"'
+  ]);
+
+  const shellConfig = {
+    terminal: [
+      {
+        ...legacyTerminal,
+        arg_format: '-c "{helper} {protocol} {username}@{host}"'
+      }
+    ]
+  };
+  const shellLauncher = new LocalApplicationLauncher(app, projectRoot, { getConfig: async () => shellConfig }, null);
+  let capturedShellArgs;
+  shellLauncher.launchExecutable = async (_selected, argumentString) => {
+    capturedShellArgs = argumentString;
+  };
+  await shellLauncher.launch(`jms2://${Buffer.from(JSON.stringify(payload)).toString("base64")}`);
+  assert.deepEqual(capturedShellArgs, ["-c", `${shellLauncher.helperCommand()} ssh JMS-token-id@10.0.0.1`]);
+});
+
 test("non-star args templates preserve literal asterisks in rendered credentials", async () => {
   const launcher = await windowsTerminalLauncher("putty");
   let capturedArgs;

@@ -3,6 +3,7 @@ import Profile from "~/components/SideBar/profile.vue";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
 import { useAiPreferences } from "~/shared/aiPreferences";
 import { useUserInfoStore } from "~/store/modules/userInfo";
+import { isDesktopRuntime } from "~/utils/runtime";
 
 const props = withDefaults(defineProps<{ showProfile?: boolean }>(), { showProfile: true });
 
@@ -11,6 +12,14 @@ const { loggedIn } = storeToRefs(useUserInfoStore());
 const { activeWorkspaceMode, isUtilityRoute } = useWorkspaceMode();
 const { open: rightPanelOpen, toggle: toggleRightPanel } = useRightPanel();
 const { open: aiPanelOpen, toggleAi } = useAiPanel();
+const { state: webSession } = useWebSessionLock();
+const messageScope = computed(() => {
+  if (!import.meta.client || isDesktopRuntime() || !props.showProfile || !loggedIn.value || isUtilityRoute.value) {
+    return;
+  }
+  const { ready, locked, loggingOut, logoutAt, session } = webSession.value;
+  if (ready && !locked && !loggingOut && !logoutAt) return session?.scope;
+});
 const { enabled: deviceAiEnabled } = useAiPreferences();
 const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value && deviceAiEnabled.value);
 const showRightPanelButton = computed(
@@ -34,6 +43,8 @@ const handleToggleAi = () => {
 <template>
   <section class="flex items-center h-full">
     <div class="flex items-center gap-1.5 px-2">
+      <LazyHeaderSiteMessages v-if="messageScope" :key="messageScope" :button-class="headerIconButtonClass" />
+
       <UTooltip v-if="showAiButton" arrow :text="aiButtonLabel">
         <UButton
           data-ai-context="preserve"

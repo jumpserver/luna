@@ -470,13 +470,19 @@ export class LocalApplicationLauncher {
     const template = application.protocol_templates?.[payload.protocol] || application.arg_format;
     if (application.launch_type === "url") return this.electronShell.openExternal(render(template, values));
     if (application.launch_type === "args") {
+      const renderArg = (part) =>
+        render(
+          part,
+          application.use_ssh_helper && part === "{helper}" ? { ...values, helper: values.helper_executable } : values
+        );
       const starArgs = splitStarDelimitedArguments(template);
       if (starArgs) {
-        return this.launchExecutable(
-          application,
-          starArgs.map((part) => render(part, values)),
-          values
-        );
+        return this.launchExecutable(application, starArgs.map(renderArg), values);
+      }
+      if (application.use_ssh_helper) {
+        return this.launchExecutable(application, splitShellArguments(template).map(renderArg), values, {
+          allowStarDelimiter: false
+        });
       }
       return this.launchExecutable(application, render(template, values), values, {
         allowStarDelimiter: false

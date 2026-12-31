@@ -7,6 +7,7 @@ import { KeyboardKey } from "#koko/constants/keyboard";
 import {
   DIRECTORY_CACHE_TTL_MS,
   joinPath,
+  normalizePath,
   parentPath,
   pathHasPrefix,
   removeTreePaths,
@@ -29,7 +30,7 @@ interface UseSftpIdeTreeOptions {
       createFileAt: (path: string) => Promise<unknown>;
       createDirectoryAt: (path: string) => Promise<unknown>;
       renamePath: (path: string, name: string) => Promise<unknown>;
-      downloadPath: (path: string, isDir: boolean) => void;
+      downloadPath: (path: string, isDir: boolean) => Promise<void> | void;
       uploadFile: (file: File, dest: string) => Promise<unknown>;
     };
   };
@@ -51,6 +52,10 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
   const { t } = useI18n();
   const toast = useToast();
   const explorerRootPath = ref("");
+  const canGoToParent = computed(() => Boolean(explorerRootPath.value) && explorerRootPath.value !== "/");
+  const canRestoreDefaultRoot = computed(
+    () => Boolean(options.rootPath.value) && explorerRootPath.value !== options.rootPath.value
+  );
   const selectedDirectory = ref("");
   const pendingCreate = ref<{ parent: string; kind: "file" | "directory" } | null>(null);
   const pendingName = ref("");
@@ -124,7 +129,8 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
   async function loadDirectory(path: string, force = false) {
     const existing = tree.value[path];
     if (existing?.loading) return;
-    if (existing && !force && Date.now() - (existing.updatedAt || 0) < DIRECTORY_CACHE_TTL_MS) return;
+    if (existing && !force && !existing.error && Date.now() - (existing.updatedAt || 0) < DIRECTORY_CACHE_TTL_MS)
+      return;
     tree.value = {
       ...tree.value,
       [path]: { entries: existing?.entries || [], loading: true, error: "", updatedAt: existing?.updatedAt }
@@ -150,10 +156,10 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
 
   async function revealActiveFile(path: string) {
     const root = explorerRootPath.value;
-    if (!root || (path !== root && !path.startsWith(`${root.replace(/\/$/, "")}/`))) return;
+    if (!root || !pathHasPrefix(path, root)) return;
     const directories: string[] = [];
     let current = parentPath(path);
-    while (current !== root && current !== "/" && current.startsWith(root)) {
+    while (current !== root && pathHasPrefix(current, root)) {
       directories.unshift(current);
       const parent = parentPath(current);
       if (parent === current) break;
@@ -161,11 +167,10 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
     }
     if (current !== root && parentPath(path) !== root) return;
 
-    if (directories.length) {
-      const next = new Set(expanded.value);
-      directories.forEach((directory) => next.add(directory));
-      expanded.value = next;
-    }
+    const next = new Set(expanded.value);
+    next.add(root);
+    directories.forEach((directory) => next.add(directory));
+    expanded.value = next;
     for (const directory of directories) {
       if (tree.value[directory]) void loadDirectory(directory);
       else await loadDirectory(directory);
@@ -327,12 +332,20 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
   }
 
   function setExplorerRoot(path: string) {
+    const normalized = normalizePath(path);
     hideContextMenu();
-    explorerRootPath.value = path;
-    selectedDirectory.value = path;
-    expanded.value = new Set([path]);
-    treeFocusedPath.value = path;
-    void loadDirectory(path);
+    explorerRootPath.value = normalized;
+    selectedDirectory.value = normalized;
+    const nextExpanded = new Set([...expanded.value].filter((item) => pathHasPrefix(item, normalized)));
+    nextExpanded.add(normalized);
+    expanded.value = nextExpanded;
+    treeFocusedPath.value = normalized;
+    void loadDirectory(normalized);
+  }
+
+  function goToParentDirectory() {
+    if (!canGoToParent.value) return;
+    setExplorerRoot(parentPath(explorerRootPath.value));
   }
 
   function setContextDirectoryAsRoot() {
@@ -437,11 +450,20 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
     await loadDirectory(parentPath(path), true);
   }
 
-  function downloadContextTarget() {
+  async function downloadContextTarget() {
     const target = contextTarget.value;
     if (!target) return;
     hideContextMenu();
-    options.manager.operations.downloadPath(target.path, target.entry.is_dir);
+    try {
+      await options.manager.operations.downloadPath(target.path, target.entry.is_dir);
+    } catch (cause) {
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      toast.add({
+        title: t("koko.fileManagement.operationFailed"),
+        description: options.formatError(cause),
+        color: "error"
+      });
+    }
   }
 
   function openContextTargetToSide() {
@@ -505,18 +527,34 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
             onSelect: () => createFromContext("directory")
           },
           { label: t("koko.actions.upload"), icon: "i-lucide-upload", onSelect: chooseUpload },
-          target.path === explorerRootPath.value && explorerRootPath.value !== options.rootPath.value
-            ? {
-                label: t("koko.sftpEditor.restoreRootDirectory"),
-                icon: "i-lucide-folder-up",
-                onSelect: restoreExplorerRoot
-              }
-            : {
-                label: t("koko.sftpEditor.setAsRootDirectory"),
-                icon: "i-lucide-folder-tree",
-                disabled: target.path === explorerRootPath.value,
-                onSelect: setContextDirectoryAsRoot
-              },
+          ...(target.path === explorerRootPath.value
+            ? [
+                ...(canGoToParent.value
+                  ? [
+                      {
+                        label: t("koko.sftpEditor.goToParentDirectory"),
+                        icon: "i-lucide-arrow-up",
+                        onSelect: goToParentDirectory
+                      }
+                    ]
+                  : []),
+                ...(canRestoreDefaultRoot.value
+                  ? [
+                      {
+                        label: t("koko.sftpEditor.restoreRootDirectory"),
+                        icon: "i-lucide-house",
+                        onSelect: restoreExplorerRoot
+                      }
+                    ]
+                  : [])
+              ]
+            : [
+                {
+                  label: t("koko.sftpEditor.setAsRootDirectory"),
+                  icon: "i-lucide-folder-tree",
+                  onSelect: setContextDirectoryAsRoot
+                }
+              ]),
           { type: "separator" as const }
         ]
       : [];
@@ -583,6 +621,8 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
     tree,
     expanded,
     explorerRootPath,
+    canGoToParent,
+    canRestoreDefaultRoot,
     selectedDirectory,
     pendingCreate,
     pendingName,
@@ -619,6 +659,8 @@ export function useSftpIdeTree(options: UseSftpIdeTreeOptions) {
     removeEntry,
     uploadFiles,
     beginExplorerResize,
-    setExplorerRoot
+    setExplorerRoot,
+    goToParentDirectory,
+    restoreExplorerRoot
   };
 }

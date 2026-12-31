@@ -13,11 +13,24 @@ func TestParseOptions(t *testing.T) {
 	}
 }
 
+func TestParseOptionsAcceptsTelnetProtocol(t *testing.T) {
+	parsed, err := parseOptions([]string{"telnet", "JMS-id@localhost", "-p", "2222", "-P", "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := options{username: "JMS-id", host: "localhost", port: 2222, password: "secret"}
+	if parsed != want {
+		t.Fatalf("parseOptions() = %#v, want %#v", parsed, want)
+	}
+}
+
 func TestParseOptionsRejectsInvalidArguments(t *testing.T) {
 	tests := [][]string{
 		{"user@host", "-p", "70000"},
 		{"user@host", "--unknown"},
 		{"host"},
+		{"telnet"},
+		{"rdp", "user@host"},
 	}
 	for _, args := range tests {
 		if _, err := parseOptions(args); err == nil {

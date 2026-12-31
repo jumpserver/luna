@@ -1,4 +1,4 @@
-export { interpolateWatermark, softenWatermarkColor } from "#online-player/utils/watermark";
+export { adaptWatermarkColor, interpolateWatermark } from "#online-player/utils/watermark";
 
 export interface WatermarkTemplateSettings {
   SECURITY_WATERMARK_CONSOLE_CONTENT?: string;

@@ -1,20 +1,167 @@
 import type { AgentHttpRequest } from "#koko/composables/agent/agentClient";
 import { expect, it, vi } from "vitest";
 import { reactive } from "vue";
-import { AgentClient, AgentHttpError } from "#koko/composables/agent/agentClient";
+import {
+  AgentClient,
+  AgentHttpError,
+  checkDesktopModel,
+  uploadDesktopScreen
+} from "#koko/composables/agent/agentClient";
+import { manifestFromFrame, parseKokoMcpFrame } from "#koko/composables/agent/types";
 
-const runtime = vi.hoisted(() => ({ desktop: false }));
+const runtime = vi.hoisted(() => ({ desktop: false, webSitePrefix: "" }));
 const desktop = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("~/shared/desktop/bridge", () => ({ desktopInvoke: desktop.invoke, desktopListen: vi.fn() }));
 
 vi.mock("~/utils/runtime", () => ({
   getDesktopRuntime: () => "web",
   getWebApiHeaders: () => ({ "X-JMS-ORG": "org-1" }),
-  getWebApiMutationHeaders: () => ({ "X-JMS-ORG": "org-1", "X-CSRFToken": "csrf" }),
+  getWebApiMutationHeaders: (orgId = "org-1") => ({ "X-JMS-ORG": orgId, "X-CSRFToken": "csrf" }),
   isDesktopRuntime: () => runtime.desktop,
   isElectronRuntime: () => false,
-  withWebSitePrefix: (path: string) => path
+  withWebSitePrefix: (path: string) => runtime.webSitePrefix + path
 }));
+
+it("uploads a bounded desktop image as multipart under its original tool, panel, run and org", async () => {
+  runtime.desktop = false;
+  runtime.webSitePrefix = "/sites/east";
+  const fetch = vi.fn(async () => new Response(JSON.stringify({ frame_ref: "opaque-frame" })));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const image = new Blob(["image"], { type: "image/png" });
+    const binding = {
+      site: "https://jumpserver.test",
+      accountId: "user",
+      panelId: "panel-1",
+      toolCallId: "call-1",
+      runId: "run-1",
+      organizationId: "org-1"
+    };
+    await expect(uploadDesktopScreen(binding, image, new AbortController().signal, () => {})).resolves.toBe(
+      "opaque-frame"
+    );
+    const [[path, init]] = fetch.mock.calls as unknown as [[string, RequestInit]];
+    expect(path).toBe("/sites/east/kael/api/v1/tool-calls/call-1/screen");
+    const body = init.body as FormData;
+    expect([body.get("run_id"), body.get("panel_session_id")]).toEqual(["run-1", "panel-1"]);
+    expect((body.get("file") as File).size).toBe(image.size);
+    expect(init.headers).toMatchObject({ "X-CSRFToken": "csrf", "X-JMS-ORG": "org-1" });
+    await expect(
+      uploadDesktopScreen(binding, image, new AbortController().signal, () => {
+        throw new Error("stale");
+      })
+    ).rejects.toThrow("stale");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  } finally {
+    runtime.webSitePrefix = "";
+    vi.unstubAllGlobals();
+  }
+});
+
+it("binds Electron binary transport to the original login before main constructs multipart", async () => {
+  runtime.desktop = true;
+  desktop.invoke.mockResolvedValueOnce({ frame_ref: "screen-ref" });
+  try {
+    const binding = {
+      site: "https://server.example/gateway",
+      accountId: "original-account",
+      organizationId: "original-org",
+      panelId: "original-panel",
+      runId: "original-run",
+      toolCallId: "original-call"
+    };
+    const image = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+    await expect(uploadDesktopScreen(binding, image, new AbortController().signal, () => {})).resolves.toBe(
+      "screen-ref"
+    );
+    const request = structuredClone(desktop.invoke.mock.calls.at(-1)![1].request);
+    expect(request).toMatchObject({
+      service: "kael",
+      method: "POST",
+      path: "/kael/api/v1/tool-calls/original-call/screen",
+      orgId: binding.organizationId,
+      desktopScreen: {
+        mediaType: "image/png",
+        site: binding.site,
+        accountId: binding.accountId,
+        runId: binding.runId,
+        panelId: binding.panelId
+      }
+    });
+    expect([...new Uint8Array(request.desktopScreen.bytes)]).toEqual([1, 2, 3]);
+  } finally {
+    runtime.desktop = false;
+    desktop.invoke.mockReset();
+  }
+});
+
+const checkLogin = { site: "https://example.test/gateway", accountId: "account", organizationId: "org-check" };
+
+it.each([
+  [200, "desktop_model_ready", "desktop_model_ready"],
+  [200, "desktop_model_tools_unverified", "desktop_model_tools_unverified"],
+  [200, "desktop_model_image_rejected", "desktop_model_image_rejected"],
+  [200, "desktop_model_image_unverified", "desktop_model_image_unverified"],
+  [200, "desktop_model_target_unverified", "desktop_model_target_unverified"],
+  [200, "desktop_model_confirmation_unverified", "desktop_model_confirmation_unverified"],
+  [200, "desktop_model_responses_unavailable", "desktop_model_responses_unavailable"],
+  [200, "desktop_model_endpoint_unverified", "desktop_model_endpoint_unverified"],
+  [200, "model_authentication", "model_authentication"],
+  [200, "model_rate_limit", "model_rate_limit"],
+  [200, "model_timeout", "model_timeout"],
+  [200, "untrusted text", "desktop_model_check_unavailable"],
+  [500, "desktop_model_image_rejected", "desktop_model_check_unavailable"],
+  [401, "", "login_required"],
+  [403, "", "permission_denied"],
+  [404, "", "check_not_found"],
+  [429, "", "check_rate_limited"]
+] as const)("checks the model on the authenticated site and maps %d %s", async (status, code, expected) => {
+  runtime.webSitePrefix = "/sites/demo";
+  const fetch = vi.fn(
+    async () => new Response(JSON.stringify({ code, detail: "untrusted upstream detail" }), { status })
+  );
+  vi.stubGlobal("fetch", fetch);
+  try {
+    expect(await checkDesktopModel(checkLogin, new AbortController().signal)).toBe(expected);
+    expect(fetch).toHaveBeenCalledWith(
+      "/sites/demo/kael/api/v1/desktop-model-check",
+      expect.objectContaining({
+        method: "POST",
+        body: undefined,
+        credentials: "include",
+        headers: { "X-JMS-ORG": "org-check", "X-CSRFToken": "csrf" }
+      })
+    );
+  } finally {
+    runtime.webSitePrefix = "";
+    vi.unstubAllGlobals();
+  }
+});
+
+it("uses the native account binding for Electron model checks and treats timeouts as unverified", async () => {
+  runtime.desktop = true;
+  try {
+    desktop.invoke.mockResolvedValueOnce({ code: "desktop_model_ready" });
+    expect(await checkDesktopModel(checkLogin, new AbortController().signal)).toBe("desktop_model_ready");
+    expect(desktop.invoke).toHaveBeenCalledWith("api_request", {
+      request: {
+        service: "kael",
+        path: "/kael/api/v1/desktop-model-check",
+        method: "POST",
+        orgId: "org-check",
+        timeoutMs: 130_000,
+        expectedLogin: { site: checkLogin.site, accountId: checkLogin.accountId }
+      }
+    });
+    desktop.invoke.mockRejectedValueOnce(new Error("timeout with provider details"));
+    expect(await checkDesktopModel(checkLogin, new AbortController().signal)).toBe("desktop_model_check_unavailable");
+    desktop.invoke.mockRejectedValueOnce(new Error("api request failed: status=401, body=private"));
+    expect(await checkDesktopModel(checkLogin, new AbortController().signal)).toBe("login_required");
+  } finally {
+    runtime.desktop = false;
+    desktop.invoke.mockReset();
+  }
+});
 
 const manifest = {
   profile: "terminal" as const,
@@ -31,12 +178,13 @@ const manifest = {
   ]
 };
 
-function kaelRequest(requests: AgentHttpRequest[]) {
+function kaelRequest(requests: AgentHttpRequest[], features?: Record<string, boolean>) {
   return async <T>(request: AgentHttpRequest): Promise<T> => {
     requests.push(request);
     if (request.path.endsWith("/bootstrap")) {
       return {
         agent_engine: "codex",
+        features,
         agent_protocol_version: 1,
         instance_id: "kael-1",
         protocol_version: 1,
@@ -172,6 +320,28 @@ it("creates a capability conversation, panel, context, and atomic registration s
   client.dispose();
 });
 
+it("keeps the SQL editor binding separate from the Core audit session", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests));
+  const coreSessionId = "6173ff44-ea89-420f-af44-2a150ca13aef";
+  const frame = parseKokoMcpFrame({
+    type: "mcp.manifest",
+    version: 1,
+    resource_session_id: "ses_editor",
+    data: { profile: "sql", core_session_id: coreSessionId, revision: 1, tools: [] }
+  });
+  if (frame?.type !== "mcp.manifest") throw new Error("Expected SQL manifest");
+  try {
+    await client.createSession(manifestFromFrame(frame), "auto");
+    expect(requests[1]?.body).toMatchObject({
+      metadata: { resource_session_id: "ses_editor", core_session_id: coreSessionId }
+    });
+    expect(requests[2]?.body).toMatchObject({ client_instance_id: "ses_editor" });
+  } finally {
+    client.dispose();
+  }
+});
+
 it("forwards the executor command policy without marking every shell call read-only", async () => {
   const requests: AgentHttpRequest[] = [];
   const client = new AgentClient(kaelRequest(requests));
@@ -236,6 +406,83 @@ it("refreshes response language before the next run without changing the command
     requests.length = 0;
     await client.sendMessage("panel-1", "resource-1", { ...message, idempotency_key: "send-2" });
     expect(requests.map((request) => request.path.split("/").at(-1))).toEqual(["messages", "runs"]);
+  } finally {
+    client.dispose();
+  }
+});
+
+it("sends desktop approval choices only to the corresponding run, keeping the panel on auto", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests, { desktop_approval_modes: true }));
+  const message = {
+    message_id: "m",
+    idempotency_key: "m",
+    role: "user" as const,
+    parts: [{ type: "text" as const, text: "inspect" }]
+  };
+  try {
+    await client.createSession(
+      { ...manifest, profile: "workspace", context: { desktop_target: { pane_id: "desktop", session_id: "one" } } },
+      "auto"
+    );
+    await client.sendMessage("panel-1", "resource-1", { ...message, metadata: { desktop_approval_mode: "never" } });
+    await client.sendMessage("panel-1", "resource-1", { ...message, message_id: "next", idempotency_key: "next" });
+    expect(requests.find((r) => r.path.endsWith("/panel-sessions"))?.body).toMatchObject({ approval_mode: "auto" });
+    const runs = requests.filter((r) => r.path.endsWith("/runs"));
+    expect(runs[0]?.body).toMatchObject({ desktop_approval_mode: "never" });
+    expect(runs[1]?.body).not.toHaveProperty("desktop_approval_mode");
+    expect(requests.some((r) => r.path.endsWith("/approval-mode"))).toBe(false);
+  } finally {
+    client.dispose();
+  }
+});
+
+it.each([true, false])(
+  "limits terminal task exemptions to the pinned run on supported Kael (support=%s)",
+  async (supported) => {
+    const requests: AgentHttpRequest[] = [];
+    const client = new AgentClient(kaelRequest(requests, supported ? { terminal_task_no_approval: true } : undefined));
+    const context = { terminal_target_mode: "auto", default_terminal_target: { target_id: "one" } };
+    try {
+      await client.createSession({ ...manifest, profile: "workspace", context }, "auto");
+      for (const id of ["one", "two"]) {
+        await client.sendMessage("panel-1", "resource-1", {
+          message_id: id,
+          idempotency_key: id,
+          role: "user",
+          parts: [{ type: "text", text: "inspect" }],
+          metadata: { terminal_task_no_approval_target_id: id }
+        });
+      }
+      const runs = requests.filter((r) => r.path.endsWith("/runs"));
+      expect(runs).toHaveLength(2);
+      if (supported) expect(runs[0]?.body).toMatchObject({ terminal_task_no_approval_target_id: "one" });
+      else expect(runs[0]?.body).not.toHaveProperty("terminal_task_no_approval_target_id");
+      expect(runs[1]?.body).not.toHaveProperty("terminal_task_no_approval_target_id");
+    } finally {
+      client.dispose();
+    }
+  }
+);
+
+it("does not silently downgrade an explicit desktop approval on an older Kael", async () => {
+  const requests: AgentHttpRequest[] = [];
+  const client = new AgentClient(kaelRequest(requests));
+  try {
+    await client.createSession(
+      { ...manifest, profile: "workspace", context: { desktop_target: { pane_id: "one", session_id: "session" } } },
+      "auto"
+    );
+    await expect(
+      client.sendMessage("panel-1", "resource-1", {
+        message_id: "m",
+        idempotency_key: "m",
+        role: "user",
+        parts: [{ type: "text", text: "inspect" }],
+        metadata: { desktop_approval_mode: "always" }
+      })
+    ).rejects.toThrow("Desktop approval mode");
+    expect(requests.some((r) => r.path.endsWith("/messages") || r.path.endsWith("/runs"))).toBe(false);
   } finally {
     client.dispose();
   }

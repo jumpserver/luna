@@ -163,6 +163,7 @@ describe("routine creation properties for MySQL", () => {
       parameters: [{ position: 1, mode: "IN", name: "count", data_type: "int" }]
     }));
     await settle();
+    expect(state.compactFunction.value).toBe(true);
     const summary = () => state.propertySummary.value.map((p: { value: string }) => p.value);
     expect(summary()).toEqual(["points(IN count int)", "int"]);
     expect(state.routineComment.value).toBe("awarded points");

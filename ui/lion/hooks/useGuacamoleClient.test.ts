@@ -26,6 +26,9 @@ describe.skipIf(typeof document === "undefined")("lion desktop scaling", () => {
         display.flush(() => {});
       };
       resizeRemote(1600, 900);
+      const revision = session.computerUse.getInputRevision();
+      resizeRemote(1600, 900);
+      expect(session.computerUse.getInputRevision()).toBe(revision);
       expect(display.getScale()).toBe(0.75);
       session.autoFit.value = false;
       session.fitToViewport(800, 800);
@@ -277,6 +280,178 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
     expect(display.oncursor).toBeNull();
   });
 
+  it("keeps SVNC input blocked while waiting and after a view-only owner refresh", async () => {
+    const { client, session, sink, close } = await desktop();
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const owner = { primary: true, user_id: "owner", writable: true };
+    try {
+      session.onJmsEvent("session", { id: "desktop", protocol: "svnc" });
+      session.onJmsEvent("current_user", { ...owner });
+      session.computerUse.lockInput(vi.fn());
+      session.onJmsEvent("svnc_confirmation", { Seconds: 30 });
+      expect(session.computerUse.isLocked()).toBe(false);
+      expect(sink.disabled).toBe(true);
+      expect(session.computerUse.getSessionId()).toBeNull();
+      session.sendKeyEvent(1, 97);
+
+      session.onJmsEvent("svnc_confirmation", { Seconds: 0, ViewOnly: true });
+      session.onJmsEvent("current_user", { ...owner });
+      expect(session.currentUser.value.writable).toBe(false);
+      expect(sink.disabled).toBe(true);
+      session.sendKeyEvent(1, 98);
+      expect(key).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("keeps accidental input local while the assistant owns the desktop", async () => {
+    const { client, session, sink, close } = await desktop();
+    const control = session.computerUse;
+    const display = client.getDisplay().getElement();
+    const mouse = vi.spyOn(client, "sendMouseState");
+    const key = vi.spyOn(client, "sendKeyEvent");
+    const stream = vi.spyOn(client, "createClipboardStream");
+    try {
+      session.action_permission.value = { enable_paste: true };
+      session.sendKeyEvent(1, 0xffe1);
+      const revision = control.getInputRevision();
+      const unlock = control.lockInput(vi.fn())!;
+      expect(sink.disabled).toBe(true);
+      display.dispatchEvent(new PointerEvent("pointerdown", { buttons: 1 }));
+      display.dispatchEvent(new MouseEvent("mousedown", { button: 0 }));
+      display.dispatchEvent(new MouseEvent("mouseup", { button: 0 }));
+      display.dispatchEvent(new WheelEvent("wheel", { deltaY: 100 }));
+      sink.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }));
+      session.sendKeyEvent(1, 97);
+      session.sendKeyEvent(0, 97);
+      session.sendTextToRemote("blocked");
+      expect(mouse).not.toHaveBeenCalled();
+      expect(key.mock.calls).toEqual([
+        [1, 0xffe1],
+        [0, 0xffe1]
+      ]);
+      expect(stream).not.toHaveBeenCalled();
+      expect(control.getInputRevision()).toBe(revision);
+      unlock();
+      expect(sink.disabled).toBe(false);
+      session.sendKeyEvent(1, 97);
+      expect(key).toHaveBeenLastCalledWith(1, 97);
+    } finally {
+      close();
+    }
+  });
+
+  it("releases physical and virtual modifiers and the mouse once the paused desktop resumes", async () => {
+    const { client, session, sink, active, close } = await desktop();
+    const display = client.getDisplay().getElement();
+    const mouse = vi.spyOn(client, "sendMouseState");
+    const key = vi.spyOn(client, "sendKeyEvent");
+    try {
+      display.dispatchEvent(new MouseEvent("mousemove", { clientX: 24, clientY: 32 }));
+      display.dispatchEvent(new MouseEvent("mousedown", { button: 0 }));
+      const position = mouse.mock.lastCall![0];
+      expect(position.left).toBe(true);
+      sink.dispatchEvent(new KeyboardEvent("keydown", { key: "Control", keyCode: 17, ctrlKey: true, bubbles: true }));
+      session.sendKeyEvent(1, 0xffe1);
+      expect(key.mock.calls).toEqual([
+        [1, 0xffe3],
+        [1, 0xffe1]
+      ]);
+
+      key.mockClear();
+      mouse.mockClear();
+      session.onJmsEvent("session_pause", {});
+      expect(session.sessionPaused.value).toBe(true);
+      session.onJmsEvent("session_pause", {});
+      session.sendKeyEvent(1, 97);
+      session.sendKeyEvent(0, 97);
+      expect(key).not.toHaveBeenCalled();
+      expect(mouse).not.toHaveBeenCalled();
+      active.value = false;
+      session.onJmsEvent("session_resume", {});
+      session.onJmsEvent("session_resume", {});
+      expect(session.sessionPaused.value).toBe(false);
+      expect(key.mock.calls).toEqual([
+        [0, 0xffe3],
+        [0, 0xffe1]
+      ]);
+      expect(mouse).toHaveBeenCalledOnce();
+      expect(mouse.mock.lastCall![0]).toMatchObject({ x: position.x, y: position.y, left: false });
+    } finally {
+      close();
+    }
+  });
+
+  it("releases an interrupted assistant drag at its last native position after resume", async () => {
+    const { client, session, close } = await desktop();
+    const control = session.computerUse;
+    const mouse = vi.spyOn(client, "sendMouseState");
+    try {
+      session.onJmsEvent("session", { id: "desktop" });
+      session.onJmsEvent("current_user", { primary: true, user_id: "owner", writable: true });
+      const display = client.getDisplay();
+      display.resize(display.getDefaultLayer(), 101, 81);
+      control.lockInput(vi.fn());
+      const signal = new AbortController().signal;
+      const frame = await control.capture(signal);
+      const drag = control.act(frame.frameId, { kind: "drag", x: 500, y: 250, to_x: 900, to_y: 750 }, signal);
+      await Promise.resolve();
+      expect(mouse.mock.lastCall![0]).toMatchObject({ x: 50, y: 20, left: true });
+      session.onJmsEvent("session_pause", {});
+      await expect(drag).rejects.toThrow("action_outcome_unknown");
+      mouse.mockClear();
+      session.onJmsEvent("session_resume", {});
+      expect(mouse).toHaveBeenCalledOnce();
+      expect(mouse.mock.lastCall![0]).toMatchObject({ x: 50, y: 20, left: false });
+    } finally {
+      close();
+    }
+  });
+
+  it.each(["owner", "session", "connection"])("discards paused releases after a change of %s", async (change) => {
+    const { client, session, close } = await desktop();
+    try {
+      session.onJmsEvent("session", { id: "desktop" });
+      session.onJmsEvent("current_user", { primary: true, user_id: "owner", writable: true });
+      const key = vi.spyOn(client, "sendKeyEvent");
+      session.sendKeyEvent(1, 0xffe1);
+      session.onJmsEvent("session_pause", {});
+      key.mockClear();
+      if (change === "owner") session.onJmsEvent("current_user", { primary: true, user_id: "other", writable: true });
+      else if (change === "session") session.onJmsEvent("session", { id: "other" });
+      else session.guaClient.value = new Guacamole.Client(new Guacamole.Tunnel());
+      const current = vi.spyOn(session.guaClient.value!, "sendKeyEvent");
+      session.onJmsEvent("session_resume", {});
+      expect(key).not.toHaveBeenCalled();
+      expect(current).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it("allows another desktop to receive the first key while the original pane is locked", async () => {
+    const first = await desktop();
+    const second = await desktop();
+    try {
+      const firstKey = vi.spyOn(first.client, "sendKeyEvent");
+      const secondKey = vi.spyOn(second.client, "sendKeyEvent");
+      first.session.computerUse.lockInput(vi.fn());
+      first.active.value = false;
+      const display = second.client.getDisplay().getElement();
+      display.dispatchEvent(new MouseEvent("mousedown", { button: 0, bubbles: true }));
+      display.dispatchEvent(new MouseEvent("mouseup", { button: 0, bubbles: true }));
+      expect(document.activeElement).toBe(second.sink);
+      second.sink.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+      expect(secondKey).toHaveBeenCalledWith(1, 0xff0d);
+      expect(firstKey).not.toHaveBeenCalled();
+      expect(first.session.computerUse.isLocked()).toBe(true);
+    } finally {
+      second.close();
+      first.close();
+    }
+  });
+
   it("checks native paste before Guacamole can type it as keystrokes without blocking IME input", async () => {
     const { client, session, sink, add, close } = await desktop();
     const key = vi.spyOn(client, "sendKeyEvent");
@@ -302,8 +477,10 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
       input("blocked");
       input("blocked", "insertFromDrop");
       expect(key).not.toHaveBeenCalled();
+      const revision = session.computerUse.getInputRevision();
       sink.dispatchEvent(new CompositionEvent("compositionend", { data: "中", bubbles: true }));
       expect(key).toHaveBeenCalled();
+      expect(session.computerUse.getInputRevision()).toBeGreaterThan(revision);
     } finally {
       close();
     }
@@ -377,8 +554,12 @@ describe.skipIf(typeof document === "undefined")("lion desktop input", () => {
       pending.resolve("stale");
       await nextTick();
       expect(stream).not.toHaveBeenCalled();
+      const revision = session.computerUse.getInputRevision();
       await focus();
       expect(stream).toHaveBeenCalledOnce();
+      expect(session.computerUse.getInputRevision()).toBe(revision);
+      session.sendTextToRemote("manual");
+      expect(session.computerUse.getInputRevision()).toBeGreaterThan(revision);
     } finally {
       vi.useRealTimers();
       read.mockReset();

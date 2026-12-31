@@ -528,6 +528,7 @@ export interface ConnectionPreferenceInfo {
   accountId?: string;
   accountMode?: "hosted" | "dynamic" | "manual" | "anonymous";
   manualUsername?: string;
+  personalCredentialId?: string;
   availableProtocols?: string[];
   connectMethod?: string;
   connectOptions?: RdpGraphics;

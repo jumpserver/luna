@@ -13,6 +13,12 @@ describe("lion upload errors", () => {
     expect(getUploadErrorMessage(Object.assign(new Error(status.message), { status }), t)).toBe(key);
   });
 
+  it("scopes SVNC file permission feedback to the transfer", () => {
+    const error = { status: { code: 771 } };
+    expect(getUploadErrorMessage(error, t, "svnc")).toContain("SVNC-4001");
+    expect(getUploadErrorMessage(error, t, "rdp")).toBe("FileUploadPermissionDenied");
+  });
+
   it("keeps direct error codes and gives upload failures specific messages", () => {
     expect(getUploadErrorMessage({ code: 771 }, t)).toBe("FileUploadPermissionDenied");
     expect(getUploadErrorMessage({ code: 516 }, t)).toBe("FileUploadDirectoryNotFound");

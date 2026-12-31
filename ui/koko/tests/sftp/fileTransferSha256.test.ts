@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { isFileTransferChecksumState } from "#koko/utils/file-transfer/checksum";
+import {
+  finalizeFileTransferChecksum,
+  isFileTransferChecksumState,
+  updateFileTransferChecksum
+} from "#koko/utils/file-transfer/checksum";
 import { chainTransferChecksum, emptyTransferChecksumState, sha256Hex } from "#koko/utils/file-transfer/sha256";
 
 const abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -13,6 +17,19 @@ describe("file transfer sha256", () => {
   it("matches the SHA-256 test vectors", async () => {
     expect(await sha256Hex(new TextEncoder().encode("abc"))).toBe(abc);
     expect(await sha256Hex(new Uint8Array())).toBe(empty);
+  });
+
+  it("hashes only the selected view and reuses a locally computed digest", async () => {
+    const bytes = new TextEncoder().encode("XabcY").subarray(1, 4);
+    expect(await sha256Hex(bytes)).toBe(abc);
+    const digest = vi.fn(globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle));
+    vi.stubGlobal("crypto", { subtle: { digest } });
+    const local = await updateFileTransferChecksum("", bytes, abc);
+    expect(digest).toHaveBeenCalledTimes(1);
+    expect(await updateFileTransferChecksum("", bytes)).toEqual(local);
+    expect(digest).toHaveBeenCalledTimes(3);
+    expect(finalizeFileTransferChecksum(local.state)).toBe(local.state);
+    expect(finalizeFileTransferChecksum("")).toBe(emptyTransferChecksumState());
   });
 
   it("falls back to JS when crypto.subtle is missing", async () => {

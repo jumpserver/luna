@@ -15,6 +15,8 @@ defineProps<{
   responsiveExplorerWidth: string;
   rootPath: string;
   explorerRootPath: string;
+  canGoToParent: boolean;
+  canRestoreDefaultRoot: boolean;
   selectedDirectory: string;
   activePath: string;
   tree: Record<string, TreeNode>;
@@ -29,6 +31,8 @@ defineProps<{
 
 const emit = defineEmits<{
   refreshTree: [];
+  goToParent: [];
+  restoreRoot: [];
   openEntry: [entry: SftpFileEntry, path: string];
   pinTab: [path: string];
   treeKeydown: [row: EntryTreeRow, event: KeyboardEvent];
@@ -103,6 +107,27 @@ defineExpose({
           :aria-label="t('koko.actions.close')"
           @click="void (explorerOpen = false)"
         />
+        <UTooltip :text="t('koko.sftpEditor.goToParentDirectory')" :delay-duration="150">
+          <button
+            type="button"
+            class="grid size-6 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-(--app-hover-strong) hover:text-highlighted disabled:pointer-events-none disabled:opacity-40"
+            :disabled="!canGoToParent"
+            :aria-label="t('koko.sftpEditor.goToParentDirectory')"
+            @click="emit('goToParent')"
+          >
+            <UIcon name="i-lucide-arrow-up" class="size-3.5" />
+          </button>
+        </UTooltip>
+        <UTooltip v-if="canRestoreDefaultRoot" :text="t('koko.sftpEditor.restoreRootDirectory')" :delay-duration="150">
+          <button
+            type="button"
+            class="grid size-6 shrink-0 place-items-center rounded-lg text-muted transition-colors hover:bg-(--app-hover-strong) hover:text-highlighted"
+            :aria-label="t('koko.sftpEditor.restoreRootDirectory')"
+            @click="emit('restoreRoot')"
+          >
+            <UIcon name="i-lucide-house" class="size-3.5" />
+          </button>
+        </UTooltip>
         <UPopover
           v-model:open="quickOpenVisible"
           :content="{ align: 'start', side: 'bottom', sideOffset: 8 }"
@@ -349,8 +374,19 @@ defineExpose({
         <UIcon name="i-lucide-loader-circle" class="app-tree-icon animate-spin" />
         {{ t("koko.sftpEditor.loading") }}
       </div>
-      <div v-else-if="expanded.has(explorerRootPath) && tree[explorerRootPath]?.error" class="px-1.5 py-1 text-error">
-        {{ tree[explorerRootPath]?.error }}
+      <div
+        v-else-if="expanded.has(explorerRootPath) && tree[explorerRootPath]?.error"
+        class="flex items-center gap-1 px-1.5 py-1 text-error"
+      >
+        <span class="min-w-0 flex-1 truncate">{{ tree[explorerRootPath]?.error }}</span>
+        <UButton
+          icon="i-lucide-refresh-cw"
+          size="xs"
+          color="error"
+          variant="ghost"
+          :title="t('koko.actions.retry')"
+          @click="emit('retryDirectory', explorerRootPath)"
+        />
       </div>
     </div>
     <div

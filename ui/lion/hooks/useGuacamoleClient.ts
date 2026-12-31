@@ -12,6 +12,7 @@ import { readClipboardText, writeClipboardBlob, writeClipboardText } from "@/lio
 
 import { lunaCommunicator } from "@/lion/utils/lunaBus";
 import { ConvertGuacamoleError as convertGuacamoleError } from "@/lion/utils/status";
+import { createDesktopComputerUse } from "@/lion/workspaces/desktopComputerUse";
 import { registerWorkspaceClipboardSurface } from "~/composables/useWorkspaceClipboardPaste";
 
 const testImages: Record<string, string> = {
@@ -201,10 +202,19 @@ export function useGuacamoleClient(
   const enableShare = ref(false);
   const hasClipboardPermission = ref(false);
   const currentUser = ref<any>({});
+  const sessionPaused = ref(false);
+  let pausedInput: { client: Guacamole.Client; keys: Set<number>; mouse?: Guacamole.Mouse.State } | undefined;
+  const permissionExpired = ref(false);
+  let humanMouseDown = false;
   const shareId = ref<string | null>(null);
   const onlineUsersMap = ref<Record<string, SessionShareOnlineUser>>({});
   const permissionWarning = shallowRef<{ title: string; shown: boolean }>();
   const loading = ref(true);
+  const confirmationSeconds = ref(0);
+  watch(loading, (value) => {
+    if (!value) confirmationSeconds.value = 0;
+  });
+  const screenOnly = ref(false);
   const autoFit = ref(true);
   const scale = ref(1);
   const currentWidth = ref(window.innerWidth);
@@ -222,6 +232,7 @@ export function useGuacamoleClient(
   };
   const keyboard = new Guacamole.Keyboard();
   const pressedKeys = ref<Set<number>>(new Set());
+  const virtualKeys = new Set<number>();
   const isRemoteApp = ref<boolean>(false);
   const isHttpProtocol = ref<boolean>(false);
   const remoteClipboardText = ref<string>("");
@@ -255,6 +266,34 @@ export function useGuacamoleClient(
     }
   };
 
+  const computerUse = createDesktopComputerUse({
+    sendMouseState,
+    getSession(includeSuspended = false) {
+      const client = guaClient.value;
+      const id = sessionObject.value?.id;
+      if (
+        !client ||
+        typeof id !== "string" ||
+        !id ||
+        confirmationSeconds.value > 0 ||
+        (!includeSuspended && (sessionPaused.value || permissionExpired.value)) ||
+        connectStatus.value !== 3 ||
+        currentUser.value.primary !== true
+      )
+        return null;
+      return {
+        client,
+        id,
+        ownerId: currentUser.value.user_id,
+        writable: currentUser.value.writable === true && pressedKeys.value.size === 0 && !humanMouseDown,
+        textInput: sessionObject.value?.computer_use?.text_input === "keys" ? "keys" : "clipboard",
+        macOS: sessionObject.value?.platform?.type?.value === "macos"
+      };
+    },
+    allowKey: (key, held) => !isBlockedCombination(key, held),
+    allowText: (text) => validateClipboardText("paste", text)
+  });
+
   // Lion reports changes in permission. A background session can wait until its pane is selected.
   watch(
     () => (permissionWarning.value && isActivePane() ? permissionWarning.value : undefined),
@@ -278,6 +317,8 @@ export function useGuacamoleClient(
     disconnected,
     (closed) => {
       if (!closed) return;
+      pausedInput = undefined;
+      computerUse.interrupt();
       permissionWarning.value = undefined;
       closeFileSystem();
     },
@@ -297,6 +338,10 @@ export function useGuacamoleClient(
   }
 
   function disconnectGuaclient() {
+    confirmationSeconds.value = 0;
+    screenOnly.value = false;
+    pausedInput = undefined;
+    computerUse.interrupt();
     connectGeneration += 1;
     closeFileSystem();
     // Keep the Files tab available for the disconnect message until teardown.
@@ -306,6 +351,7 @@ export function useGuacamoleClient(
     inputCleanup = null;
     keyboard.reset();
     pressedKeys.value.clear();
+    virtualKeys.clear();
     const client = guaClient.value;
     const tunnel = guaTunnel.value;
     const display = guaDisplay.value;
@@ -340,6 +386,9 @@ export function useGuacamoleClient(
     connectionError.value = "";
     connectionErrorDetails.value = undefined;
     sessionObject.value = {};
+    currentUser.value = {};
+    sessionPaused.value = false;
+    permissionExpired.value = false;
     action_permission.value = {};
     hasClipboardPermission.value = false;
     remoteClipboardText.value = "";
@@ -388,6 +437,8 @@ export function useGuacamoleClient(
     // Guacamole places its canvases at z-index -1. Keep them above workspace backgrounds
     // without changing the relative stacking order of Guacamole's internal layers.
     display.getElement().style.isolation = "isolate";
+    // Guacamole also reports unchanged sizes. The controller checks native
+    // dimensions before sending input and invalidates stale frames itself.
     display.onresize = updateScale;
     display.showCursor(false);
     guaDisplay.value = display;
@@ -498,6 +549,12 @@ export function useGuacamoleClient(
   }
 
   function sendTextToRemote(text: string) {
+    if (computerUse.isLocked()) return false;
+    computerUse.interrupt("clipboard");
+    return writeRemoteClipboard(text);
+  }
+
+  function writeRemoteClipboard(text: string) {
     if (!isActivePane() || disconnected.value || !validateClipboardText("paste", text)) return false;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
@@ -524,16 +581,21 @@ export function useGuacamoleClient(
     const inputEnabled = () =>
       guaClient.value === client &&
       isActivePane() &&
+      !confirmationSeconds.value &&
+      !computerUse.isLocked() &&
       currentUser.value.writable !== false &&
+      !sessionPaused.value &&
       [2, 3].includes(connectStatus.value);
     const canInput = () => inputEnabled() && isPageActive();
     const canUseSink = () => canInput() && !sinkEl.disabled;
     let focusRevision = 0;
     const syncClipboard = useDebounceFn(async (revision: number) => {
-      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste")) return;
+      if (revision !== focusRevision || !canInput() || !canUseClipboardDirection("paste") || computerUse.isOperating())
+        return;
       try {
         const text = await readClipboardText();
-        if (revision === focusRevision && canInput() && text?.trim()) sendTextToRemote(text);
+        if (revision === focusRevision && canInput() && !computerUse.isOperating() && text?.trim())
+          writeRemoteClipboard(text);
       } catch (error) {
         console.debug("Unable to read local clipboard", error);
       }
@@ -556,6 +618,7 @@ export function useGuacamoleClient(
 
     let restoreOnFocus = false;
     const releaseInput = () => {
+      humanMouseDown = false;
       keyboard.reset();
       // ponytail: The legacy dependency lacks upstream Mouse.reset(); use that API when upgrading.
       for (const source of [mouse, touchScreen]) {
@@ -605,6 +668,25 @@ export function useGuacamoleClient(
         },
         focus: () => focusInput(true)
       })),
+      useEventListener(
+        displayEl,
+        ["pointerdown", "pointermove", "pointerup", "pointercancel"],
+        (event: PointerEvent) => {
+          if (computerUse.isLocked()) return;
+          const takingControl = event.type === "pointerdown" || (event.buttons !== 0 && !humanMouseDown);
+          humanMouseDown = event.buttons !== 0;
+          if (takingControl) computerUse.interrupt("pointer");
+        },
+        { capture: true, passive: true }
+      ),
+      useEventListener(
+        displayEl,
+        "wheel",
+        () => {
+          if (!computerUse.isLocked()) computerUse.interrupt("wheel");
+        },
+        { capture: true, passive: true }
+      ),
       useEventListener(displayEl, "mouseenter", handleMouseEnter),
       useEventListener(displayEl, "mouseleave", releaseInput),
       useEventListener(sinkEl, "blur", releaseInput),
@@ -618,7 +700,11 @@ export function useGuacamoleClient(
       inputEnabled,
       (enabled) => {
         if (enabled) sinkEl.disabled = false;
-        else suspendInput();
+        else {
+          suspendInput();
+          for (const key of virtualKeys) releaseKey(client, key);
+          virtualKeys.clear();
+        }
       },
       { immediate: true, flush: "sync" }
     );
@@ -691,6 +777,30 @@ export function useGuacamoleClient(
     }
     if (!dataObj || typeof dataObj !== "object") return;
     switch (event) {
+      case "svnc_confirmation": {
+        if (String(sessionObject.value?.protocol || "").toLowerCase() !== "svnc" || disconnected.value) break;
+        const seconds = dataObj.Seconds;
+        if (!Number.isInteger(seconds) || seconds < 0 || seconds > 60) break;
+        const viewOnly = seconds === 0 && dataObj.ViewOnly === true;
+        if ((seconds > 0 && !confirmationSeconds.value) || viewOnly) {
+          pausedInput = undefined;
+          computerUse.interrupt();
+        }
+        if (viewOnly) {
+          screenOnly.value = true;
+          currentUser.value.writable = false;
+          hasClipboardPermission.value = false;
+          action_permission.value = {
+            ...action_permission.value,
+            enable_copy: false,
+            enable_paste: false,
+            enable_download: false,
+            enable_upload: false
+          };
+        }
+        confirmationSeconds.value = seconds;
+        break;
+      }
       case "upload_progress": {
         const { stream_index: index, confirmed_bytes: confirmed, total_bytes: total } = dataObj;
         if (!Number.isSafeInteger(total) || !Number.isSafeInteger(confirmed) || confirmed < 0 || confirmed > total)
@@ -701,16 +811,35 @@ export function useGuacamoleClient(
         break;
       }
       case "session_pause": {
+        // Koko already drops input when this arrives. Keep only releases generated by
+        // suspending the input sink and aborting an in-progress desktop drag.
+        if (!sessionPaused.value && guaClient.value) pausedInput = { client: guaClient.value, keys: new Set() };
+        sessionPaused.value = true;
+        computerUse.interrupt();
         const msg = `${dataObj.user} ${t("PauseSession")}`;
         toast.add({ id: "session-state", title: msg, color: "info" });
         break;
       }
       case "session_resume": {
+        const pending = pausedInput;
+        pausedInput = undefined;
+        if (
+          pending &&
+          pending.client === guaClient.value &&
+          !disconnected.value &&
+          currentUser.value.writable !== false
+        ) {
+          for (const key of pending.keys) pending.client.sendKeyEvent(0, key);
+          if (pending.mouse) pending.client.sendMouseState(pending.mouse);
+        }
+        sessionPaused.value = false;
         const msg = `${dataObj.user} ${t("ResumeSession")}`;
         toast.add({ id: "session-state", title: msg, color: "info" });
         break;
       }
       case "session": {
+        if (sessionObject.value?.id !== dataObj.id) pausedInput = undefined;
+        if (sessionObject.value?.id) computerUse.interrupt();
         sessionObject.value = dataObj;
         const protocol = String(dataObj.protocol || "");
         isHttpProtocol.value = protocol.toLowerCase().includes("http");
@@ -722,7 +851,16 @@ export function useGuacamoleClient(
         break;
       }
       case "current_user": {
-        currentUser.value = dataObj;
+        const user = screenOnly.value ? { ...dataObj, writable: false } : dataObj;
+        if (
+          currentUser.value.primary !== user.primary ||
+          currentUser.value.user_id !== user.user_id ||
+          currentUser.value.writable !== user.writable
+        ) {
+          pausedInput = undefined;
+          computerUse.interrupt();
+        }
+        currentUser.value = user;
         shareId.value = dataObj.share_id || null;
         break;
       }
@@ -744,11 +882,14 @@ export function useGuacamoleClient(
         break;
       }
       case "perm_expired": {
+        permissionExpired.value = true;
+        computerUse.interrupt();
         if (disconnected.value || !guaClient.value || permissionWarning.value) break;
         permissionWarning.value = { title: `${t("PermissionExpired")}: ${dataObj.detail}`, shown: false };
         break;
       }
       case "perm_valid": {
+        permissionExpired.value = false;
         if (permissionWarning.value?.shown && isActivePane()) message.success(t("PermissionValid"));
         permissionWarning.value = undefined;
         break;
@@ -784,15 +925,15 @@ export function useGuacamoleClient(
     [65507, 65505, 79], // control+shift + o
     [65507, 65505, 78] // control+shift + n
   ];
-  const isBlockedCombination = (keysym: number): boolean => {
+  function isBlockedCombination(keysym: number, held: ReadonlySet<number> = pressedKeys.value): boolean {
     if (!isRemoteApp.value) {
       return false;
     }
-    if (pressedKeys.value.size < 1) {
+    if (held.size < 1) {
       return false;
     }
-    const allPressedKeys = Array.from(pressedKeys.value).concat(keysym);
-    if (pressedKeys.value.has(commandKeySym)) {
+    const allPressedKeys = Array.from(held).concat(keysym);
+    if (held.has(commandKeySym)) {
       for (const combination of BLOCKED_KEY_COMBINATIONS) {
         if (combination.every((key) => allPressedKeys.includes(key))) {
           return true;
@@ -800,7 +941,7 @@ export function useGuacamoleClient(
       }
     }
 
-    if (isHttpProtocol.value && pressedKeys.value.has(controlKeySym)) {
+    if (isHttpProtocol.value && held.has(controlKeySym)) {
       for (const combination of HttpBlockedKeys) {
         if (combination.every((key) => allPressedKeys.includes(key))) {
           return true;
@@ -808,7 +949,7 @@ export function useGuacamoleClient(
       }
     }
     return false;
-  };
+  }
   function registerKeyboard(client: Guacamole.Client, canInput: () => boolean = () => true) {
     if (!client || !client.getDisplay) {
       console.warn("Guacamole client is not initialized or does not support keyboard events");
@@ -826,6 +967,8 @@ export function useGuacamoleClient(
 
     keyboard.onkeydown = (keysym) => {
       if (!canInput()) return true;
+      // Guacamole also converts IME composition and native paste to keys.
+      computerUse.interrupt("keyboard");
       if (isBlockedCombination(keysym)) {
         console.warn("Keydown Blocked key combination detected:", keysym);
         return;
@@ -837,7 +980,7 @@ export function useGuacamoleClient(
     keyboard.onkeyup = (keysym) => {
       // A key sent before a blocked combination still needs its matching release.
       if (!pressedKeys.value.delete(keysym)) return;
-      client.sendKeyEvent(0, keysym);
+      releaseKey(client, keysym);
     };
     display.getElement().appendChild(sinkElement());
   }
@@ -890,16 +1033,31 @@ export function useGuacamoleClient(
       mouseState.up,
       mouseState.down
     );
-    client.sendMouseState(scaledState);
+    sendMouseState(client, scaledState);
   }
 
-  const sendKeyEvent = (released: 0 | 1, keysym: number) => {
+  function sendMouseState(client: Guacamole.Client, state: Guacamole.Mouse.State) {
+    if (!sessionPaused.value) client.sendMouseState(state);
+    else if (pausedInput?.client === client) pausedInput.mouse = new Guacamole.Mouse.State({ x: state.x, y: state.y });
+  }
+
+  function releaseKey(client: Guacamole.Client, keysym: number) {
+    if (!sessionPaused.value) client.sendKeyEvent(0, keysym);
+    else if (pausedInput?.client === client) pausedInput.keys.add(keysym);
+  }
+
+  const sendKeyEvent = (pressed: 0 | 1, keysym: number) => {
+    if (screenOnly.value || confirmationSeconds.value) return;
     if (!guaClient.value) {
       console.warn("Guacamole client is not initialized yet.");
       return;
     }
-
-    guaClient.value.sendKeyEvent(released, keysym);
+    if (pressed) {
+      if (sessionPaused.value || computerUse.isLocked()) return;
+      computerUse.interrupt("keyboard");
+      virtualKeys.add(keysym);
+      guaClient.value.sendKeyEvent(pressed, keysym);
+    } else if (virtualKeys.delete(keysym)) releaseKey(guaClient.value, keysym);
   };
 
   function registerMouse(client: Guacamole.Client, canInput: () => boolean = () => true, beforeMouseDown?: () => void) {
@@ -932,7 +1090,10 @@ export function useGuacamoleClient(
       beforeMouseDown?.();
       sendMouseState(mouseState);
     };
-    mouse.onmouseup = mouse.onmousemove = sendMouseState;
+    mouse.onmouseup = mouse.onmousemove = (state) => {
+      // An unpressed move would release the remote button during an AI drag.
+      if (!computerUse.isOperating() || state.left || state.middle || state.right) sendMouseState(state);
+    };
     mouse.onmouseout = () => {
       // Send mouse state, hide cursor if necessary
       display.showCursor(false);
@@ -968,7 +1129,7 @@ export function useGuacamoleClient(
         break;
       case 3:
         loading.value = false;
-        requestAudioStream(guaClient.value);
+        if (!screenOnly.value) requestAudioStream(guaClient.value);
         break;
       case 4:
         loading.value = false;
@@ -1345,6 +1506,8 @@ export function useGuacamoleClient(
     guaTunnel,
     guaDisplay,
     connectToGuacamole,
+    computerUse,
+    sessionPaused,
     connectStatus,
     disconnected,
     connectionError,
@@ -1372,6 +1535,8 @@ export function useGuacamoleClient(
     clientFileReceived,
     onclipboard,
     loading,
+    confirmationSeconds,
+    screenOnly,
     fitToViewport,
     // Shared and monitored sessions keep their existing resize delay.
     resizeGuaScale: useDebounceFn(fitToViewport, 300),

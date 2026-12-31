@@ -52,6 +52,8 @@ test("the native close-tab shortcut targets the focused workspace without closin
       shortcutEnvironment: { mac: platform === "darwin", desktop: true },
       menuCommandTargetLabel,
       openAboutWindow() {},
+      showPrivateAccess() {},
+      siteCertificates: { hasPrivateProfile: () => false },
       openSettingsWindow() {},
       sendMainWindowEvent: () => assert.fail("Closing a tab must not activate the main window"),
       BrowserWindow: {
@@ -66,6 +68,10 @@ test("the native close-tab shortcut targets the focused workspace without closin
       }
     });
     const items = template.flatMap((menu) => menu.submenu as MenuItemConstructorOptions[]);
+    assert.equal(
+      items.some((item) => item.label === "Private Access…"),
+      false
+    );
     const newTab = items.find((item) => item.accelerator === "CmdOrCtrl+T")!;
     assert.equal(newTab.label, "New Connection…");
     const localShell = items.find((item) => item.label === "New Local Shell")!;
@@ -106,6 +112,8 @@ test("custom and disabled accelerators update native menus without disabling men
     shortcutOverrides: { closeTab: "Mod+Shift+KeyE", newSession: null, focus: null, fullscreen: "Mod+Alt+KeyF" },
     shortcutEnvironment: { mac: true, desktop: true },
     openAboutWindow() {},
+    showPrivateAccess() {},
+    siteCertificates: { hasPrivateProfile: () => true },
     openSettingsWindow() {},
     sendMenuCommand: (command: string) => commands.push(command),
     Menu: {
@@ -116,6 +124,7 @@ test("custom and disabled accelerators update native menus without disabling men
     }
   });
   const items = template.flatMap((menu) => menu.submenu as MenuItemConstructorOptions[]);
+  assert.equal(items.filter((item) => item.label === "Private Access…").length, 1);
   assert.ok(
     !items.some((item) =>
       ["CmdOrCtrl+W", "CmdOrCtrl+T", "CmdOrCtrl+Shift+P", "CmdOrCtrl+Shift+F"].includes(item.accelerator as string)

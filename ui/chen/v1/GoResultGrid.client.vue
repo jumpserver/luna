@@ -4,9 +4,9 @@ import type {
   CellClassParams,
   CellContextMenuEvent,
   CellDoubleClickedEvent,
-  CellFocusedEvent,
   CellEditingStartedEvent,
   CellEditingStoppedEvent,
+  CellFocusedEvent,
   CellMouseOverEvent,
   ColDef,
   GetRowIdParams,
@@ -35,9 +35,9 @@ import {
 } from "~/chen/utils/dataGridSelection";
 import { workspaceButtonClass } from "~/shared/theme/workspaceButton";
 import { writeClipboardText } from "~/utils/clipboard";
+import { GO_EDIT_MAX_BYTES } from "./dataEditing";
 import GoResultCellEditor from "./GoResultCellEditor.vue";
 import GoResultValue from "./GoResultValue.client.vue";
-import { GO_EDIT_MAX_BYTES } from "./dataEditing";
 import { isNumericResultType, parseResultClipboard, resultFillCells, resultNumericValue } from "./resultFill";
 import {
   compareResultValues,

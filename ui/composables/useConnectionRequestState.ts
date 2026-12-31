@@ -1,5 +1,6 @@
 import { apiRequest, ApiRequestError } from "~/composables/useApiRequest";
 import { useUserInfoStore } from "~/store/modules/userInfo";
+import { sortProtocolNames } from "~/utils";
 
 export interface ConnectionRequestTarget {
   assetId: string;
@@ -9,7 +10,7 @@ export interface ConnectionRequestTarget {
 
 interface RequestForm {
   accounts: string[];
-  protocol: string;
+  protocols: string[];
   workflow_id: string;
   duration: number;
   unit: "hour" | "day";
@@ -23,19 +24,22 @@ interface RequestOptions extends Pick<RequestForm, "duration" | "unit"> {
   workflows: { id: string; name: string }[];
 }
 
+type ReapplyForm = Omit<RequestForm, "protocols"> & { protocol: string; protocols?: string[] };
+
 interface RequestProgress {
   state: "pending" | "approved" | "rejected" | "closed" | "failed";
   ticket: {
     id: string;
     serial_num: string;
     protocol: string;
+    protocols?: string[];
     accounts: string[];
     date_start: string;
     date_expired: string;
     assignees: string[];
     reason: string;
     url: string;
-    reapply?: RequestForm;
+    reapply?: ReapplyForm;
   };
   can_connect?: boolean;
 }
@@ -50,7 +54,7 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
   const { t } = useI18n();
   const form = reactive<RequestForm>({
     accounts: [],
-    protocol: "",
+    protocols: [],
     workflow_id: "",
     duration: 1,
     unit: "day",
@@ -79,7 +83,7 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
       !!options.value &&
       !busy.value &&
       form.accounts.length > 0 &&
-      !!form.protocol &&
+      form.protocols.length > 0 &&
       !!form.workflow_id &&
       validDuration.value &&
       commentLength.value <= MAX_REQUEST_COMMENT
@@ -93,10 +97,13 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
     { flush: "sync" }
   );
 
-  function fillForm(available: RequestOptions, previous?: RequestForm) {
-    const protocol = previous?.protocol || target.protocol;
+  function fillForm(available: RequestOptions, previous?: ReapplyForm) {
+    const current = available.protocols.find((p) => p === target.protocol?.toLowerCase()) ?? available.protocols[0];
+    const original = previous && (previous.protocols ?? [previous.protocol]);
     form.accounts = previous?.accounts.filter((account) => available.accounts.includes(account)) ?? [];
-    form.protocol = protocol && available.protocols.includes(protocol) ? protocol : available.protocols[0] || "";
+    form.protocols = original
+      ? original.filter((protocol) => available.protocols.includes(protocol))
+      : available.protocols.filter((protocol) => protocol === current || (current === "ssh" && protocol === "sftp"));
     form.workflow_id =
       available.workflows.find((flow) => flow.id === previous?.workflow_id)?.id ?? available.workflows[0]?.id ?? "";
     form.duration = previous?.duration ?? available.duration;
@@ -105,11 +112,27 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
     if (
       previous &&
       (form.accounts.length !== previous.accounts.length ||
-        form.protocol !== previous.protocol ||
+        form.protocols.length !== original?.length ||
         form.workflow_id !== previous.workflow_id)
     ) {
       error.value = t("ConnectionRequest.OptionsChanged");
     }
+  }
+
+  function requestBody() {
+    const { accounts, protocols, comment, ...rest } = form;
+    const current = target.protocol?.toLowerCase();
+    const ordered =
+      current && protocols.includes(current)
+        ? [current, ...protocols.filter((protocol) => protocol !== current)]
+        : [...protocols];
+    return {
+      ...rest,
+      accounts: [...accounts],
+      // Core uses the first requested protocol for Connect now. Older servers only accept protocol.
+      ...(ordered.length === 1 ? { protocol: ordered[0] } : { protocols: ordered }),
+      comment: comment.trim()
+    };
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -152,13 +175,17 @@ export function useConnectionRequestState(target: ConnectionRequestTarget, close
         method: submit ? "POST" : "GET",
         orgId: target.orgId,
         query: { org_id: target.orgId, ...(ticketId && { ticket_id: ticketId }) },
-        ...(submit && { body: { ...form, accounts: [...form.accounts], comment: form.comment.trim() } })
+        ...(submit && { body: requestBody() })
       });
       if (stopped) return;
       const previous = progress.value?.ticket.reapply;
-      data.value = response;
-      if (response.state === "ready") {
-        fillForm(response, previous);
+      // Core lists SFTP before SSH alphabetically. Preserve other first-choice protocols such as RDP.
+      data.value =
+        response.state === "ready" && response.protocols[0] === "sftp"
+          ? { ...response, protocols: sortProtocolNames(response.protocols) }
+          : response;
+      if (data.value.state === "ready") {
+        fillForm(data.value, previous);
       } else if (waiting.value) {
         timer = setTimeout(() => void refresh(), 5000);
       }

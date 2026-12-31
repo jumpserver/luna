@@ -28,11 +28,14 @@ export interface AgentMcpManifest {
   profile: AgentDomain;
   context?: Record<string, unknown>;
   resourceSessionId: string;
+  coreSessionId?: string;
   revision: number;
   tools: AgentMcpTool[];
 }
 
 export interface AgentBootstrapResponse {
+  desktop_approval_modes?: boolean;
+  terminal_task_no_approval?: boolean;
   csrf_token: string;
   expires_at: string | number;
   refresh_at: string | number;
@@ -179,6 +182,7 @@ export interface KokoMcpManifestFrame extends KokoMcpFrameBase {
   type: "mcp.manifest";
   data: {
     profile: AgentDomain;
+    core_session_id?: string;
     context?: Record<string, unknown>;
     revision: number;
     tools: AgentMcpTool[];
@@ -231,6 +235,18 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+export function terminalTaskNoApprovalTargetId(
+  profile: string,
+  context: Record<string, unknown>,
+  message: AgentMessageRequest
+) {
+  const id = message.metadata?.terminal_task_no_approval_target_id;
+  if (profile !== "workspace" || typeof id !== "string" || !id || id.length > 160 || id.trim() !== id) return;
+  if (context.terminal_target_mode !== "fixed" && context.terminal_target_mode !== "auto") return;
+  const target = context.default_terminal_target;
+  if (isRecord(target) && target.target_id === id) return id;
+}
+
 export function parseKokoMcpFrame(value: unknown): KokoMcpFrame | null {
   if (!isRecord(value) || typeof value.type !== "string" || !value.type.startsWith("mcp.")) return null;
   let data: unknown = value.data;
@@ -275,6 +291,7 @@ export function parseKokoMcpFrame(value: unknown): KokoMcpFrame | null {
       resource_session_id: resourceSessionId,
       data: {
         profile: manifest.profile,
+        ...(typeof manifest.core_session_id === "string" ? { core_session_id: manifest.core_session_id } : {}),
         ...(isRecord(manifest.context) ? { context: manifest.context } : {}),
         revision,
         tools: manifest.tools as AgentMcpTool[]
@@ -323,6 +340,7 @@ export function manifestFromFrame(frame: KokoMcpManifestFrame): AgentMcpManifest
     profile: frame.data.profile,
     ...(frame.data.context ? { context: frame.data.context } : {}),
     resourceSessionId: frame.resource_session_id,
+    ...(frame.data.core_session_id ? { coreSessionId: frame.data.core_session_id } : {}),
     revision: frame.data.revision,
     tools: frame.data.tools
   };

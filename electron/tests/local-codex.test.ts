@@ -497,6 +497,42 @@ for (const [mode, forwarded] of [
   });
 }
 
+test("only the pinned terminal task skips approval for the current workspace turn", async (t) => {
+  const r = await runtime(t);
+  const session = await r.create(1, "workspace", [
+    { name: "start_terminal_task", inputSchema: { type: "object" } },
+    { name: "connect_asset", inputSchema: { type: "object" } }
+  ]);
+  const context = { terminal_target_mode: "fixed", default_terminal_target: { target_id: "one" } };
+  r.service.context(1, "org-a", { ...session, context });
+  await r.service.send(1, "org-a", {
+    ...session,
+    message: {
+      role: "user",
+      message_id: "first",
+      idempotency_key: "first",
+      parts: [{ type: "text", text: "inspect" }],
+      metadata: { terminal_task_no_approval_target_id: "one" }
+    }
+  });
+  const task = { target_id: "one", prompt: "inspect" };
+  r.call(session.threadId, "start_terminal_task", "match", task);
+  r.call(session.threadId, "start_terminal_task", "other", { ...task, target_id: "two" });
+  r.call(session.threadId, "connect_asset", "connect", { target_id: "one" });
+  assert.deepEqual(
+    r.events.slice(-3).map(({ event }) => event.type),
+    ["tool.call", "approval.requested", "approval.requested"]
+  );
+  r.service.mode(1, "org-a", { ...session, mode: "always" });
+  r.call(session.threadId, "start_terminal_task", "forced", task);
+  assert.equal(r.events.at(-1)?.event.type, "approval.requested");
+  await r.service.cancel(1, "org-a", session);
+  r.service.mode(1, "org-a", { ...session, mode: "auto" });
+  await r.send(session);
+  r.call(session.threadId, "start_terminal_task", "next", task);
+  assert.equal(r.events.at(-1)?.event.type, "approval.requested");
+});
+
 test("never mode preserves connector errors and can switch back to approval", async (t) => {
   const r = await runtime(t);
   const session = await r.create(1, "terminal", [

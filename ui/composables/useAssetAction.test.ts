@@ -31,6 +31,8 @@ const mocks = vi.hoisted(() => ({
     currentSite: "https://jumpserver.example",
     currentAccountId: "web-account",
     currentUser: { org: { id: "org" } },
+    getConnectionInfoForAsset: vi.fn(),
+    getConnectionPreferenceForAsset: vi.fn(),
     setConnectionPreferenceForAsset: vi.fn()
   },
   location: { protocol: "https:", origin: "https://jumpserver.example" }
@@ -220,6 +222,26 @@ describe("opening assets in local applications", () => {
     expect(mocks.getLocalClientUrl).not.toHaveBeenCalled();
     expect(mocks.invoke).not.toHaveBeenCalledWith("pull_up", expect.anything());
     expect(mocks.assign).not.toHaveBeenCalled();
+  });
+
+  it("remembers a saved manual credential without an auto-connect entry", async () => {
+    mocks.store.getConnectionPreferenceForAsset.mockReturnValueOnce({
+      protocol: "ssh",
+      accountMode: "manual",
+      manualUsername: "operator"
+    });
+    mocks.createToken.mockResolvedValueOnce({ id: "id", personal_credential_id: "saved" });
+    await useAssetAction().handleAssetConnection("@INPUT", "asset", "ssh", [], undefined, {
+      accountMode: "manual",
+      manualUsername: "operator",
+      manualPassword: "replacement",
+      savePersonalCredential: true,
+      connectMethod: method.value,
+      onSessionReady: vi.fn()
+    });
+    expect(mocks.store.setConnectionPreferenceForAsset).toHaveBeenLastCalledWith("asset", {
+      personalCredentialId: "saved"
+    });
   });
 
   it("saves K8s manual credentials as tokens", async () => {

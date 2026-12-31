@@ -2,7 +2,9 @@ import type { Page, WebSocketRoute } from "playwright/test";
 
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "playwright/test";
+import { encodeSftpBinaryFrame, parseSftpBinaryFrame } from "../composables/sftp/core/codec";
 
 interface SftpEntry {
   name: string;
@@ -18,7 +20,7 @@ interface SftpRequest {
   type: "SFTP_DATA";
   cmd: string;
   data?: string;
-  raw?: string;
+  raw?: Uint8Array;
 }
 
 interface MockSftpServer {
@@ -130,7 +132,16 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
     const { pathname } = new URL(request.url());
     let body: unknown;
 
-    if (pathname.includes("/users/profile/permissions")) {
+    if (pathname === "/api/v1/authentication/web-session/status/") {
+      body = {
+        scope: "a".repeat(40),
+        state_version: 1,
+        locked: false,
+        has_password: true,
+        idle_lock_time: 0,
+        user: { id: "user-1", name: "SFTP Tester", username: "tester" }
+      };
+    } else if (pathname.includes("/users/profile/permissions")) {
       body = {
         workbench_orgs: [{ id: "org-1", name: "Demo Org", is_root: false, is_default: true, is_system: false }]
       };
@@ -202,7 +213,7 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
       };
     } else if (pathname === "/api/v1/authentication/connection-token/") {
       server.connectionTokenBodies.push((request.postDataJSON() || {}) as Record<string, unknown>);
-      body = { id: "sftp-token" };
+      body = { id: "sftp-token", is_active: true };
     } else {
       await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ detail: pathname }) });
       return;
@@ -223,7 +234,8 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
     server.websocketUrls.push(socket.url());
 
     socket.onMessage((raw) => {
-      const message = JSON.parse(String(raw)) as SftpRequest;
+      const message = (typeof raw === "string" ? JSON.parse(raw) : parseSftpBinaryFrame(raw)) as SftpRequest;
+      if (!message) throw new Error("Invalid SFTP frame");
       if (message.type !== "SFTP_DATA") return;
       server.commands.push(message);
       const data = JSON.parse(message.data || "{}") as {
@@ -231,6 +243,7 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
         name?: string;
         new_name?: string;
         transfer_id?: string;
+        sha256?: string;
         size?: number;
         offset?: number;
         length?: number;
@@ -306,27 +319,32 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
           const offset = data.offset || 0;
           const slice = body.subarray(offset, offset + (data.length || body.length));
           socket.send(
-            JSON.stringify({
-              id: message.id,
-              type: "SFTP_BINARY",
-              data: JSON.stringify({
-                offset,
-                sha256: createHash("sha256").update(slice).digest("hex"),
-                eof: offset + slice.length >= body.length
-              }),
-              raw: slice.toString("base64")
-            })
+            Buffer.from(
+              encodeSftpBinaryFrame({
+                id: message.id,
+                type: "SFTP_BINARY",
+                cmd: message.cmd,
+                data: JSON.stringify({
+                  offset,
+                  sha256: createHash("sha256").update(slice).digest("hex"),
+                  eof: offset + slice.length >= body.length
+                }),
+                raw: slice
+              })
+            )
           );
           return;
         }
 
         if (message.cmd === "transfer_write") {
+          if (!message.raw || typeof raw === "string") throw new Error("Expected a binary upload chunk");
+          expect(data.sha256).toBe(createHash("sha256").update(message.raw).digest("hex"));
           socket.send(
             JSON.stringify({
               id: message.id,
               type: "SFTP_DATA",
               cmd: message.cmd,
-              data: JSON.stringify({ committed_bytes: data.size || 0, duplicate: false })
+              data: JSON.stringify({ committed_bytes: (data.offset || 0) + message.raw.byteLength, duplicate: false })
             })
           );
           return;
@@ -368,7 +386,20 @@ async function installSftpBackend(page: Page): Promise<MockSftpServer> {
       socket.send(JSON.stringify({ id: message.id, type: "SFTP_DATA", cmd: message.cmd, data: "ok" }));
     });
 
-    setTimeout(() => socket.send(JSON.stringify({ id: "connect-1", type: "CONNECT" })), 50);
+    const data = JSON.stringify({
+      capabilities: {
+        web_sftp: {
+          schema_version: 1,
+          file_editor: {
+            enabled: true,
+            read: true,
+            write: true,
+            save: { version: 1, expected_version: true, force: true, max_bytes: 10 * 1024 * 1024 }
+          }
+        }
+      }
+    });
+    setTimeout(() => socket.send(JSON.stringify({ id: "connect-1", type: "CONNECT", data })), 50);
   });
 
   return server;
@@ -462,9 +493,13 @@ test.describe("koko SFTP workbench", () => {
     const server = await installSftpBackend(page);
     const workspace = await openSftpWorkbench(page);
     await expect(workspace.getByText("Local upload", { exact: true })).toBeVisible();
-    await expect(workspace.getByText("Connect remote asset", { exact: true })).toBeVisible();
+    await expect(workspace.getByRole("button", { name: "Connect remote SFTP" })).toBeVisible();
 
-    await workspace.locator('input[type="file"]').setInputFiles({
+    const chooser = page.waitForEvent("filechooser");
+    await workspace.getByRole("button", { name: "Choose files" }).click();
+    await (
+      await chooser
+    ).setFiles({
       name: "release.txt",
       mimeType: "text/plain",
       buffer: Buffer.from("release")
@@ -568,10 +603,13 @@ test.describe("koko SFTP workbench", () => {
 
     await expect(page.locator("#sftp-transfer-center").getByText("notes.txt", { exact: true })).toBeVisible();
     await expect(table.getByText("notes.txt", { exact: true })).toBeVisible();
+    const chunk = server.commands.find((message) => message.cmd === "transfer_write");
+    expect(chunk?.raw).toEqual(Buffer.from("notes"));
     expect(server.commands.some((message) => message.cmd === "transfer_commit")).toBe(true);
   });
 
   test("downloads a remote file through the transfer center", async ({ page }) => {
+    await page.addInitScript(() => Reflect.deleteProperty(window, "showSaveFilePicker"));
     await installSftpBackend(page);
     await connectRemoteSftp(page);
 
@@ -580,6 +618,7 @@ test.describe("koko SFTP workbench", () => {
     await page.getByRole("toolbar", { name: "1 selected" }).getByRole("button", { name: "Download" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("release.txt");
+    expect(await readFile(await download.path(), "utf8")).toBe("release");
     await expect(page.getByRole("button", { name: /Transfer center/ })).toBeVisible();
   });
 

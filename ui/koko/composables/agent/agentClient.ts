@@ -10,22 +10,34 @@ import type {
   AgentSessionCreateResponse,
   AgentToolResultRequest
 } from "./types";
+import type { DesktopModelCheckResult } from "~/shared/desktopModelCheck";
+import { isDesktopModelCode } from "~/shared/desktopModelCheck";
 import type { LangType } from "~/types";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { getWebApiHeaders, getWebApiMutationHeaders, isDesktopRuntime, withWebSitePrefix } from "~/utils/runtime";
 import { isExpiredAgentPanel, normalizeAgentEvent } from "./agentSse";
-import { AGENT_CAPABILITY_VERSION, AGENT_PROTOCOL_VERSION, isRecord, KAEL_API_ROOT } from "./types";
+import {
+  AGENT_CAPABILITY_VERSION,
+  AGENT_PROTOCOL_VERSION,
+  isRecord,
+  KAEL_API_ROOT,
+  terminalTaskNoApprovalTargetId
+} from "./types";
 
 export interface AgentHttpRequest {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   path: string;
   body?: unknown;
   headers?: Record<string, string>;
+  timeoutMs?: number;
+  orgId?: string;
+  expectedLogin?: { site: string; accountId: string };
 }
 
 type AgentRequest = <T>(request: AgentHttpRequest) => Promise<T>;
 
 interface KaelBootstrap {
+  features?: { desktop_approval_modes?: boolean; terminal_task_no_approval?: boolean };
   agent_engine: string;
   agent_protocol_version: number;
   cluster_id?: string;
@@ -114,7 +126,8 @@ export class AgentInstanceChangedError extends Error {
   }
 }
 
-async function defaultAgentRequest<T>(request: AgentHttpRequest): Promise<T> {
+async function defaultAgentRequest<T>(request: AgentHttpRequest, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   if (isDesktopRuntime()) {
     try {
       // IPC cannot clone nested Vue proxies. Use the same JSON data contract as the web request.
@@ -129,13 +142,14 @@ async function defaultAgentRequest<T>(request: AgentHttpRequest): Promise<T> {
     }
   }
   const hasBody = request.body !== undefined;
+  const timeout = AbortSignal.timeout(request.timeoutMs ?? 15_000);
   const response = await fetch(withWebSitePrefix(request.path), {
     method: request.method,
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     cache: "no-store",
     credentials: "include",
     headers: {
-      ...(request.method === "GET" ? getWebApiHeaders() : getWebApiMutationHeaders()),
+      ...(request.method === "GET" ? getWebApiHeaders(request.orgId) : getWebApiMutationHeaders(request.orgId)),
       ...request.headers,
       ...(hasBody ? { "Content-Type": "application/json" } : {})
     },
@@ -152,6 +166,93 @@ async function defaultAgentRequest<T>(request: AgentHttpRequest): Promise<T> {
   }
   if (!response.ok) throw new AgentHttpError(response.status, text);
   return data as T;
+}
+
+export async function checkDesktopModel(
+  login: { site: string; accountId: string; organizationId: string },
+  signal: AbortSignal
+): Promise<DesktopModelCheckResult> {
+  try {
+    const result = await defaultAgentRequest<{ code?: unknown }>(
+      {
+        method: "POST",
+        path: `${KAEL_API_ROOT}/desktop-model-check`,
+        timeoutMs: 130_000,
+        orgId: login.organizationId,
+        expectedLogin: { site: login.site, accountId: login.accountId }
+      },
+      signal
+    );
+    return isDesktopModelCode(result?.code) ? result.code : "desktop_model_check_unavailable";
+  } catch (cause) {
+    signal.throwIfAborted();
+    if (cause instanceof AgentHttpError) {
+      if (cause.status === 401) return "login_required";
+      if (cause.status === 403) return "permission_denied";
+      if (cause.status === 404) return "check_not_found";
+      if (cause.status === 429) return "check_rate_limited";
+    }
+    return "desktop_model_check_unavailable";
+  }
+}
+
+/** The blob stays out of tool result JSON and the panel event history. */
+export async function uploadDesktopScreen(
+  binding: {
+    toolCallId: string;
+    panelId: string;
+    runId: string;
+    organizationId: string;
+    site: string;
+    accountId: string;
+  },
+  image: Blob,
+  signal: AbortSignal,
+  assertCurrent: () => void
+): Promise<string> {
+  const path = `${KAEL_API_ROOT}/tool-calls/${encodeURIComponent(binding.toolCallId)}/screen`;
+  if (!image.size || image.size > 1024 * 1024 || !["image/jpeg", "image/png"].includes(image.type))
+    throw new Error("Invalid desktop screenshot");
+  let response: { frame_ref?: string };
+  if (isDesktopRuntime()) {
+    const bytes = await image.arrayBuffer();
+    assertCurrent();
+    response = await desktopInvoke("api_request", {
+      request: {
+        service: "kael",
+        method: "POST",
+        path,
+        orgId: binding.organizationId,
+        desktopScreen: {
+          bytes,
+          mediaType: image.type,
+          runId: binding.runId,
+          panelId: binding.panelId,
+          site: binding.site,
+          accountId: binding.accountId
+        }
+      }
+    });
+  } else {
+    const form = new FormData();
+    form.set("file", image, image.type === "image/png" ? "screen.png" : "screen.jpg");
+    form.set("run_id", binding.runId);
+    form.set("panel_session_id", binding.panelId);
+    assertCurrent();
+    const result = await fetch(withWebSitePrefix(path), {
+      method: "POST",
+      body: form,
+      credentials: "include",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      headers: getWebApiMutationHeaders(binding.organizationId)
+    });
+    if (!result.ok) throw new AgentHttpError(result.status);
+    response = await result.json();
+  }
+  assertCurrent();
+  if (typeof response?.frame_ref !== "string" || !response.frame_ref)
+    throw new Error("Missing desktop screenshot reference");
+  return response.frame_ref;
 }
 
 function sessionPath(sessionId: string, suffix = "") {
@@ -223,6 +324,8 @@ export class AgentClient {
       throw new Error(`Unsupported Kael capability version: ${response.capability_version}`);
     }
     const value: AgentBootstrapResponse = {
+      desktop_approval_modes: response.features?.desktop_approval_modes === true,
+      terminal_task_no_approval: response.features?.terminal_task_no_approval === true,
       csrf_token: "",
       expires_at: Number.MAX_SAFE_INTEGER,
       refresh_at: Number.MAX_SAFE_INTEGER,
@@ -256,7 +359,12 @@ export class AgentClient {
             assistant: manifest.profile,
             profile: manifest.profile,
             surface,
-            metadata: { resource_session_id: manifest.resourceSessionId }
+            metadata: {
+              resource_session_id: manifest.resourceSessionId,
+              ...(manifest.profile === "sql" && manifest.coreSessionId
+                ? { core_session_id: manifest.coreSessionId }
+                : {})
+            }
           }
         });
     let panel: KaelPanel | null = null;
@@ -372,6 +480,14 @@ export class AgentClient {
       await this.updateContext(binding.panelId, binding.resourceSessionId, binding.context);
     }
     assertEnabled();
+    const bootstrap = this.bootstraps.get(binding.resourceSessionId);
+    const noApprovalTargetId = bootstrap?.terminal_task_no_approval
+      ? terminalTaskNoApprovalTargetId(binding.profile, binding.context, message)
+      : undefined;
+    const desktopMode = message.metadata?.desktop_approval_mode;
+    const desktop = binding.profile === "workspace" && isRecord(binding.context.desktop_target);
+    if (desktopMode && (!desktop || !bootstrap?.desktop_approval_modes))
+      throw new Error("Desktop approval mode is unavailable for this session");
     const created = await this.request<KaelMessage>({
       method: "POST",
       path: `${KAEL_API_ROOT}/conversations/${binding.conversationId}/messages`,
@@ -392,6 +508,8 @@ export class AgentClient {
         panel_session_id: binding.panelId,
         execution_mode: "foreground",
         capability_mode: "panel",
+        ...(desktopMode ? { desktop_approval_mode: desktopMode } : {}),
+        ...(noApprovalTargetId ? { terminal_task_no_approval_target_id: noApprovalTargetId } : {}),
         idempotency_key: `run:${message.idempotency_key}`
       }
     });

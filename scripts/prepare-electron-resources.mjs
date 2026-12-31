@@ -1,4 +1,4 @@
-import { access, cp, mkdir, rm } from "node:fs/promises";
+import { access, cp, lstat, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,6 +51,24 @@ try {
   console.info(`[electron] included face engine bundle ${faceBundle}`);
 } catch {
   console.info("[electron] face engine bundle is not present; packaged face features will remain unavailable");
+}
+
+// The separate client repository builds the macOS helper. Do not ship an
+// incomplete enrollment bundle when it is missing from the build inputs.
+if (process.platform === "darwin" && process.env.JMS_PRIVATE_ACCESS_BUNDLE) {
+  const source = path.resolve(process.env.JMS_PRIVATE_ACCESS_BUNDLE);
+  const destination = path.join(stagingRoot, "private-access");
+  const files = ["private-access-helper", "install-macos.sh"];
+  for (const name of files) {
+    const file = await lstat(path.join(source, name));
+    if (!file.isFile() || !file.size || (name === "private-access-helper" && !(file.mode & 0o111))) {
+      throw new Error(`Invalid private access resource: ${name}`);
+    }
+  }
+  await mkdir(destination, { recursive: true });
+  for (const name of files) {
+    await cp(path.join(source, name), path.join(destination, name));
+  }
 }
 
 console.info(`[electron] prepared ${platform}/${process.arch} resources in ${stagingRoot}`);

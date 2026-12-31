@@ -21,6 +21,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("updates the session watermark when switching assets and restores console content outside asset sessions", async () => {
   const activeTab = ref<{ assetId: string; assetName: string; address: string; protocol: string } | null>(null);
   vi.stubGlobal("useRoute", () => ({ path: "/" }));
+  vi.stubGlobal("useColorMode", () => ref("dark"));
   vi.stubGlobal("useAuthSession", () => ({ authReady: ref(true) }));
   vi.stubGlobal("useWorkspaceTabs", () => ({ activeTab }));
   vi.stubGlobal("storeToRefs", () => ({ loggedIn: ref(true), currentUser: ref(null) }));

@@ -1,7 +1,7 @@
 import type { ConnectionFormDraft } from "~/composables/useConnectionFormState";
 import type { SavedSessionGroup, SavedSessionTab } from "~/composables/useSavedSessionGroups";
 import type { WebProxyOpenRequest } from "~/composables/useWebProxyManager";
-import type { WorkspaceConnectionProgressStage } from "~/composables/workspaceConnectionProgress";
+import type { ConnectionDiagnosis, WorkspaceConnectionProgressStage } from "~/composables/workspaceConnectionProgress";
 import type { AssetItem, PermedAccount, PermedProtocol, TokenResponse } from "~/types";
 import type { TaskTarget } from "~/utils/workbenchRoutes";
 import type { WorkspaceLayout } from "~/utils/workspaceLayout";
@@ -76,6 +76,7 @@ export interface WorkspaceSurfaceSession {
   resumeSetupOnFailure?: boolean;
   connectionFailure?: string;
   connectionFailureDismissible?: boolean;
+  connectionDiagnosis?: ConnectionDiagnosis;
   setupDraft?: ConnectionFormDraft;
   payload?: WorkspaceSessionPayload;
   setupAsset?: AssetItem;
@@ -285,6 +286,7 @@ const blankSurface = (): Omit<WorkspaceSurfaceSession, "id"> => ({
   resumeSetupOnFailure: undefined,
   connectionFailure: undefined,
   connectionFailureDismissible: undefined,
+  connectionDiagnosis: undefined,
   setupDraft: undefined,
   payload: undefined,
   setupAsset: undefined
@@ -334,6 +336,7 @@ const syncTabFromPrimaryPane = (tab: WorkspaceSessionTab) => {
   tab.resumeSetupOnFailure = primaryPane.resumeSetupOnFailure;
   tab.connectionFailure = primaryPane.connectionFailure;
   tab.connectionFailureDismissible = primaryPane.connectionFailureDismissible;
+  tab.connectionDiagnosis = primaryPane.connectionDiagnosis;
   tab.setupDraft = primaryPane.setupDraft;
   tab.payload = primaryPane.payload;
   tab.setupAsset = primaryPane.setupAsset;
@@ -1412,6 +1415,7 @@ export const useWorkspaceTabs = () => {
     found.pane.payload = payload;
     found.pane.connectionFailure = undefined;
     found.pane.connectionFailureDismissible = undefined;
+    found.pane.connectionDiagnosis = undefined;
     found.pane.connectMethod = String(payload.connectMethod?.value || found.pane.connectMethod || "") || undefined;
     found.pane.status = "ready";
     found.pane.mode = "session";

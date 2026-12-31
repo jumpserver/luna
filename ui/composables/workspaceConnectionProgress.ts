@@ -7,7 +7,15 @@ import { WEB_PROXY_NATIVE_VALUE } from "~/shared/connectors/capabilities";
 
 export type WorkspaceConnectionProgressStage = "token" | "session" | "connected";
 
+export interface ConnectionDiagnosis {
+  code: string;
+  stage: string;
+  time: string;
+  sessionId?: string;
+}
+
 export interface WorkspaceConnectionFailureOptions {
+  diagnosis?: ConnectionDiagnosis;
   dismissible?: boolean;
   /** The session surface provides its own recovery action. */
   inline?: boolean;
@@ -117,6 +125,7 @@ export function createWorkspaceConnectionProgress(host: {
     match.pane.status = "connecting";
     match.pane.connectionFailure = undefined;
     match.pane.connectionFailureDismissible = undefined;
+    match.pane.connectionDiagnosis = undefined;
     match.pane.mode = "session";
     if (match.pane.connectionProgress) assignConnectionProgress(match.pane, "token", match.tab, match.paneIndex);
     host.setActivePaneId(paneId);
@@ -139,6 +148,7 @@ export function createWorkspaceConnectionProgress(host: {
     match.pane.payload = undefined;
     match.pane.connectionFailure = undefined;
     match.pane.connectionFailureDismissible = undefined;
+    match.pane.connectionDiagnosis = undefined;
     match.pane.status = "connecting";
     match.pane.resumeSetupOnFailure = Boolean(setupDraft);
     match.pane.setupDraft = setupDraft
@@ -168,6 +178,7 @@ export function createWorkspaceConnectionProgress(host: {
     found.pane.connectedAt = undefined;
     found.pane.connectionFailure = normalizeConnectionFailure(reason) || undefined;
     found.pane.connectionFailureDismissible = undefined;
+    found.pane.connectionDiagnosis = undefined;
     clearWorkspaceSessionDetails(found.pane.id);
     host.closeNativeSession(found.pane.id);
     if (inProgress) {
@@ -203,6 +214,7 @@ export function createWorkspaceConnectionProgress(host: {
 
     clearConnectionProgress(match.pane);
     match.pane.connectionFailureDismissible = undefined;
+    match.pane.connectionDiagnosis = undefined;
     if (match.pane.setupAsset) {
       match.pane.payload = undefined;
       match.pane.status = "selecting";
@@ -222,6 +234,7 @@ export function createWorkspaceConnectionProgress(host: {
     match.pane.setupDraft = undefined;
     match.pane.connectionFailure = undefined;
     match.pane.connectionFailureDismissible = undefined;
+    match.pane.connectionDiagnosis = undefined;
     match.pane.status = "connected";
     match.pane.connectedAt = Date.now();
     match.pane.mode = "session";
@@ -246,6 +259,7 @@ export function createWorkspaceConnectionProgress(host: {
     if (!options.inline) match.pane.connectionProgress = "connected";
     match.pane.status = "disconnected";
     match.pane.connectionFailure = normalizeConnectionFailure(reason) || undefined;
+    match.pane.connectionDiagnosis = match.pane.connectionFailure ? options.diagnosis : undefined;
     match.pane.connectionFailureDismissible = Boolean(match.pane.connectionFailure && options.dismissible);
     if (match.paneIndex === 0) host.syncTabFromPrimaryPane(match.tab);
   };
