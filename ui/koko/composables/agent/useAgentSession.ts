@@ -161,7 +161,8 @@ function agentMessageMetadata(value: unknown) {
     "operation",
     "context",
     "execution_mode",
-    "desktop_approval_mode"
+    "desktop_approval_mode",
+    "terminal_task_no_approval_target_id"
   ] as const) {
     const normalized = jsonMetadataValue(value[key]);
     if (normalized !== undefined) metadata[key] = normalized;

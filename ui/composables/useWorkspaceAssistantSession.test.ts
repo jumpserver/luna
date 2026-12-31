@@ -4,6 +4,16 @@ import { computed, shallowRef, triggerRef, watch } from "vue";
 import { validateWorkspaceToolArguments } from "./useWorkspaceAssistantTools";
 import { MCP_FINAL_RESULT_META_KEY, parseKokoMcpFrame } from "#koko/composables/agent/types";
 import {
+  handleKokoTerminalAiWireMessage,
+  registerKokoTerminalAiSession,
+  setActiveKokoTerminalAiTarget,
+  unregisterKokoTerminalAiSession
+} from "#koko/composables/terminal/useTerminalAiSessions";
+import { installAgentSessionHarness } from "#koko/tests/agent/sessionHarness";
+import {
+  disposeWorkspaceAssistantSession,
+  ensureWorkspaceAssistantSession,
+  submitWorkspaceAssistantPrompt,
   workspaceAssistantClaimConnectionPlan,
   workspaceAssistantConnectionChoices,
   workspaceAssistantConnectionForUniqueAccount,
@@ -17,6 +27,7 @@ import {
   workspaceAssistantScopeId,
   workspaceAssistantSearchCandidates,
   workspaceAssistantSearchDecision,
+  workspaceAssistantTerminalTargets,
   workspaceAssistantTerminalTraceTaskId,
   workspaceAssistantTimelineMessage
 } from "./useWorkspaceAssistantSession";
@@ -291,6 +302,58 @@ describe("workspace Assistant capability", () => {
     const scopeId = workspaceAssistantScopeId();
     expect(scopeId).toMatch(/^workspace-scope-/);
     expect(new TextEncoder().encode(scopeId).byteLength).toBeLessThanOrEqual(128);
+  });
+
+  it.each([
+    ["auto", "never"],
+    ["fixed", "never"],
+    ["workspace", "never"],
+    ["auto", "auto"],
+    ["auto", "always"]
+  ] as const)("pins terminal task approval at submission (target=%s, mode=%s)", async (target, mode) => {
+    const agent = installAgentSessionHarness();
+    const pane = { id: "terminal", status: "connected", orgId: "org" };
+    const tab = { id: "tab", panes: [pane] };
+    const runtime = {
+      userInfoStore: { currentUser: { org: { id: "org" } }, loggedIn: true },
+      tabs: { activePaneId: shallowRef(pane.id), getTabById: () => tab },
+      automation: { snapshot: shallowRef({ revision: 1, candidates: [] }), clearAssetSelectionRequest() {} }
+    };
+    const socket = { readyState: WebSocket.OPEN } as WebSocket;
+    const terminal = registerKokoTerminalAiSession("pod-a", socket, "1", { ownerId: pane.id })!;
+    const other = registerKokoTerminalAiSession("pod-b", socket, "2", { ownerId: pane.id })!;
+    try {
+      await agent.attach(handleKokoTerminalAiWireMessage, terminal.paneId, "terminal");
+      await agent.attach(handleKokoTerminalAiWireMessage, other.paneId, "terminal");
+      await terminal.agent.actions.setApprovalMode(mode);
+      setActiveKokoTerminalAiTarget(pane.id, target === "fixed" ? other.paneId : terminal.paneId);
+      const session = ensureWorkspaceAssistantSession(
+        "scope",
+        runtime as unknown as Parameters<typeof ensureWorkspaceAssistantSession>[1],
+        tab.id
+      );
+      await vi.waitFor(() => expect(session.enabled).toBe(true));
+      const id = workspaceAssistantTerminalTargets("scope").find(
+        (item) => item.session_id === terminal.paneId
+      )!.target_id;
+      session.target = target === "fixed" ? id : target;
+      const sending = submitWorkspaceAssistantPrompt("Inspect the terminal", "scope");
+      setActiveKokoTerminalAiTarget(pane.id, other.paneId);
+      await sending;
+      expect(agent.updateContext.mock.calls.at(-1)?.[2]).toMatchObject({
+        terminal_target_mode: target,
+        default_terminal_target: target === "workspace" ? null : { target_id: id, session_id: terminal.paneId }
+      });
+      const metadata = agent.sendMessage.mock.calls[0]![2].metadata;
+      if (mode === "never" && target !== "workspace") expect(metadata?.terminal_task_no_approval_target_id).toBe(id);
+      else expect(metadata).not.toHaveProperty("terminal_task_no_approval_target_id");
+      expect(session.approvalMode).toBe("auto");
+    } finally {
+      disposeWorkspaceAssistantSession("scope");
+      unregisterKokoTerminalAiSession(terminal.paneId);
+      unregisterKokoTerminalAiSession(other.paneId);
+      vi.restoreAllMocks();
+    }
   });
 
   it("auto-approves navigation tools but never the connection tool", () => {

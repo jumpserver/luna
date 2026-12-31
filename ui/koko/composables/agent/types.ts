@@ -35,6 +35,7 @@ export interface AgentMcpManifest {
 
 export interface AgentBootstrapResponse {
   desktop_approval_modes?: boolean;
+  terminal_task_no_approval?: boolean;
   csrf_token: string;
   expires_at: string | number;
   refresh_at: string | number;
@@ -232,6 +233,18 @@ export const KOKO_MCP_FRAME_TYPES = [
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+export function terminalTaskNoApprovalTargetId(
+  profile: string,
+  context: Record<string, unknown>,
+  message: AgentMessageRequest
+) {
+  const id = message.metadata?.terminal_task_no_approval_target_id;
+  if (profile !== "workspace" || typeof id !== "string" || !id || id.length > 160 || id.trim() !== id) return;
+  if (context.terminal_target_mode !== "fixed" && context.terminal_target_mode !== "auto") return;
+  const target = context.default_terminal_target;
+  if (isRecord(target) && target.target_id === id) return id;
 }
 
 export function parseKokoMcpFrame(value: unknown): KokoMcpFrame | null {

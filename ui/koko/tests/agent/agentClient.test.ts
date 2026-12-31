@@ -178,13 +178,13 @@ const manifest = {
   ]
 };
 
-function kaelRequest(requests: AgentHttpRequest[], desktopApprovalModes = false) {
+function kaelRequest(requests: AgentHttpRequest[], features?: Record<string, boolean>) {
   return async <T>(request: AgentHttpRequest): Promise<T> => {
     requests.push(request);
     if (request.path.endsWith("/bootstrap")) {
       return {
         agent_engine: "codex",
-        ...(desktopApprovalModes ? { features: { desktop_approval_modes: true } } : {}),
+        features,
         agent_protocol_version: 1,
         instance_id: "kael-1",
         protocol_version: 1,
@@ -413,7 +413,7 @@ it("refreshes response language before the next run without changing the command
 
 it("sends desktop approval choices only to the corresponding run, keeping the panel on auto", async () => {
   const requests: AgentHttpRequest[] = [];
-  const client = new AgentClient(kaelRequest(requests, true));
+  const client = new AgentClient(kaelRequest(requests, { desktop_approval_modes: true }));
   const message = {
     message_id: "m",
     idempotency_key: "m",
@@ -436,6 +436,34 @@ it("sends desktop approval choices only to the corresponding run, keeping the pa
     client.dispose();
   }
 });
+
+it.each([true, false])(
+  "limits terminal task exemptions to the pinned run on supported Kael (support=%s)",
+  async (supported) => {
+    const requests: AgentHttpRequest[] = [];
+    const client = new AgentClient(kaelRequest(requests, supported ? { terminal_task_no_approval: true } : undefined));
+    const context = { terminal_target_mode: "auto", default_terminal_target: { target_id: "one" } };
+    try {
+      await client.createSession({ ...manifest, profile: "workspace", context }, "auto");
+      for (const id of ["one", "two"]) {
+        await client.sendMessage("panel-1", "resource-1", {
+          message_id: id,
+          idempotency_key: id,
+          role: "user",
+          parts: [{ type: "text", text: "inspect" }],
+          metadata: { terminal_task_no_approval_target_id: id }
+        });
+      }
+      const runs = requests.filter((r) => r.path.endsWith("/runs"));
+      expect(runs).toHaveLength(2);
+      if (supported) expect(runs[0]?.body).toMatchObject({ terminal_task_no_approval_target_id: "one" });
+      else expect(runs[0]?.body).not.toHaveProperty("terminal_task_no_approval_target_id");
+      expect(runs[1]?.body).not.toHaveProperty("terminal_task_no_approval_target_id");
+    } finally {
+      client.dispose();
+    }
+  }
+);
 
 it("does not silently downgrade an explicit desktop approval on an older Kael", async () => {
   const requests: AgentHttpRequest[] = [];
