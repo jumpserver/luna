@@ -1,8 +1,8 @@
+import type { MenuItemConstructorOptions } from "electron";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import type { MenuItemConstructorOptions } from "electron";
 import ts from "typescript";
 import {
   matchesShortcut,
@@ -52,7 +52,6 @@ test("the native close-tab shortcut targets the focused workspace without closin
       shortcutEnvironment: { mac: platform === "darwin", desktop: true },
       menuCommandTargetLabel,
       openAboutWindow() {},
-      showPrivateAccess() {},
       siteCertificates: { hasPrivateProfile: () => false },
       openSettingsWindow() {},
       sendMainWindowEvent: () => assert.fail("Closing a tab must not activate the main window"),
@@ -112,7 +111,7 @@ test("custom and disabled accelerators update native menus without disabling men
     shortcutOverrides: { closeTab: "Mod+Shift+KeyE", newSession: null, focus: null, fullscreen: "Mod+Alt+KeyF" },
     shortcutEnvironment: { mac: true, desktop: true },
     openAboutWindow() {},
-    showPrivateAccess() {},
+    desktopMessages: () => ({ PrivateAccess: { Name: "Private Access" } }),
     siteCertificates: { hasPrivateProfile: () => true },
     openSettingsWindow() {},
     sendMenuCommand: (command: string) => commands.push(command),
@@ -124,7 +123,7 @@ test("custom and disabled accelerators update native menus without disabling men
     }
   });
   const items = template.flatMap((menu) => menu.submenu as MenuItemConstructorOptions[]);
-  assert.equal(items.filter((item) => item.label === "Private Access…").length, 1);
+  assert.equal(items.filter((item) => item.label === "Private Access…").length, 0);
   assert.ok(
     !items.some((item) =>
       ["CmdOrCtrl+W", "CmdOrCtrl+T", "CmdOrCtrl+Shift+P", "CmdOrCtrl+Shift+F"].includes(item.accelerator as string)
@@ -146,7 +145,7 @@ test("custom and disabled accelerators update native menus without disabling men
 
 test("native keyboard routing leaves scope resolution to the renderer and suspends menus while recording", () => {
   const source = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
-  const callback = source.match(/^ {2}windowWebContents.on\("before-input-event", [^]*?^ {2}\}\);/m)![0];
+  const callback = source.match(/^ {2}windowWebContents.on\("before-input-event", [\s\S]+?^ {2}\}\);/m)![0];
   const { outputText } = ts.transpileModule(callback, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
   let listener: (event: unknown, input: unknown) => void;
   let ignoreMenu = false;
@@ -187,7 +186,7 @@ test("native keyboard routing leaves scope resolution to the renderer and suspen
 
 test("windows share one store per file and shortcut settings rebuild the menu", async () => {
   const source = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
-  const handler = source.match(/^async function handleStore\([^]*?^}/m)![0];
+  const handler = source.match(/^async function handleStore\([\s\S]+?^\}/m)![0];
   const { outputText } = ts.transpileModule(handler, { compilerOptions: { target: ts.ScriptTarget.ES2022 } });
   const stores = new Map([[1, { path: "/settings/user-setting.json", data: { state: {} } }]]);
   const events: unknown[][] = [];
@@ -215,7 +214,7 @@ test("windows share one store per file and shortcut settings rebuild the menu", 
 
 test("notification IPC passes only title and body to Electron Notification", async () => {
   const source = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
-  const branch = source.match(/if \(command === "plugin:notification\|notify"\) \{[^]*?\n {2}\}/)![0];
+  const branch = source.match(/if \(command === "plugin:notification\|notify"\) \{[\s\S]*?\n {2}\}/)![0];
   const shown: unknown[] = [];
   class FakeNotification {
     static isSupported = () => true;
@@ -227,4 +226,44 @@ test("notification IPC passes only title and body to Electron Notification", asy
   const run = runInNewContext(`(command, args) => { ${branch} }`, { Notification: FakeNotification });
   run("plugin:notification|notify", { options: { title: "Alarm", body: "Rule matched", icon: "/etc/passwd" } });
   assert.deepEqual(JSON.parse(JSON.stringify(shown)), [{ title: "Alarm", body: "Rule matched" }]);
+});
+
+test("private access opens settings only for an eligible Mac session and ignores stale menu clicks", () => {
+  const code = readFileSync(new URL("../src/desktop/main.ts", import.meta.url), "utf8");
+  const fn = code.match(/^function refreshTrayMenu\([\s\S]+?^\}/m)![0];
+  for (const [platform, enrolled] of [
+    ["darwin", true],
+    ["darwin", false],
+    ["win32", true]
+  ] as const) {
+    const events: string[][] = [];
+    let allowed = enrolled;
+    let template: MenuItemConstructorOptions[] = [];
+    runInNewContext(`${fn}\nrefreshTrayMenu()`, {
+      tray: { setContextMenu() {} },
+      process: { platform },
+      menuLabels: () => ({}),
+      trayRecentConnections: [],
+      trayQuickConnectEnabled: false,
+      showMainWindow() {},
+      openAboutWindow() {},
+      openSettingsWindow() {},
+      desktopMessages: () => ({ PrivateAccess: { Name: "Private Access" } }),
+      authService: { canShowPrivateAccess: () => allowed },
+      Menu: {
+        buildFromTemplate: (items: MenuItemConstructorOptions[]) => {
+          template = items;
+        }
+      },
+      sendMainWindowEvent: (...args: string[]) => events.push(args)
+    });
+    const item = template.find((i) => i.label === "Private Access…");
+    assert.equal(!!item, platform === "darwin" && enrolled);
+    if (item) {
+      item.click!(undefined, undefined, undefined);
+      allowed = false;
+      item.click!(undefined, undefined, undefined);
+      assert.deepEqual(events, [["settings-navigate", "/setting/network"]]);
+    }
+  }
 });

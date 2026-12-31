@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import { useClientCompatibility } from "~/composables/useClientCompatibility";
 import source from "~/composables/useDesktopLogin.ts?raw";
+import { loginSiteAddress } from "~/shared/privateAccess";
 import messages from "../../../i18n/locales/zh.json";
 
 const file = ts.createSourceFile("useDesktopLogin.ts", source, ts.ScriptTarget.Latest, true);
@@ -19,7 +20,7 @@ const { outputText } = ts.transpileModule(`const ${declaration.getText(file)};`,
 
 afterEach(() => useClientCompatibility().dismiss());
 
-function createLogin(desktop = true) {
+function createLogin(desktop = true, installed?: { origin: string; issuer: string }) {
   const desktopInvoke = vi.fn();
   const compatibility = useClientCompatibility();
   const scope = {
@@ -29,6 +30,7 @@ function createLogin(desktop = true) {
     validationField: ref<string | null>(null),
     normalizedInputSite: ref("http://localhost:8888"),
     normalizedInputSiteName: ref("Local"),
+    normalizeHistorySite: (site: string) => loginSiteAddress(site, installed),
     appConfig: { componentsConfig: { urlRegExp: /^https?:\/\// } },
     userMap: ref({}),
     editingAccountId: ref(""),
@@ -58,6 +60,23 @@ function createLogin(desktop = true) {
   )(...Object.values(scope)) as () => Promise<void>;
   return { ...scope, compatibility, handleConfirm };
 }
+
+it("permits the installed VIP's name at its public issuer only", async () => {
+  const pair = { origin: "https://10.203.77.1", issuer: "https://login.example.test" };
+  const login = createLogin(true, pair);
+  login.userMap.value = { saved: { site: pair.origin, siteName: "Local" } };
+  login.desktopInvoke.mockResolvedValue({ status: "stale" });
+  for (const other of [`${pair.issuer}/other`, `${pair.issuer}.other.test`, "http://10.203.77.1"]) {
+    login.normalizedInputSite.value = other;
+    await login.handleConfirm();
+    expect(login.validationField.value).toBe("name");
+    expect(login.desktopInvoke).not.toHaveBeenCalled();
+  }
+  login.normalizedInputSite.value = pair.issuer;
+  await login.handleConfirm();
+  expect(login.desktopInvoke).toHaveBeenCalledWith("auth_login", expect.objectContaining({ site: pair.issuer }));
+  expect(loginSiteAddress(pair.origin, undefined)).toBe(pair.origin);
+});
 
 it.each(["network", "timeout"])("keeps an unreachable site visible and allows retry after %s", async (reason) => {
   const login = createLogin();

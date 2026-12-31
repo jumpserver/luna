@@ -5,6 +5,27 @@ import path from "node:path";
 export const CLIENT_PROTOCOL = "jms2";
 export const CLIENT_AUTH_CALLBACK = `${CLIENT_PROTOCOL}://auth/callback`;
 
+// Reserve the open endpoint even for invalid parameters: they must never
+// fall through to the legacy base64 asset decoder.
+export function isOpenClientUrl(value: string) {
+  return /^jms2:\/\/open\/?(?:[?#].*)?$/i.test(value);
+}
+
+// A launch URL is untrusted. Accept only a browser-serialized HTTPS origin,
+// as a one-time suggestion. No redirects, credentials or additional fields.
+export function openClientSite(value: string): string | undefined {
+  if (value.length > 2048) return;
+  const match = /^jms2:\/\/open\/?\?site=([^&#]+)$/i.exec(value);
+  if (!match) return;
+  try {
+    const site = decodeURIComponent(match[1]);
+    const url = new URL(site);
+    if (url.protocol === "https:" && url.origin === site && url.port !== "0") return site;
+  } catch {
+    // The client can still be opened without an address.
+  }
+}
+
 export function normalizeClientProtocolUrl(raw: unknown): string | undefined {
   if (typeof raw !== "string") return;
   let value = raw.trim();

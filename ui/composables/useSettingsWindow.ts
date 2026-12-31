@@ -1,6 +1,7 @@
 export type SettingsSection =
   | "user"
   | "general"
+  | "network"
   | "advanced"
   | "session"
   | "ai"
@@ -22,12 +23,12 @@ export const useSettingsWindow = () => {
 
   const openSettings = (path = "/setting/appearance") => {
     const settingsPath =
-      /^\/setting\/(user|general|advanced|session|local-ai|ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/;
+      /^\/setting\/(user|general|network|advanced|session|local-ai|ai|appearance|shortcuts|application|about)(?:\/([^/?#]+))?/;
     const [, section, protocol] = settingsPath.exec(path) || [];
 
     if (section === "local-ai") {
       activeSection.value = "ai";
-    } else if (section === "advanced" && !isDesktopRuntime()) {
+    } else if ((section === "advanced" || section === "network") && !isDesktopRuntime()) {
       activeSection.value = "appearance";
     } else if (section) {
       activeSection.value = section as SettingsSection;

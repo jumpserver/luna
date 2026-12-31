@@ -12,7 +12,7 @@ const { activeWorkspaceMode } = useWorkspaceMode();
 const { tabs, activeTab } = useWorkspaceTabs();
 const { batchPanelOpen, toggle: toggleBatchPanel } = useBatchCommandPanel();
 const userInfoStore = useUserInfoStore();
-const { loggedIn, currentUser } = storeToRefs(userInfoStore);
+const { loggedIn, currentUser, currentAccountId } = storeToRefs(userInfoStore);
 const { authReady } = useAuthSession();
 const { openSettings } = useSettingsWindow();
 const canOpenSettings = computed(() => !props.standalone && loggedIn.value);
@@ -107,6 +107,10 @@ onBeforeUnmount(() => {
         </template>
         <span class="truncate" :title="isDesktopRuntime() ? siteAddress : undefined">{{ loginStatusText }}</span>
       </UBadge>
+      <WorkspacePrivateLatency
+        v-if="!standalone && authReady && loggedIn && currentUser?.xpackLicenseValid === true && isDesktopRuntime()"
+        :key="currentAccountId"
+      />
     </div>
 
     <div class="ml-auto flex min-w-0 items-center gap-1.5 sm:gap-2">

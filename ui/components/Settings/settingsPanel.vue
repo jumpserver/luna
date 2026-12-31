@@ -3,6 +3,7 @@ import type { NavigationMenuItem } from "@nuxt/ui";
 import type { SettingsSection } from "~/composables/useSettingsWindow";
 import { TooltipProvider } from "reka-ui";
 import { useClientAccountHandoff } from "~/composables/useClientAccountHandoff";
+import { desktopInvoke } from "~/shared/desktop/bridge";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 
 const props = withDefaults(
@@ -28,6 +29,29 @@ const { active: accountHandoffActive } = useClientAccountHandoff();
 const userSectionAvailable = computed(() => loggedIn.value || isLoggingOut.value || accountHandoffActive.value);
 const hasNativeTitlebarInset = computed(() => isDesktopRuntime() && isMacOS.value);
 
+const showPrivateAccess = ref(false);
+const networkRequested = computed(() =>
+  props.mode === "inline" ? props.activeSection === "network" : /\/setting\/network\/?$/.test(route.path)
+);
+watch(
+  [loggedIn, () => userInfoStore.currentAccountId, () => userInfoStore.currentUser?.xpackLicenseValid],
+  async ([signedIn, , licensed], _, onCleanup) => {
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    showPrivateAccess.value = false;
+    if (isDesktopRuntime() && (!signedIn || licensed === true)) {
+      const available = await desktopInvoke<boolean>("private_access_available").catch(() => false);
+      if (!current) return;
+      showPrivateAccess.value = available;
+    }
+    if (!showPrivateAccess.value && props.mode === "inline" && inlineActiveSection.value === "network")
+      inlineActiveSection.value = "appearance";
+  },
+  { immediate: true }
+);
+
 const sectionDefs = computed(() => {
   const defs = [
     {
@@ -46,6 +70,15 @@ const sectionDefs = computed(() => {
       icon: "i-lucide-sliders-horizontal",
       routeName: "setting-general",
       desktopOnly: false,
+      authenticatedOnly: false
+    },
+    {
+      key: "network" as const,
+      label: t("PrivateAccess.Network"),
+      description: t("PrivateAccess.Description"),
+      icon: "i-lucide-network",
+      routeName: "setting-network",
+      desktopOnly: true,
       authenticatedOnly: false
     },
     {
@@ -114,7 +147,10 @@ const sectionDefs = computed(() => {
   ];
 
   return defs.filter(
-    (item) => (!item.desktopOnly || isDesktopRuntime()) && (!item.authenticatedOnly || userSectionAvailable.value)
+    (item) =>
+      (item.key !== "network" || showPrivateAccess.value) &&
+      (!item.desktopOnly || isDesktopRuntime()) &&
+      (!item.authenticatedOnly || userSectionAvailable.value)
   );
 });
 
@@ -231,7 +267,7 @@ watch(
                 />
               </Transition>
 
-              <slot />
+              <slot v-if="!networkRequested || showPrivateAccess" />
             </div>
           </div>
         </main>

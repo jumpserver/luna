@@ -1,17 +1,17 @@
-import { compactApiErrorBody } from "../../../ui/utils/apiError";
+import type { ClientLoginPolicy, ClientLoginSession } from "../../../ui/types/index";
+import type { PrivateAccess } from "./private-access";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import path from "node:path";
 import { app, net, safeStorage } from "electron";
+import { compactApiErrorBody } from "../../../ui/utils/apiError";
 import { CLIENT_AUTH_CALLBACK } from "../shared/client-protocol";
 import { electronLog } from "../shared/debug-log";
 import { parseUrl } from "../shared/url";
-import { isOAuthCallbackUrl, parseOAuthCallback } from "./oauth-callback";
 import { checkSiteCompatibility, normalizeCompatibilitySite } from "./compatibility";
-import type { PrivateAccess } from "./private-access";
-import type { ClientLoginSession } from "../../../ui/types/index";
+import { isOAuthCallbackUrl, parseOAuthCallback } from "./oauth-callback";
 
 // Main-process-only identity: keep the original object, never reconstruct it from renderer data.
 export interface ClientSessionBinding {
@@ -131,7 +131,7 @@ function validateClientLoginPolicy(policy) {
     policy.max_session_time < 0
   )
     throw new Error("OAuth response contains an invalid client login policy");
-  const result = {
+  const result: ClientLoginPolicy = {
     reauth_on_exit: policy.reauth_on_exit,
     idle_lock_time: policy.idle_lock_time,
     max_session_time: policy.max_session_time
@@ -157,8 +157,8 @@ function validateClientLoginPolicy(policy) {
       (policy.reauth_on_exit_user !== null && typeof policy.reauth_on_exit_user !== "boolean")
     )
       throw new Error("OAuth response contains invalid reauthentication settings");
-    result["reauth_on_exit_required"] = policy.reauth_on_exit_required;
-    result["reauth_on_exit_user"] = policy.reauth_on_exit_user;
+    result.reauth_on_exit_required = policy.reauth_on_exit_required;
+    result.reauth_on_exit_user = policy.reauth_on_exit_user;
   }
   return result;
 }
@@ -255,8 +255,66 @@ export class DesktopAuthService {
     this.enroll = handler;
   }
 
+  get gateway() {
+    return this.privateAccess;
+  }
+
   currentPrivateSite() {
-    return this.privateAccess?.connectedSite(this.currentSessionKey);
+    return this.privateAccess?.connectedSite();
+  }
+
+  canShowPrivateAccess(): boolean {
+    const gateway = this.privateAccess;
+    if (!gateway) return false;
+    // An enrolled Mac needs a way to repair/remove the helper before sign-in.
+    // While signed in, a profile left by another site grants no UI access.
+    if (!this.currentSessionKey) return true;
+    const binding = this.captureSessionBinding();
+    return Boolean(
+      binding &&
+      binding.origin === gateway.profile.service_origin &&
+      this.boundToken(binding)?.private_access === true &&
+      this.sessions.get(binding.sessionKey)?.privateAccessManagement === true
+    );
+  }
+
+  canSuggestLoginSite() {
+    return !this.captureSessionBinding() && !this.pendingAuth && !this.pendingConnection && !this.enrollmentPending;
+  }
+
+  privateLatency(owner: string) {
+    if (this.tokens[owner]?.private_access) return this.privateAccess?.latency(owner);
+  }
+
+  async disconnectPrivateSite(expected: symbol) {
+    const site = this.currentPrivateSite();
+    if (!site || site.id !== expected || !this.tokens[site.owner]?.private_access) return false;
+    const closing = this.logout({ site: site.origin, sessionId: site.owner });
+    this.emitEvent("auth-session-expired", { sessionId: site.owner, reason: "logout" }, "main");
+    await closing;
+    return true;
+  }
+
+  async reinstallPrivateProfile(install: () => Promise<void>) {
+    if (!this.canSuggestLoginSite() || this.privateAccess?.busy) throw new Error("Private access busy");
+    this.enrollmentPending = true;
+    try {
+      await install();
+    } finally {
+      this.enrollmentPending = false;
+    }
+  }
+
+  async removePrivateProfile(remove: () => Promise<void>) {
+    if (this.enrollmentPending || this.privateAccess?.busy || this.pendingAuth || this.pendingConnection)
+      throw new Error("Finish signing in or disconnect private access first");
+    this.enrollmentPending = true;
+    try {
+      await remove();
+      this.privateAccess = undefined;
+    } finally {
+      this.enrollmentPending = false;
+    }
   }
 
   constructor(emitEvent, fetchResponse = (url, init) => net.fetch(url, init), privateAccess?: PrivateAccess) {
@@ -572,6 +630,7 @@ export class DesktopAuthService {
         origin,
         bearerToken,
         loginBinding,
+        privateAccessManagement: pending.privateAccessManagement === true,
         orgId,
         nextCheckAt: performance.now() + this.sessionCheckInterval
       });
@@ -766,6 +825,7 @@ export class DesktopAuthService {
       site: attempt.site,
       sessionId,
       bearer: payload.bearer,
+      privateAccessManagement: payload.xpack_license_valid === true && payload.private_access_edition === true,
       username: String(profile.username || profile.name || "")
     };
     return { ...payload, connection_id: attempt.generation };
@@ -962,7 +1022,7 @@ export class DesktopAuthService {
       client_login_session_receipt:
         typeof payload.client_login_session_receipt === "string" &&
         payload.client_login_session_receipt.length <= 4096 &&
-        /^[A-Za-z0-9_.:-]+$/.test(payload.client_login_session_receipt)
+        /^[\w.:-]+$/.test(payload.client_login_session_receipt)
           ? payload.client_login_session_receipt
           : "",
       ...(payload.client_login_policy !== undefined
@@ -1278,6 +1338,7 @@ export class DesktopAuthService {
       resolved_site: site,
       current_org: currentOrg,
       xpack_license_valid: settings.XPACK_LICENSE_IS_VALID === true,
+      private_access_edition: settings.XPACK_ENABLED === true,
       security_command_execution: settings.SECURITY_COMMAND_EXECUTION === true,
       permission_orgs: permissionOrgs
     };

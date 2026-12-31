@@ -1,3 +1,4 @@
+export const SettingsNetworkPage = defineAsyncComponent(() => import("~/pages/setting/network.vue"));
 export const SettingsGeneralPage = defineAsyncComponent(() => import("~/pages/setting/general.vue"));
 export const SettingsUserPage = defineAsyncComponent(() => import("~/pages/setting/user.vue"));
 export const SettingsAdvancedPage = defineAsyncComponent(() => import("~/pages/setting/advanced.vue"));

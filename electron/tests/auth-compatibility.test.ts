@@ -1,3 +1,4 @@
+import type { SiteCompatibility } from "../../ui/types/clientCompatibility.ts";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -5,7 +6,6 @@ import { stripTypeScriptTypes } from "node:module";
 import path from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import type { SiteCompatibility } from "../../ui/types/clientCompatibility.ts";
 import { checkSiteCompatibility, normalizeCompatibilitySite } from "../src/auth/compatibility.ts";
 import { isOAuthCallbackUrl, parseOAuthCallback } from "../src/auth/oauth-callback.ts";
 import { parseUrl } from "../src/shared/url.ts";
@@ -117,6 +117,22 @@ function setup(
   };
   return { auth, calls, events, saved };
 }
+
+test("a guide may prefill only an idle login screen, without contacting a site or switching accounts", () => {
+  const { auth, calls, events, saved } = setup();
+  auth.tokens.a.origin = siteA.origin;
+  assert.equal(auth.canSuggestLoginSite(), false);
+  assert.equal(auth.currentSessionKey, "a");
+  auth.currentSessionKey = "";
+  assert.equal(auth.canSuggestLoginSite(), true);
+  for (const key of ["pendingAuth", "pendingConnection", "enrollmentPending"]) {
+    auth[key] = true;
+    assert.equal(auth.canSuggestLoginSite(), false);
+    auth[key] = false;
+  }
+  assert.equal(auth.canSuggestLoginSite(), true);
+  assert.deepEqual([calls, events, saved], [[], [], []]);
+});
 
 function snapshot(auth: any) {
   return JSON.stringify({
@@ -439,8 +455,13 @@ function privateLogin(installed = true, required = true, version?: number) {
     });
   };
   let owner = "";
+  const id = Symbol("private connection");
   if (installed)
     auth.privateAccess = {
+      get busy() {
+        return !!owner;
+      },
+      connectedSite: () => (owner ? { owner, id, origin: service } : undefined),
       profile: { auth_origin: issuer, service_origin: service },
       matches: (site: string) => site === issuer || site === service,
       active: (key: string) => owner === key,
@@ -564,6 +585,74 @@ test("a failed local save cannot leave a usable bearer or pending private sessio
   assert.equal(auth.privateAccess.active("b"), false);
   assert.equal(calls.includes("close"), true);
   assert.equal(auth.currentSessionKey, "a");
+});
+
+test("private settings require the current site's enterprise license and a private session", async () => {
+  const ordinary = setup().auth;
+  ordinary.currentSessionKey = "";
+  assert.equal(ordinary.canShowPrivateAccess(), false);
+  for (const [edition, license, visible] of [
+    [true, true, true],
+    [true, false, false],
+    [false, false, false],
+    [false, true, false],
+    [undefined, undefined, false]
+  ] as const) {
+    const { auth } = privateLogin();
+    assert.equal(auth.canShowPrivateAccess(), false);
+    delete auth.buildLoginPayload;
+    auth.requestApiResponse = async (site: string, path: string) => {
+      assert.equal(site, service);
+      if (path === "/api/v1/users/profile/") return payload(site).profile;
+      const data =
+        path === "/api/v1/settings/public/" ? { XPACK_ENABLED: edition, XPACK_LICENSE_IS_VALID: license } : {};
+      return { status: 200, success: true, data: JSON.stringify(data) };
+    };
+    const { connection_id } = await auth.authLogin({ site: issuer, sessionId: "b" });
+    const login = { sessionKey: "b", origin: service, connectionId: connection_id };
+    assert.equal(auth.setSession(login).status, "success");
+    assert.equal(auth.canShowPrivateAccess(), visible);
+    auth.tokens.a = { access_token: "token-a", origin: siteA.origin };
+    const next = auth.approveConnection({ generation: auth.connectionGeneration, site: siteA.origin }, "a", {
+      ...payload(siteA.origin),
+      bearer: "token-a",
+      xpack_license_valid: false,
+      private_access_edition: false
+    });
+    assert.equal(auth.setSession({ ...siteA, connectionId: next.connection_id }).status, "success");
+    assert.equal(auth.canShowPrivateAccess(), false);
+    assert.equal(auth.privateAccess.active("b"), false);
+  }
+});
+
+test("native disconnect is bound to one private session and removal waits for it", async () => {
+  const { auth, calls, events } = privateLogin();
+  const { connection_id } = await auth.authLogin({ site: issuer, sessionId: "b" });
+  auth.setSession({ sessionKey: "b", origin: service, connectionId: connection_id });
+  const id = auth.currentPrivateSite().id;
+  assert.equal(await auth.disconnectPrivateSite(Symbol("private connection")), false);
+  await assert.rejects(
+    auth.removePrivateProfile(async () => assert.fail()),
+    /disconnect/
+  );
+  assert.equal(await auth.disconnectPrivateSite(id), true);
+  assert.equal(auth.canShowPrivateAccess(), true);
+  assert.equal(await auth.disconnectPrivateSite(id), false);
+  assert.equal(calls.filter((c) => c === "close").length, 1);
+  assert.ok(events.some(([name]) => name === "auth-session-expired"));
+  assert.ok(auth.tokens.a);
+  assert.equal(auth.tokens.b, undefined);
+  await assert.rejects(
+    auth.removePrivateProfile(async () => {
+      throw new Error("cancelled");
+    }),
+    /cancelled/
+  );
+  assert.ok(auth.privateAccess);
+  await auth.removePrivateProfile(async () => {});
+  assert.equal(auth.privateAccess, undefined);
+  assert.equal(auth.canShowPrivateAccess(), false);
+  assert.ok(auth.tokens.a);
 });
 
 test("logout disconnects immediately but releases the lease before revoking its OAuth session", async () => {
