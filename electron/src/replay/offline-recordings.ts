@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { lstat, mkdir, open, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -8,13 +9,14 @@ import { extract as createTarExtractor } from "tar-stream";
 import {
   classifyOfflineName,
   isTarPackageName,
+  MAX_REPLAY_MANIFEST_BYTES,
+  MAX_REPLAY_SIGNATURE_BYTES,
   resolvePlayableMedia,
   stripOfflineExtension,
   unwrapGzip
 } from "../../../ui/utils/offlineMedia.ts";
 
 const MAX_EXTRACTED_ENTRY_BYTES = 4 * 1024 * 1024 * 1024;
-const MAX_METADATA_BYTES = 1024 * 1024;
 const MAX_MEDIA_ENTRIES = 10_000;
 const IDENTIFIER_PATTERN = /^[\w-]{1,128}$/;
 let recordingSequence = 0;
@@ -31,7 +33,7 @@ function bufferToArrayBuffer(buf) {
 
 function classify(sourceName) {
   const named = classifyOfflineName(sourceName);
-  if (named.kind === "metadata") return { kind: "metadata" };
+  if (named.kind === "metadata" || named.kind === "signature" || named.kind === "index") return named;
   if (named.kind) return { kind: "media", mediaType: named.kind, partIndex: named.partIndex };
   return null;
 }
@@ -72,31 +74,39 @@ function sizeLimiter(sourceName, maximumBytes) {
 }
 
 async function readMetadata(stream, sourceName) {
-  const chunks = [];
-  let byteLength = 0;
-  for await (const chunk of stream) {
-    byteLength += chunk.length;
-    if (byteLength > MAX_METADATA_BYTES) {
-      throw new Error(`metadata entry ${sourceName} exceeds the ${MAX_METADATA_BYTES} byte limit`);
-    }
-    chunks.push(chunk);
-  }
+  const raw = await readStreamBuffer(stream, MAX_REPLAY_MANIFEST_BYTES, sourceName);
+  let metadata = null;
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-  } catch (error) {
-    throw new Error(`invalid replay metadata: ${error}`);
+    metadata = JSON.parse(raw.toString("utf8"));
+  } catch {
+    // Keep the original bytes so an unreadable manifest can still be reported as invalid.
   }
+  return { metadata, replayManifest: { name: sourceName, bytes: bufferToArrayBuffer(raw) } };
+}
+
+async function readSignature(stream, sourceName) {
+  const raw = await readStreamBuffer(stream, MAX_REPLAY_SIGNATURE_BYTES, sourceName);
+  return { name: sourceName, bytes: bufferToArrayBuffer(raw) };
 }
 
 async function writeMedia(stream, sourceName, destination) {
+  const hash = createHash("sha256");
+  let size = 0;
+  const measure = new Transform({
+    transform(chunk, _encoding, callback) {
+      size += chunk.length;
+      hash.update(chunk);
+      callback(null, chunk);
+    }
+  });
   const limiter = sizeLimiter(sourceName, MAX_EXTRACTED_ENTRY_BYTES);
   const destinationStream = createWriteStream(destination, { flags: "wx" });
   if (sourceName.toLowerCase().endsWith(".gz")) {
-    await pipeline(stream, createGunzip(), limiter, destinationStream);
+    await pipeline(stream, measure, createGunzip(), limiter, destinationStream);
   } else {
-    await pipeline(stream, limiter, destinationStream);
+    await pipeline(stream, measure, limiter, destinationStream);
   }
-  return (await stat(destination)).size;
+  return { byte_length: (await stat(destination)).size, source_size: size, source_sha256: hash.digest("hex") };
 }
 
 function recordingMetadata(raw) {
@@ -150,20 +160,34 @@ function buildManifest(recordingId, label, extracted) {
 }
 
 async function extractTar(sourcePath, entriesDirectory) {
-  const extracted = { metadata: null, media: [] };
+  const extracted = { metadata: null, media: [], replayManifest: undefined, replaySignature: undefined };
   const extractor = createTarExtractor();
   extractor.on("entry", (header, stream, next) => {
     const processEntry = async () => {
-      if (header.type !== "file") {
+      const sourceName = basename(header.name);
+      const classified = classify(sourceName);
+      const invalidSignature =
+        classified?.kind === "signature" &&
+        header.type === "file" &&
+        (extracted.replaySignature ||
+          !Number.isSafeInteger(header.size) ||
+          header.size <= 0 ||
+          header.size > MAX_REPLAY_SIGNATURE_BYTES);
+      if (header.type !== "file" || classified?.kind === "index" || invalidSignature) {
+        // Ambiguous or oversized signatures cannot be verified. Drain without buffering.
+        if (invalidSignature) extracted.replaySignature = { name: sourceName, bytes: new ArrayBuffer(0) };
         stream.resume();
         await new Promise((resolve) => stream.once("end", resolve));
         return;
       }
-      const sourceName = basename(header.name);
-      const classified = classify(sourceName);
+      if (classified?.kind === "signature") {
+        extracted.replaySignature = await readSignature(stream, sourceName);
+        return;
+      }
       if (classified?.kind === "metadata") {
-        if (extracted.metadata) throw new Error(`package contains more than one replay metadata entry: ${sourceName}`);
-        extracted.metadata = await readMetadata(stream, sourceName);
+        if (extracted.replayManifest)
+          throw new Error(`package contains more than one replay metadata entry: ${sourceName}`);
+        Object.assign(extracted, await readMetadata(stream, sourceName));
         return;
       }
       if (extracted.media.length >= MAX_MEDIA_ENTRIES) {
@@ -172,12 +196,12 @@ async function extractTar(sourcePath, entriesDirectory) {
       const entryId = `entry-${String(extracted.media.length).padStart(8, "0")}`;
       const destination = path.join(entriesDirectory, entryId);
       if (classified?.kind === "media") {
-        const byteLength = await writeMedia(stream, sourceName, destination);
+        const measured = await writeMedia(stream, sourceName, destination);
         extracted.media.push({
           entry_id: entryId,
           source_name: sourceName,
           media_type: classified.mediaType,
-          byte_length: byteLength,
+          ...measured,
           ...(classified.partIndex === undefined ? {} : { part_index: classified.partIndex })
         });
         return;
@@ -192,6 +216,8 @@ async function extractTar(sourcePath, entriesDirectory) {
         source_name: sourceName,
         media_type: resolved.type,
         byte_length: payload.length,
+        source_size: raw.length,
+        source_sha256: createHash("sha256").update(raw).digest("hex"),
         ...(resolved.partIndex === undefined ? {} : { part_index: resolved.partIndex })
       });
     };
@@ -212,19 +238,26 @@ async function extractTar(sourcePath, entriesDirectory) {
   return extracted;
 }
 
-async function extractSingleFile(sourcePath, entriesDirectory) {
+async function extractSingleFile(sourcePath, entriesDirectory, sourceSize) {
   const sourceName = path.basename(sourcePath);
   const classified = classify(sourceName);
   if (classified?.kind === "metadata") {
+    return { ...(await readMetadata(createReadStream(sourcePath), sourceName)), media: [] };
+  }
+  if (classified?.kind === "signature") {
     return {
-      metadata: await readMetadata(createReadStream(sourcePath), sourceName),
+      metadata: null,
+      replaySignature:
+        sourceSize > MAX_REPLAY_SIGNATURE_BYTES
+          ? { name: sourceName, bytes: new ArrayBuffer(0) }
+          : await readSignature(createReadStream(sourcePath), sourceName),
       media: []
     };
   }
   const entryId = "entry-00000000";
   const destination = path.join(entriesDirectory, entryId);
   if (classified?.kind === "media") {
-    const byteLength = await writeMedia(createReadStream(sourcePath), sourceName, destination);
+    const measured = await writeMedia(createReadStream(sourcePath), sourceName, destination);
     return {
       metadata: null,
       media: [
@@ -232,7 +265,7 @@ async function extractSingleFile(sourcePath, entriesDirectory) {
           entry_id: entryId,
           source_name: sourceName,
           media_type: classified.mediaType,
-          byte_length: byteLength,
+          ...measured,
           ...(classified.partIndex === undefined ? {} : { part_index: classified.partIndex })
         }
       ]
@@ -251,6 +284,8 @@ async function extractSingleFile(sourcePath, entriesDirectory) {
         source_name: sourceName,
         media_type: resolved.type,
         byte_length: payload.length,
+        source_size: raw.length,
+        source_sha256: createHash("sha256").update(raw).digest("hex"),
         ...(resolved.partIndex === undefined ? {} : { part_index: resolved.partIndex })
       }
     ]
@@ -283,11 +318,17 @@ export class OfflineRecordingStore {
     try {
       const extracted = isTarPackageName(sourcePath)
         ? await extractTar(sourcePath, entriesDirectory)
-        : await extractSingleFile(sourcePath, entriesDirectory);
+        : await extractSingleFile(sourcePath, entriesDirectory, sourceInfo.size);
+      // Only the renderer needs the exact signed bytes. Keep them out of the persisted media index.
+      const sidecars = {
+        replayManifest: "replayManifest" in extracted ? extracted.replayManifest : undefined,
+        replaySignature: "replaySignature" in extracted ? extracted.replaySignature : undefined
+      };
       if (!extracted.media.length) {
         await rm(pendingDirectory, { recursive: true, force: true });
-        if (extracted.metadata) {
+        if (sidecars.replayManifest || sidecars.replaySignature) {
           return {
+            ...sidecars,
             version: 1,
             recording_id: recordingId,
             label: recordingLabel(sourcePath),
@@ -302,7 +343,7 @@ export class OfflineRecordingStore {
         flag: "wx"
       });
       await rename(pendingDirectory, finalDirectory);
-      return manifest;
+      return { ...manifest, ...sidecars };
     } catch (error) {
       await rm(pendingDirectory, { recursive: true, force: true });
       throw error;

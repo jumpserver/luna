@@ -18,10 +18,11 @@ interface Paginated<T> {
   results?: T[];
 }
 
-export function fetchReplay(sessionId: string) {
+export function fetchReplay(sessionId: string, refresh = false) {
   return apiRequest<Replay & { error?: string }>({
     method: "GET",
     path: `/api/v1/terminal/sessions/${encodeURIComponent(sessionId)}/replay/`,
+    query: refresh ? { refresh: 1 } : undefined,
     orgId: requestOrgId()
   });
 }
@@ -42,11 +43,15 @@ export function fetchReplaySession(sessionId: string) {
   });
 }
 
-export function fetchReplayPart(sessionId: string, filename: string) {
+export function fetchReplayPart(sessionId: string, filename: string, legacyGzip: boolean, verifyDigest: boolean) {
   return apiRequest<Replay & { resp?: { data?: Replay }; error?: string }>({
     method: "GET",
     path: `/api/v1/terminal/sessions/${encodeURIComponent(sessionId)}/replay/`,
-    query: { part_filename: filename },
+    query: {
+      part_filename: filename,
+      ...(verifyDigest && { verify_sha256: 1 }),
+      ...(legacyGzip && { size_basis: "uncompressed" })
+    },
     orgId: requestOrgId()
   });
 }

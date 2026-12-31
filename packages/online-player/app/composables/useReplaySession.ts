@@ -17,6 +17,14 @@ import {
 import { formatLocalDateTime } from "#online-player/utils/time";
 import { adaptWatermarkColor, interpolateWatermark } from "#online-player/utils/watermark";
 
+function sessionReplay(data: Replay, id: string): Replay {
+  // Only an inline manifest bound to this session was verified by Core.
+  if (data.signature?.status === "verified" && (data.type !== "parts" || data.manifest?.id !== id)) {
+    return { ...data, id, signature: { status: "invalid" } };
+  }
+  return { ...data, id };
+}
+
 export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
   const replay = ref<Replay | null>(null);
   const status = ref<ReplayLoadStatus>("idle");
@@ -79,12 +87,12 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
     }
   };
 
-  const pollReplay = async (startedAt: number, delay: number, token: number) => {
+  const pollReplay = async (startedAt: number, delay: number, token: number, refresh = false) => {
     const sid = toValue(sessionId);
     if (!sid || token !== generation) return;
 
     try {
-      const data = await fetchReplay(sid);
+      const data = await fetchReplay(sid, refresh);
       if (token !== generation) return;
 
       const decision = decideReplayPoll(data, Date.now() - startedAt, REPLAY_POLL_MAX_MS);
@@ -95,7 +103,7 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
       }
 
       if (decision === "ready") {
-        replay.value = { ...data, id: sid };
+        replay.value = sessionReplay(data, sid);
         status.value = "ready";
         void loadWatermark(replay.value);
         return;
@@ -135,7 +143,8 @@ export function useReplaySession(sessionId: MaybeRefOrGetter<string>) {
       return;
     }
 
-    void pollReplay(Date.now(), REPLAY_POLL_START_DELAY_MS, generation);
+    // Refresh once per opening. Subsequent polls must reuse Core's running task.
+    void pollReplay(Date.now(), REPLAY_POLL_START_DELAY_MS, generation, true);
   };
 
   watch(() => toValue(sessionId), load, { immediate: true });

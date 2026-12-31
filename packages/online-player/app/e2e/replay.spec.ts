@@ -1,4 +1,5 @@
 import type { Page } from "playwright/test";
+import type { ReplayPartManifest, ReplaySignature } from "../types";
 
 import { Buffer } from "node:buffer";
 import { gzipSync, strToU8 } from "fflate";
@@ -14,6 +15,8 @@ const GUACAMOLE_BODY = [
 ].join("");
 
 interface ReplayFixture {
+  manifest?: ReplayPartManifest;
+  signature?: ReplaySignature;
   type?: string;
   error?: string;
   src?: string;
@@ -324,6 +327,223 @@ test.describe("online session replay", () => {
     await installReplayBackend(page, {});
     await openReplay(page, "/replay/sid-converting");
     await expect(page.locator("[data-replay-overlay][data-kind=converting]")).toBeVisible();
+  });
+
+  test("warns about a session signature without a certificate and refreshes only on open", async ({ page }) => {
+    const keyId = "a".repeat(64);
+    const digest = "b".repeat(64);
+    await installReplayBackend(page, {
+      type: "parts",
+      src: "/mock.replay.json",
+      manifest: {
+        id: "sid-signed",
+        user: "recorded-user",
+        account: "recorded-account",
+        asset: "recorded-asset",
+        type: "asciicast",
+        files: [{ name: "signed.cast", size: 1280, sha256: digest, duration: 8000, start: 0, end: 8000 }]
+      },
+      signature: {
+        status: "verified",
+        issuer: "Example Organization",
+        session_id: "sid-signed",
+        algorithm: "PS256",
+        key_id: keyId,
+        signed_at: "2026-12-29T08:52:35Z",
+        meta_sha256: "c".repeat(64)
+      }
+    });
+    const refresh: (string | null)[] = [];
+    const partReady = Promise.withResolvers<void>();
+    let fetchedManifest = false;
+    await page.route("**/mock.replay.json", (route) => {
+      fetchedManifest = true;
+      return route.fallback();
+    });
+    await page.route(/\/sessions\/sid-signed\/replay\//, async (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      if (query.has("part_filename")) {
+        expect(query.get("verify_sha256")).toBe("1");
+        expect(query.has("refresh")).toBe(false);
+        await partReady.promise;
+        return route.fulfill({ json: { type: "asciicast", src: "/mock.cast", part_size: 1280, part_sha256: digest } });
+      }
+      refresh.push(query.get("refresh"));
+      if (refresh.length === 1) return route.fulfill({ json: { status: "running" } });
+      return route.fallback();
+    });
+    await openReplay(page, "/replay/sid-signed");
+    try {
+      await expect(page.locator("[data-replay-parts-issue=checking]")).toHaveText(/Verifying recording|正在校验录像/);
+    } finally {
+      partReady.resolve();
+    }
+    await expect(page.locator("[data-replay-stage]")).toBeVisible();
+    expect(refresh).toEqual(["1", null]);
+    await expect(page.locator("[data-replay-parts-issue]")).toHaveCount(0);
+    expect(fetchedManifest).toBe(false);
+    for (const value of ["recorded-user", "recorded-account", "recorded-asset"]) {
+      await expect(page.locator(".replay-infobar").getByText(value, { exact: true })).toBeVisible();
+    }
+    const badge = page.locator("[data-replay-signature=certificate_missing]");
+    await expect(badge).toHaveText(/Signature warning \(missing certificate\)|签名异常（缺少证书）/);
+    await expect(badge).toHaveClass(/text-warning/);
+    await expect(badge.locator('[data-slot="leadingIcon"]')).toBeVisible();
+    await expect(badge).not.toHaveAttribute("aria-haspopup");
+  });
+
+  const certificate = {
+    organization: "Signing organization",
+    subject: "JumpServer Recording Signing",
+    issuer: "Issuing CA",
+    path: ["Root CA", "Issuing CA", "JumpServer Recording Signing"],
+    serial: "12AB34CD",
+    fingerprint: "a".repeat(64),
+    root_fingerprint: "b".repeat(64),
+    not_before: "2026-01-01T00:00:00Z",
+    not_after: "2029-01-01T00:00:00Z"
+  };
+
+  test("shows the authenticated certificate, path and digest for a signed recording", async ({ page }) => {
+    const digest = "d".repeat(64);
+    await installReplayBackend(page, {
+      type: "parts",
+      src: "/mock.replay.json",
+      manifest: {
+        id: "sid-cert",
+        type: "asciicast",
+        size_basis: "stored",
+        files: [{ name: "s.cast", size: 1280, sha256: digest, duration: 8000, start: 0, end: 8000 }]
+      },
+      signature: {
+        status: "verified",
+        issuer: certificate.organization,
+        certificate,
+        session_id: "sid-cert",
+        algorithm: "PS256",
+        signed_at: "2026-12-29T08:52:35Z",
+        key_id: "c".repeat(64),
+        meta_sha256: "e".repeat(64)
+      }
+    });
+    await page.route(/\/sessions\/sid-cert\/replay\/\?.*part_filename=/, (route) =>
+      route.fulfill({ json: { type: "asciicast", src: "/mock.cast", part_size: 1280, part_sha256: digest } })
+    );
+    await openReplay(page, "/replay/sid-cert");
+    const badge = page.locator("[data-replay-signature=verified]");
+    await expect(badge).toHaveText(/Recording data intact|录像数据完整/);
+    await badge.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText(certificate.organization)).toBeVisible();
+    await expect(dialog.getByText("PS256")).toBeVisible();
+    await expect(dialog.getByText("SHA-256", { exact: true })).toBeVisible();
+    await dialog.getByRole("tab").nth(1).click();
+    await expect(dialog.getByText("Root CA", { exact: true })).toBeVisible();
+    await expect(dialog.getByText(certificate.root_fingerprint)).toBeVisible();
+    await dialog.getByRole("tab").nth(2).click();
+    await expect(dialog.getByText(certificate.serial)).toBeVisible();
+    await expect(dialog.getByText("sid-cert")).toBeVisible();
+    await expect(dialog.getByText("c".repeat(64))).toBeVisible();
+    await expect(dialog.getByText("e".repeat(64))).toBeVisible();
+  });
+
+  for (const basis of ["legacy", "stored", "undeclared"] as const) {
+    test(`checks ${basis} Guacamole parts on reopen without forcing a refresh`, async ({ page }) => {
+      const measured = basis === "stored" ? gzipSync(strToU8(GUACAMOLE_BODY)).byteLength : GUACAMOLE_BODY.length;
+      const size = basis === "undeclared" ? null : measured;
+      await installReplayBackend(page, {
+        type: "parts",
+        src: "/mock.replay.json",
+        manifest: {
+          id: "sid-gua",
+          type: "guacamole",
+          ...(basis === "stored" && { size_basis: "stored" as const }),
+          files: [{ name: "sid-gua.0.part.gz", size, sha256: "d".repeat(64), duration: 1000, start: 0, end: 1000 }]
+        },
+        signature: { status: "verified", algorithm: "PS256" }
+      });
+      const queries: URLSearchParams[] = [];
+      await page.route(/\/sessions\/sid-gua\/replay\//, async (route) => {
+        const query = new URL(route.request().url()).searchParams;
+        if (!query.has("part_filename")) return route.fallback();
+        queries.push(query);
+        if (queries.length === 1) return route.fulfill({ json: { status: "running" } });
+        return route.fulfill({
+          json: {
+            type: "guacamole",
+            src: "/mock.part.gz",
+            part_size: queries.length === 2 || size === null ? measured : measured - 1,
+            part_sha256: (queries.length > 2 && size === null ? "e" : "d").repeat(64)
+          }
+        });
+      });
+      await openReplay(page, "/replay/sid-gua");
+      await expect(page.locator("[data-replay-stage]")).toBeVisible();
+      await expect(page.locator("[data-replay-signature=certificate_missing]")).toHaveClass(/text-warning/);
+      await expect(page.locator("[data-replay-parts-issue]")).toHaveCount(0);
+      await page.reload();
+      const issue = size === null ? "hash_mismatch" : "size_mismatch";
+      await expect(page.locator(`[data-replay-parts-issue=${issue}]`)).toBeVisible();
+      expect(queries.map((query) => query.get("refresh"))).toEqual([null, null, null]);
+      for (const query of queries) expect(query.get("size_basis")).toBe(basis === "stored" ? null : "uncompressed");
+    });
+  }
+
+  for (const [title, signed, partSize, digest, issue] of [
+    ["reports a truncated part separately from a valid manifest signature", true, 1024, null, "size_mismatch"],
+    ["does not mark a signed recording intact when Core omits the size", true, undefined, null, "size_mismatch"],
+    ["detects a same-size part replacement", true, 1280, "b".repeat(64), "hash_mismatch"],
+    ["warns when Core cannot check the part digest", true, 1280, null, "hash_unavailable"],
+    ["plays an unsigned recording without comparing its historical part size", false, 1024, null, undefined]
+  ] as const) {
+    test(title, async ({ page }) => {
+      await installReplayBackend(page, {
+        type: "parts",
+        src: "/mock.replay.json",
+        manifest: {
+          id: "sid-short",
+          type: "asciicast",
+          files: [{ name: "short.cast", size: 1280, sha256: "a".repeat(64), duration: 8000, start: 0, end: 8000 }]
+        },
+        signature: signed
+          ? { status: "verified", algorithm: "PS256", issuer: certificate.organization, certificate }
+          : { status: "unsigned" }
+      });
+      await page.route(/\/sessions\/sid-short\/replay\//, (route) => {
+        const query = new URL(route.request().url()).searchParams;
+        if (!query.has("part_filename")) return route.fallback();
+        expect(query.has("verify_sha256")).toBe(signed);
+        return route.fulfill({
+          json: { type: "asciicast", src: "/mock.cast", part_size: partSize, part_sha256: digest }
+        });
+      });
+      await openReplay(page, "/replay/sid-short");
+      await expect(page.locator("[data-replay-stage]")).toBeVisible();
+      if (!signed) {
+        const unsigned = page.locator("[data-replay-signature=unsigned]");
+        await expect(unsigned).toHaveText(/Unsigned|未签名/);
+        await expect(unsigned).toHaveClass(/text-warning/);
+        await expect(unsigned.locator('[data-slot="leadingIcon"]')).toBeVisible();
+        await expect(page.locator("[data-replay-parts-issue]")).toHaveCount(0);
+        return;
+      }
+      const badge = page.locator(`[data-replay-signature=verified][data-replay-parts-issue=${issue}]`);
+      await expect(badge).toHaveClass(issue === "hash_unavailable" ? /text-warning/ : /text-error/);
+      if (issue === "size_mismatch") await expect(badge).toHaveText(/Recording part size mismatch|录像分片大小不符/);
+      if (issue === "hash_mismatch") await expect(badge).toHaveText(/Recording part digest mismatch|录像分片摘要不符/);
+      await badge.click();
+      await expect(page.getByRole("dialog").getByText("PS256", { exact: true })).toBeVisible();
+    });
+  }
+
+  test("does not apply a verified result to a separately fetched manifest", async ({ page }) => {
+    await installReplayBackend(page, {
+      type: "parts",
+      src: "/mock.replay.json",
+      signature: { status: "verified" }
+    });
+    await openReplay(page, "/replay/sid-signature-missing-manifest");
+    await expect(page.locator("[data-replay-signature=invalid]")).toBeVisible();
   });
 
   test("shows a not-found overlay when Core returns an error", async ({ page }) => {

@@ -124,6 +124,9 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.3
         version: 1.2.3
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
       '@novnc/novnc':
         specifier: 1.7.0
         version: 1.7.0
@@ -214,6 +217,9 @@ importers:
       pinia-plugin-persistedstate:
         specifier: ^4.7.1
         version: 4.7.1(cf0476515bbd770a3c5c0c07a1947429)
+      pkijs:
+        specifier: 3.4.0
+        version: 3.4.0
       pretty-bytes:
         specifier: ^7.1.0
         version: 7.1.1

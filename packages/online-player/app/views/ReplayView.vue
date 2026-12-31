@@ -4,7 +4,8 @@ import type {
   ReplayIndexEvent,
   ReplayMarker,
   ReplayPartItem,
-  ReplayPlayerHandle
+  ReplayPlayerHandle,
+  ReplaySignature
 } from "#online-player/types";
 import type { X11View } from "#online-player/utils/x11Timeline";
 import ReplayPlayerHost from "#online-player/components/players/ReplayPlayerHost.vue";
@@ -19,7 +20,12 @@ import { useReplayParts } from "#online-player/composables/useReplayParts";
 import { useReplaySession } from "#online-player/composables/useReplaySession";
 import { COMMAND_SEEK_LEAD_MS } from "#online-player/types";
 import { createDurationGate } from "#online-player/utils/durationReady";
-import { commandSeekLeadMs, resolveReplayOverlay, shouldShowReplayRail } from "#online-player/utils/replay";
+import {
+  commandSeekLeadMs,
+  replayPartsIssue,
+  resolveReplayOverlay,
+  shouldShowReplayRail
+} from "#online-player/utils/replay";
 
 const props = defineProps<{
   blocked?: boolean;
@@ -105,7 +111,24 @@ const playerSrc = computed(() => {
 });
 
 const separateParts = computed(() => replay.value?.type === "parts" && !x11.value);
-const headerReplay = computed(() => currentPart.value || replay.value);
+const headerSignature = computed<ReplaySignature | undefined>(() => {
+  const signature = replay.value?.signature;
+  if (signature?.status !== "verified") return signature;
+  if (partsLoading.value) return { ...signature, parts_issue: "checking" };
+  const { files, size_basis: sizeBasis } = replay.value?.manifest ?? {};
+  return { ...signature, parts_issue: replayPartsIssue(files, parts.value, sizeBasis) };
+});
+const headerReplay = computed(() => {
+  const current = currentPart.value || replay.value;
+  const manifest = replay.value?.manifest;
+  if (!current || !manifest || replay.value?.signature?.status !== "verified") return current;
+  return {
+    ...current,
+    user: manifest.user ?? current.user,
+    asset: manifest.asset ?? current.asset,
+    account: manifest.account ?? current.account
+  };
+});
 const downloadUrl = computed(() => headerReplay.value?.download_url || replay.value?.download_url || "");
 const supportedType = computed(() => ["asciicast", "guacamole", "mp4"].includes(playerType.value));
 const overlayKind = computed(() =>
@@ -119,6 +142,11 @@ const overlayKind = computed(() =>
     unsupported: status.value === "ready" && Boolean(playerType.value) && !supportedType.value
   })
 );
+const showHeader = computed(() => {
+  if (!overlayKind.value) return true;
+  if (overlayKind.value === "error") return Boolean(replay.value?.signature);
+  return overlayKind.value === "converting" && headerSignature.value?.parts_issue === "checking";
+});
 const overlayMessage = computed(() => {
   if (overlayKind.value === "error" && partsError.value) return partsError.value;
   if (overlayKind.value === "error" && status.value === "ready" && playerType.value && !supportedType.value) {
@@ -341,7 +369,7 @@ watch(
 
 <template>
   <div class="replay-shell flex h-full min-h-0 flex-col" data-replay-root>
-    <ReplayHeader v-if="headerReplay && !overlayKind" :replay="headerReplay" />
+    <ReplayHeader v-if="headerReplay && showHeader" :replay="headerReplay" :signature="headerSignature" />
 
     <div class="relative flex min-h-0 flex-1 flex-col md:flex-row">
       <ReplayStateOverlay v-if="overlayKind" :kind="overlayKind" :message="overlayMessage" @retry="reload" />

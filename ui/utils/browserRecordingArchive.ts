@@ -1,10 +1,14 @@
-import { openOfflineMediaStream } from "./offlineMedia";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
+import { classifyOfflineName, openOfflineMediaStream } from "./offlineMedia";
 
 export interface ArchivedRecordingEntry {
   archiveId: string;
   entryId: number;
   name: string;
   size: number;
+  sha256?: string;
+  uncompressedSize?: number;
 }
 
 const BLOCK_SIZE = 2 * 1024 * 1024;
@@ -24,6 +28,24 @@ const cancelled = () => new DOMException("Recording archive operation cancelled"
 const checkSignal = (signal?: AbortSignal) => {
   if (signal?.aborted) throw cancelled();
 };
+
+export async function digestRecordingSource(source: Blob | ArrayBuffer, signal?: AbortSignal) {
+  checkSignal(signal);
+  if (source instanceof ArrayBuffer) return bytesToHex(sha256(new Uint8Array(source)));
+  const hash = sha256.create();
+  const reader = source.stream().getReader();
+  try {
+    for (;;) {
+      checkSignal(signal);
+      const { done, value } = await reader.read();
+      if (done) return bytesToHex(hash.digest());
+      hash.update(value);
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
 
 function discardDatabase(name: string): Promise<void> {
   return new Promise((resolve) => {
@@ -204,7 +226,7 @@ export async function importRecordingArchive(
   file: Blob,
   signal?: AbortSignal
 ): Promise<{ archiveId: string; entries: ArchivedRecordingEntry[] }> {
-  const archiveId = `${DATABASE_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const archiveId = `${DATABASE_PREFIX}${Date.now()}-${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
   const controller = new AbortController();
   const abort = () => controller.abort();
   signal?.addEventListener("abort", abort, { once: true });
@@ -284,11 +306,27 @@ export async function importRecordingArchive(
       if (regular) {
         if (entries.length >= ENTRY_LIMIT) throw new Error("Recording archive exceeds the 10,000 file limit.");
         const entry: ArchivedRecordingEntry = { archiveId, entryId: entries.length, name, size };
+        // The signature can follow the media. Measure each raw entry during
+        // the existing bounded write, before any inner gzip decompression.
+        const { kind } = classifyOfflineName(name);
+        const hash = kind === "metadata" || kind === "signature" || kind === "index" ? null : sha256.create();
+        // Lion declares the uncompressed size in the manifest. Capture gzip ISIZE
+        // while streaming into IndexedDB, even when the footer straddles two blocks.
+        let footer: Uint8Array | undefined;
         for (let offset = 0, index = 0; offset < size; index++) {
           const bytes = await readExact(Math.min(BLOCK_SIZE, size - offset));
+          hash?.update(bytes);
+          if (offset === 0 && size >= 18 && name.endsWith(".part.gz") && bytes[0] === 31 && bytes[1] === 139)
+            footer = new Uint8Array(4);
+          if (footer && offset + bytes.length > size - 4) {
+            const start = Math.max(offset, size - 4);
+            footer.set(bytes.subarray(start - offset), start - (size - 4));
+          }
           await writeBlock(archive, entry.entryId, index, bytes, controller.signal);
           offset += bytes.length;
         }
+        if (hash) entry.sha256 = bytesToHex(hash.digest());
+        if (footer) entry.uncompressedSize = new DataView(footer.buffer).getUint32(0, true);
         entries.push(entry);
         archive.entries.set(entry.entryId, entry);
       } else await discard(size);

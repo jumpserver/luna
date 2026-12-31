@@ -134,6 +134,8 @@ export interface CommandSnippetVariablePayload {
 }
 
 export interface PublicSettings {
+  REPLAY_SIGNING_KEY?: { key_id: string; issuer: string } | null;
+  REPLAY_SIGNING_CERTIFICATES?: { fingerprint: string; root_fingerprint: string; retired_at?: string | null }[];
   CHAT_AI_ENABLED?: boolean;
   XPACK_LICENSE_IS_VALID?: boolean;
   TICKETS_ENABLED?: boolean;

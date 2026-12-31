@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import type { VideoPlayerItem } from "~/composables/useVideoPlayerParser";
 import OfflineX11Player from "#online-player/components/players/OfflineX11Player.vue";
+import ReplaySignatureBadge from "#online-player/components/ReplaySignatureBadge.vue";
+import { formatLocalDateTime } from "#online-player/utils/time";
 import { useArchivedPlayerMedia } from "~/composables/useArchivedPlayerMedia";
+import { useReplaySigner } from "~/composables/useReplaySigner";
 import { releaseBrowserVideoPlayerItems } from "~/composables/useVideoPlayerParser";
 import { useVideoPlayerTour, videoPlayerTourDemo, videoPlayerTourFilled } from "~/composables/useVideoPlayerTour";
 import { desktopDialog, desktopWindow } from "~/shared/desktop/bridge";
@@ -57,6 +60,8 @@ const playlistItems = computed(() =>
 );
 
 const currentItem = computed(() => items.value.find((item) => item.id === activeId.value) || null);
+const { offlineSignature } = useReplaySigner();
+const signature = computed(() => offlineSignature(currentItem.value?.signature));
 const {
   source: playerSource,
   castData: playerCastData,
@@ -96,11 +101,11 @@ const currentMetaChips = computed(() => {
   if (asset) chips.push({ key: "asset", label: t("Replay.Asset"), value: asset });
   if (account) chips.push({ key: "account", label: t("Replay.Account"), value: account });
   if (protocol) chips.push({ key: "protocol", label: t("Transcode.MetaProtocol"), value: protocol });
-  if (meta.date_start) {
+  if (typeof meta.date_start === "string" && meta.date_start) {
     chips.push({
       key: "start",
       label: t("Replay.StartTime"),
-      value: String(meta.date_start).replace(/\s+[+-]\d{4}$/, "")
+      value: formatLocalDateTime(meta.date_start)
     });
   }
   if (meta.remote_addr) {
@@ -254,7 +259,7 @@ async function handleFileInputClick(event: MouseEvent) {
       filters: [
         {
           name: t("VideoPlayer.FileFilter"),
-          extensions: ["mp4", "cast", "gz", "tar"]
+          extensions: ["mp4", "cast", "gz", "tar", "json", "sig"]
         }
       ]
     });
@@ -397,7 +402,7 @@ onBeforeUnmount(() => {
       class="sr-only"
       type="file"
       multiple
-      accept=".mp4,.gz,.tar,.json,.cast"
+      accept=".mp4,.gz,.tar,.json,.cast,.sig"
       @click="handleFileInputClick"
       @change="handleInputChange"
     />
@@ -434,9 +439,11 @@ onBeforeUnmount(() => {
     <div data-videoplayer-tour="stage" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
       <section v-if="items.length > 0" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         <div
-          v-if="currentMetaChips.length"
+          v-if="currentItem"
           class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--app-border)] bg-[var(--app-surface-panel)] px-3 py-1.5 text-xs"
         >
+          <ReplaySignatureBadge :signature="signature" />
+          <ReplayRootTrust :signature="signature" />
           <span v-for="chip in currentMetaChips" :key="chip.key" class="min-w-0 truncate">
             <span class="text-[var(--app-text-muted)]">{{ chip.label }}</span>
             <span class="ml-1 text-[var(--app-text-primary)]">{{ chip.value }}</span>

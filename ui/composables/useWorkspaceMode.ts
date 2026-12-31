@@ -10,15 +10,15 @@ export const useWorkspaceMode = () => {
     const hay = routeHaystack(router.currentRoute.value);
     return hay.includes("videoplayer") || hay.includes("transcode");
   });
-  const isVideoPlayerRoute = computed(() => routeHaystack(router.currentRoute.value).includes("videoplayer"));
+  const isVideoPlayerRoute = computed(() => /^\/videoplayer\/?$/i.test(router.currentRoute.value.path));
   const activeWorkspaceMode = computed<WorkspaceMode>(() => {
     const hay = routeHaystack(router.currentRoute.value);
     const isFileRoute = hay.includes("/files");
     const isFaceRoute = hay.includes("/face");
-    const isToolRoute = hay.includes("/tools") || hay.includes("videoplayer") || hay.includes("transcode");
+    const isToolRoute = hay.includes("/tools") || hay.includes("transcode");
 
     if (isFileRoute) return "files";
-    if (isFaceRoute) return "tools";
+    if (isFaceRoute || isVideoPlayerRoute.value) return "tools";
     if (isDesktopRuntime() && isToolRoute) return "tools";
     return "assets";
   });

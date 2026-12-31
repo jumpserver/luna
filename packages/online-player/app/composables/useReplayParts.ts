@@ -3,7 +3,7 @@ import type { X11Timeline } from "#online-player/utils/x11Timeline";
 
 import prettyBytes from "pretty-bytes";
 import { fetchReplayManifest, fetchReplayPart } from "#online-player/api/replay";
-import { resolveReplayPartPayload } from "#online-player/utils/replay";
+import { isReplayDigest, resolveReplayPartPayload, usesLegacyGzipSize } from "#online-player/utils/replay";
 import { formatDurationLabel } from "#online-player/utils/time";
 import { resolveX11Timeline } from "#online-player/utils/x11Timeline";
 
@@ -20,37 +20,47 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
 
   const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-  const fetchSection = async (file: ReplayPartFile, start: Date, partIndex: number, signal: AbortSignal) => {
-    const sid = toValue(sessionId);
-    if (!sid) return;
+  const pollPart = async (sid: string, file: ReplayPartFile, signal: AbortSignal) => {
+    const session = toValue(replay);
+    const verified = session?.signature?.status === "verified";
+    const legacyGzip = verified && usesLegacyGzipSize(file.name, session.manifest?.size_basis);
+    const verifyDigest = verified && isReplayDigest(file.sha256);
 
     for (let attempt = 0; attempt < 40; attempt++) {
       if (signal.aborted) return;
 
-      const res = await fetchReplayPart(sid, file.name);
+      const res = await fetchReplayPart(sid, file.name, legacyGzip, verifyDigest);
       if (signal.aborted) return;
-      const data = resolveReplayPartPayload(res);
+      if (res?.status !== "running") return resolveReplayPartPayload(res);
+      preparing.value = true;
+      await wait(verified && attempt === 0 ? 200 : 3000);
+    }
+  };
 
-      if (res?.status === "running") {
-        preparing.value = true;
-        await wait(3000);
-        continue;
-      }
+  const fetchSection = async (file: ReplayPartFile, start: Date, partIndex: number, signal: AbortSignal) => {
+    const sid = toValue(sessionId);
+    if (!sid) return;
+    const data = await pollPart(sid, file, signal);
+    if (signal.aborted || !data?.src) return;
+    parts.value.push({
+      ...data,
+      id: toValue(replay)?.id || sid,
+      name: file.name,
+      date_start: Number.isFinite(start.getTime()) ? start.toISOString() : data.date_start,
+      sizeLabel: prettyBytes(file.size || 0),
+      durationLabel: formatDurationLabel(file.duration || 0, locale.value === "zh"),
+      partIndex
+    });
+  };
 
-      if (!data?.src) return;
-
-      const item: ReplayPartItem = {
-        ...data,
-        id: toValue(replay)?.id || sid,
-        name: file.name,
-        date_start: Number.isFinite(start.getTime()) ? start.toISOString() : data.date_start,
-        sizeLabel: prettyBytes(file.size || 0),
-        durationLabel: formatDurationLabel(file.duration || 0, locale.value === "zh"),
-        partIndex
-      };
-
-      parts.value.push(item);
-      return;
+  const selectInitialPart = (timeline: X11Timeline | null) => {
+    current.value = parts.value[0] ?? null;
+    if (!timeline) return;
+    const terminal = parts.value.find((part) => part.name === timeline.terminalName);
+    const video = parts.value.find((part) => part.name === timeline.videoName);
+    if (terminal?.src && video?.src && terminal.type === "asciicast" && video.type === "mp4") {
+      current.value = terminal;
+      x11.value = { timeline, videoSrc: video.src };
     }
   };
 
@@ -74,7 +84,7 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
     loading.value = true;
 
     try {
-      const manifest = await fetchReplayManifest(currentReplay.src);
+      const manifest = currentReplay.manifest ?? (await fetchReplayManifest(currentReplay.src));
       if (signal.aborted) return;
       partType.value = manifest.type || "";
 
@@ -97,15 +107,7 @@ export function useReplayParts(replay: MaybeRefOrGetter<Replay | null>, sessionI
         }
       }
       if (signal.aborted) return;
-      current.value = parts.value[0] ?? null;
-      if (timeline) {
-        const terminal = parts.value.find((part) => part.name === timeline.terminalName);
-        const video = parts.value.find((part) => part.name === timeline.videoName);
-        if (terminal?.src && video?.src && terminal.type === "asciicast" && video.type === "mp4") {
-          current.value = terminal;
-          x11.value = { timeline, videoSrc: video.src };
-        }
-      }
+      selectInitialPart(timeline);
     } catch (cause) {
       if (signal.aborted) return;
       parts.value = [];

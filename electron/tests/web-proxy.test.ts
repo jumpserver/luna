@@ -1,6 +1,6 @@
 import type { Server } from "node:http";
 import assert from "node:assert/strict";
-import { createCipheriv, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync } from "node:crypto";
+import { createCipheriv, createHash, createPublicKey, diffieHellman, generateKeyPairSync, hkdfSync } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import http, { createServer } from "node:http";
@@ -1638,6 +1638,8 @@ test("imports replay archives into scoped, decompressed offline entries", async 
       ]
     })
   );
+  pack.entry({ name: "metadata/session.replay.sig" }, "header.payload.signature");
+  pack.entry({ name: "metadata/session.index.v1.json" }, "{}");
   pack.entry({ name: "nested/session.1.part.gz" }, gzipSync("second-frame"));
   pack.entry({ name: "nested/session.0.part.gz" }, gzipSync("first-frame"));
   pack.finalize();
@@ -1650,7 +1652,15 @@ test("imports replay archives into scoped, decompressed offline entries", async 
     const manifest = await store.importRecording(archivePath);
     assert.equal(manifest.label, "session");
     assert.equal(manifest.metadata.source_id, "session-id");
+    assert.equal(manifest.replayManifest.name, "session.replay.json");
+    assert.equal(JSON.parse(new TextDecoder().decode(manifest.replayManifest.bytes)).files.length, 2);
+    assert.equal(new TextDecoder().decode(manifest.replaySignature.bytes), "header.payload.signature");
+    const oversized = path.join(temporaryRoot, "session.replay.sig");
+    await writeFile(oversized, Buffer.alloc(16 * 1024 + 1));
+    assert.equal((await store.importRecording(oversized)).replaySignature.bytes.byteLength, 0);
     assert.equal(manifest.entries.length, 2);
+    assert.equal(manifest.entries[0].source_size, gzipSync("first-frame").length);
+    assert.equal(manifest.entries[0].source_sha256, createHash("sha256").update(gzipSync("first-frame")).digest("hex"));
     assert.deepEqual(
       manifest.entries.map((entry) => [entry.source_name, entry.part_index, entry.part_total, entry.start_ms]),
       [
