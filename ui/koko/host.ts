@@ -234,6 +234,7 @@ export interface KokoLocalFilesAdapter {
   dirname: (path: string) => Promise<string>;
   readDir: (path: string) => Promise<KokoLocalFileEntry[]>;
   stat: (path: string) => Promise<KokoLocalFileInfo>;
+  statBatch: (path: string, names: string[]) => Promise<(KokoLocalFileInfo | null)[]>;
   extractZip?: (archivePath: string, destination: string) => Promise<void>;
   readFile: (path: string, range?: { offset: number; length: number }) => Promise<Uint8Array<ArrayBuffer>>;
   writeFile: (path: string, data: Uint8Array, range?: { offset: number }) => Promise<void>;

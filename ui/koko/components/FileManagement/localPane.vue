@@ -7,7 +7,6 @@ import type {
   SftpTransferSourcePayload
 } from "#koko/composables/sftp/file-manager/workspaceTypes";
 import type { SftpFileEntry } from "#koko/composables/sftp/useSftpFileManager";
-import { useDebounceFn } from "@vueuse/core";
 import SftpLocalPaneDialogs from "#koko/components/FileManagement/pane/SftpLocalPaneDialogs.vue";
 import SftpLocalPaneToolbar from "#koko/components/FileManagement/pane/SftpLocalPaneToolbar.vue";
 import SftpPaneContextMenu from "#koko/components/FileManagement/pane/SftpPaneContextMenu.vue";
@@ -96,6 +95,9 @@ const {
   quickPaths,
   isPermissionError,
   list,
+  refresh,
+  changeDirectory,
+  goToPath,
   readFile,
   uploadBlob,
   createDirectory,
@@ -103,7 +105,7 @@ const {
   renameEntry,
   removeEntry,
   refreshQuickPaths,
-  releaseSecurityScope
+  dispose
 } = localManager;
 
 const transferEndpoint = computed<FileTransferEndpointRef>(() => ({
@@ -114,9 +116,7 @@ const localTransferEndpoint = useLocalFileTransferEndpoint({
   label: t("koko.fileManagement.localFiles"),
   getCurrentPath: () => currentPath.value,
   isAvailable: () => localFiles.isAvailable() && !error.value,
-  onTransferCommitted: async () => {
-    await list();
-  }
+  onTransferCommitted: refresh
 });
 const { showHiddenFiles, filterHiddenEntries } = useSftpShowHiddenFiles();
 const visibleEntries = computed(() => {
@@ -182,35 +182,12 @@ function clearTransferredSelection(names: string[], sourcePath: string, revision
   selection.clearTransferredSelection(names, sourcePath, revision, currentPath.value);
 }
 
-async function changeDirectory(entry: SftpFileEntry): Promise<void> {
-  await localManager.changeDirectory(entry);
-  clearSelection();
-}
-
-const goToPathDebounced = useDebounceFn(async (path: string) => {
-  if (!path || path === currentPath.value) return;
-  await localManager.goToPath(path);
-  clearSelection();
-}, 280);
-
-function goToPath(path: string): void {
-  if (!path || path === currentPath.value) return;
-  void goToPathDebounced(path);
-}
-
 async function chooseFolder(): Promise<void> {
-  try {
-    if (await localManager.chooseFolder()) setupOpen.value = false;
-    clearSelection();
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause);
-  }
+  if (await localManager.chooseFolder()) setupOpen.value = false;
 }
 
 async function resetToDefaultRoot(): Promise<void> {
-  await localManager.resetToDefaultRoot();
-  setupOpen.value = false;
-  clearSelection();
+  if (await localManager.resetToDefaultRoot()) setupOpen.value = false;
 }
 
 async function revealInSystem(entry?: SftpFileEntry | null): Promise<void> {
@@ -301,6 +278,8 @@ function requestDelete(targets = selectedEntries.value): void {
 }
 
 async function submitPrompt(): Promise<void> {
+  if (!promptOpen.value) return;
+  const revision = selectionRevision.value;
   const name = promptName.value.trim();
   const target = promptTarget.value;
   if (!name || promptError.value || (target && name === target.name)) return;
@@ -316,7 +295,7 @@ async function submitPrompt(): Promise<void> {
           }),
       color: "success"
     });
-    clearSelection();
+    if (selectionRevision.value === revision) clearSelection();
     promptOpen.value = false;
   } catch (cause) {
     addErrorToast({ title: t("koko.fileManagement.operationFailed"), error: cause });
@@ -324,6 +303,8 @@ async function submitPrompt(): Promise<void> {
 }
 
 async function confirmDelete(): Promise<void> {
+  if (!alertOpen.value || !alertEntries.value.length) return;
+  const revision = selectionRevision.value;
   const targets = alertEntries.value;
   const results = await Promise.allSettled(targets.map(removeEntry));
   const success = results.filter((result) => result.status === "fulfilled").length;
@@ -339,12 +320,13 @@ async function confirmDelete(): Promise<void> {
     color: success === targets.length ? "success" : "warning",
     duration: 1500
   });
-  await list();
-  clearSelection();
+  await refresh();
+  if (selectionRevision.value === revision) clearSelection();
   alertOpen.value = false;
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (alertOpen.value || promptOpen.value || setupOpen.value) return;
   if (!props.focused || (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']"))
     return;
   if (event.key.toLowerCase() === KeyboardKey.A && (event.metaKey || event.ctrlKey)) {
@@ -382,6 +364,20 @@ function focusPane(): void {
   rootEl.value?.focus({ preventScroll: true });
 }
 
+watch(
+  currentPath,
+  () => {
+    // Pending actions use names relative to the directory where they were opened.
+    clearSelection();
+    hideContextMenu();
+    alertOpen.value = false;
+    alertEntries.value = [];
+    promptOpen.value = false;
+    promptName.value = "";
+    promptTarget.value = null;
+  },
+  { flush: "sync" }
+);
 watch(selectedEntry, (entry) => emit("select", entry));
 watch(selectedEntries, (value) => emit("selectionChange", value), { deep: true });
 watch(
@@ -402,7 +398,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("dragend", clearTransferDragState);
   document.removeEventListener("keydown", onKeydown);
   if (localFiles.isAvailable()) emit("transferEndpointUnmounted", transferEndpoint.value);
-  void releaseSecurityScope();
+  dispose();
 });
 
 const manager = {
@@ -435,7 +431,7 @@ defineExpose({
   clearTransferredSelection,
   transferSourcePayload,
   list,
-  refresh: list,
+  refresh,
   transferEndpoint,
   focus: focusPane,
   focusPane

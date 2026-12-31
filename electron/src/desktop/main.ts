@@ -80,6 +80,7 @@ import { certificateSiteOrigin, SiteCertificateService } from "../shared/site-ce
 import { createWebProxyManager } from "@jumpserver/web-proxy/manager";
 import type { WebProxyPageErrorSummary } from "@jumpserver/web-proxy/page-errors";
 import { resolveExecutablePath } from "./executable-path";
+import { statBatch } from "./file-metadata";
 import { chenExportTarget, saveChenDownload } from "./chen-export";
 import { extractZipArchive } from "./zip-extract";
 import { createHash, randomUUID } from "node:crypto";
@@ -1802,6 +1803,7 @@ async function handleInvoke(event, request) {
     return rm(normalizePath(args.path), { recursive: Boolean(args.options?.recursive), force: false });
   if (command === "plugin:fs|rename") return rename(normalizePath(args.oldPath), normalizePath(args.newPath));
   if (command === "plugin:fs|stat") return statPayload(normalizePath(args.path));
+  if (command === "plugin:fs|stat_batch") return statBatch(normalizePath(args.path), args.names, statPayload);
   if (command === "plugin:fs|extract_zip")
     return extractZipArchive(normalizePath(args.archivePath), normalizePath(args.destination));
   if (command === "plugin:fs|read_dir") {

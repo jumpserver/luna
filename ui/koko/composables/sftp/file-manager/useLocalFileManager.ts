@@ -2,6 +2,7 @@ import type { SftpFileEntry } from "#koko/composables/sftp/useSftpFileManager";
 import { useKokoHostAdapter } from "#koko/host";
 
 const LOCAL_ROOT_STORAGE_KEY = "jumpserver-client:file-manager-local-root";
+const METADATA_BATCH_SIZE = 200;
 
 interface UseLocalFileManagerOptions {
   translate: (key: string) => string;
@@ -10,12 +11,15 @@ interface UseLocalFileManagerOptions {
 
 export function useLocalFileManager(options: UseLocalFileManagerOptions) {
   const { localFiles } = useKokoHostAdapter();
-  const entries = ref<SftpFileEntry[]>([]);
+  const entries = shallowRef<SftpFileEntry[]>([]);
   const currentPath = ref("");
   const rootPath = ref("");
   const loading = ref(true);
   const error = ref("");
-  const activeScopedPath = ref("");
+  let activeScopedPath = "";
+  let navigation = 0;
+  let disposed = false;
+  let refreshPending = false;
   const quickPaths = ref<Array<{ key: string; label: string; path: string; icon: string }>>([]);
 
   const isPermissionError = computed(() =>
@@ -32,37 +36,20 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
     globalThis.localStorage?.setItem(LOCAL_ROOT_STORAGE_KEY, path);
   }
 
-  function clearRoot(): void {
-    if (!import.meta.client) return;
-    globalThis.localStorage?.removeItem(LOCAL_ROOT_STORAGE_KEY);
-  }
-
-  async function releaseSecurityScope(targetPath = activeScopedPath.value): Promise<void> {
-    if (!targetPath || !localFiles.isAvailable()) return;
+  async function releaseSecurityScope(targetPath: string): Promise<void> {
+    if (!targetPath) return;
     try {
       await localFiles.stopAccessingSecurityScopedResource(targetPath);
     } catch {
       // Scope release is best-effort during teardown and root changes.
-    } finally {
-      if (targetPath === activeScopedPath.value) activeScopedPath.value = "";
     }
   }
 
-  async function activateSecurityScope(targetPath: string): Promise<void> {
-    if (!targetPath || !localFiles.isAvailable()) return;
-    if (activeScopedPath.value && activeScopedPath.value !== targetPath) {
-      await releaseSecurityScope(activeScopedPath.value);
-    }
-    try {
-      await localFiles.startAccessingSecurityScopedResource(targetPath);
-      activeScopedPath.value = targetPath;
-    } catch {
-      // Some platforms and unsigned/dev builds do not expose security-scoped access.
-    }
-  }
-
-  async function resolveInitialRoot(): Promise<string> {
-    return loadSavedRoot() || (await localFiles.homeDir());
+  function dispose(): void {
+    disposed = true;
+    navigation++;
+    void releaseSecurityScope(activeScopedPath);
+    activeScopedPath = "";
   }
 
   async function refreshQuickPaths(): Promise<void> {
@@ -98,62 +85,122 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
           path: download,
           icon: "i-lucide-download"
         });
-      quickPaths.value = next;
+      if (!disposed) quickPaths.value = next;
     } catch {
-      quickPaths.value = [];
+      if (!disposed) quickPaths.value = [];
     }
   }
 
-  async function list(path?: string): Promise<void> {
-    if (!localFiles.isAvailable()) return;
-    loading.value = true;
-    error.value = "";
-    try {
-      if (!rootPath.value) rootPath.value = await resolveInitialRoot();
-      const targetPath = path || currentPath.value || rootPath.value;
-      await activateSecurityScope(rootPath.value || targetPath);
-      const items = await localFiles.readDir(targetPath);
-      const nextEntries = await Promise.all(
-        items.map(async (item) => {
-          const fullPath = await localFiles.join(targetPath, item.name);
-          try {
-            const info = await localFiles.stat(fullPath);
-            return {
-              name: item.name,
-              size: info.isFile ? String(info.size) : "",
-              perm: "",
-              mod_time: info.mtime?.toISOString() || "",
-              type: "",
-              is_dir: info.isDirectory
-            } satisfies SftpFileEntry;
-          } catch {
-            return {
-              name: item.name,
-              size: "",
-              perm: "",
-              mod_time: "",
-              type: "",
-              is_dir: item.isDirectory
-            } satisfies SftpFileEntry;
-          }
-        })
-      );
-      if (targetPath !== rootPath.value) {
-        nextEntries.unshift({ name: "..", size: "", perm: "", mod_time: "", type: "", is_dir: true });
+  async function loadDirectory(request: number, root: string, targetPath: string): Promise<boolean> {
+    let acquiredScope = "";
+    if (root !== activeScopedPath) {
+      try {
+        await localFiles.startAccessingSecurityScopedResource(root);
+        acquiredScope = root;
+      } catch {
+        // Some desktop builds don't expose security-scoped access.
       }
-      // Commit path + rows in the same tick so the table never paints a mixed state.
-      currentPath.value = targetPath;
-      entries.value = nextEntries;
-      saveRoot(rootPath.value);
-    } catch (cause) {
-      error.value = cause instanceof Error ? cause.message : String(cause);
-      if (!currentPath.value && !rootPath.value) {
-        rootPath.value = await resolveInitialRoot().catch(() => "");
-      }
-      if (isPermissionError.value) options.onPermissionRequired?.();
-    } finally {
-      loading.value = false;
     }
+
+    function commit(next: SftpFileEntry[]) {
+      if (activeScopedPath !== root) {
+        void releaseSecurityScope(activeScopedPath);
+        activeScopedPath = acquiredScope;
+        acquiredScope = "";
+      }
+      if (rootPath.value !== root) saveRoot(root);
+      rootPath.value = root;
+      currentPath.value = targetPath;
+      entries.value = next;
+    }
+
+    try {
+      if (request !== navigation) return false;
+      const items = await localFiles.readDir(targetPath);
+      if (request !== navigation) return false;
+      const rows: SftpFileEntry[] = [];
+      if (targetPath !== root) {
+        rows.push({ name: "..", size: "", perm: "", mod_time: "", type: "", is_dir: true });
+      }
+      for (let offset = 0; offset < items.length; offset += METADATA_BATCH_SIZE) {
+        const batch = items.slice(offset, offset + METADATA_BATCH_SIZE);
+        const metadata = await localFiles.statBatch(
+          targetPath,
+          batch.map((item) => item.name)
+        );
+        if (request !== navigation) return false;
+        batch.forEach((item, index) => {
+          const info = metadata[index];
+          rows.push({
+            name: item.name,
+            size: info?.isFile ? String(info.size) : "",
+            perm: "",
+            mod_time: info?.mtime?.toISOString() || "",
+            type: "",
+            is_dir: info?.isDirectory ?? item.isDirectory
+          });
+        });
+        // Paint the first batch early, without sorting the growing list on every batch.
+        if (offset === 0 && items.length > METADATA_BATCH_SIZE && currentPath.value !== targetPath) {
+          commit(rows.slice());
+        }
+      }
+      commit(rows);
+      return true;
+    } finally {
+      // The first published batch takes ownership of the scope.
+      if (acquiredScope) void releaseSecurityScope(acquiredScope);
+    }
+  }
+
+  async function finishNavigation(): Promise<void> {
+    loading.value = false;
+    if (!refreshPending) return;
+    refreshPending = false;
+    if (!error.value) await list();
+  }
+
+  async function navigate(
+    resolvePath: () => string | null | Promise<string | null>,
+    replaceRoot = false
+  ): Promise<boolean> {
+    if (disposed || !localFiles.isAvailable()) return false;
+    // Claim the intent before dirname, join, homeDir or a folder picker can yield.
+    const interrupted = navigation > 0 && loading.value;
+    const request = ++navigation;
+    loading.value = true;
+    try {
+      const requested = await resolvePath();
+      if (request !== navigation) return false;
+      if (requested === null) {
+        // A cancelled picker can interrupt a directory after only its first batch.
+        refreshPending ||= interrupted;
+        return false;
+      }
+      error.value = "";
+      const root = replaceRoot ? requested : rootPath.value || loadSavedRoot() || (await localFiles.homeDir());
+      if (request !== navigation || !root) return false;
+      const targetPath = requested || currentPath.value || root;
+      return await loadDirectory(request, root, targetPath);
+    } catch (cause) {
+      if (request !== navigation) return false;
+      error.value = cause instanceof Error ? cause.message : String(cause);
+      if (isPermissionError.value) options.onPermissionRequired?.();
+      return false;
+    } finally {
+      if (request === navigation) await finishNavigation();
+    }
+  }
+
+  async function list(path = ""): Promise<void> {
+    await navigate(() => path);
+  }
+
+  async function refresh(): Promise<void> {
+    // A completed transfer should not navigate back to the previously displayed directory.
+    if (disposed) return;
+    if (loading.value && navigation) refreshPending = true;
+    else await list();
   }
 
   async function entryPath(entry: SftpFileEntry): Promise<string> {
@@ -161,15 +208,12 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
   }
 
   async function changeDirectory(entry: SftpFileEntry): Promise<void> {
-    await list(entry.name === ".." ? await localFiles.dirname(currentPath.value) : await entryPath(entry));
+    await navigate(() => (entry.name === ".." ? localFiles.dirname(currentPath.value) : entryPath(entry)));
   }
 
   async function goToPath(target: string): Promise<void> {
-    if (!target) return;
-    rootPath.value = target;
-    saveRoot(target);
-    await activateSecurityScope(target);
-    await list(target);
+    if (!target || (target === currentPath.value && !loading.value && !error.value)) return;
+    await navigate(() => target, true);
   }
 
   async function readFile(entry: SftpFileEntry, targetPath?: string): Promise<Blob> {
@@ -180,12 +224,12 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
   async function uploadBlob(fileName: string, blob: Blob, targetPath?: string): Promise<void> {
     const fullPath = targetPath || (await localFiles.join(currentPath.value, fileName));
     await localFiles.writeFile(fullPath, new Uint8Array(await blob.arrayBuffer()));
-    await list();
+    await refresh();
   }
 
   async function createDirectory(name: string): Promise<void> {
     await localFiles.mkdir(await localFiles.join(currentPath.value, name));
-    await list();
+    await refresh();
   }
 
   async function createFileAt(name: string): Promise<void> {
@@ -193,8 +237,9 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
   }
 
   async function renameEntry(entry: SftpFileEntry, nextName: string): Promise<void> {
-    await localFiles.rename(await entryPath(entry), await localFiles.join(currentPath.value, nextName));
-    await list();
+    const [source, destination] = await Promise.all([entryPath(entry), localFiles.join(currentPath.value, nextName)]);
+    await localFiles.rename(source, destination);
+    await refresh();
   }
 
   async function removeEntry(entry: SftpFileEntry): Promise<void> {
@@ -211,16 +256,14 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
   }
 
   async function chooseFolder(): Promise<boolean> {
-    const selected = await localFiles.chooseFolder(options.translate("koko.localFile.chooseFolder"));
-    if (Array.isArray(selected)) return false;
-    if (!selected) return false;
-    await goToPath(selected);
-    return true;
+    return navigate(async () => {
+      const selected = await localFiles.chooseFolder(options.translate("koko.localFile.chooseFolder"));
+      return typeof selected === "string" && selected ? selected : null;
+    }, true);
   }
 
-  async function resetToDefaultRoot(): Promise<void> {
-    clearRoot();
-    await goToPath(await localFiles.homeDir());
+  async function resetToDefaultRoot(): Promise<boolean> {
+    return navigate(() => localFiles.homeDir(), true);
   }
 
   async function revealInSystem(entry?: SftpFileEntry | null): Promise<void> {
@@ -238,6 +281,7 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
     quickPaths,
     isPermissionError,
     list,
+    refresh,
     changeDirectory,
     goToPath,
     readFile,
@@ -251,6 +295,6 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
     resetToDefaultRoot,
     revealInSystem,
     refreshQuickPaths,
-    releaseSecurityScope
+    dispose
   };
 }
