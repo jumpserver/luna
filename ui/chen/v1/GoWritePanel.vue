@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { DropdownMenuItem } from "@nuxt/ui";
-import type { EditCell } from "./dataEditing";
 import type { ChenGoApi, GoCopySelection, GoEditColumn, GoEditPlan, GoSession } from "./api";
+import type { EditCell } from "./dataEditing";
 import type { GoResultLoadingSettings, QueryWorkspaceTab } from "./workspace";
 import type { ChenDataViewField } from "~/chen/types";
 import { computed, onBeforeUnmount, ref, watch } from "vue";

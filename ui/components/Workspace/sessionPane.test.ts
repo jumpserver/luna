@@ -5,6 +5,8 @@ import * as Vue from "vue";
 import { useResizeObserver } from "@vueuse/core";
 import { compileScript, parse } from "vue/compiler-sfc";
 import * as broadcast from "#koko/composables/terminal/useTerminalBroadcast";
+import { hasUnreadTerminalAlarm, hasUnreadTerminalNotification } from "~/composables/useTerminalAlarms";
+import { hasUnreadTerminalOutput } from "~/composables/useTerminalUnreadOutput";
 import * as surfaces from "~/composables/useWorkspacePaneSurfaceRegistry";
 import { useWorkspaceTabs } from "~/composables/useWorkspaceTabs";
 import * as layout from "~/utils/workspaceLayout";
@@ -81,6 +83,9 @@ function mountWorkspace() {
     useToast: () => ({ add: vi.fn() })
   };
   const services = {
+    hasUnreadTerminalAlarm,
+    hasUnreadTerminalNotification,
+    hasUnreadTerminalOutput,
     useResizeObserver,
     sessionGroupSaveError: Vue.ref(""),
     useWorkspaceRestore: () => ({ canReopenClosedTab: Vue.ref(false), reopenClosedTab: vi.fn() }),

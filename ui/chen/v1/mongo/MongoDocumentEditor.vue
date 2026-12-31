@@ -235,7 +235,7 @@ function readValue(r: Row): MongoValue {
     }
     case "Date": {
       if (/^-?\d{1,19}$/.test(v)) return { $date: { $numberLong: v } };
-      const parts = /^(\d{4}|[+-]\d{6})[-/](\d{1,2})[-/](\d{1,2})(?=$|[Tt ])/.exec(v);
+      const parts = /^(\d{4}|[+-]\d{6})[-/](\d{1,2})[-/](\d{1,2})(?=$|[T ])/i.exec(v);
       const date = new Date(v);
       if (!parts || Number.isNaN(date.getTime())) return invalid();
       // Check the entered day before applying the time zone. Date silently rolls February 30 into March.

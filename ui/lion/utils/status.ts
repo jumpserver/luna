@@ -43,7 +43,7 @@ export function getUploadErrorMessage(error: unknown, t: (key: string) => string
   const status = "status" in details ? details.status : undefined;
   const ackCode = status && typeof status === "object" && "code" in status ? status.code : undefined;
   const code = ackCode ?? ("code" in details ? details.code : undefined);
-  if (protocol.toLowerCase() === "svnc" && code === 771) return t("SvncError.SVNC-4001") + " (SVNC-4001)";
+  if (protocol.toLowerCase() === "svnc" && code === 771) return `${t("SvncError.SVNC-4001")} (SVNC-4001)`;
   if (code === 771) return t("FileUploadPermissionDenied");
   if (code === 516) return t("FileUploadDirectoryNotFound");
   // Keep existing session errors, but never describe a failed SFTP operation as a disconnected desktop.

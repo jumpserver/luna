@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { svncDiagnosis } from "./svncDiagnosis";
 
-describe("SVNC diagnostics", () => {
+describe("svncDiagnosis", () => {
   it("uses the cause from the proxy and only copies an actual session ID", () => {
     const sessionId = "bbbbbbbb-1111-2222-3333-444444444444";
     expect(svncDiagnosis("SVNC", { code: 1007, message: "SVNC-1003", sessionId })).toMatchObject({

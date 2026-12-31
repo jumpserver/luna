@@ -8,8 +8,8 @@ import {
   validateKokoTerminalBroadcast
 } from "#koko/composables/terminal/useTerminalBroadcast";
 import { isWorkspaceTourActive } from "~/composables/useWorkspaceTour";
-import { getLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { shouldShowConnectionProgress } from "~/composables/workspaceConnectionProgress";
+import { getLionWorkspaceSession } from "~/lion/workspaces/useLionWorkspaceSessionRegistry";
 import { findDeclaredCapability } from "~/shared/connectors/capabilities";
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { legacyWorkspaceLayout, measureWorkspaceLayout } from "~/utils/workspaceLayout";
