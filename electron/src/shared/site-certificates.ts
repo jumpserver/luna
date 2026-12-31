@@ -1,6 +1,7 @@
 import { createHash, randomUUID, X509Certificate } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { isIP } from "node:net";
 import { session } from "electron";
 import type { Certificate, Session } from "electron";
 import { inspectSiteCertificate } from "./certificate-inspection";
@@ -14,9 +15,46 @@ export function certificateSiteOrigin(site: string): string {
   return url.origin;
 }
 
+interface PrivateSite {
+  auth_origin: string;
+  service_origin: string;
+  ca_pem?: string;
+}
+
+// Chromium does not always inherit per-host macOS trust settings. Only a
+// root-owned, preinstalled *leaf* can supplement system trust. Discovery
+// cannot supply a certificate. Never accept an issuer or a key alone.
+export function privateLeafMatches(site: PrivateSite | undefined, origin: string, pem: string, error: string) {
+  if (
+    !site?.ca_pem ||
+    (origin !== site.auth_origin && origin !== site.service_origin) ||
+    error !== "net::ERR_CERT_AUTHORITY_INVALID"
+  )
+    return false;
+  try {
+    const url = new URL(origin);
+    if (url.protocol !== "https:" || url.origin !== origin) return false;
+    const leaf = new X509Certificate(pem);
+    if (
+      leaf.ca ||
+      !leaf.raw.equals(new X509Certificate(site.ca_pem).raw) ||
+      !leaf.keyUsage?.includes("1.3.6.1.5.5.7.3.1")
+    )
+      return false;
+    const now = Date.now();
+    if (!(Date.parse(leaf.validFrom) <= now && now <= Date.parse(leaf.validTo))) return false;
+    return Boolean(
+      isIP(url.hostname) ? leaf.checkIP(url.hostname) : leaf.checkHost(url.hostname, { subject: "never" })
+    );
+  } catch {
+    return false;
+  }
+}
+
 interface SiteNetwork {
   session: Session;
   retired: boolean;
+  direct?: Promise<void>;
 }
 
 interface SiteCertificatePolicy {
@@ -35,7 +73,8 @@ export class SiteCertificateService {
 
   constructor(
     private readonly filePath: string,
-    private readonly onCertificateChanged?: (policy: SiteCertificatePolicy) => void
+    private readonly onCertificateChanged?: (policy: SiteCertificatePolicy) => void,
+    private privateSite?: PrivateSite
   ) {}
 
   async initialize() {
@@ -64,6 +103,25 @@ export class SiteCertificateService {
     }
   }
 
+  hasPrivateProfile(): boolean {
+    return Boolean(this.privateSite);
+  }
+
+  async bindPrivateSite(profile: PrivateSite) {
+    this.privateSite = profile;
+    for (const origin of [profile.auth_origin, profile.service_origin]) {
+      const network = this.networks.get(origin);
+      if (!network) continue;
+      network.retired = true;
+      this.networks.delete(origin);
+      await network.session.closeAllConnections();
+    }
+  }
+
+  private strictPrivateOrigin(origin: string) {
+    return origin === this.privateSite?.auth_origin || origin === this.privateSite?.service_origin;
+  }
+
   policy(site: string): SiteCertificatePolicy {
     const origin = certificateSiteOrigin(site);
     const certificate = this.certificates.get(origin);
@@ -71,7 +129,11 @@ export class SiteCertificateService {
     const certificateVerified = certificate
       ? certificate.error === "OK" && certificate.validStart <= now && now <= certificate.validExpiry
       : null;
-    return { origin, verifyCertificate: !this.disabled.has(origin), certificateVerified };
+    return {
+      origin,
+      verifyCertificate: this.strictPrivateOrigin(origin) || !this.disabled.has(origin),
+      certificateVerified
+    };
   }
 
   private async persist(disabled = this.disabled, httpAcknowledged = this.httpAcknowledged) {
@@ -98,6 +160,7 @@ export class SiteCertificateService {
     const origin = certificateSiteOrigin(site);
     if (typeof enabled !== "boolean" || !origin.startsWith("https://"))
       throw new Error("Certificate verification applies to HTTPS sites only");
+    if (!enabled && this.strictPrivateOrigin(origin)) throw new Error("Private access requires verified HTTPS");
     return this.change(async () => {
       const previous = this.policy(origin).verifyCertificate;
       if (previous === enabled) return this.policy(origin);
@@ -158,7 +221,8 @@ export class SiteCertificateService {
     const name = createHash("sha256").update(origin).digest("hex");
     network = { session: session.fromPartition(`site-api:${name}:${randomUUID()}`), retired: false };
     const current = network;
-    const skipVerification = this.disabled.has(origin);
+    if (origin === this.privateSite?.service_origin) network.direct = network.session.setProxy({ mode: "direct" });
+    const skipVerification = !this.strictPrivateOrigin(origin) && this.disabled.has(origin);
     current.session.webRequest.onBeforeRequest((details, callback) => {
       let allowed = false;
       try {
@@ -169,15 +233,15 @@ export class SiteCertificateService {
       callback({ cancel: !allowed });
     });
     current.session.setCertificateVerifyProc((request, callback) => {
-      if (!current.retired) this.rememberCertificate(origin, request.certificate, request.verificationResult);
+      if (current.retired) {
+        callback(-2);
+        return;
+      }
+      this.rememberCertificate(origin, request.certificate, request.verificationResult);
       const hostname = (value: string) => value.replace(/^\[|\]$/g, "").toLowerCase();
-      callback(
-        current.retired
-          ? -2
-          : skipVerification && hostname(request.hostname) === hostname(new URL(origin).hostname)
-            ? 0
-            : -3
-      );
+      const pinned = privateLeafMatches(this.privateSite, origin, request.certificate.data, request.verificationResult);
+      const sameHost = hostname(request.hostname) === hostname(new URL(origin).hostname);
+      callback((skipVerification || pinned) && sameHost ? 0 : -3);
     });
     this.networks.set(origin, current);
     return current;
@@ -187,6 +251,7 @@ export class SiteCertificateService {
     await this.changing;
     const origin = certificateSiteOrigin(toFetchUrl(input));
     const network = this.network(origin);
+    if (network.direct !== undefined) await network.direct;
     let response: Response;
     try {
       response = await network.session.fetch(input instanceof URL ? input.toString() : input, init);
@@ -210,10 +275,17 @@ export class SiteCertificateService {
     return this.network(certificateSiteOrigin(url)).session.cookies.get({ url });
   }
 
-  rendererCertificateAllowed(url: string) {
+  rendererCertificateAllowed(url: string, certificate?: Certificate, error?: string) {
     try {
       const target = new URL(url);
       if (target.protocol === "wss:") target.protocol = "https:";
+      if (this.strictPrivateOrigin(target.origin))
+        return privateLeafMatches(
+          this.privateSite,
+          certificateSiteOrigin(target.toString()),
+          certificate?.data ?? "",
+          error ?? ""
+        );
       return target.protocol === "https:" && this.disabled.has(certificateSiteOrigin(target.toString()));
     } catch {
       return false;
@@ -240,7 +312,7 @@ export class SiteCertificateService {
       publicKeyBits: publicKeyDetails?.modulusLength,
       publicKeyCurve: publicKeyDetails?.namedCurve,
       raw: parsed.toString(),
-      error: error === "net::OK" ? "OK" : error
+      error: error === "net::OK" || privateLeafMatches(this.privateSite, origin, certificate.data, error) ? "OK" : error
     };
   }
 

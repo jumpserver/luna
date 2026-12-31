@@ -197,3 +197,49 @@ Launch failures display a native error dialog, including when no client window i
 Keep new renderer code runtime-neutral. Add native behavior to the preload/main
 bridge rather than enabling Node.js integration or importing Electron from Vue
 components.
+
+## Single-site private access for macOS (preview)
+
+This optional desktop integration uses the normal browser login with PKCE and
+the site's MFA policy. For an enabled site, enter the public HTTPS sign-in
+address. Compatibility, OAuth and lease requests go to the public origin.
+The workspace, API and native launchers use the private service address.
+The web build and unconfigured sites keep their usual connection behavior.
+
+* Run `./jmsctl.sh private-access setup GROUP_UUID` in the matching EE installer.
+  Verify the private IP, UDP endpoint and gateway public key independently.
+  Both HTTPS origins need valid certificates trusted by the client and browser.
+* To include first-login setup in the macOS app, set `JMS_PRIVATE_ACCESS_BUNDLE`
+  to a directory containing the matching Go binary `private-access-helper`
+  and `install-macos.sh` from the client repository. Use the normal Apple
+  signing identity and build with `pnpm electron:package:dir`. Enrollment
+  requires an intact app seal, matching Apple team IDs, a hardened helper
+  and resources that are not writable by group or others. Unsigned previews
+  can still use administrator-provisioned profiles. The authorized user can confirm the site's
+  public profile after OAuth and approve installation in macOS. Selecting
+  direct UDP scopes the outer tunnel socket to the physical network interface.
+* For manual provisioning, distribute only the exported public profile
+  `jumpgate/private-access/client.json` (legacy directory `jumpwaf`) and the matching helper installer.
+  Restart after installing. The helper uses the root-owned profile in
+  `/Library/Application Support/JumpServer/private-access.json`. For a
+  self-signed test site the administrator can include the exact public server
+  leaf in `ca_pem`. This only supplements issuer trust for the two configured
+  HTTPS origins. Discovery cannot install a trust anchor. The system browser
+  has an independent trust store.
+* The helper owns one host route to the service VIP. Other applications on
+  the Mac can use that route while it is active. Their traffic still needs
+  ordinary JumpServer authentication and permissions. No default route or
+  system proxy is installed. Avoid reusing the same address on a local network.
+  The private Electron API session connects directly. The public session
+  retains the system proxy policy.
+* One private account can be active. Lease loss, manual or idle lock,
+  account switch, logout and exit close the route. Sign in again to reconnect.
+  Private OAuth credentials stay in memory. The helper receives a leased
+  address and a short TTL over stdin. It keeps its WireGuard key locally.
+* Test a private login with `pnpm test:electron` and the installer's isolated
+  network tests. On a provisioned Mac, also check browser callback handling,
+  lease renewal, SSH/SFTP to the private KoKo endpoint, sleep/wake, route
+  removal after lock, and reconnection. Verify the KoKo web proxy, database
+  and VNC endpoints against the VIP. RDP files must point to the private
+  endpoint before signing. The client rejects an external target and preserves
+  the file so that the signature stays valid.

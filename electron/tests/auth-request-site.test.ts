@@ -10,6 +10,7 @@ import { parseUrl } from "../src/shared/url.ts";
 const source = readFileSync(new URL("../src/auth/service.ts", import.meta.url), "utf8");
 const helpers = source.slice(source.indexOf("function endpoint("), source.indexOf("function base64Url("));
 const methods = source.slice(source.indexOf("  async apiRequest("), source.indexOf("  async logout("));
+const authOriginMethod = source.slice(source.indexOf("  authOrigin("), source.indexOf("  finishPrivateSession("));
 const exchangeTokenMethod = source.slice(
   source.indexOf("  async exchangeToken("),
   source.indexOf("  async freshToken(")
@@ -19,7 +20,9 @@ const freshTokenMethod = source.slice(
   source.indexOf("  async bootstrapAuthSession(")
 );
 const script = stripTypeScriptTypes(`${helpers}\nnew (class { ${methods} })()`);
-const exchangeTokenScript = stripTypeScriptTypes(`${helpers}\nnew (class { ${exchangeTokenMethod} })()`);
+const exchangeTokenScript = stripTypeScriptTypes(
+  `${helpers}\nnew (class { ${authOriginMethod} ${exchangeTokenMethod} })()`
+);
 const freshTokenScript = stripTypeScriptTypes(`new (class { ${freshTokenMethod} })()`);
 
 function setup(env: Record<string, string> = {}, origin = "https://jumpserver.test", responseStatus = 200) {
