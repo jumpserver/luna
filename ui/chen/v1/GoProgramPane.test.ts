@@ -1,5 +1,4 @@
 import ts from "typescript";
-import { createReusableTemplate } from "@vueuse/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
@@ -17,7 +16,7 @@ const component = new Function("require", "useToast", `const exports = {};\n${ou
   (name: string) => {
     if (name === "vue") return { ...Vue, useId: () => "test-primary-pane", useTemplateRef: () => Vue.ref(null) };
     if (name === "vue-i18n") return { useI18n: () => ({ t: (key: string) => key, te: () => true }) };
-    if (name === "@vueuse/core") return { createReusableTemplate, useElementSize: () => ({ height: Vue.ref(500) }) };
+    if (name === "@vueuse/core") return { useElementSize: () => ({ height: Vue.ref(500) }) };
     if (name === "./usePaneResize") return { usePaneResize: () => ({}) };
     if (name === "./catalogIdentity") return identity;
     if (name === "./programActions") return actions;
@@ -163,9 +162,9 @@ describe("routine creation properties for MySQL", () => {
       parameters: [{ position: 1, mode: "IN", name: "count", data_type: "int" }]
     }));
     await settle();
-    expect(state.title.value).toBe("points");
-    expect(state.routineComment.value).toBe("awarded points");
-    expect(state.propertySummary.value.map((p: { value: string }) => p.value)).toEqual(["points(IN count int)", "int"]);
+    expect(state.propertySummary.value.map((p: { value: string }) => p.value)).toEqual([
+      "points", "db", "Chen.ProgramKind.function", "points(IN count int)", "int", "awarded points"
+    ]);
     expect(state.detailProperties.value).toEqual({ return_type_kind: "b", sql_mode: "STRICT_TRANS_TABLES", definer: "fixture" });
   });
 
