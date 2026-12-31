@@ -41,5 +41,6 @@ export function svncDiagnosis(protocol: string, details?: GuacamoleConnectionErr
   const id = details.sessionId;
   const sessionId =
     typeof id === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id) ? id : undefined;
-  return { code, stage: stages[code], time: new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC", sessionId };
+  const time = `${new Date().toISOString().slice(0, 19).replace("T", " ")} UTC`;
+  return { code, stage: stages[code], time, sessionId };
 }

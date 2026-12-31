@@ -50,6 +50,7 @@ const diagnosticRows = computed(() => {
 });
 const diagnosisId = useId();
 const expanded = ref(false);
+const dismissed = ref(false);
 const hint = computed(() => (props.diagnosis ? t(`SvncError.Hint.${props.diagnosis.code}`) : ""));
 const copyStatus = ref("Copy");
 watch(
@@ -87,7 +88,6 @@ function iconColor(index: number) {
 }
 
 const settleStep3 = ref(false);
-const dismissed = ref(false);
 const playId = ref(0);
 const wipeOn = ref(false);
 const lateOn = ref(false);

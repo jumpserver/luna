@@ -1,8 +1,8 @@
 <script setup lang="ts">
+import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
 import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
 
 import { KokoBaseWorkspaceShell as BaseWorkspaceShell } from "#koko";
-import type { GuacamoleConnectionErrorDetails } from "@/lion/utils/status";
 import { svncDiagnosis } from "@/lion/utils/svncDiagnosis";
 import ConnectView from "@/lion/views/ConnectView.vue";
 import { useBaseWorkspaceSession } from "@/lion/workspaces/useBaseWorkspaceSession";
@@ -20,7 +20,7 @@ function handleConnected() {
 
 function handleDisconnected(message: string, details?: GuacamoleConnectionErrorDetails, dismissible = false) {
   const diagnosis = svncDiagnosis(props.tab.protocol, details);
-  const reason = diagnosis ? t("SvncError." + diagnosis.code) : message;
+  const reason = diagnosis ? t(`SvncError.${diagnosis.code}`) : message;
   markSessionDisconnected(props.tab.id, reason, { dismissible, diagnosis });
 }
 
