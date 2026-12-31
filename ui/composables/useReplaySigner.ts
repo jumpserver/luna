@@ -52,8 +52,18 @@ function sharedPins(current: SiteSigner | null, incoming: SiteSigner | null): Si
   return { site: incoming.site, certificates };
 }
 
+// Hold the same-site lock only while comparing and saving local state.
+async function withLock<R>(target: string, persist: () => R, unavailable: () => false) {
+  try {
+    if (typeof window === "undefined") return persist();
+    const locks = window.navigator?.locks;
+    return locks?.request ? await locks.request(target, persist) : unavailable();
+  } catch {
+    return unavailable();
+  }
+}
+
 // Reset on every failed read and check ownership on both reads and writes.
-// Persist synchronously so consecutive changes can't drop a trust removal.
 function useTrustRecord<T extends { site: string }>(name: string, site: ComputedRef<string>) {
   const key = computed(() => `jumpserver-client:${name}:${site.value}`);
   const record = shallowRef<T | null>(null);
@@ -70,10 +80,10 @@ function useTrustRecord<T extends { site: string }>(name: string, site: Computed
       return undefined;
     }
   }
-  function load(): T | null {
+  function load(raw = read()): T | null {
     changes++;
     try {
-      if (typeof window !== "undefined") record.value = JSON.parse(read() ?? "null");
+      if (typeof window !== "undefined") record.value = JSON.parse(raw ?? "null");
     } catch {
       record.value = null;
     }
@@ -115,17 +125,39 @@ function useTrustRecord<T extends { site: string }>(name: string, site: Computed
       return false;
     }
   }
+  // Queue the operation, never a snapshot of the other roots. A storage
+  // event from a peer may arrive after we have acquired the lock.
+  function edit(change: (latest: T | null) => T, remove?: string) {
+    const target = key.value;
+    const started = revision;
+    function unavailable(): false {
+      if (started === revision && remove && !pending.has(target)) {
+        pending.set(target, { remove });
+        record.value = null;
+      }
+      return false;
+    }
+    function persist() {
+      if (started !== revision) return false;
+      const previous = pending.get(target);
+      if (previous && (previous === "refresh" || previous.remove !== remove)) return false;
+      const latest = read();
+      if (latest === undefined) return unavailable();
+      return save(change(load(latest)), remove ? { remove } : null);
+    }
+    return withLock(target, persist, unavailable);
+  }
   // Track context changes separately from writes made by another window.
   function beginUpdate(isCurrent = () => true) {
     return { revision: ++revision, changes, key: key.value, before: read(), isCurrent };
   }
-  async function update(
+  function update(
     request: ReturnType<typeof beginUpdate>,
     value: T | null,
     restrict: (a: T | null, b: T | null) => T | null
   ) {
     const active = () => request.revision === revision && request.isCurrent();
-    function unavailable() {
+    function unavailable(): false {
       if (active()) {
         pending.set(key.value, "refresh");
         record.value = null;
@@ -138,19 +170,13 @@ function useTrustRecord<T extends { site: string }>(name: string, site: Computed
       if (request.before === undefined || latest === undefined) return unavailable();
       const changed = request.changes !== changes || request.before !== latest;
       if (changed && latest !== (value && JSON.stringify(value))) {
-        return save(restrict(load(), value)) ? "conflict" : false;
+        return save(restrict(load(latest), value)) ? "conflict" : false;
       }
       return save(value);
     }
-    // Serialize only the final comparison and write across same-site windows.
-    try {
-      const locks = typeof window === "undefined" ? undefined : window.navigator?.locks;
-      return locks?.request ? await locks.request(request.key, persist) : persist();
-    } catch {
-      return unavailable();
-    }
+    return withLock(request.key, persist, unavailable);
   }
-  return { current, failed, load, save, beginUpdate, update, pendingChange: () => pending.get(key.value) };
+  return { current, failed, edit, beginUpdate, update, pendingChange: () => pending.get(key.value) };
 }
 
 // Never learn a trust anchor from a recording. Site pins and roots explicitly
@@ -210,20 +236,21 @@ export const useReplaySigner = createSharedComposable(() => {
     return isReplayDigest(fingerprint) && roots.value.includes(fingerprint);
   }
 
-  function setRootTrust(fingerprint: string, trust: boolean) {
+  async function setRootTrust(fingerprint: string, trust: boolean) {
     if (!isReplayDigest(fingerprint)) return false;
-    const pending = manual.pendingChange();
-    if (pending && (trust || pending === "refresh" || pending.remove !== fingerprint)) return false;
-    // Read storage even when a storage event from another window hasn't arrived yet.
-    const latest = manual.load()?.fingerprints;
-    const others = Array.isArray(latest) ? latest.filter((root) => isReplayDigest(root) && root !== fingerprint) : [];
-    return manual.save(
-      { site: rootSite.value, fingerprints: trust ? [...others, fingerprint] : others },
-      trust ? null : { remove: fingerprint }
+    return manual.edit(
+      (record) => {
+        const latest = record?.fingerprints;
+        const others = Array.isArray(latest)
+          ? latest.filter((root) => isReplayDigest(root) && root !== fingerprint)
+          : [];
+        return { site: rootSite.value, fingerprints: trust ? [...others, fingerprint] : others };
+      },
+      trust ? undefined : fingerprint
     );
   }
 
-  function retryRootSave() {
+  async function retryRootSave() {
     const pending = manual.pendingChange();
     return !!pending && pending !== "refresh" && setRootTrust(pending.remove, false);
   }

@@ -12,6 +12,7 @@ const open = ref(false);
 const imported = ref("");
 const mismatch = ref(false);
 const importFailed = ref(false);
+const saving = ref(false);
 let selection = 0;
 
 watch([site, root], () => {
@@ -47,15 +48,21 @@ async function readRoot(event: Event) {
   }
 }
 
-function confirm() {
-  if (rootSaveFailed.value) {
-    if (retryRootSave()) open.value = false;
-    return;
+async function confirm() {
+  if (saving.value) return;
+  const current = selection;
+  const importing = !rootSaveFailed.value && !trusted.value;
+  const fingerprint = root.value ?? "";
+  if (!rootSaveFailed.value && (!fingerprint || (importing && imported.value !== fingerprint))) return;
+  saving.value = true;
+  try {
+    const ok = rootSaveFailed.value ? await retryRootSave() : await setRootTrust(fingerprint, importing);
+    if (current !== selection) return;
+    if (ok) open.value = false;
+    else importFailed.value = importing;
+  } finally {
+    saving.value = false;
   }
-  if (!root.value || (!trusted.value && imported.value !== root.value)) return;
-  const importing = !trusted.value;
-  if (setRootTrust(root.value, importing)) open.value = false;
-  else importFailed.value = importing;
 }
 </script>
 
@@ -74,7 +81,7 @@ function confirm() {
       :title="t('Replay.TrustNotSaved')"
     >
       <template #actions>
-        <UButton color="neutral" variant="outline" :label="t('ScreenLock.Retry')" @click="retryRootSave()" />
+        <UButton color="neutral" variant="outline" :loading="saving" :label="t('ScreenLock.Retry')" @click="confirm" />
       </template>
     </UAlert>
     <UButton
@@ -87,7 +94,13 @@ function confirm() {
       :label="title"
       @click="open = true"
     />
-    <UModal v-model:open="open" :title="title" :ui="{ content: 'max-w-md', footer: 'justify-end gap-2' }">
+    <UModal
+      v-model:open="open"
+      :dismissible="!saving"
+      :close="!saving"
+      :title="title"
+      :ui="{ content: 'max-w-md', footer: 'justify-end gap-2' }"
+    >
       <template #body>
         <UAlert
           v-if="rootSaveFailed || importFailed"
@@ -103,7 +116,7 @@ function confirm() {
             :label="t('Replay.RootCertificate')"
             :error="mismatch ? t('Replay.RootMismatch') : undefined"
           >
-            <UInput type="file" accept=".pem,.crt,.cer" class="w-full" @change="readRoot" />
+            <UInput type="file" accept=".pem,.crt,.cer" class="w-full" :disabled="saving" @change="readRoot" />
           </UFormField>
           <div>
             <p class="text-muted text-xs">{{ t("Replay.RootFingerprint") }}</p>
@@ -112,16 +125,18 @@ function confirm() {
         </div>
       </template>
       <template #footer>
-        <UButton color="neutral" variant="ghost" :label="t('Common.Cancel')" @click="open = false" />
+        <UButton color="neutral" variant="ghost" :disabled="saving" :label="t('Common.Cancel')" @click="open = false" />
         <UButton
           v-if="rootSaveFailed || importFailed"
           color="warning"
+          :loading="saving"
           :label="t('ScreenLock.Retry')"
           @click="confirm"
         />
         <UButton
           v-else
           :color="trusted ? 'warning' : 'primary'"
+          :loading="saving"
           :disabled="!trusted && imported !== root"
           :label="trusted ? t('Replay.RemoveRoot') : t('Replay.TrustRoot')"
           @click="confirm"

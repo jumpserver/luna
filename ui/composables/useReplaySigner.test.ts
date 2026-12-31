@@ -65,10 +65,10 @@ it.skipIf(typeof window === "undefined").each(["empty", "invalid", "unreadable",
     user.currentSite = first;
     const player = scope.run(useReplaySigner)!;
     await nextTick();
-    player.setRootTrust(a, true);
+    await player.setRootTrust(a, true);
     await nextTick();
-    player.setRootTrust(a, false);
-    player.setRootTrust(a, true);
+    await player.setRootTrust(a, false);
+    await player.setRootTrust(a, true);
     expect(player.hasRoot(a)).toBe(true);
     const read = Storage.prototype.getItem;
     const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, name) {
@@ -81,7 +81,7 @@ it.skipIf(typeof window === "undefined").each(["empty", "invalid", "unreadable",
       user.currentSite = second;
       expect(player.hasRoot(a)).toBe(false);
       spy.mockRestore();
-      player.setRootTrust(b, true);
+      await player.setRootTrust(b, true);
       expect(player.hasRoot(b)).toBe(true);
       expect(localStorage.getItem(keyFor(second))).not.toContain(a);
       expect(localStorage.getItem(keyFor(second))).toContain(b);
@@ -115,6 +115,63 @@ const recording = {
     path: []
   }
 };
+
+it.skipIf(typeof window === "undefined").each(["remove", "import", "switch"])(
+  "applies a queued root %s to the latest list after another window revokes a root",
+  async (operation) => {
+    const site = user.currentSite;
+    const storageKey = `jumpserver-client:replay-roots:${site}`;
+    const first = pin.root_fingerprint;
+    const other = "d".repeat(64);
+    const save = (fingerprints: string[]) => localStorage.setItem(storageKey, JSON.stringify({ site, fingerprints }));
+    try {
+      save(operation === "remove" ? [first, other] : [other]);
+      const player = scope.run(useReplaySigner)!;
+      let queued!: Promise<boolean>;
+      await navigator.locks.request(storageKey, () => {
+        queued = player.setRootTrust(first, operation !== "remove");
+        if (operation === "switch") {
+          user.currentSite = "https://other.example";
+          user.currentSite = site;
+        }
+        save(operation === "remove" ? [first] : []);
+      });
+      expect(await queued).toBe(operation !== "switch");
+      window.dispatchEvent(new StorageEvent("storage", { key: storageKey }));
+      const check = (signer: typeof player) => {
+        expect(signer.hasRoot(other)).toBe(false);
+        expect(signer.offlineSignature(recording).issuer).toBe(
+          operation === "import" ? recording.certificate.organization : undefined
+        );
+      };
+      check(player);
+      scope.stop();
+      scope = effectScope();
+      check(scope.run(useReplaySigner)!);
+    } finally {
+      localStorage.removeItem(storageKey);
+    }
+  }
+);
+
+it.skipIf(typeof window === "undefined")("retries a revocation only after it can lock the list again", async () => {
+  const player = scope.run(useReplaySigner)!;
+  const storageKey = `jumpserver-client:replay-roots:${user.currentSite}`;
+  try {
+    await player.setRootTrust(pin.root_fingerprint, true);
+    const denied = vi.spyOn(navigator.locks, "request").mockRejectedValue(new Error("Access denied"));
+    expect(await player.setRootTrust(pin.root_fingerprint, false)).toBe(false);
+    expect(player.rootSaveFailed.value).toBe(true);
+    expect(player.hasRoot(pin.root_fingerprint)).toBe(false);
+    expect(localStorage.getItem(storageKey)).toContain(pin.root_fingerprint);
+    denied.mockRestore();
+    expect(await player.retryRootSave()).toBe(true);
+    expect(localStorage.getItem(storageKey)).not.toContain(pin.root_fingerprint);
+  } finally {
+    vi.restoreAllMocks();
+    localStorage.removeItem(storageKey);
+  }
+});
 
 it.skipIf(typeof window === "undefined").each(["roots", "signer"])(
   "does not restore stale %s trust when an update fails to persist",
@@ -151,7 +208,7 @@ it.skipIf(typeof window === "undefined").each(["roots", "signer"])(
       const failed = name === "roots" ? player.rootSaveFailed : player.siteSaveFailed;
       const retry = name === "roots" ? player.retryRootSave : revoke;
       const other = "d".repeat(64);
-      if (name === "roots") player.setRootTrust(other, true);
+      if (name === "roots") await player.setRootTrust(other, true);
       await grant();
       expect(player.offlineSignature(recording).issuer).toBe(recording.certificate.organization);
       denyWrites();
@@ -309,7 +366,7 @@ it("requires both site pins or a separately trusted root even if the legacy key 
   const renewed = { ...recording.certificate, fingerprint: current.fingerprint };
   expect(player.offlineSignature({ ...recording, certificate: renewed }).issuer).toBe(renewed.organization);
   expect(issuer()).toBeUndefined();
-  player.setRootTrust(pin.root_fingerprint, true);
+  await player.setRootTrust(pin.root_fingerprint, true);
   expect(issuer()).toBe(recording.certificate.organization);
   if (typeof window !== "undefined") {
     user.currentSite = "https://core.example/two";
@@ -317,6 +374,6 @@ it("requires both site pins or a separately trusted root even if the legacy key 
     user.currentSite = "https://core.example/one";
     expect(issuer()).toBe(recording.certificate.organization);
   }
-  player.setRootTrust(pin.root_fingerprint, false);
+  await player.setRootTrust(pin.root_fingerprint, false);
   expect(issuer()).toBeUndefined();
 });
