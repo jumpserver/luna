@@ -14,7 +14,8 @@ interface UseSftpPaneSelectionOptions<T extends FilePaneEntry> {
 export function useSftpPaneSelection<T extends FilePaneEntry>(options: UseSftpPaneSelectionOptions<T>) {
   const selectedEntries = shallowRef<T[]>([]);
   const selectionRevision = ref(0);
-  const lastClickedIndex = ref(-1);
+  // A later batch can reorder rows without changing directories.
+  let anchorName: string | undefined;
 
   const selectableVisibleEntries = computed(() => options.visibleEntries.value.filter((entry) => entry.name !== ".."));
   const selectedEntry = computed(() => selectedEntries.value.at(-1) || null);
@@ -29,7 +30,7 @@ export function useSftpPaneSelection<T extends FilePaneEntry>(options: UseSftpPa
   function clearSelection() {
     selectedEntries.value = [];
     selectionRevision.value += 1;
-    if (options.clearAnchorOnClear ?? true) lastClickedIndex.value = -1;
+    if (options.clearAnchorOnClear ?? true) resetSelectionAnchor();
   }
 
   function updateSelection(entries: T[]) {
@@ -38,36 +39,38 @@ export function useSftpPaneSelection<T extends FilePaneEntry>(options: UseSftpPa
   }
 
   function resetSelectionAnchor() {
-    lastClickedIndex.value = -1;
+    anchorName = undefined;
   }
 
   function isSelected(entry: T) {
     return selectedEntries.value.some((item) => item.name === entry.name);
   }
 
+  function selectRange(from: string | undefined, to: string) {
+    if (from === undefined) return false;
+    const entries = selectableVisibleEntries.value;
+    const anchor = entries.findIndex((item) => item.name === from);
+    const target = entries.findIndex((item) => item.name === to);
+    if (anchor < 0 || target < 0) return false;
+    updateSelection(entries.slice(Math.min(anchor, target), Math.max(anchor, target) + 1));
+    return true;
+  }
+
   function selectEntry(entry: T, event?: Pick<MouseEvent, "shiftKey" | "ctrlKey" | "metaKey">) {
     if (entry.name === "..") return;
-    const index = options.visibleEntries.value.findIndex((item) => item.name === entry.name);
+    if (event?.shiftKey && selectRange(anchorName, entry.name)) return;
 
-    if (event?.shiftKey && lastClickedIndex.value >= 0 && index >= 0) {
-      const start = Math.min(lastClickedIndex.value, index);
-      const end = Math.max(lastClickedIndex.value, index);
-      updateSelection(options.visibleEntries.value.slice(start, end + 1).filter((item) => item.name !== ".."));
-      return;
-    }
-
+    anchorName = entry.name;
     if (event?.ctrlKey || event?.metaKey) {
       updateSelection(
         isSelected(entry)
           ? selectedEntries.value.filter((item) => item.name !== entry.name)
           : [...selectedEntries.value, entry]
       );
-      lastClickedIndex.value = index;
       return;
     }
 
     updateSelection([entry]);
-    lastClickedIndex.value = index;
   }
 
   function toggleEntry(entry: T, selected: boolean) {
@@ -87,26 +90,9 @@ export function useSftpPaneSelection<T extends FilePaneEntry>(options: UseSftpPa
   }
 
   function selectNavigationTarget(entry: T, extend: boolean) {
-    const targetIndex = options.visibleEntries.value.findIndex((item) => item.name === entry.name);
-    if (!extend) {
-      updateSelection([entry]);
-      lastClickedIndex.value = targetIndex;
-      return;
-    }
-
-    const currentIndex = selectedEntry.value
-      ? options.visibleEntries.value.findIndex((item) => item.name === selectedEntry.value?.name)
-      : -1;
-    const anchorIndex = lastClickedIndex.value >= 0 ? lastClickedIndex.value : currentIndex;
-    if (anchorIndex < 0) {
-      updateSelection([entry]);
-      lastClickedIndex.value = targetIndex;
-      return;
-    }
-
-    const start = Math.min(anchorIndex, targetIndex);
-    const end = Math.max(anchorIndex, targetIndex);
-    updateSelection(options.visibleEntries.value.slice(start, end + 1).filter((item) => item.name !== ".."));
+    if (extend && selectRange(anchorName ?? selectedEntry.value?.name, entry.name)) return;
+    anchorName = entry.name;
+    updateSelection([entry]);
   }
 
   function moveSelection(direction: -1 | 1, extend = false) {

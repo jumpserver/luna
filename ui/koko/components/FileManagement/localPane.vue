@@ -278,6 +278,7 @@ function requestDelete(targets = selectedEntries.value): void {
 }
 
 async function submitPrompt(): Promise<void> {
+  if (!promptOpen.value) return;
   const revision = selectionRevision.value;
   const name = promptName.value.trim();
   const target = promptTarget.value;
@@ -302,6 +303,7 @@ async function submitPrompt(): Promise<void> {
 }
 
 async function confirmDelete(): Promise<void> {
+  if (!alertOpen.value || !alertEntries.value.length) return;
   const revision = selectionRevision.value;
   const targets = alertEntries.value;
   const results = await Promise.allSettled(targets.map(removeEntry));
@@ -324,6 +326,7 @@ async function confirmDelete(): Promise<void> {
 }
 
 function onKeydown(event: KeyboardEvent): void {
+  if (alertOpen.value || promptOpen.value || setupOpen.value) return;
   if (!props.focused || (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']"))
     return;
   if (event.key.toLowerCase() === KeyboardKey.A && (event.metaKey || event.ctrlKey)) {
@@ -361,7 +364,20 @@ function focusPane(): void {
   rootEl.value?.focus({ preventScroll: true });
 }
 
-watch(currentPath, clearSelection);
+watch(
+  currentPath,
+  () => {
+    // Pending actions use names relative to the directory where they were opened.
+    clearSelection();
+    hideContextMenu();
+    alertOpen.value = false;
+    alertEntries.value = [];
+    promptOpen.value = false;
+    promptName.value = "";
+    promptTarget.value = null;
+  },
+  { flush: "sync" }
+);
 watch(selectedEntry, (entry) => emit("select", entry));
 watch(selectedEntries, (value) => emit("selectionChange", value), { deep: true });
 watch(

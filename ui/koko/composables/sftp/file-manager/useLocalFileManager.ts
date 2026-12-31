@@ -91,37 +91,31 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
     }
   }
 
-  async function navigate(
-    resolvePath: () => string | null | Promise<string | null>,
-    replaceRoot = false
-  ): Promise<boolean> {
-    if (disposed || !localFiles.isAvailable()) return false;
-    // Claim the intent before dirname, join, homeDir or a folder picker can yield.
-    const interrupted = navigation > 0 && loading.value;
-    const request = ++navigation;
+  async function loadDirectory(request: number, root: string, targetPath: string): Promise<boolean> {
     let acquiredScope = "";
-    loading.value = true;
+    if (root !== activeScopedPath) {
+      try {
+        await localFiles.startAccessingSecurityScopedResource(root);
+        acquiredScope = root;
+      } catch {
+        // Some desktop builds don't expose security-scoped access.
+      }
+    }
+
+    function commit(next: SftpFileEntry[]) {
+      if (activeScopedPath !== root) {
+        void releaseSecurityScope(activeScopedPath);
+        activeScopedPath = acquiredScope;
+        acquiredScope = "";
+      }
+      if (rootPath.value !== root) saveRoot(root);
+      rootPath.value = root;
+      currentPath.value = targetPath;
+      entries.value = next;
+    }
+
     try {
-      const requested = await resolvePath();
       if (request !== navigation) return false;
-      if (requested === null) {
-        // A cancelled picker can interrupt a directory after only its first batch.
-        if (interrupted) refreshPending = true;
-        return false;
-      }
-      error.value = "";
-      const root = replaceRoot ? requested : rootPath.value || loadSavedRoot() || (await localFiles.homeDir());
-      if (request !== navigation || !root) return false;
-      const targetPath = requested || currentPath.value || root;
-      if (root !== activeScopedPath) {
-        try {
-          await localFiles.startAccessingSecurityScopedResource(root);
-          acquiredScope = root;
-        } catch {
-          // Some desktop builds don't expose security-scoped access.
-        }
-        if (request !== navigation) return false;
-      }
       const items = await localFiles.readDir(targetPath);
       if (request !== navigation) return false;
       const rows: SftpFileEntry[] = [];
@@ -153,32 +147,48 @@ export function useLocalFileManager(options: UseLocalFileManagerOptions) {
       }
       commit(rows);
       return true;
+    } finally {
+      // The first published batch takes ownership of the scope.
+      if (acquiredScope) void releaseSecurityScope(acquiredScope);
+    }
+  }
 
-      function commit(next: SftpFileEntry[]) {
-        if (activeScopedPath !== root) {
-          void releaseSecurityScope(activeScopedPath);
-          activeScopedPath = acquiredScope;
-          acquiredScope = "";
-        }
-        if (rootPath.value !== root) saveRoot(root);
-        rootPath.value = root;
-        currentPath.value = targetPath;
-        entries.value = next;
+  async function finishNavigation(): Promise<void> {
+    loading.value = false;
+    if (!refreshPending) return;
+    refreshPending = false;
+    if (!error.value) await list();
+  }
+
+  async function navigate(
+    resolvePath: () => string | null | Promise<string | null>,
+    replaceRoot = false
+  ): Promise<boolean> {
+    if (disposed || !localFiles.isAvailable()) return false;
+    // Claim the intent before dirname, join, homeDir or a folder picker can yield.
+    const interrupted = navigation > 0 && loading.value;
+    const request = ++navigation;
+    loading.value = true;
+    try {
+      const requested = await resolvePath();
+      if (request !== navigation) return false;
+      if (requested === null) {
+        // A cancelled picker can interrupt a directory after only its first batch.
+        refreshPending ||= interrupted;
+        return false;
       }
+      error.value = "";
+      const root = replaceRoot ? requested : rootPath.value || loadSavedRoot() || (await localFiles.homeDir());
+      if (request !== navigation || !root) return false;
+      const targetPath = requested || currentPath.value || root;
+      return await loadDirectory(request, root, targetPath);
     } catch (cause) {
       if (request !== navigation) return false;
       error.value = cause instanceof Error ? cause.message : String(cause);
       if (isPermissionError.value) options.onPermissionRequired?.();
       return false;
     } finally {
-      if (acquiredScope) void releaseSecurityScope(acquiredScope);
-      if (request === navigation) {
-        loading.value = false;
-        if (refreshPending) {
-          refreshPending = false;
-          if (!error.value) await list();
-        }
-      }
+      if (request === navigation) await finishNavigation();
     }
   }
 

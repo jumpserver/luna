@@ -381,6 +381,19 @@ describe("file pane sorting", () => {
 });
 
 describe("file pane selection composable", () => {
+  it.each(["Shift+click", "Shift+End"])("selects only the %s target when the range anchor disappears", (gesture) => {
+    const visibleEntries = ref([...entries]);
+    const selection = useSftpPaneSelection({ visibleEntries });
+    const shift = { shiftKey: true, ctrlKey: false, metaKey: false };
+    selection.selectEntry(entries[1]!);
+    selection.selectEntry(entries[2]!, shift);
+    visibleEntries.value = entries.filter((entry) => entry.name !== "alpha.txt");
+
+    if (gesture === "Shift+click") selection.selectEntry(entries[4]!, shift);
+    else selection.moveSelectionToBoundary("end", true);
+    expect(selection.selectedEntries.value.map((entry) => entry.name)).toEqual(["delta.txt"]);
+  });
+
   it("resets the range anchor after sorting without clearing selected files", () => {
     const visibleEntries = ref([...entries]);
     const selection = useSftpPaneSelection({ visibleEntries });

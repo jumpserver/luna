@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { computed } from "vue";
 import type { KokoLocalFileInfo } from "#koko/host";
+import { sortFileEntries } from "#koko/composables/sftp/file-manager/filePresentation";
+import { useSftpPaneSelection } from "#koko/composables/sftp/file-manager/useSftpPaneSelection";
 
 const info: KokoLocalFileInfo = {
   isFile: true,
@@ -196,6 +199,33 @@ describe("local file manager", () => {
     expect(localFiles.statBatch).toHaveBeenCalledOnce();
     expect(localFiles.stopAccessingSecurityScopedResource).toHaveBeenCalledWith("/Users/op");
   });
+
+  it.each(["Shift+click", "Shift+ArrowDown"])(
+    "keeps the %s deletion range on the same files after a batch reorders rows",
+    async (gesture) => {
+      const manager = createManager();
+      const visibleEntries = computed(() => sortFileEntries(manager.entries.value, "name", "asc"));
+      const selection = useSftpPaneSelection({ visibleEntries });
+      const second = Promise.withResolvers<KokoLocalFileInfo[]>();
+      const files = Array.from({ length: 200 }, (_, index) => file(`f${index}`));
+      localFiles.readDir.mockResolvedValueOnce([...files, { name: "zzz", isDirectory: true }]);
+      localFiles.statBatch.mockResolvedValueOnce(files.map(() => info)).mockReturnValueOnce(second.promise);
+
+      const listing = manager.list();
+      await vi.waitFor(() => expect(visibleEntries.value).toHaveLength(200));
+      selection.selectEntry(visibleEntries.value[0]!);
+      second.resolve([{ ...info, isFile: false, isDirectory: true }]);
+      await listing;
+      expect(visibleEntries.value.slice(0, 3).map((entry) => entry.name)).toEqual(["zzz", "f0", "f1"]);
+
+      if (gesture === "Shift+click")
+        selection.selectEntry(visibleEntries.value[2]!, { shiftKey: true, ctrlKey: false, metaKey: false });
+      else selection.moveSelection(1, true);
+      expect(selection.selectedEntries.value.map((entry) => entry.name)).toEqual(["f0", "f1"]);
+      await Promise.all(selection.selectedEntries.value.map(manager.removeEntry));
+      expect(localFiles.remove.mock.calls).toEqual([["/Users/op/f0"], ["/Users/op/f1"]]);
+    }
+  );
 
   it("shows the first batch early and uses 51 listing calls for 10,000 entries", async () => {
     const manager = createManager();
