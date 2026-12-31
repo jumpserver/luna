@@ -16,7 +16,13 @@ import type { LangType } from "~/types";
 import { desktopInvoke } from "~/shared/desktop/bridge";
 import { getWebApiHeaders, getWebApiMutationHeaders, isDesktopRuntime, withWebSitePrefix } from "~/utils/runtime";
 import { isExpiredAgentPanel, normalizeAgentEvent } from "./agentSse";
-import { AGENT_CAPABILITY_VERSION, AGENT_PROTOCOL_VERSION, isRecord, KAEL_API_ROOT } from "./types";
+import {
+  AGENT_CAPABILITY_VERSION,
+  AGENT_PROTOCOL_VERSION,
+  isRecord,
+  KAEL_API_ROOT,
+  terminalTaskNoApprovalTargetId
+} from "./types";
 
 export interface AgentHttpRequest {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -31,7 +37,7 @@ export interface AgentHttpRequest {
 type AgentRequest = <T>(request: AgentHttpRequest) => Promise<T>;
 
 interface KaelBootstrap {
-  features?: { desktop_approval_modes?: boolean };
+  features?: { desktop_approval_modes?: boolean; terminal_task_no_approval?: boolean };
   agent_engine: string;
   agent_protocol_version: number;
   cluster_id?: string;
@@ -319,6 +325,7 @@ export class AgentClient {
     }
     const value: AgentBootstrapResponse = {
       desktop_approval_modes: response.features?.desktop_approval_modes === true,
+      terminal_task_no_approval: response.features?.terminal_task_no_approval === true,
       csrf_token: "",
       expires_at: Number.MAX_SAFE_INTEGER,
       refresh_at: Number.MAX_SAFE_INTEGER,
@@ -473,9 +480,13 @@ export class AgentClient {
       await this.updateContext(binding.panelId, binding.resourceSessionId, binding.context);
     }
     assertEnabled();
+    const bootstrap = this.bootstraps.get(binding.resourceSessionId);
+    const noApprovalTargetId = bootstrap?.terminal_task_no_approval
+      ? terminalTaskNoApprovalTargetId(binding.profile, binding.context, message)
+      : undefined;
     const desktopMode = message.metadata?.desktop_approval_mode;
     const desktop = binding.profile === "workspace" && isRecord(binding.context.desktop_target);
-    if (desktopMode && (!desktop || !this.bootstraps.get(binding.resourceSessionId)?.desktop_approval_modes))
+    if (desktopMode && (!desktop || !bootstrap?.desktop_approval_modes))
       throw new Error("Desktop approval mode is unavailable for this session");
     const created = await this.request<KaelMessage>({
       method: "POST",
@@ -498,6 +509,7 @@ export class AgentClient {
         execution_mode: "foreground",
         capability_mode: "panel",
         ...(desktopMode ? { desktop_approval_mode: desktopMode } : {}),
+        ...(noApprovalTargetId ? { terminal_task_no_approval_target_id: noApprovalTargetId } : {}),
         idempotency_key: `run:${message.idempotency_key}`
       }
     });

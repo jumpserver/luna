@@ -29,6 +29,7 @@ import { uploadDesktopScreen } from "#koko/composables/agent/agentClient";
 import { AgentToolRelay } from "#koko/composables/agent/agentToolRelay";
 import { AGENT_MCP_BINDING_META_KEY, AGENT_PROTOCOL_VERSION, isRecord } from "#koko/composables/agent/types";
 import { useAgentSession } from "#koko/composables/agent/useAgentSession";
+import { getKokoTerminalAiSession } from "#koko/composables/terminal/useTerminalAiSessions";
 import type { WorkspaceTerminalTask } from "~/composables/useWorkspaceTerminalTasks";
 import {
   createWorkspaceTerminalTasks,
@@ -1917,8 +1918,13 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
       session.target === "auto" && (registrations?.desktop_read_screen || registrations?.desktop_act)
         ? desktopTarget(pane, session.organizationId)
         : null;
-    // Snapshot the choice before any async work. The panel also owns non-desktop
-    // tools, so its own approval mode must stay at auto.
+    // Pin the selected session's policy before any async work. Other workspace tools stay on auto.
+    const noApprovalTargetId =
+      !desktop &&
+      defaultTarget?.available &&
+      getKokoTerminalAiSession(defaultTarget.session_id)?.approvalMode === "never"
+        ? defaultTarget.target_id
+        : undefined;
     const desktopMode =
       desktop && session.desktopApproval?.key === desktopConversationKey(desktop)
         ? session.desktopApproval.mode
@@ -1990,7 +1996,8 @@ export async function submitWorkspaceAssistantPrompt(prompt: string, scopeId = D
       metadata: {
         domain: "workspace",
         targetId: scopeId,
-        ...(desktopMode !== "auto" ? { desktop_approval_mode: desktopMode } : {})
+        ...(desktopMode !== "auto" ? { desktop_approval_mode: desktopMode } : {}),
+        ...(noApprovalTargetId ? { terminal_task_no_approval_target_id: noApprovalTargetId } : {})
       }
     });
     void response.catch(() => {
