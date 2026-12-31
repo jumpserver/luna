@@ -20,6 +20,7 @@ import {
   ENVELOPE_TERMINAL_CREATE,
   ENVELOPE_TERMINAL_OUTPUT,
   ENVELOPE_TERMINAL_X11,
+  ENVELOPE_TERMINAL_X11_WATCH,
   parseEnvelope,
   parseJSONPayload,
   parseTerminalPayload
@@ -32,7 +33,7 @@ export type TerminalMessageHandlers = Partial<Record<string, (message: TerminalI
 export function useKokoTerminalMessageHandler(
   handlers: TerminalMessageHandlers,
   options?: {
-    onX11?: (terminalId: number, data: Uint8Array) => void;
+    onX11?: (terminalId: number, data: Uint8Array<ArrayBuffer>, watch: boolean) => void;
     onTerminalOutput: (terminalId: number, data: Uint8Array) => void;
   }
 ) {
@@ -59,10 +60,11 @@ export function useKokoTerminalMessageHandler(
     const frame = parseEnvelope(raw);
     switch (frame.type) {
       case ENVELOPE_TERMINAL_X11:
+      case ENVELOPE_TERMINAL_X11_WATCH:
       case ENVELOPE_TERMINAL_OUTPUT: {
         const payload = parseTerminalPayload(frame.payload);
-        if (frame.type === ENVELOPE_TERMINAL_X11) options?.onX11?.(payload.terminalId, payload.data);
-        else options?.onTerminalOutput(payload.terminalId, payload.data);
+        if (frame.type === ENVELOPE_TERMINAL_OUTPUT) options?.onTerminalOutput(payload.terminalId, payload.data);
+        else options?.onX11?.(payload.terminalId, payload.data, frame.type === ENVELOPE_TERMINAL_X11_WATCH);
         break;
       }
       case ENVELOPE_TERMINAL_COMMAND: {
@@ -259,7 +261,7 @@ export function createKokoTerminalMessageHandlers(options: {
       const info = parseJson<{
         setting: Partial<SettingConfig>;
         asset?: { name?: string };
-        capabilities?: { x11?: boolean };
+        capabilities?: { x11?: boolean; x11Watch?: boolean };
         permission?: ClipboardPermission | null;
         clipboard_policy?: ClipboardPolicy | null;
       }>(message.data, { setting: {} });
@@ -276,7 +278,7 @@ export function createKokoTerminalMessageHandlers(options: {
           requestId: createRequestId("primary"),
           params: {
             type: "primary",
-            ...(info.capabilities?.x11 ? { x11: true } : {}),
+            ...(info.capabilities?.x11Watch ? { x11Watch: true } : info.capabilities?.x11 ? { x11: true } : {}),
             cols: terminal.cols,
             rows: terminal.rows
           }

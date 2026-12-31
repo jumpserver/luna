@@ -6,6 +6,7 @@ export const ENVELOPE_ERROR = 0x04;
 export const ENVELOPE_TERMINAL_CREATE = 0x06;
 export const ENVELOPE_TERMINAL_CLOSE = 0x07;
 export const ENVELOPE_TERMINAL_X11 = 0x08;
+export const ENVELOPE_TERMINAL_X11_WATCH = 0x09;
 
 const HEADER_SIZE = 6;
 const MAX_PAYLOAD_SIZE = 10 * 1024 * 1024;

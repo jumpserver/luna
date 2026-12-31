@@ -76,6 +76,12 @@ const tabId = computed(() => unref(sessionContext)?.tabId || "");
 const suggestionListRef = shallowRef<HTMLElement | null>(null);
 const x11Screen = useTemplateRef<HTMLElement>("x11Screen");
 const minimized = shallowRef(false);
+const watchingX11 = computed(() => x11.value?.viewOnly && !minimized.value);
+
+watchPostEffect(() => {
+  // Chromium can defer removing focus from an inert subtree until the next paint.
+  if (watchingX11.value) terminal.value?.blur();
+});
 
 watchPostEffect((cleanup) => {
   if (!x11Screen.value || !x11.value) return;
@@ -86,8 +92,7 @@ watchPostEffect((cleanup) => {
 
 function toggleX11() {
   minimized.value = !minimized.value;
-  if (minimized.value) focusTerminal();
-  else nextTick(() => x11.value?.focus());
+  nextTick(() => (minimized.value ? focusTerminal() : x11.value?.focus?.()));
 }
 
 watch(commandSuggestions.selectedIndex, (index) => {
@@ -352,10 +357,11 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
     <div
       id="terminal-container"
       ref="containerRef"
+      :inert="watchingX11"
       class="h-full w-full min-h-0"
       :class="{ 'overflow-x-auto': unref(sessionContext)?.wsQuery?.type === 'monitor' }"
       :data-command-suggestions="commandSuggestions.open.value || commandSuggestions.ghost.value ? 'open' : undefined"
-      @focusin="!minimized && x11?.focus()"
+      @focusin="!minimized && x11?.focus?.()"
     />
     <div
       v-if="ghostRows.length && commandSuggestions.ghost.value"
