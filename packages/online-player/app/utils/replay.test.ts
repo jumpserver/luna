@@ -26,6 +26,17 @@ it("only compares the low 32 bits for old Guacamole stream lengths", () => {
   expect(matchesReplaySize(2 ** 32 + 7, 7, false)).toBe(false);
 });
 
+it("checks digests when a legacy Guacamole manifest omits its stream length", () => {
+  const name = "sid.0.part.gz";
+  const sha256 = "ab".repeat(32);
+  const parts = [{ name, part_size: 5, part_sha256: sha256 }];
+  expect(replayPartsIssue([{ name, size: null, sha256 }], parts)).toBeUndefined();
+  expect(replayPartsIssue([{ name }], parts)).toBe("hash_unavailable");
+  expect(replayPartsIssue([{ name, sha256: "f".repeat(64) }], parts)).toBe("hash_mismatch");
+  expect(replayPartsIssue([{ name, sha256 }], parts, "stored")).toBe("size_mismatch");
+  expect(replayPartsIssue([{ name, size: 6, sha256 }], parts)).toBe("size_mismatch");
+});
+
 it("compares all signed parts, including a same-length replacement after an unavailable digest", () => {
   const sha256 = "ab".repeat(32);
   const files = ["one", "two"].map((name) => ({ name, sha256, size: 10 }));

@@ -29,7 +29,7 @@ function archiveFile(entries: Array<{ name: string; data: Uint8Array }>) {
 }
 
 describe("offline recording import", () => {
-  it.each(["legacy", "stored"])("checks %s Guacamole sizes and the signature in both players", async (basis) => {
+  it.each(["legacy", "stored", "undeclared"])("checks %s Guacamole parts in both players", async (basis) => {
     const alg = {
       name: "RSA-PSS",
       hash: "SHA-256",
@@ -64,7 +64,7 @@ describe("offline recording import", () => {
       signature_version: 1,
       ...(basis === "stored" && { size_basis: "stored" }),
       signature: { status: "verified" },
-      files: [{ name: mediaName, size, sha256: partDigest }]
+      files: [{ name: mediaName, ...(basis !== "undeclared" && { size }), sha256: partDigest }]
     };
     const raw = `${JSON.stringify(meta)}\n`;
     const header = { alg: "PS256", typ: "JMS-REPLAY", kid };
@@ -137,7 +137,10 @@ describe("offline recording import", () => {
         new File([raw], replayManifest.name),
         new File([sig], replaySignature.name)
       ]);
-    expect((await loose([1]))[0]?.signature).toMatchObject({ ...expected, parts_issue: "size_mismatch" });
+    expect((await loose([1]))[0]?.signature).toMatchObject({
+      ...expected,
+      parts_issue: basis === "undeclared" ? "hash_mismatch" : "size_mismatch"
+    });
     expect((await loose([11, 11]))[0]?.signature).toMatchObject({ ...expected, parts_issue: "incomplete" });
     expect(await check(raw.trim(), sig)).toMatchObject({
       status: "modified",

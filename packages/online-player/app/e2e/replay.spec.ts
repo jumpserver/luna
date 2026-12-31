@@ -447,9 +447,10 @@ test.describe("online session replay", () => {
     await expect(dialog.getByText("e".repeat(64))).toBeVisible();
   });
 
-  for (const basis of ["legacy", "stored"] as const) {
-    test(`checks the ${basis} Guacamole part size on reopen without forcing a refresh`, async ({ page }) => {
-      const size = basis === "stored" ? gzipSync(strToU8(GUACAMOLE_BODY)).byteLength : GUACAMOLE_BODY.length;
+  for (const basis of ["legacy", "stored", "undeclared"] as const) {
+    test(`checks ${basis} Guacamole parts on reopen without forcing a refresh`, async ({ page }) => {
+      const measured = basis === "stored" ? gzipSync(strToU8(GUACAMOLE_BODY)).byteLength : GUACAMOLE_BODY.length;
+      const size = basis === "undeclared" ? null : measured;
       await installReplayBackend(page, {
         type: "parts",
         src: "/mock.replay.json",
@@ -471,8 +472,8 @@ test.describe("online session replay", () => {
           json: {
             type: "guacamole",
             src: "/mock.part.gz",
-            part_size: queries.length === 2 ? size : size - 1,
-            part_sha256: "d".repeat(64)
+            part_size: queries.length === 2 || size === null ? measured : measured - 1,
+            part_sha256: (queries.length > 2 && size === null ? "e" : "d").repeat(64)
           }
         });
       });
@@ -481,9 +482,10 @@ test.describe("online session replay", () => {
       await expect(page.locator("[data-replay-signature=certificate_missing]")).toHaveClass(/text-warning/);
       await expect(page.locator("[data-replay-parts-issue]")).toHaveCount(0);
       await page.reload();
-      await expect(page.locator("[data-replay-parts-issue=size_mismatch]")).toBeVisible();
+      const issue = size === null ? "hash_mismatch" : "size_mismatch";
+      await expect(page.locator(`[data-replay-parts-issue=${issue}]`)).toBeVisible();
       expect(queries.map((query) => query.get("refresh"))).toEqual([null, null, null]);
-      for (const query of queries) expect(query.get("size_basis")).toBe(basis === "legacy" ? "uncompressed" : null);
+      for (const query of queries) expect(query.get("size_basis")).toBe(basis === "stored" ? null : "uncompressed");
     });
   }
 

@@ -94,7 +94,9 @@ export function replayPartsIssue(
     remaining.delete(part.name);
     const legacyGzip = usesLegacyGzipSize(part.name, sizeBasis);
     const size = legacyGzip ? (part.uncompressedSize ?? part.part_size) : part.part_size;
-    if (!matchesReplaySize(file.size, size, legacyGzip)) return "size_mismatch";
+    // Old Guacamole writers could omit the decoded length. The digest still covers the stored bytes.
+    const checkSize = !legacyGzip || file.size != null;
+    if (checkSize && !matchesReplaySize(file.size, size, legacyGzip)) return "size_mismatch";
     if (!isReplayDigest(file.sha256) || !isReplayDigest(part.part_sha256)) unavailable = true;
     else if (file.sha256.toLowerCase() !== part.part_sha256.toLowerCase()) return "hash_mismatch";
   }
