@@ -1,3 +1,4 @@
+import type { SnippetValue, SnippetVariableType } from "~/utils/snippetVariables";
 import type {
   AssetDetail,
   AssetTreeKind,
@@ -124,12 +125,15 @@ export interface CommandSnippetVariablePayload {
   id?: string;
   name: string;
   var_name: string;
-  type: "text" | "select";
+  type: SnippetVariableType;
   required: boolean;
   tips?: string;
   extra_args?: string;
-  text_default_value?: string;
-  select_default_value?: string;
+  group?: string;
+  rules?: Record<string, unknown>;
+  default_value?: SnippetValue;
+  secret_default?: string;
+  clear_secret_default?: boolean;
 }
 
 export interface PublicSettings {
@@ -939,7 +943,7 @@ export function createCommandSnippet(payload: CommandSnippetPayload): Promise<un
   });
 }
 
-export function updateCommandSnippet(id: string, payload: CommandSnippetPayload): Promise<unknown> {
+export function updateCommandSnippet(id: string, payload: Partial<CommandSnippetPayload>): Promise<unknown> {
   return apiRequest<unknown>({
     method: "PATCH",
     path: `/api/v1/ops/scripts/${encodeURIComponent(id)}/`,

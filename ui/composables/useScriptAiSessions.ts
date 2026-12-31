@@ -360,7 +360,8 @@ export function scriptAiManifest(resourceSessionId: string, snapshot: ScriptAiSn
             variables: {
               type: "array",
               maxItems: 32,
-              description: "Variable definitions only; never include credential or secret values",
+              description:
+                "Add or edit text and select variables by name. Omitted variables, types and defaults are preserved. Never include credentials or secret values.",
               items: {
                 type: "object",
                 additionalProperties: false,
@@ -392,22 +393,31 @@ function boundedString(value: unknown, maximum: number) {
   return String(value ?? "").slice(0, maximum);
 }
 
-function normalizeProposalVariables(value: unknown): SnippetVariableDefinition[] {
-  if (!Array.isArray(value)) return [];
-  return normalizeSnippetVariableDefinitions(
-    value.map((item) => {
-      const raw = isRecord(item) ? item : {};
-      return {
+function normalizeProposalVariables(value: unknown, current: SnippetVariableDefinition[]): SnippetVariableDefinition[] {
+  const variables = current.map((variable) => ({ ...variable }));
+  if (!Array.isArray(value)) return variables;
+  // The proposal schema describes only text/select edits, never the full parameter list.
+  const edits = normalizeSnippetVariableDefinitions(
+    value
+      .filter((item) => isRecord(item) && (item.type === "text" || item.type === "select"))
+      .map((raw) => ({
         name: raw.name,
         var_name: raw.var_name,
         type: raw.type,
         required: raw.required,
         tips: raw.tips,
-        default_value: "",
         extra_args: Array.isArray(raw.options) ? raw.options.map(String).join("\n") : ""
-      };
-    })
+      }))
   );
+  for (const edit of edits) {
+    const existing = variables.find((variable) => variable.varName === edit.varName);
+    if (!existing) variables.push(edit);
+    else if (!existing.unsupportedType && existing.type === edit.type) {
+      const { name, required, tips, options } = edit;
+      Object.assign(existing, { name, required, tips, options });
+    }
+  }
+  return variables;
 }
 
 export function normalizeScriptAiProposal(
@@ -440,10 +450,7 @@ export function normalizeScriptAiProposal(
           .map((risk) => boundedString(risk, 512))
           .filter(Boolean)
       : [],
-    variables:
-      value.variables === undefined
-        ? snapshot.variables.map((variable) => ({ ...variable }))
-        : normalizeProposalVariables(value.variables),
+    variables: normalizeProposalVariables(value.variables, snapshot.variables),
     base: {
       ...snapshot,
       variables: snapshot.variables.map((variable) => ({ ...variable }))
@@ -523,10 +530,22 @@ function handleLocalToolFrame(session: ScriptAiSession, frame: KokoMcpRequestFra
     result = textResult(
       JSON.stringify({
         ...snapshot,
-        variables: snapshot.variables.map(({ defaultValue: _defaultValue, ...variable }) => ({
-          ...variable,
-          hasDefault: Boolean(_defaultValue)
-        }))
+        variables: snapshot.variables.map(
+          ({ name, varName, type, required, tips, options, defaultValue, hasSecretDefault }) => ({
+            name,
+            varName,
+            type,
+            required,
+            tips,
+            options,
+            hasDefault:
+              type === "secret"
+                ? Boolean(hasSecretDefault)
+                : Array.isArray(defaultValue)
+                  ? defaultValue.length > 0
+                  : defaultValue != null && defaultValue !== ""
+          })
+        )
       }),
       { revision: snapshot.revision, module: snapshot.module }
     );

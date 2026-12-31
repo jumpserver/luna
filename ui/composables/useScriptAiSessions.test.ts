@@ -37,6 +37,83 @@ const snapshot: ScriptAiSnapshot = {
 };
 
 describe("script AI proposals", () => {
+  const service = {
+    id: "service-id",
+    name: "Service",
+    varName: "service",
+    type: "text" as const,
+    required: true,
+    tips: "",
+    options: "",
+    defaultValue: "private-default",
+    rules: { min_length: 1 },
+    group: "deploy"
+  };
+  const token = {
+    ...service,
+    id: "token-id",
+    name: "Token",
+    varName: "token",
+    type: "secret" as const,
+    defaultValue: null,
+    hasSecretDefault: true
+  };
+
+  it("sends parameter metadata without saved defaults or pending secret edits", async () => {
+    const paneId = "script-parameters";
+    paneIds.push(paneId);
+    const variables = [
+      service,
+      { ...token, secretDefault: "pending-value", clearSecretDefault: false },
+      { ...service, type: "number" as const, varName: "count", defaultValue: 0 },
+      { ...service, type: "bool" as const, varName: "enabled", defaultValue: false }
+    ];
+    const session = registerScriptAiSession(
+      paneId,
+      () => ({ ...snapshot, paneId, variables }),
+      () => ({ applied: true })
+    )!;
+    await vi.waitFor(() => expect(session.enabled).toBe(true));
+    const receive = vi.spyOn(session.agent.actions, "receiveKokoFrame");
+    agentHarness.emit(session.resourceSessionId, {
+      type: "tool.call",
+      run_id: "run-1",
+      tool_call_id: "read-1",
+      payload: { tool_name: "read_script", arguments: {}, definition_version: 1 }
+    });
+    await vi.waitFor(() => expect(receive).toHaveBeenCalledOnce());
+    const frame = receive.mock.calls[0]![0] as { data: { result: { content: [{ text: string }] } } };
+    const text = frame.data.result.content[0].text;
+    expect(text).not.toMatch(/private-default|pending-value|secretDefault|clearSecretDefault/);
+    expect(JSON.parse(text).variables).toMatchObject(
+      variables.map(({ varName, type }) => ({ varName, type, hasDefault: true }))
+    );
+  });
+
+  it("merges simple edits without replacing existing definitions or dropping omitted variables", () => {
+    const count = {
+      ...service,
+      id: "count-id",
+      varName: "count",
+      type: "number" as const,
+      defaultValue: 0,
+      rules: { min: 0 }
+    };
+    const edit = { name: "Server", var_name: "service", type: "text", required: true, tips: "", options: [] };
+    const proposal = normalizeScriptAiProposal(
+      {
+        ...snapshot,
+        expected_revision: snapshot.revision,
+        variables: [edit, { ...edit, var_name: "token" }, { ...edit, var_name: "region" }]
+      },
+      { ...snapshot, variables: [service, token, count] }
+    );
+    expect(proposal).toMatchObject({
+      variables: [{ ...service, name: "Server" }, token, count, { varName: "region", type: "text" }],
+      base: { variables: [service, token, count] }
+    });
+  });
+
   it("marks the proposal tool result as final", () => {
     const proposalTool = scriptAiManifest("script-session", snapshot).tools.find(
       (tool) => tool.name === "propose_script"
@@ -72,7 +149,7 @@ describe("script AI proposals", () => {
     ).toMatchObject({
       name: "Check service safely",
       base: { paneId: "script-pane", revision: 3 },
-      variables: [{ name: "Service", varName: "service", defaultValue: "" }]
+      variables: [{ name: "Service", varName: "service", defaultValue: null }]
     });
   });
 
