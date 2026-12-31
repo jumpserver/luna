@@ -61,7 +61,7 @@ export const normalizeFontSize = (size: unknown) => {
 };
 
 const normalizeSidebarOpenPanel = (value: unknown): UserSettingPersistedState["sidebarOpenPanel"] =>
-  value === "favorites" || value === "snippets" ? value : null;
+  value === "favorites" || value === "snippets" || value === "credentials" ? value : null;
 
 export interface UserSettingPersistedState {
   language: LanguagePreference;
@@ -110,8 +110,9 @@ export interface UserSettingPersistedState {
   assetTreeOrder: AssetTreeOrder;
   showAssetAddress: boolean;
   showAssetNodesInSearch: boolean;
+  sidebarBottomIcons: boolean;
   sidebarAssetsOpen: boolean;
-  sidebarOpenPanel: "favorites" | "snippets" | null;
+  sidebarOpenPanel: "favorites" | "snippets" | "credentials" | null;
   modernIsland: boolean;
   uiRadius: UiRadius;
   debugLog: boolean;
@@ -169,6 +170,7 @@ export const DEFAULT_STATE: UserSettingPersistedState = {
   assetTreeOrder: "name",
   showAssetAddress: false,
   showAssetNodesInSearch: true,
+  sidebarBottomIcons: true,
   sidebarAssetsOpen: true,
   sidebarOpenPanel: null,
   modernIsland: false,
@@ -195,6 +197,7 @@ const loadWebState = () => {
       codeFontSize: normalizeFontSize(parsed.codeFontSize),
       sidebarWidth: normalizeSidebarWidth(parsed.sidebarWidth),
       sidebarSections: normalizeSidebarSections(parsed.sidebarSections),
+      sidebarBottomIcons: parsed.sidebarBottomIcons !== false,
       sidebarAssetsOpen: parsed.sidebarAssetsOpen !== false,
       sidebarOpenPanel: normalizeSidebarOpenPanel(parsed.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(parsed.shortcutOverrides),
@@ -242,6 +245,7 @@ export const useSettingStorage = () => {
       codeFontSize: normalizeFontSize(saved.codeFontSize),
       sidebarWidth: normalizeSidebarWidth(saved.sidebarWidth),
       sidebarSections: normalizeSidebarSections(saved.sidebarSections),
+      sidebarBottomIcons: saved.sidebarBottomIcons !== false,
       sidebarAssetsOpen: saved.sidebarAssetsOpen !== false,
       sidebarOpenPanel: normalizeSidebarOpenPanel(saved.sidebarOpenPanel),
       shortcutOverrides: normalizeShortcutOverrides(saved.shortcutOverrides),
@@ -291,6 +295,7 @@ export const useSettingStorage = () => {
           codeFontSize: normalizeFontSize(next.codeFontSize),
           sidebarWidth: normalizeSidebarWidth(next.sidebarWidth),
           sidebarSections: normalizeSidebarSections(next.sidebarSections),
+          sidebarBottomIcons: next.sidebarBottomIcons !== false,
           sidebarAssetsOpen: next.sidebarAssetsOpen !== false,
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),
@@ -325,6 +330,7 @@ export const useSettingStorage = () => {
           codeFontSize: normalizeFontSize(next.codeFontSize),
           sidebarWidth: normalizeSidebarWidth(next.sidebarWidth),
           sidebarSections: normalizeSidebarSections(next.sidebarSections),
+          sidebarBottomIcons: next.sidebarBottomIcons !== false,
           sidebarAssetsOpen: next.sidebarAssetsOpen !== false,
           sidebarOpenPanel: normalizeSidebarOpenPanel(next.sidebarOpenPanel),
           shortcutOverrides: normalizeShortcutOverrides(next.shortcutOverrides),

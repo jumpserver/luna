@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { effectScope, reactive, shallowRef } from "vue";
 import type { PublicSettings } from "./useApiRequest";
-import { useWorkspaceFeatures } from "./useWorkspaceFeatures";
+import { useWorkspaceFeatures, workspacePublicSettings } from "./useWorkspaceFeatures";
 import { workspaceAiEnabled } from "~/shared/aiAvailability";
 
 const mocks = vi.hoisted(() => ({
@@ -56,11 +56,13 @@ it("ignores settings returned for a previous site and clears state on logout", a
   await features.refresh();
   oldSite.resolve({ CHAT_AI_ENABLED: true });
   await oldRequest;
+  expect(workspacePublicSettings.value).toEqual({ CHAT_AI_ENABLED: false });
   expect(workspaceAiEnabled.value).toBe(false);
   mocks.request.mockResolvedValue({ CHAT_AI_ENABLED: true });
   await features.refresh();
   expect(workspaceAiEnabled.value).toBe(true);
   mocks.store.loggedIn = false;
+  expect(workspacePublicSettings.value).toBeUndefined();
   expect(workspaceAiEnabled.value).toBe(false);
   await features.refresh();
   expect(mocks.request).toHaveBeenCalledTimes(3);

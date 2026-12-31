@@ -309,7 +309,7 @@ export function useSavedSessionGroups() {
           if (source.kind === "script") {
             const script = await apiRequest<Record<string, unknown>>({
               method: "GET",
-              path: `/api/v1/ops/adhocs/${encodeURIComponent(source.id)}/`
+              path: `/api/v1/ops/scripts/${encodeURIComponent(source.id)}/`
             });
             assertCurrent();
             pane.payload = {
@@ -318,7 +318,6 @@ export function useSavedSessionGroups() {
               args: string(script.args),
               comment: string(script.comment),
               module: string(script.module) || string(record(script.module).value) || "shell",
-              scope: (string(script.scope) || string(record(script.scope).value)) === "public" ? "public" : "private",
               variable: Array.isArray(script.variable) ? script.variable : []
             };
             pane.mode = "session";

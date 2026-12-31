@@ -1,4 +1,4 @@
-import type { AssetDetail, AssetItem, PermedAccount, PermOrgItem, RdpGraphics } from "~/types";
+import type { AssetDetail, AssetItem, PersonalAssetCredential, PermedAccount, PermOrgItem, RdpGraphics } from "~/types";
 import {
   getAccountDetail,
   getAssetDetailRequest,
@@ -171,6 +171,56 @@ const sessionAccountModes = new Set<SessionWindowConnectionInfo["accountMode"]>(
   "anonymous"
 ]);
 
+export function resolvePersonalCredentialConnection(
+  asset: AssetItem,
+  credential: PersonalAssetCredential,
+  t: (key: string) => string,
+  routeConnection?: Pick<SessionWindowConnectionInfo, "accountMode" | "accountId"> | null
+) {
+  if (credential.asset.id !== asset.id || !credential.is_active || !credential.has_secret) {
+    throw new Error(t("ConnectError.PersonalCredentialNotFound"));
+  }
+  const protocol = typeof credential.protocol === "string" ? credential.protocol : credential.protocol.value;
+  if (!asset.permedProtocols?.some((item) => item.name === protocol && item.public !== false)) {
+    throw new Error(t("ConnectError.ProtocolUnavailable"));
+  }
+  const hostedAccount =
+    routeConnection?.accountMode === "hosted"
+      ? asset.permedAccounts?.find((account) => account.id === routeConnection.accountId)
+      : undefined;
+  if (
+    routeConnection?.accountMode === "hosted" &&
+    (!supportsPersonalCredential(hostedAccount) || hostedAccount?.username !== credential.username)
+  ) {
+    throw new Error(t("ConnectError.AccountUnavailable"));
+  }
+  const credentialAccount =
+    hostedAccount ||
+    asset.permedAccounts?.find((account) => account.alias === "@INPUT") ||
+    asset.permedAccounts?.find(
+      (account) => supportsPersonalCredential(account) && account.username === credential.username
+    );
+  if (!credentialAccount) throw new Error(t("ConnectError.AccountUnavailable"));
+  const credentialMode =
+    credentialAccount.alias === "@INPUT" ? "manual" : credentialAccount.alias === "@USER" ? "dynamic" : "hosted";
+  return {
+    protocol,
+    account: credentialMode === "hosted" ? credentialAccount.name : credentialAccount.alias,
+    accountId: credentialMode === "hosted" ? credentialAccount.id : undefined,
+    accountMode: credentialMode,
+    manualUsername: credentialMode === "manual" ? credential.username : "",
+    manualPassword: "",
+    personalCredentialId: credential.id,
+    personalCredentialVersion: credential.version,
+    personalCredentialSecretType:
+      typeof credential.secret_type === "string" ? credential.secret_type : credential.secret_type.value,
+    savePersonalCredential: false,
+    dynamicPassword: "",
+    rememberSecret: false,
+    preserveStoredSelection: true
+  } as const;
+}
+
 export function useSessionWindowConnect() {
   const route = useRoute();
   const { t } = useI18n();
@@ -249,51 +299,14 @@ export function useSessionWindowConnect() {
         if (admin || !credentialId) throw new Error(t("ConnectError.PersonalCredentialNotFound"));
 
         const credential = await getPersonalAssetCredential(credentialId, orgId);
-        if (credential.asset.id !== assetId || !credential.is_active || !credential.has_secret) {
-          throw new Error(t("ConnectError.PersonalCredentialNotFound"));
-        }
-        const protocol = typeof credential.protocol === "string" ? credential.protocol : credential.protocol.value;
-        if (!asset.permedProtocols?.some((item) => item.name === protocol && item.public !== false)) {
-          throw new Error(t("ConnectError.ProtocolUnavailable"));
-        }
-        const hostedAccount =
-          routeConnection?.accountMode === "hosted"
-            ? asset.permedAccounts?.find((account) => account.id === routeConnection.accountId)
-            : undefined;
-        if (
-          routeConnection?.accountMode === "hosted" &&
-          (!supportsPersonalCredential(hostedAccount) || hostedAccount?.username !== credential.username)
-        ) {
-          throw new Error(t("ConnectError.AccountUnavailable"));
-        }
-        const credentialAccount =
-          hostedAccount ||
-          asset.permedAccounts?.find((account) => account.alias === "@INPUT") ||
-          asset.permedAccounts?.find(
-            (account) => supportsPersonalCredential(account) && account.username === credential.username
-          );
-        if (!credentialAccount) throw new Error(t("ConnectError.AccountUnavailable"));
-        const credentialMode =
-          credentialAccount.alias === "@INPUT" ? "manual" : credentialAccount.alias === "@USER" ? "dynamic" : "hosted";
+        const params = resolvePersonalCredentialConnection(asset, credential, t, routeConnection);
+        const { protocol } = params;
         const preferred =
           preference?.protocol === protocol ? preference : saved?.protocol === protocol ? saved : undefined;
         const connectMethod = queryValue(route.query.method) || preferred?.connectMethod || "";
         const pane = openSession(asset, { protocol, account: credential.username, connectMethod });
         await confirmConnection(asset, {
-          protocol,
-          account: credentialMode === "hosted" ? credentialAccount.name : credentialAccount.alias,
-          accountId: credentialMode === "hosted" ? credentialAccount.id : undefined,
-          accountMode: credentialMode,
-          manualUsername: credentialMode === "manual" ? credential.username : "",
-          manualPassword: "",
-          personalCredentialId: credential.id,
-          personalCredentialVersion: credential.version,
-          personalCredentialSecretType:
-            typeof credential.secret_type === "string" ? credential.secret_type : credential.secret_type.value,
-          savePersonalCredential: false,
-          dynamicPassword: "",
-          rememberSecret: false,
-          preserveStoredSelection: true,
+          ...params,
           connectMethod,
           connectOptions: preferred?.connectOptions || {},
           tabId: pane.id

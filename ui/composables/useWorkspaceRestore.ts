@@ -177,14 +177,15 @@ export function useWorkspaceStartupRestore(ready: () => boolean) {
     ([key, isReady, hydrated]) => {
       if (!key || !isReady || !hydrated || restoredScopes.has(key)) return;
       restoredScopes.add(key);
-      if (!enabled.value) return;
-      const snapshot = readWorkspace(key);
+      const snapshot = enabled.value ? readWorkspace(key) : null;
+      if (!snapshot?.tabs.length) return;
       // ponytail: tabs come back ungrouped; named groups still reopen from the add-session menu.
       const opened = workspace.openSavedTabs(snapshot.tabs);
       if (!opened.length) return;
       opened.forEach((tab, tabIndex) =>
         tab.panes.forEach((pane, paneIndex) => deferredPanes.set(pane.id, snapshot.tabs[tabIndex]!.panes[paneIndex]!))
       );
+      if (workspace.pinnedPage.value === "files" || workspace.homeTab.value === "assetList") return;
       workspace.setActiveSession((opened[snapshot.active] || opened[0]!).id);
       connectDeferred();
     },

@@ -6,6 +6,7 @@ import { ApiRequestError, getAssetDetailRequest, getPublicSettings } from "./use
 import {
   buildAdminConnectSessionPath,
   buildSessionPath,
+  resolvePersonalCredentialConnection,
   shouldShowSessionTabStrip,
   syncSessionWindowOrganization,
   toAdminAssetItem,
@@ -46,6 +47,51 @@ describe("asset links", () => {
     secret_type: "password"
   };
   const authorized = { permed_accounts: [account], permed_protocols: [{ name: "ssh", port: 22, public: true }] };
+
+  it("never substitutes another asset, account or protocol for a personal credential", () => {
+    const credential = {
+      id: "c",
+      asset: { id: "asset", name: "server", address: "db" },
+      username: "admin",
+      secret_type: "password",
+      protocol: { value: "ssh", label: "SSH" },
+      comment: "",
+      is_active: true,
+      version: 2,
+      has_secret: true
+    };
+    const asset = {
+      ...credential.asset,
+      platform: "Linux",
+      zone: "",
+      isActive: true,
+      category: "host",
+      type: "linux",
+      permedProtocols: authorized.permed_protocols,
+      permedAccounts: [{ ...account, alias: "@INPUT" }]
+    };
+    const t = (key: string) => key;
+    expect(resolvePersonalCredentialConnection(asset, credential, t)).toMatchObject({
+      accountMode: "manual",
+      personalCredentialVersion: 2,
+      personalCredentialId: "c",
+      manualUsername: "admin",
+      manualPassword: "",
+      preserveStoredSelection: true
+    });
+    expect(() => resolvePersonalCredentialConnection({ ...asset, id: "other" }, credential, t)).toThrow(
+      "PersonalCredentialNotFound"
+    );
+    expect(() => resolvePersonalCredentialConnection(asset, { ...credential, is_active: false }, t)).toThrow(
+      "PersonalCredentialNotFound"
+    );
+    expect(() => resolvePersonalCredentialConnection({ ...asset, permedAccounts: [] }, credential, t)).toThrow(
+      "AccountUnavailable"
+    );
+    expect(() => resolvePersonalCredentialConnection({ ...asset, permedProtocols: [] }, credential, t)).toThrow(
+      "ProtocolUnavailable"
+    );
+  });
 
   beforeEach(() => {
     vi.resetAllMocks();

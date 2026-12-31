@@ -73,7 +73,18 @@ it.skipIf(typeof document === "undefined").each([false, true])(
       { id: "cisco", assetName: "Cisco", assetType: "cisco", panes: [{ id: "cisco-1" }] }
     ]);
     const activeTabId = Vue.ref("mysql");
+    const active = Vue.ref("");
+    const select = vi.fn((page: string) => {
+      active.value = page;
+    });
     const component = compileComponent(source, {
+      useOptionalWorkbench: () => ({
+        scope: Vue.ref("main"),
+        labels: Vue.ref({ home: "Overview", assetList: "Assets", files: "Files" }),
+        active,
+        select
+      }),
+      workbenchIcons: { home: "overview", assetList: "list", files: "folder" },
       useResizeObserver,
       hasUnreadTerminalAlarm: (paneId: string) => paneId === "mysql-2",
       hasUnreadTerminalNotification: (paneId: string) => paneId === "cisco-1",
@@ -119,6 +130,7 @@ it.skipIf(typeof document === "undefined").each([false, true])(
     app.component(
       "UTooltip",
       Vue.defineComponent({
+        props: { text: String, delayDuration: Number },
         setup:
           (_props, { slots }) =>
           () =>
@@ -131,6 +143,23 @@ it.skipIf(typeof document === "undefined").each([false, true])(
     app.mount(host);
     try {
       await Vue.nextTick();
+      const pins = [...host.querySelectorAll<HTMLButtonElement>("nav button")];
+      expect(pins.map((pin) => pin.getAttribute("aria-label"))).toEqual(standalone ? [] : ["Overview", "Files"]);
+      for (const [index, pin] of pins.entries()) {
+        expect(pin.closest(".workspace-tab-strip")).toBeNull();
+        expect(pin.draggable).toBe(false);
+        expect(pin.querySelector(".workspace-session-tab-close")).toBeNull();
+        pin.click();
+        expect(select).toHaveBeenLastCalledWith(["home", "files"][index]);
+        await Vue.nextTick();
+        expect(host.querySelectorAll("nav [aria-current=page]")).toHaveLength(1);
+        expect(pin.getAttribute("aria-current")).toBe("page");
+      }
+      active.value = "";
+      await Vue.nextTick();
+      expect(host.querySelectorAll("nav [aria-current=page]")).toHaveLength(0);
+      expect(host.querySelectorAll("nav button")).toHaveLength(standalone ? 0 : 2);
+      expect(host.querySelector('nav [aria-label="Assets"]')).toBeNull();
       const images = [...host.querySelectorAll("img")];
       expect(images).toHaveLength(3);
       expect(host.querySelector('[data-tab-id="cisco"] img')?.getAttribute("src")).toBe("/icons/cisco.svg");

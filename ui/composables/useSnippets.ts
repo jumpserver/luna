@@ -29,7 +29,6 @@ export interface Snippet {
   variable: SnippetVariableDefinition[];
   comment: string;
   createdBy: string;
-  scope: "private" | "public";
 }
 
 const rawList = (value: unknown): any[] =>
@@ -49,8 +48,7 @@ const normalizeSnippet = (raw: any): Snippet | null => {
     },
     variable: normalizeSnippetVariableDefinitions(raw?.variable),
     comment: String(raw?.comment || ""),
-    createdBy: String(raw?.created_by || ""),
-    scope: String(raw?.scope?.value || raw?.scope || "private") === "public" ? "public" : "private"
+    createdBy: String(raw?.created_by || "")
   };
 };
 
@@ -74,10 +72,15 @@ export const useSnippets = () => {
     }
   };
 
-  const save = async (payload: CommandSnippetPayload, id?: string) => {
+  const save = async (payload: CommandSnippetPayload, original?: { scriptId?: string; [key: string]: unknown }) => {
     saving.value = true;
     try {
-      const result = id ? await updateCommandSnippet(id, payload) : await createCommandSnippet(payload);
+      const result = original?.scriptId
+        ? await updateCommandSnippet(
+            original.scriptId,
+            Object.fromEntries(Object.entries(payload).filter(([key, value]) => value !== original[key]))
+          )
+        : await createCommandSnippet(payload);
       await load();
       return result;
     } finally {

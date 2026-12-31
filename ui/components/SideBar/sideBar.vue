@@ -3,7 +3,7 @@ import type { DropdownMenuItem, NavigationMenuItem } from "@nuxt/ui";
 import type SearchInput from "./searchInput.vue";
 import type { AssetTreeSearchResult } from "~/composables/useAssetTree";
 import type { AssetDetailField, AssetTreeKind } from "~/types";
-import { useLocalStorage } from "@vueuse/core";
+import { createReusableTemplate, useLocalStorage } from "@vueuse/core";
 
 import { TREE_SEARCH_LIMIT } from "~/composables/useAssetTree";
 import { useSidebarSectionControls } from "~/composables/useSidebarSectionControls";
@@ -14,6 +14,8 @@ const { t } = useI18n();
 const localePath = useLocalePath();
 const {
   collapse,
+  sidebarBottomIcons,
+  setSidebarBottomIcons,
   sidebarAssetsOpen: assetTreeOpen,
   sidebarOpenPanel,
   setSidebarAssetsOpen,
@@ -27,6 +29,7 @@ const { activeWorkspaceMode } = useWorkspaceMode();
 const showTools = computed(() => isDesktopRuntime());
 const {
   handleAssetConnect,
+  openAssetDetails,
   handleOpenMultipleAssets,
   handleAssetContextMenu,
   toggleContextMenuFavorite,
@@ -44,6 +47,9 @@ const {
   submitAssetRename,
   updateRenameModal
 } = useSidebarAssetActions();
+const { scope } = useWorkbench();
+useEventBus().on("workspaceAssetDetails", openAssetDetails);
+useEventBus().on("workspaceBatchConnect", handleOpenMultipleAssets);
 
 const assetDetailText = (field?: AssetDetailField) =>
   typeof field === "string" ? field : field?.label || field?.name || field?.value;
@@ -106,11 +112,12 @@ const { currentAccountId, currentSite, currentUser, loggedIn, orgId } = storeToR
 const showAssetSection = computed(() => effectiveSidebarSections.value.assets);
 const visibleShelfPanels = computed(() => ({
   favorites: effectiveSidebarSections.value.favorites,
-  snippets: effectiveSidebarSections.value.snippets
+  snippets: effectiveSidebarSections.value.snippets,
+  credentials: effectiveSidebarSections.value.credentials
 }));
 const hasVisibleShelfPanel = computed(() => Object.values(visibleShelfPanels.value).some(Boolean));
-const showOrganizationMenu = computed(() => loggedIn.value && activeWorkspaceMode.value === "assets");
-const showSidebarSearchButton = computed(() => showOrganizationMenu.value && hasSearchableSection.value);
+const showBottomBar = computed(() => sidebarBottomIcons.value && hasVisibleShelfPanel.value);
+const [DefineSectionMenu, SectionMenu] = createReusableTemplate();
 
 // Only explicit user actions change this preference. A workspace command may
 // reveal the input temporarily without changing the next session.
@@ -211,9 +218,21 @@ const shouldShowOrganizationSelector = computed(() => {
   return currentUser.value?.xpackLicenseValid !== false;
 });
 
+const sectionMenuItems = computed<DropdownMenuItem[][]>(() => [
+  [
+    {
+      label: t("Sidebar.BottomIcons"),
+      icon: "i-lucide-panel-bottom",
+      type: "checkbox",
+      checked: sidebarBottomIcons.value,
+      onUpdateChecked: setSidebarBottomIcons
+    }
+  ],
+  [{ label: t("Sidebar.ManageSections"), type: "label" }, ...sectionItems.value]
+]);
+
 const searchLimit = { limit: TREE_SEARCH_LIMIT };
-const organizationMenuItems = computed<DropdownMenuItem[][]>(() => [
-  [{ label: t("Sidebar.ManageSections"), type: "label" }, ...sectionItems.value],
+const searchMenuItems = computed<DropdownMenuItem[][]>(() => [
   [
     { label: t("Sidebar.SearchTarget"), type: "label" },
     {
@@ -301,8 +320,27 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
       backgroundColor: modernIsland ? 'transparent' : 'var(--app-sidebar-bg)'
     }"
   >
+    <DefineSectionMenu>
+      <UDropdownMenu
+        :items="sectionMenuItems"
+        :content="{ align: 'end', side: showBottomBar ? 'top' : 'bottom', sideOffset: 6 }"
+        :ui="{ content: 'min-w-40 p-1' }"
+      >
+        <UButton
+          color="neutral"
+          variant="ghost"
+          size="xs"
+          icon="i-lucide-ellipsis"
+          :aria-label="t('Sidebar.ManageSections')"
+          :title="t('Sidebar.ManageSections')"
+          class="sidebar-icon-button shrink-0 justify-center p-0"
+          :class="showBottomBar ? 'sidebar-shelf-settings ml-auto size-7' : 'size-6'"
+          :ui="{ leadingIcon: showBottomBar ? 'size-4' : 'm-0 sidebar-icon' }"
+        />
+      </UDropdownMenu>
+    </DefineSectionMenu>
     <div
-      v-show="!visuallyCollapsed && activeWorkspaceMode === 'assets' && loggedIn"
+      v-show="!visuallyCollapsed && activeWorkspaceMode !== 'tools' && loggedIn"
       class="flex w-full shrink-0 flex-col border-b border-default px-2.5"
     >
       <div class="flex h-[var(--workspace-toolbar-height)] items-center gap-px">
@@ -312,7 +350,7 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
 
         <div class="flex shrink-0 items-center gap-[2px]">
           <UButton
-            v-if="showSidebarSearchButton"
+            v-if="hasSearchableSection"
             ref="assetSearchButton"
             color="neutral"
             variant="ghost"
@@ -331,46 +369,53 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
             @blur="assetSearchFocusReturned = false"
             @click="toggleAssetSearch"
           />
-
-          <UDropdownMenu
-            v-if="showOrganizationMenu"
-            :items="organizationMenuItems"
-            :content="{ align: 'start', side: 'right', sideOffset: 6 }"
-            :ui="{ content: 'min-w-36 p-1' }"
-          >
-            <UButton
-              color="neutral"
-              variant="ghost"
-              size="xs"
-              icon="i-lucide-ellipsis"
-              :aria-label="t('Common.More')"
-              class="sidebar-icon-button size-6 shrink-0 justify-center p-0"
-              :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
-            />
-            <template #item-trailing="{ item }">
-              <UTooltip
-                v-if="item.hint"
-                :text="item.hint"
-                disable-hoverable-content
-                :delay-duration="200"
-                :content="{ side: 'right', sideOffset: 6 }"
-                :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }"
-              >
-                <span class="absolute inset-0" />
-              </UTooltip>
-            </template>
-          </UDropdownMenu>
+          <SectionMenu v-if="!showBottomBar" />
         </div>
       </div>
-      <div v-if="showAssetSearch" class="pt-1 pb-3" data-asset-search @keydown.esc="closeAssetSearch">
+      <div
+        v-if="showAssetSearch"
+        class="flex items-center gap-1 pt-1 pb-3"
+        data-asset-search
+        @keydown.esc="closeAssetSearch"
+      >
         <SideBarSearchInput
           ref="assetSearchInputRef"
           v-model="sidebarSearch"
+          class="min-w-0 flex-1"
           :debounce="250"
           :placeholder="searchLabel"
           shortcut="T"
           @submit="openFirstSearchResult"
         />
+
+        <UDropdownMenu
+          :items="searchMenuItems"
+          :content="{ align: 'start', side: 'right', sideOffset: 6 }"
+          :ui="{ content: 'min-w-36 p-1' }"
+        >
+          <UButton
+            color="neutral"
+            variant="ghost"
+            size="xs"
+            icon="i-lucide-list-filter"
+            :aria-label="t('Sidebar.SearchTarget')"
+            :title="t('Sidebar.SearchTarget')"
+            class="sidebar-icon-button size-6 shrink-0 justify-center p-0"
+            :ui="{ leadingIcon: 'm-0 sidebar-icon' }"
+          />
+          <template #item-trailing="{ item }">
+            <UTooltip
+              v-if="item.hint"
+              :text="item.hint"
+              disable-hoverable-content
+              :delay-duration="200"
+              :content="{ side: 'right', sideOffset: 6 }"
+              :ui="{ content: 'h-auto max-w-sm', text: 'whitespace-normal' }"
+            >
+              <span class="absolute inset-0" />
+            </UTooltip>
+          </template>
+        </UDropdownMenu>
       </div>
     </div>
 
@@ -428,7 +473,14 @@ useEventBus().on("workspaceQuickSearch", handleWorkspaceQuickSearch);
         :visible-panels="visibleShelfPanels"
         @select="handleAssetConnect"
         @contextmenu="handleAssetContextMenu"
-      />
+      >
+        <template #credentials>
+          <LazyWorkspaceCredentials v-if="scope" :key="scope" compact />
+        </template>
+        <template #settings>
+          <SectionMenu />
+        </template>
+      </SideBarBottomPanels>
     </div>
 
     <div v-else class="min-h-0 flex-1" />

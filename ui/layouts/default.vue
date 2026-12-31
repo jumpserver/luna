@@ -26,13 +26,12 @@ const AiOverlayPanel = defineAsyncComponent(() => import("~/components/RightPane
 const { initialTheme, listenOSThemeChange } = useThemeAdapter();
 const { isMacOS, isWindows } = usePlatform();
 const shortcuts = useAppShortcuts();
-const { hasSearchableSection } = useSidebarSectionControls();
 const { activeWorkspaceMode, uiWorkspaceMode, isUtilityRoute, isVideoPlayerRoute } = useWorkspaceMode();
 const { exitFocusMode, focusMode, openLocalShell, registerSessionDisposer } = useWorkspaceTabs();
 useWorkspaceFullscreenShortcuts();
 const { reopenClosedTab } = useWorkspaceRestore();
 useWorkspaceSessionShortcuts(
-  () => activeWorkspaceMode.value === "assets",
+  () => activeWorkspaceMode.value !== "tools",
   openNewSession,
   () => void reopenClosedTab()
 );
@@ -77,6 +76,9 @@ const activeSettingsPage = computed(() => settingsSectionPages[activeSettingsSec
 const commandExecutionEnabled = computed(() => currentUser.value?.commandExecutionEnabled === true);
 const standaloneAssetWindow = ref(false);
 const { authReady } = useAuthSession();
+const mainWindow = !isDesktopRuntime() || desktopWindow.label() === "main";
+const workbench = provideWorkbench(computed(() => mainWindow && loggedIn.value && authReady.value));
+const { hasSearchableSection } = useSidebarSectionControls(workbench);
 useWorkspaceStartupRestore(() => authReady.value);
 const workspaceTour = useWorkspaceTour();
 const siteMessagesVisible = useState("site-messages-visible", () => false);
@@ -108,7 +110,6 @@ watch(
 );
 
 const showWorkspaceSidebar = computed(() => {
-  if (uiWorkspaceMode.value === "files") return false;
   if (uiWorkspaceMode.value === "tools") return isDesktopRuntime();
   return loggedIn.value;
 });
@@ -158,7 +159,7 @@ const openSidebarSearch = () => openAssetWorkspace(() => useEventBus().emit("wor
 const handleSidebarSearchShortcut = (event: KeyboardEvent) => {
   if (event.code !== "KeyT" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat) return;
   if (event.keyCode === 229 || shortcuts.blocked(event) || focusMode.value || standaloneAssetWindow.value) return;
-  if (!loggedIn.value || activeWorkspaceMode.value !== "assets" || !hasSearchableSection.value) return;
+  if (!loggedIn.value || activeWorkspaceMode.value === "tools" || !hasSearchableSection.value) return;
   const target = event.target;
   if (
     target instanceof HTMLElement &&
@@ -220,7 +221,7 @@ const handleDesktopMenuCommand = (command: string) => {
 
 async function openAssetWorkspace(ready: () => void) {
   await closeSettings();
-  if (activeWorkspaceMode.value !== "assets") await navigateTo("/");
+  if (activeWorkspaceMode.value === "tools") await navigateTo("/");
   setSidebarCollapsed(false);
   await nextTick();
   ready();

@@ -53,30 +53,30 @@ export function useWorkspaceSessionShortcuts(
         if (!event.repeat) reopenClosedTab();
         return;
       }
-      if (!enabled() || !activeTabId.value) return;
+      if (!enabled() || !tabs.value.length) return;
       const target = event.target instanceof HTMLElement ? event.target : null;
       const editable =
         target &&
         !target.closest(".xterm") &&
         (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"], .cm-editor'));
       let action: (() => void) | undefined;
-      if (shortcuts.matches("closeTab", event)) {
+      if (activeTabId.value && shortcuts.matches("closeTab", event)) {
         if (target?.closest(".cm-editor") && event.code === "KeyW" && (event.metaKey || event.ctrlKey)) return;
         action = () => {
           void closeSession(activeTabId.value);
         };
-      } else if (shortcuts.matches("focus", event)) {
+      } else if (activeTabId.value && shortcuts.matches("focus", event)) {
         action = toggleFocus;
-      } else if (!editable && shortcuts.matches("cloneTab", event)) {
+      } else if (activeTabId.value && !editable && shortcuts.matches("cloneTab", event)) {
         action = () => {
           const tab = tabs.value.find((tab) => tab.id === activeTabId.value);
           if (tab && (tab.payload?.id || tab.payload?.token?.id)) void cloneSession(tab);
         };
-      } else if (!editable && shortcuts.matches("splitVertical", event)) {
+      } else if (activeTabId.value && !editable && shortcuts.matches("splitVertical", event)) {
         action = () => split("vertical");
-      } else if (!editable && shortcuts.matches("splitHorizontal", event)) {
+      } else if (activeTabId.value && !editable && shortcuts.matches("splitHorizontal", event)) {
         action = () => split("horizontal");
-      } else if (tabs.value.length >= 2 && !editable) {
+      } else if (!editable && (!activeTabId.value || tabs.value.length >= 2)) {
         if (shortcuts.matches("previousTab", event)) action = () => activateAdjacentSession("previous");
         else if (shortcuts.matches("nextTab", event)) action = () => activateAdjacentSession("next");
         else if (shortcuts.sessionDigitShortcuts.value) {

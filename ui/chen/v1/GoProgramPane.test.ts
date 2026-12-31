@@ -155,7 +155,7 @@ describe("routine creation properties for MySQL", () => {
 
   it("keeps the public summary compact and the SQL mode, definer and original catalog type available in details", async () => {
     const target = routine("points");
-    const { state } = pane(target, async () => createDefinition(target, {}), async () => ({
+    const { state, props } = pane(target, async () => createDefinition(target, {}), async () => ({
       ...createDetail(target, {
         return_type: "int", return_type_kind: "b", routine_comment: "awarded points",
         sql_mode: "STRICT_TRANS_TABLES", definer: "fixture", routine_type: "FUNCTION"
@@ -164,9 +164,15 @@ describe("routine creation properties for MySQL", () => {
     }));
     await settle();
     expect(state.compactFunction.value).toBe(true);
-    expect(state.propertySummary.value.map((p: { value: string }) => p.value)).toEqual(["points(IN count int)", "int"]);
+    const summary = () => state.propertySummary.value.map((p: { value: string }) => p.value);
+    expect(summary()).toEqual(["points(IN count int)", "int"]);
     expect(state.routineComment.value).toBe("awarded points");
     expect(state.detailProperties.value).toEqual({ return_type_kind: "b", sql_mode: "STRICT_TRANS_TABLES", definer: "fixture" });
+    // Without a query panel, the catalog shows the full summary.
+    Object.assign(props, { query: undefined });
+    expect(summary()).toEqual([
+      "points", "db", "Chen.ProgramKind.function", "points(IN count int)", "int", "awarded points"
+    ]);
   });
 
   it.each(["function", "procedure"] as const)(
