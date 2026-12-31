@@ -1,7 +1,8 @@
 import { SearchAddon } from "@xterm/addon-search";
 import { Terminal } from "@xterm/xterm";
 import ts from "typescript";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import * as Vue from "vue";
 import { compileScript, parse } from "vue/compiler-sfc";
 import type { ShortcutOverrides } from "~/shared/shortcuts";
@@ -11,6 +12,8 @@ import terminalSource from "../../components/Terminal/index.vue?raw";
 import { TerminalMittEvent } from "../../composables/terminal/protocol";
 import { useKokoTerminalInput } from "../../composables/terminal/useTerminalInput";
 import { buildTerminalInput } from "../../composables/terminal/envelope";
+import type { X11Display } from "../../composables/terminal/x11Channel";
+import { createX11Watch } from "../../composables/terminal/x11Channel";
 import "@xterm/xterm/css/xterm.css";
 
 const services = {
@@ -190,12 +193,11 @@ it.skipIf(typeof document === "undefined").each(["clear", "close", "unmount"])(
   }
 );
 
-it.skipIf(typeof document === "undefined")(
-  "focuses search on every OpenSearch event, including after reopening",
-  async () => {
+describe.skipIf(typeof document === "undefined")("terminal focus", () => {
+  function mountTerminal(terminal?: Terminal) {
     const host = document.createElement("div");
-    const terminalInput = document.createElement("textarea");
-    document.body.append(host, terminalInput);
+    document.body.append(host);
+    const x11 = Vue.shallowRef<X11Display | null>(null);
     const openSearch = vi.fn();
     const terminalComponent = compileComponent(terminalSource, {
       "~/shared/terminalCompletion": { completionSourceOptions: [] },
@@ -203,6 +205,7 @@ it.skipIf(typeof document === "undefined")(
       "~/store/modules/userInfo": { useUserInfoStore: () => ({}) },
       "@jumpserver/connectors-core": { connectorSessionKey: Symbol("session") },
       "#koko/components/SearchInput/index.vue": { __esModule: true, default: component },
+      "#koko/components/Terminal/ScrollToBottom.vue": { __esModule: true, default: () => null },
       "#koko/composables/terminal/protocol": { TerminalMittEvent },
       "#koko/composables/terminal/useTerminalEvents": {
         useKokoTerminalEvents: () => ({
@@ -213,6 +216,9 @@ it.skipIf(typeof document === "undefined")(
       },
       "#koko/composables/terminal/useTerminalSocket": {
         useKokoTerminalSocket: () => ({
+          x11,
+          terminal: Vue.shallowRef(terminal),
+          focusTerminal: () => terminal?.focus(),
           quickPasteEnabled: Vue.ref(false),
           commandSuggestions: {
             enabled: Vue.ref(true),
@@ -237,9 +243,17 @@ it.skipIf(typeof document === "undefined")(
     Object.assign(app.config.globalProperties, { $t: (key: string) => key, unref: Vue.unref });
     app.component("UInput", inputComponent);
     app.component("UButton", { render: () => Vue.h("button") });
-    for (const name of ["UModal", "UDropdownMenu", "UIcon"]) app.component(name, { render: () => null });
+    for (const name of ["UModal", "UDropdownMenu", "UIcon", "UFileUpload", "UCommandPalette"]) {
+      app.component(name, { render: () => null });
+    }
     app.mount(host);
+    return { app, host, openSearch, x11 };
+  }
 
+  it("focuses search on every OpenSearch event, including after reopening", async () => {
+    const { app, host, openSearch } = mountTerminal();
+    const terminalInput = document.createElement("textarea");
+    document.body.append(terminalInput);
     try {
       terminalInput.focus();
       openSearch();
@@ -267,5 +281,40 @@ it.skipIf(typeof document === "undefined")(
       host.remove();
       terminalInput.remove();
     }
-  }
-);
+  });
+
+  it("keeps keystrokes out of a shared terminal until the X11 watch is minimized or closed", async () => {
+    const terminal = new Terminal();
+    const { app, host, x11 } = mountTerminal(terminal);
+    const send = vi.fn();
+    try {
+      terminal.open(host.querySelector<HTMLElement>("#terminal-container")!);
+      terminal.onData(send);
+      terminal.focus();
+      expect(document.activeElement).toBe(terminal.textarea);
+      x11.value = createX11Watch();
+      await Vue.nextTick();
+      expect(document.activeElement).not.toBe(terminal.textarea);
+      await userEvent.keyboard("a");
+      expect(send).not.toHaveBeenCalled();
+
+      const toggle = host.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')!;
+      toggle.click();
+      await Vue.nextTick();
+      await userEvent.keyboard("b");
+      toggle.click();
+      await Vue.nextTick();
+      terminal.focus();
+      await userEvent.keyboard("c");
+      x11.value = null;
+      await Vue.nextTick();
+      terminal.focus();
+      await userEvent.keyboard("d");
+      expect(send.mock.calls.flat()).toEqual(["b", "d"]);
+    } finally {
+      app.unmount();
+      terminal.dispose();
+      host.remove();
+    }
+  });
+});

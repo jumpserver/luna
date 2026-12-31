@@ -5,6 +5,7 @@ import { buildTerminalInput, ENVELOPE_TERMINAL_X11 } from "./envelope";
 import { bindX11Clipboard } from "./x11Clipboard";
 
 export interface X11Display {
+  readonly viewOnly?: boolean;
   receive: (data: Uint8Array<ArrayBuffer>) => void;
   attach: (target: HTMLElement, terminal?: HTMLElement, clipboard?: X11ClipboardAccess) => void | Promise<void>;
   close: () => void;
@@ -45,6 +46,7 @@ export function createX11Watch(): X11Display {
   }
 
   return {
+    viewOnly: true,
     receive(data) {
       if (closed) return;
       pending = data;
