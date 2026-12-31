@@ -69,6 +69,9 @@ export interface CloseReceipt {
   revision: number;
   executionId?: string;
   outcome: "pending" | "failed" | "unknown" | "rolled_back";
+  rollbackRevision?: number;
+  executionRevision?: number;
+  auditStatus?: GoExecution["audit_status"];
   notReceived?: boolean;
   error?: string;
 }
@@ -142,6 +145,11 @@ export interface QueryWorkspaceTab {
     loadingSettings: GoResultLoadingSettings;
   };
   pending: {
+    // Before the POST returns, only a matching request_id identifies a cancelable execution.
+    accepted?: GoExecution;
+    early?: Map<string, GoExecution>;
+    resync?: boolean;
+    transactionRevision?: number;
     transaction?: GoTransactionRequest;
     sql: string;
     version: number;
@@ -453,6 +461,17 @@ export function finishResultTransaction(
 }
 export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecution) {
   if (query.closed || value.console_id !== query.console?.id) return false;
+  const pending = query.pending;
+  if (pending && query.busy) {
+    if (value.request_id === pending.id || (!value.request_id && pending.accepted?.id === value.id)) {
+      if (!pending.accepted || pending.accepted.id === value.id)
+        pending.accepted = reconcileExecution(pending.accepted ?? null, value);
+    } else if (!value.request_id && value.id !== query.execution?.id) {
+      // Legacy SSE has no request_id. Pins can submit on this same console.
+      const early = (pending.early ??= new Map());
+      early.set(value.id, reconcileExecution(early.get(value.id) ?? null, value));
+    }
+  }
   if (
     query.rows &&
     value.transaction?.outcome &&
@@ -485,6 +504,61 @@ export function acceptQueryExecution(query: QueryWorkspaceTab, value: GoExecutio
     }
   }
   return true;
+}
+
+// Keep the page out of the execution log and history snapshots. A later SSE
+// revision may supply status, but only this exact receipt can supply rows.
+export function resolveSubmission(query: QueryWorkspaceTab, receipt: GoExecution & { first_page?: GoRows }) {
+  const pending = query.pending;
+  const { first_page: page, ...response } = receipt;
+  if (
+    !pending ||
+    !response.id ||
+    response.console_id !== query.console?.id ||
+    (response.request_id !== undefined && response.request_id !== pending.id) ||
+    (pending.accepted && pending.accepted.id !== response.id)
+  )
+    throw new Error("request_id_conflict");
+  const early = pending.accepted ?? pending.early?.get(response.id);
+  const value = early ? reconcileExecution(response, early) : response;
+  const limit = firstPageSize(query);
+  if (
+    page &&
+    response.status === "succeeded" &&
+    response.audit_status === "recorded" &&
+    response.finished_at &&
+    value.status === "succeeded" &&
+    value.audit_status === "recorded" &&
+    response.result_ids.length === 1 &&
+    response.result_ids[0] === page.id &&
+    value.result_ids.length === 1 &&
+    value.result_ids[0] === page.id &&
+    page.offset === 0 &&
+    Array.isArray(page.columns) &&
+    Array.isArray(page.rows) &&
+    Number.isSafeInteger(page.total_rows) &&
+    page.rows.length === Math.min(limit, page.total_rows) &&
+    page.next_offset === (page.total_rows > limit ? limit : undefined) &&
+    page.rows.every((row) => Array.isArray(row) && row.length === page.columns.length)
+  )
+    return { value, page };
+  return { value };
+}
+
+export function firstPageSize(query: QueryWorkspaceTab) {
+  const size = (query.pendingLoading || query.loadingSettings).batchSize;
+  return query.kind === "console" ? 1000 : Math.max(50, size);
+}
+export function executionRowsReady(value: GoExecution) {
+  return !executionActive(value) && value.audit_status === "recorded" && !value.plan && value.result_ids.length > 0;
+}
+// A request acting on an existing result must not steal a pin, plan or
+// explicit history selection while its POST is in flight.
+export function keepResultSelection(pending: NonNullable<QueryWorkspaceTab["pending"]>) {
+  return !!(
+    pending.planNumber || pending.transaction?.action || pending.refresh ||
+    pending.queryPage || pending.browse?.source_result_id || pending.editPlanId
+  );
 }
 export function mergeCatalogNodes<T extends { id: string; label: string; detail?: string; object?: GoCatalogEntry }>(
   previous: T[],

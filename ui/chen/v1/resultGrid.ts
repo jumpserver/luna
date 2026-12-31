@@ -1,7 +1,7 @@
-import type { ChenGridPreferences } from "~/chen/composables/useChenGridPreferences";
-import { formatChenGridValue } from "~/chen/composables/useChenGridPreferences";
 import type { ChenGoApi, GoCopySelection, GoRows } from "./api";
+import type { ChenGridPreferences } from "~/chen/composables/useChenGridPreferences";
 import type { ChenGridCell, ChenGridSelection } from "~/chen/utils/dataGridSelection";
+import { formatChenGridValue } from "~/chen/composables/useChenGridPreferences";
 import { formatChenTsv } from "~/chen/utils/dataGridCopy";
 import {
   finishChenGridSelection,
@@ -97,11 +97,22 @@ export function resultSQLSelection(
   return { rows: selectedRows, columns: selectedColumns };
 }
 
+export function sameResultColumns(left?: GoRows["columns"], right?: GoRows["columns"]) {
+  return !!left && !!right && left.length === right.length &&
+    left.every((column, i) => column.name === right[i]?.name && column.data_type === right[i]?.data_type);
+}
+
 export function resultGridRows(rows: GoRows) {
-  return rows.rows.map((values, index) => ({
-    __row: rows.offset + index + 1,
-    ...Object.fromEntries(rows.columns.map((_, ordinal) => [resultColumnId(ordinal), values[ordinal] ?? null]))
-  }));
+  const ids = rows.columns.map((_, ordinal) => resultColumnId(ordinal));
+  return rows.rows.map((values, index) => {
+    const row: Record<string, unknown> & { __row: number } = {
+      __row: rows.offset + index + 1,
+      __result: rows.id,
+      __offset: rows.offset
+    };
+    for (let i = 0; i < ids.length; i++) row[ids[i]!] = values[i] ?? null;
+    return row;
+  });
 }
 
 export function resultValueText(value: unknown): string {

@@ -20,6 +20,7 @@ import type {
   GoProgramRequest,
   GoProgramSummary,
   GoQueryPageRequest,
+  GoRows,
   GoTransactionRequest,
   GoWorkspaceSession
 } from "./api";
@@ -48,6 +49,7 @@ import type { WorkspaceSessionTab } from "~/composables/useWorkspaceTabs";
 import { createReusableTemplate, useElementSize, useIntervalFn } from "@vueuse/core";
 import {
   computed,
+  markRaw,
   nextTick,
   onBeforeUnmount,
   onMounted,
@@ -76,7 +78,7 @@ import { registerWorkspaceSessionCloseGuard } from "~/composables/useWorkspaceTa
 import { useUserInfoStore } from "~/store/modules/userInfo";
 import { ChenGoError, createChenGoApi, executionActive, executionCanCancel } from "./api";
 import { sameProgramRef } from "./catalogIdentity";
-import { acceptEditExecution, createEditDraft, editDirty } from "./dataEditing";
+import { acceptEditExecution, createEditDraft, editDirty, hasStagedEdits } from "./dataEditing";
 import { readChenEvents } from "./events";
 import { downloadGoExportFile } from "./exportDownload";
 import GoCatalogTree from "./GoCatalogTree.vue";
@@ -97,7 +99,19 @@ import {
   supportsMySQLRoutineEditor
 } from "./programActions";
 import { programInvocationSignature } from "./programInvocation";
-import { beginInvocationRun, beginQueryRun, runForExecution, updateRunRecord } from "./programRunRecord";
+import {
+  beginInvocationRun,
+  beginQueryRun,
+  matchesPendingReceipt,
+  pendingRunReceipts,
+  restoreRunPage,
+  retireResults,
+  runForExecution,
+  sharedFirstRead,
+  trackRunReceipt,
+  updateRunRecord
+} from "./programRunRecord";
+import { beginResultRead, firstRows } from "./resultPages";
 import { newChenRequestId } from "./requestId";
 import { goSqlExecutionError, prepareGoSqlProposal } from "./sqlAi";
 
@@ -111,12 +125,15 @@ import {
   closeWarnings,
   committedObjectChange,
   createQueryTab,
+  executionRowsReady,
   exportActive,
   exportNeedsSync,
   finishResultTransaction,
+  firstPageSize,
   hasMoreResultRows,
   interruptQueryPlans,
   isQueryWorkspaceTab,
+  keepResultSelection,
   loadQueryPlan,
   mysqlRoutineTemplate,
   mysqlTriggerTemplate,
@@ -132,6 +149,7 @@ import {
   queryDirty,
   reconcileExport,
   recoverableObjectDraft,
+  resolveSubmission,
   resultLoadingLocked,
   reviewSubmission,
   tabContext,
@@ -305,6 +323,21 @@ const queries = computed(() => workspaceQueries(tabs.value));
 const activeTab = computed(() => tabs.value.find((tab) => tab.id === activeId.value));
 const mongoWorkspace = useTemplateRef<InstanceType<typeof MongoSessionWorkspace>>("mongoWorkspace");
 const sessionReady = computed(() => session.value?.state === "ready" && session.value.data_model !== "document");
+let resultsController = new AbortController();
+watch(
+  [sessionReady, () => session.value?.id],
+  ([ready]) => {
+    resultsController.abort();
+    if (ready) resultsController = new AbortController();
+    else
+      for (const query of queries.value) {
+        ++query.loadGeneration;
+        query.loadingRows = false;
+        if (query.pending) query.pending.resync = true;
+      }
+  },
+  { flush: "sync" }
+);
 function sessionNotice({ state, state_reason: reason, data_model: model }: GoWorkspaceSession) {
   if (state === "closed") return t("Chen.GoV1SessionClosed");
   if (state !== "locked") return t("Chen.GoV1SessionUnavailable");
@@ -640,17 +673,50 @@ async function loadRows(
     query.execution,
   sql = query.resultTabs.find((result) => result.id === id)?.sql ||
     (execution?.id === query.execution?.id ? query.executionSql : query.resultSql),
-  append = false
+  append = false,
+  firstPage?: GoRows | Promise<GoRows>
 ) {
-  if (!execution || editDirty(query.edit) || query.edit.busy) return;
+  if (
+    !sessionReady.value ||
+    !execution ||
+    query.console?.state !== "ready" ||
+    execution.console_id !== query.console.id ||
+    editDirty(query.edit) ||
+    query.edit.busy
+  )
+    return;
   const generation = ++query.loadGeneration;
   query.loadingRows = true;
   query.resultLoadError = null;
+  const endRead = beginResultRead(api, id);
   try {
     const settings = query.pendingLoading || query.loadingSettings;
     const limit = settings.batchSize;
+    const failedArchive = !offset && runForExecution(query, execution)?.sets.find((set) => set.id === id)?.error;
     const transactionRevision = query.console?.transaction?.revision;
-    let page = await api.rows(id, offset, limit);
+    // Other statement results already have a 50-row history page. When the
+    // user selects one, fetch only the missing suffix of a larger grid batch.
+    if (
+      !firstPage && !offset && !append && !execution.object_plan && !query.edit.refreshRequired &&
+      query.rows?.id !== id && query.resultTabs.some((item) => item.id === id && item.execution.id === execution.id)
+    ) firstPage = sharedFirstRead(query, execution.id, id);
+    const signal = resultsController.signal;
+    const read = () => api.rows(id, offset, failedArchive ? Math.max(50, limit) : limit, signal);
+    const checked = (result: GoRows) => {
+      if (result.id !== id || result.offset !== Math.min(offset, result.total_rows))
+        throw new Error(t("Chen.GoV1ResultLoadFailed"));
+      return result;
+    };
+    // A validated inline page can enter the grid in the same Vue flush as
+    // its history record. Do not render the just-finished snapshot in between.
+    let page = checked(firstPage && "rows" in firstPage ? firstPage : await (firstPage ?? read()));
+    if (firstPage && page.rows.length < limit && page.next_offset === page.rows.length) {
+      signal.throwIfAborted();
+      const tail = await api.rows(id, page.next_offset, limit - page.rows.length, signal);
+      const combined = appendResultRows(page, tail);
+      if (!combined || tail.total_rows !== page.total_rows) throw new Error(t("Chen.GoV1ResultLoadFailed"));
+      page = combined;
+    }
     const replacesSource =
       execution.id === query.execution?.id &&
       !query.resultTabs.some((result) => result.id === page.id) &&
@@ -664,9 +730,21 @@ async function loadRows(
       offset > 0
     ) {
       offset = Math.floor(Math.max(0, page.total_rows - 1) / limit) * limit;
-      page = await api.rows(id, offset, limit);
+      if (!isCurrent(query) || generation !== query.loadGeneration || !sessionReady.value) return;
+      page = checked(await read());
     }
-    if (isCurrent(query) && generation === query.loadGeneration) {
+    if (
+      isCurrent(query) &&
+      generation === query.loadGeneration &&
+      sessionReady.value &&
+      query.console?.id === execution.console_id &&
+      query.console.state === "ready"
+    ) {
+      if (signal.aborted || (query.execution?.id === execution.id && query.execution.audit_status === "failed")) return;
+      // Rows are a read-only projection. Only the draft overlay changes individual cells.
+      markRaw(page.rows);
+      if (failedArchive) restoreRunPage(query, execution.id, page);
+      if (firstPage || failedArchive) page = firstRows(page, limit);
       const previousResultId = query.rows?.id;
       const changedResult = previousResultId !== page.id;
       const previousResults = [...query.resultTabs.map((result) => result.id), query.cachedResult?.id].filter(
@@ -702,10 +780,15 @@ async function loadRows(
           page_size: page.browse.page_size
         };
       }
-      if (page.cursor_source && query.console?.transaction?.revision !== transactionRevision) delete page.cursor_source;
+      if (page.cursor_source) {
+        // Cursor handles expire independently of the archived display values.
+        page = { ...page };
+        if (query.console?.transaction?.revision !== transactionRevision) delete page.cursor_source;
+      }
       if (append) {
         const merged = appendResultRows(query.rows, page);
         if (!merged) return;
+        markRaw(merged.rows);
         query.rows = merged;
       } else query.rows = page;
       if (query.pendingLoading) {
@@ -838,42 +921,96 @@ async function loadRows(
           };
         }
       }
-      if (query.kind !== "console") {
-        const retained = new Set(
-          queries.value.flatMap((item) => [
-            item.rows?.id,
-            item.cachedResult?.id,
-            ...item.resultTabs.map((result) => result.id)
-          ])
-        );
-        for (const previous of new Set(previousResults)) {
-          if (!retained.has(previous)) void api.releaseResult(previous).catch(() => {});
-        }
-      }
+      if (query.kind !== "console") retireResults(api, queries, execution.console_id, previousResults);
     }
   } catch (cause) {
-    if (isCurrent(query) && generation === query.loadGeneration) {
+    if (
+      isCurrent(query) &&
+      generation === query.loadGeneration &&
+      query.console?.id === execution.console_id &&
+      sessionReady.value
+    ) {
       query.resultLoadError = { message: failureText(cause), id, offset, execution, sql, append };
       if (query.executionRefresh && execution.id === query.execution?.id)
         recordSavedRefreshError(query, query.resultLoadError.message);
       if (append) query.loadMoreFailed = true;
     }
   } finally {
+    endRead();
     if (generation === query.loadGeneration) query.loadingRows = false;
   }
 }
 function retryRows(query: QueryWorkspaceTab) {
   const failed = query.resultLoadError;
-  if (failed) void loadRows(query, failed.id, failed.offset, failed.execution, failed.sql, failed.append);
+  if (failed && !query.busy && !query.pending)
+    void loadRows(query, failed.id, failed.offset, failed.execution, failed.sql, failed.append);
 }
 function recordSavedRefreshError(query: QueryWorkspaceTab, message: string) {
   if (query.edit.refreshRequired && (query.edit.status === "committed" || query.edit.status === "staged"))
     query.edit.refreshError = message;
 }
-function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId?: string) {
-  if (!isCurrent(query) || !acceptQueryExecution(query, value)) return;
+// A missing SSE snapshot also marks the local console lost. Only an explicit
+// server state authorizes retiring the old handle without an idle probe.
+const confirmedLost = new WeakSet<GoConsole>();
+function acceptExecution(query: QueryWorkspaceTab, snapshot: GoExecution, requestId?: string, firstPage?: GoRows) {
+  if (!isCurrent(query)) return;
+  if (query.closeReceipt && acceptRollbackEvent(query, snapshot)) return;
+  // A failed browse commit can retire the connection before its receipt arrives.
+  // Accept only the original edit's unknown outcome and later audit updates.
+  if (query.console?.purpose === "browse" && query.console.state === "lost" &&
+      (query.pending?.editPlanId || (query.executionEditPlan && query.execution?.status === "unknown"))) {
+    const pending = query.pending;
+    const known = pending ? pending.accepted : query.execution;
+    const plan = pending ? pending.editPlanId : query.executionEditPlan;
+    if (!confirmedLost.has(query.console) || !plan || query.edit.plan?.plan_id !== plan ||
+        snapshot.console_id !== query.console.id || !snapshot.id || !snapshot.request_id ||
+        snapshot.request_id !== (pending?.id ?? known?.request_id) ||
+        (known && (known.id !== snapshot.id || (snapshot.revision ?? 0) < (known.revision ?? 0))) ||
+        snapshot.status !== "unknown" || snapshot.edit?.plan_id !== plan || snapshot.edit.outcome !== "unknown" ||
+        snapshot.edit.changes_applied || snapshot.result_ids.length) return;
+    if (pending) {
+      finishSubmission(query, snapshot);
+      return;
+    }
+  }
+  if (
+    query.pending?.submissionUnknown &&
+    !query.busy &&
+    !query.closeActivity &&
+    query.closeReceipt?.outcome !== "unknown" &&
+    snapshot.request_id === query.pending.id &&
+    query.console?.state === "ready" &&
+    snapshot.console_id === query.console.id
+  ) {
+    finishSubmission(query, snapshot);
+    return;
+  }
+  const live = acceptQueryExecution(query, snapshot);
+  if (!live) {
+    if (query.console?.state !== "ready" || !matchesPendingReceipt(query, snapshot)) return;
+    const previous = query.runs?.find(
+      (run) => run.executionId === snapshot.id && run.consoleId === snapshot.console_id
+    );
+    // A delayed receipt belongs to the preceding run, never to the new
+    // request. Keep its status if the new POST is subsequently rejected.
+    if (query.execution?.id === snapshot.id) query.execution = snapshot;
+    // An evicted or indeterminate prompt has no reader for a late result.
+    const detached = query.execution?.id !== snapshot.id &&
+      (query.kind !== "console" || !previous || snapshot.status === "unknown");
+    const abandoned = detached && sessionReady.value && executionRowsReady(snapshot)
+      ? snapshot.result_ids.filter((id) => !previous?.sets.some((set) => set.id === id && (set.page || set.error)))
+      : [];
+    if (previous) void updateRunRecord(query, previous, snapshot, api, resultsController.signal, failureText);
+    else trackRunReceipt(query, snapshot, resultsController.signal.aborted);
+    retireResults(api, queries, snapshot.console_id, abandoned);
+    logReceipt(snapshot);
+    return;
+  }
+  const value = query.execution!;
   const record = runForExecution(query, value, requestId);
-  if (record && query.execution) void updateRunRecord(query, record, query.execution, api, eventController.signal, failureText);
+  if (record && query.console?.state === "ready")
+    void updateRunRecord(query, record, value, api, resultsController.signal, failureText, firstPage);
+  else if (query.console?.state === "ready") trackRunReceipt(query, value, resultsController.signal.aborted);
   acceptEditExecution(query.edit, value);
   if (!query.pinnedSource && query.resultTabs.some((result) => result.execution.id === value.id)) {
     for (const id of value.result_ids) {
@@ -889,7 +1026,6 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId
       }
     }
   }
-  const logState = `${value.status}:${value.audit_status}`;
   if (loggedExecutions.get(value.id)?.split(":")[0] !== value.status && !executionActive(value)) {
     if (
       committedObjectChange(value) ||
@@ -901,8 +1037,11 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId
     const owner = programOwner(query);
     if (owner) finishProgramExecution(owner, value);
   }
-  const notExecuted = value.error?.code === "implicit_commit_confirmation_required";
-  if (loggedExecutions.get(value.id) !== logState) {
+  logReceipt(value);
+  function logReceipt(value: GoExecution) {
+    const logState = `${value.status}:${value.audit_status}`;
+    const notExecuted = value.error?.code === "implicit_commit_confirmation_required";
+    if (loggedExecutions.get(value.id) === logState) return;
     loggedExecutions.set(value.id, logState);
     if (loggedExecutions.size > 200) loggedExecutions.delete(loggedExecutions.keys().next().value!);
     appendLog(
@@ -947,10 +1086,11 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId
     }
   }
   if (
-    !query.execution?.plan &&
+    // The prompt console renders its own timeline, with no second, hidden result grid.
+    query.kind !== "console" &&
+    executionRowsReady(value) &&
     (!query.executionBrowse || value.status === "succeeded") &&
     (!query.executionQueryPage || value.status === "succeeded") &&
-    value.result_ids?.length &&
     query.loadedExecutionId !== value.id &&
     !query.loadingRows &&
     !query.resultLoadError
@@ -963,7 +1103,8 @@ function acceptExecution(query: QueryWorkspaceTab, value: GoExecution, requestId
         : query.executionRefresh?.offset || 0,
       query.execution,
       query.executionSql,
-      query.executionBrowse?.action === "append"
+      query.executionBrowse?.action === "append",
+      firstPage ?? (record && sharedFirstRead(query, value.id, value.result_ids[0]!))
     );
 }
 function requestExportDownload(query: QueryWorkspaceTab, id: string) {
@@ -1050,10 +1191,9 @@ function loseConsole(query: QueryWorkspaceTab) {
   if (query.console) query.console.state = "lost";
   if (query.execution && executionActive(query.execution)) query.execution = { ...query.execution, status: "unknown" };
   query.error = t("Chen.GoV1ConnectionLost");
+  if (query.console?.purpose === "browse" && query.pending?.editPlanId && query.pending.accepted)
+    acceptExecution(query, query.pending.accepted);
 }
-// A missing SSE snapshot also marks the local console lost. Only an explicit
-// server state authorizes retiring the old handle without an idle probe.
-const confirmedLost = new WeakSet<GoConsole>();
 function acceptConsole(query: QueryWorkspaceTab, value: GoConsole) {
   if (query.console?.id !== value.id || (value.transaction?.revision ?? 0) < (query.console?.transaction?.revision ?? 0)) return;
   if (
@@ -1073,7 +1213,14 @@ function acceptConsole(query: QueryWorkspaceTab, value: GoConsole) {
   query.context = { database: value.database, schema: value.schema };
 }
 function acceptEvent(event: GoEvent) {
-  if (event.sequence <= sequence && event.type !== "reset") return;
+  if (event.type !== "reset") {
+    if (event.sequence <= sequence) return;
+    if (event.sequence !== sequence + 1) {
+      // A fresh subscription asks the server for a complete session/console reset.
+      sequence = 0;
+      throw new Error("Chen event sequence gap");
+    }
+  }
   sequence = event.sequence;
   if (event.type === "ai.message" && props.tab && sessionReady.value)
     handleChenSqlAiWireMessage(props.tab.id, event.data);
@@ -1089,12 +1236,23 @@ function acceptEvent(event: GoEvent) {
     );
     if (query) acceptExport(query, value);
   }
-  if (event.type === "session.updated") session.value = event.data as GoWorkspaceSession;
+  if (event.type === "session.updated") {
+    const wasReady = sessionReady.value;
+    session.value = event.data as GoWorkspaceSession;
+    if (!wasReady && sessionReady.value) {
+      for (const query of queries.value) {
+        if (query.execution) acceptExecution(query, query.execution);
+        for (const receipt of pendingRunReceipts(query)) {
+          if (receipt.id !== query.execution?.id && receipt.audit_status !== "pending") acceptExecution(query, receipt);
+        }
+      }
+    }
+  }
   if (event.type === "console.updated") {
     const value = event.data as GoConsole;
     for (const query of queries.value.filter((query) => query.console?.id === value.id)) {
       acceptConsole(query, value);
-      if (value.state === "lost") loseConsole(query);
+      if (value.state === "lost" && query.console?.state === "lost") loseConsole(query);
     }
   }
   if (event.type === "session.closed") {
@@ -1112,9 +1270,31 @@ function acceptEvent(event: GoEvent) {
       if (!query.console) continue;
       const current = (snapshot.consoles || []).find((item) => item.id === query.console!.id);
       if (current) acceptConsole(query, current);
-      if (!current || current.state === "lost") loseConsole(query);
-      const execution = (snapshot.executions || []).find((item) => item.id === query.execution?.id);
+      if (!current || (current.state === "lost" && query.console?.state === "lost")) loseConsole(query);
+      const execution = (snapshot.executions || []).find((item) =>
+        query.pending
+          ? item.console_id === query.console?.id && item.request_id === query.pending.id
+          : item.id === query.execution?.id
+      );
+      if (query.pending && !execution) query.pending.resync = true;
       if (execution) acceptExecution(query, execution);
+      const rollback = query.closeReceipt;
+      if (rollback && (!rollback.executionId || rollback.executionId !== execution?.id)) {
+        const update = snapshot.executions?.find((item) =>
+          item.console_id === rollback.consoleId &&
+          (rollback.executionId ? item.id === rollback.executionId : item.request_id === rollback.requestId)
+        );
+        if (update) acceptRollbackEvent(query, update);
+      }
+      for (const receipt of pendingRunReceipts(query)) {
+        if (receipt.id === execution?.id) continue;
+        const updated = snapshot.executions?.find(
+          (item) => item.id === receipt.id && item.console_id === receipt.console_id
+        );
+        if (updated) acceptExecution(query, updated);
+        else if (receipt.audit_status !== "pending") acceptExecution(query, receipt);
+        else void syncExecution(query, receipt).catch(() => {});
+      }
     }
     if (snapshot.session.state === "closed") {
       eventController.abort();
@@ -1123,21 +1303,31 @@ function acceptEvent(event: GoEvent) {
     }
   }
 }
-async function syncExecution(query: QueryWorkspaceTab) {
-  if (!query.execution || query.execution.console_id !== query.console?.id) return;
+async function syncExecution(query: QueryWorkspaceTab, missing?: GoExecution) {
+  if (!isCurrent(query) || !sessionReady.value || query.console?.state !== "ready") return;
   const sessionId = session.value?.id;
   const consoleId = query.console.id;
-  const executionId = query.execution.id;
-  const snapshot = await api.execution(executionId);
-  if (
-    !isCurrent(query) ||
-    session.value?.id !== sessionId ||
-    session.value?.state === "closed" ||
-    query.console?.id !== consoleId ||
-    query.execution?.id !== executionId
-  )
-    return;
-  acceptExecution(query, snapshot);
+  const signal = resultsController.signal;
+  const sync = async (receipt: GoExecution) => {
+    const snapshot = await api.execution(receipt.id);
+    if (
+      signal.aborted || !isCurrent(query) || session.value?.id !== sessionId ||
+      query.console?.id !== consoleId || snapshot.console_id !== consoleId || snapshot.id !== receipt.id ||
+      (query.execution?.id !== snapshot.id && !matchesPendingReceipt(query, snapshot))
+    ) return;
+    acceptExecution(query, snapshot);
+  };
+  if (missing) return sync(missing);
+  const current = !query.pending && query.execution;
+  const preceding = pendingRunReceipts(query).filter(
+    (receipt) => receipt.audit_status === "pending" && (!current || current.id !== receipt.id)
+  );
+  await Promise.all([
+    Promise.allSettled(preceding.map(sync)),
+    current && current.console_id === consoleId && (executionActive(current) || current.audit_status === "pending")
+      ? sync(current)
+      : undefined
+  ]);
 }
 async function watchEvents(scope: SessionConnection) {
   const { api, controller } = scope;
@@ -1147,8 +1337,8 @@ async function watchEvents(scope: SessionConnection) {
       const stream = await api.events(scope.session.id, sequence, controller.signal);
       if (!isConnectionCurrent(scope) || controller.signal.aborted) break;
       eventConnected.value = true;
-      // State reads must not delay lock/close events already available on the stream.
-      void Promise.allSettled(queries.value.map(syncExecution));
+      // Last-Event-ID resumes the stream. On a fresh subscription reset contains the snapshots.
+      if (sequence) void Promise.allSettled(queries.value.map((query) => syncExecution(query)));
       void syncTrackedExports();
       delay = 1000;
       await readChenEvents(
@@ -1191,7 +1381,7 @@ function capacityConnections(current: ChenWorkspaceTab) {
   return tabs.value.filter((tab) => tab !== current && workspaceQuery(tab)?.console?.state === "ready")
     .map((tab) => ({ label: objectTitle(tab), onSelect: () => selectTab(tab) }));
 }
-async function connectQuery(query: QueryWorkspaceTab) {
+async function connectQuery(query: QueryWorkspaceTab, browseOnOpen = false) {
   if (!sessionReady.value || !session.value || query.busy) return;
   const sessionId = session.value.id;
   const queryApi = api;
@@ -1199,12 +1389,13 @@ async function connectQuery(query: QueryWorkspaceTab) {
   connectionLimit.delete(query);
   query.error = "";
   try {
-    const console = await queryApi.openConsole(sessionId, {
-      database: query.context.database || undefined,
-      schema: query.context.schema || undefined
-    });
+    const console = await queryApi.openConsole(
+      sessionId,
+      { database: query.context.database || undefined, schema: query.context.schema || undefined },
+      query.kind === "preview" && query.browseObject ? "browse" : undefined
+    );
     if (!isCurrent(query) || session.value?.id !== sessionId || api !== queryApi) {
-      await queryApi.closeConsole(console.id);
+      await releaseConsole(queryApi, console);
       return;
     }
     if (session.value?.id !== sessionId || session.value.state === "closed" || eventController.signal.aborted) {
@@ -1218,9 +1409,12 @@ async function connectQuery(query: QueryWorkspaceTab) {
       query.error = failureText(cause);
       if (cause instanceof ChenGoError && cause.code === "console_limit") connectionLimit.add(query);
     }
+    return;
   } finally {
     if (isCurrent(query)) query.busy = false;
   }
+  // Submit before Vue renders a temporary ready-but-empty table between these two requests.
+  if (browseOnOpen && isCurrent(query)) await browseTable(query);
 }
 async function newQuery(
   context = tabContext(activeTab.value, defaultContext.value),
@@ -1249,10 +1443,9 @@ async function newQuery(
   tabs.value.push(query);
   activeId.value = query.id;
   drawer.value = false;
-  await connectQuery(query);
+  await connectQuery(query, !!query.browseObject);
   if (!isCurrent(query)) return;
-  if (browse && object && query.console) await browseTable(query);
-  else if (preview && query.console) await submit(query, sql, 1);
+  if (!query.browseObject && preview && query.console) await submit(query, sql, 1);
   return query;
 }
 type RefreshSource = "manual" | "automatic" | "confirmed";
@@ -1280,7 +1473,6 @@ async function browseTable(query: QueryWorkspaceTab, request?: GoBrowseRequest, 
         });
   appliedRequest.confirm_reexecution = refresh !== "automatic";
   query.loadGeneration++;
-  query.resultLoadError = null;
   query.pending = {
     sql: objectSelect(query.browseObject, session.value!.dialect, true),
     version: 1,
@@ -1309,7 +1501,6 @@ async function pageQuery(query: QueryWorkspaceTab, request: GoQueryPageRequest, 
     };
   }
   query.loadGeneration++;
-  query.resultLoadError = null;
   query.pending = {
     sql: query.resultSql,
     version: query.executionVersion,
@@ -1384,6 +1575,8 @@ async function loadMore(query: QueryWorkspaceTab, automatic = false) {
 }
 async function applyEdits(query: QueryWorkspaceTab, plan: GoEditPlan) {
   if (
+    !isCurrent(query) ||
+    query.edit.refreshRequired ||
     query.readOnly ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
@@ -1447,8 +1640,7 @@ async function refreshData(query: QueryWorkspaceTab, source: RefreshSource = "ma
         : undefined,
       source
     );
-  else if (!afterSave && !query.rows.query_page?.supported && !query.edit.metadata?.supported)
-    await submit(query, query.resultSql, query.executionVersion, false, true);
+  // Never infer permission to resubmit arbitrary editor text from missing edit metadata.
   else
     await pageQuery(
       query,
@@ -1472,6 +1664,7 @@ watch(
     queries.value.map((query) => [
       query.execution?.id,
       query.execution?.status,
+      query.execution?.audit_status,
       query.busy,
       query.pending,
       query.loadingRows,
@@ -1485,6 +1678,7 @@ watch(
       const execution = query.execution;
       if (
         execution?.status === "succeeded" &&
+        execution.audit_status === "recorded" &&
         query.executionRefresh?.retryOffset !== undefined &&
         sessionReady.value &&
         !resultLoadingLocked(query, true)
@@ -1496,6 +1690,7 @@ watch(
       }
       if (
         execution?.status !== "succeeded" ||
+        execution.audit_status !== "recorded" ||
         !execution.edit?.changes_applied ||
         !["committed", "staged"].includes(query.edit.status) ||
         refreshedEdits.get(query) === execution.id ||
@@ -1505,6 +1700,8 @@ watch(
       )
         continue;
       refreshedEdits.set(query, execution.id);
+      if (query.console?.purpose === "browse" && execution.edit.outcome === "committed")
+        toast.add({ title: query.title, description: t("Chen.Transaction.Committed"), color: "success" });
       void refreshData(query, "automatic");
     }
   }
@@ -2038,10 +2235,10 @@ async function enterObjectData(tab: ObjectWorkspaceTab) {
   }
   const query = tab.data;
   if (query.console || query.busy) return;
+  if (query.browseObject) return connectQuery(query, true);
   await connectQuery(query);
   if (!isCurrent(query) || (query.console as GoConsole | null)?.state !== "ready") return;
-  if (query.browseObject) await browseTable(query);
-  else await submit(query, query.sql, 1);
+  await submit(query, query.sql, 1);
 }
 function objectSection(tab: ObjectWorkspaceTab, section: ObjectWorkspaceSection) {
   if (section === "diagram" && tab.object.kind !== "table") return;
@@ -2746,6 +2943,7 @@ function openOverview(context: QueryContext, section: "diagram" | "basic" = "bas
 async function submit(query: QueryWorkspaceTab, sql: string, version: number, plan = false, refresh = false) {
   if (
     !isCurrent(query) ||
+    query.console?.purpose === "browse" ||
     !!query.closeActivity || query.closeReceipt?.outcome === "unknown" ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
@@ -2759,7 +2957,6 @@ async function submit(query: QueryWorkspaceTab, sql: string, version: number, pl
     return;
   query.loadGeneration++;
   query.loadingRows = false;
-  query.resultLoadError = null;
   if (!plan) query.resultPane = "results";
   query.pending = {
     sql,
@@ -2778,6 +2975,7 @@ async function submit(query: QueryWorkspaceTab, sql: string, version: number, pl
 async function transactionAction(query: QueryWorkspaceTab, transaction: GoTransactionRequest) {
   if (
     !isCurrent(query) ||
+    query.console?.purpose === "browse" ||
     !!query.closeActivity || query.closeReceipt?.outcome === "unknown" ||
     !sessionReady.value ||
     query.console?.state !== "ready" ||
@@ -2837,11 +3035,13 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
   const pending = query.pending;
   if (!pending || !sessionReady.value || query.console?.state !== "ready" || query.busy || query.closeActivity || query.closeReceipt?.outcome === "unknown") return;
   const origin = connection;
+  const delivery = resultsController;
   const sessionId = session.value?.id;
   const ownerId = query.console.id;
-  const ownsRequest = () => isCurrent(query) && connection === origin && session.value?.id === sessionId &&
-    query.console?.id === ownerId && query.console.state === "ready";
-  const transactionRevision = query.console.transaction?.revision;
+  const sameOwner = () => isCurrent(query) && connection === origin && session.value?.id === sessionId &&
+    query.console?.id === ownerId;
+  const ownsRequest = () => sameOwner() && query.console?.state === "ready";
+  if (!pending.submissionUnknown) pending.transactionRevision = query.console.transaction?.revision;
   const continuing = pending.submitReview || pending.confirmWarnings || pending.transaction?.confirmImplicit;
   const prior = continuing && query.execution && query.executionSql === pending.sql
     ? runForExecution(query, query.execution) : undefined;
@@ -2892,7 +3092,12 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
                 pending.id,
                 pending.submitReview,
                 pending.confirmWarnings,
-                pending.browse
+                pending.browse,
+                query.console.purpose === "browse" && query.kind === "preview" && query.browseObject?.kind === "table" &&
+                  query.loadingSettings.mode === "page" && !query.rows && !query.execution &&
+                  eventConnected.value && !pending.refresh && !pending.submissionUnknown && !pending.resync
+                  ? firstPageSize(query)
+                  : undefined
               )
             : pending.exportFormat
               ? await api.exportQuery(
@@ -2914,50 +3119,26 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
                   !!pending.planNumber,
                   pending.transaction,
                   query.kind === "console" && !pending.planNumber && !pending.transaction?.action,
-                  session.value?.exclusive_execution === true
+                  session.value?.exclusive_execution === true,
+                  undefined,
+                  eventConnected.value && !pending.refresh && !pending.submissionUnknown
+                    ? firstPageSize(query)
+                    : undefined
                 );
-    if (!ownsRequest() || query.pending?.id !== pending.id || value.console_id !== ownerId) return;
-    query.pending = null;
-    query.execution = value;
-    query.executionSql = value.sql || pending.sql;
-    if (pending.browse && value.sql) {
-      query.sql = value.sql;
-      query.baselineSql = value.sql;
-    }
-    query.executionVersion = pending.version;
-    query.executionPlanNumber = pending.planNumber;
-    if (run) run.executionId = value.id;
-    if (!pending.planNumber) query.resultPane = "results";
-    query.executionTransaction = pending.transaction;
-    query.executionConfirmWarnings = !!pending.confirmWarnings;
-    query.executionSubmitReview = !!pending.submitReview;
-    query.executionExportFormat = pending.exportFormat;
-    query.executionEditPlan = pending.editPlanId;
-    query.executionObjectPlan = pending.objectPlanId;
-    query.executionRefresh =
-      pending.refresh && query.rows
-        ? {
-            viewId: query.resultViewId || query.rows.id,
-            offset: query.rows.browse?.supported || query.rows.query_page?.mode === "database" ? 0 : query.rows.offset,
-            transactionRevision
-          }
-        : undefined;
-    query.executionBrowse = pending.browse;
-    query.executionQueryPage = pending.queryPage;
-    if (value.export_id && pending.exportFormat) requestExportDownload(query, value.export_id);
-    // A close event may precede the HTTP response. Do not revive a running spinner after SSE has ended.
-    if (session.value?.state === "closed" || (query.console as GoConsole).state === "closed") {
-      closeWorkspaceQuery(query);
+    if (query.pending !== pending) return;
+    if (!ownsRequest()) {
+      if (pending.editPlanId && sameOwner() && query.console?.purpose === "browse" && confirmedLost.has(query.console))
+        acceptExecution(query, value);
       return;
     }
-    acceptExecution(query, value, recordId);
-    if (value.export_id)
-      void syncExport(query, value.export_id).catch((cause) => {
-        if (isCurrent(query)) query.error = failureText(cause);
-      });
-    await syncExecution(query);
+    finishSubmission(query, value, recordId, delivery === resultsController);
   } catch (cause) {
-    if (!ownsRequest()) return;
+    if (!ownsRequest() || query.pending !== pending) return;
+    // A lost receipt may still have a verified execution id on the event stream.
+    if (pending.accepted) {
+      finishSubmission(query, pending.accepted, recordId);
+      return;
+    }
     // A denied retry cannot establish what happened to an earlier request whose response was lost.
     if (cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 && !pending.submissionUnknown) {
       if (
@@ -2969,7 +3150,12 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
         query.objectDraft.submissionRejected = true;
       query.pending = null;
       query.pendingLoading = null;
-    } else if (query.pending === pending) pending.submissionUnknown = true;
+      if (query.execution && executionRowsReady(query.execution) && query.loadedExecutionId !== query.execution.id)
+        acceptExecution(query, query.execution);
+    } else {
+      pending.submissionUnknown = true;
+      pending.early = undefined;
+    }
     query.error = query.pending ? `${t("Chen.GoV1SubmissionUnknown")} ${failureText(cause)}` : failureText(cause);
     const record = query.runs?.find((item) => item.key === recordId && item.consoleId === query.console?.id);
     if (record && !record.executionId) {
@@ -2987,6 +3173,75 @@ async function recoverSubmission(query: QueryWorkspaceTab) {
   } finally {
     if (ownsRequest()) query.busy = false;
   }
+}
+function finishSubmission(
+  query: QueryWorkspaceTab,
+  receipt: GoExecution & { first_page?: GoRows },
+  recordId = query.pending!.id,
+  fromPost = false
+) {
+  const pending = query.pending!;
+  const { value, page } = resolveSubmission(query, receipt);
+  const run = query.planRuns.find((item) => item.number === pending.planNumber);
+  if (run) run.state = "pending";
+  if (query.console?.state !== "lost") query.error = "";
+  query.edit.refreshError = undefined;
+  query.pending = null;
+  const previous = query.execution;
+  query.execution = value;
+  if (!pending.planNumber && !pending.transaction?.action && !pending.editPlanId && !pending.exportFormat) {
+    const failed = query.resultLoadError?.execution;
+    query.resultLoadError = null;
+    // The old execution can own results even if the very first read failed
+    // or the next submission interrupted it before any tabs were installed.
+    if (query.kind !== "console") {
+      const abandoned = [previous, failed].flatMap((prior) =>
+        prior && prior.console_id === value.console_id && prior.id !== value.id &&
+        query.loadedExecutionId !== prior.id && executionRowsReady(prior) ? prior.result_ids : []
+      );
+      retireResults(api, queries, value.console_id, abandoned);
+    }
+  }
+  query.executionSql = value.sql || pending.sql;
+  if (pending.browse && value.sql) {
+    query.sql = value.sql;
+    query.baselineSql = value.sql;
+  }
+  query.executionVersion = pending.version;
+  query.executionPlanNumber = pending.planNumber;
+  if (run) run.executionId = value.id;
+  if (!keepResultSelection(pending)) query.resultPane = "results";
+  query.executionTransaction = pending.transaction;
+  query.executionConfirmWarnings = !!pending.confirmWarnings;
+  query.executionSubmitReview = !!pending.submitReview;
+  query.executionExportFormat = pending.exportFormat;
+  query.executionEditPlan = pending.editPlanId;
+  query.executionObjectPlan = pending.objectPlanId;
+  query.executionRefresh =
+    pending.refresh && query.rows
+      ? {
+          viewId: query.resultViewId || query.rows.id,
+          offset: query.rows.browse?.supported || query.rows.query_page?.mode === "database" ? 0 : query.rows.offset,
+          transactionRevision: pending.transactionRevision
+        }
+      : undefined;
+  query.executionBrowse = pending.browse;
+  query.executionQueryPage = pending.queryPage;
+  if (value.export_id && pending.exportFormat) requestExportDownload(query, value.export_id);
+  // A close event may precede the HTTP response. Do not revive a running spinner after SSE has ended.
+  if (session.value?.state === "closed" || (query.console as GoConsole).state === "closed") {
+    closeWorkspaceQuery(query);
+    return;
+  }
+  acceptExecution(query, value, recordId, fromPost && sessionReady.value ? page : undefined);
+  if (value.export_id)
+    void syncExport(query, value.export_id).catch((cause) => {
+      if (isCurrent(query)) query.error = failureText(cause);
+    });
+  if (query.console?.state === "ready" && (!eventConnected.value || pending.resync))
+    void syncExecution(query).catch((cause) => {
+      if (isCurrent(query) && query.execution?.id === value.id) query.error = failureText(cause);
+    });
 }
 async function startExport(
   query: QueryWorkspaceTab,
@@ -3125,7 +3380,7 @@ async function confirmPolicy(query: QueryWorkspaceTab, executionId: string, conf
   query.error = "";
   try {
     acceptExecution(query, await api.confirmExecution(executionId, confirmationId, accepted));
-    await syncExecution(query);
+    if (!eventConnected.value) await syncExecution(query);
   } catch (cause) {
     if (isCurrent(query)) query.error = failureText(cause);
   } finally {
@@ -3159,9 +3414,10 @@ async function confirmWarning(query: QueryWorkspaceTab, executionId: string, con
   await recoverSubmission(query);
 }
 async function cancel(query: QueryWorkspaceTab) {
-  if (!query.execution || !executionCanCancel(query.execution, session.value?.can_cancel)) return;
+  const execution = query.pending?.accepted ?? query.execution;
+  if (!execution || !executionCanCancel(execution, session.value?.can_cancel)) return;
   try {
-    acceptExecution(query, await api.cancel(query.execution.id));
+    acceptExecution(query, await api.cancel(execution.id));
   } catch (cause) {
     if (isCurrent(query)) query.error = failureText(cause);
   }
@@ -3206,6 +3462,7 @@ function restoreCloseFocus(event: Event) {
   closeFocus = null;
 }
 interface CloseOptions {
+  checkIdleOnRelease?: () => boolean;
   preserveSqlDrafts?: boolean;
   keepConnection?: boolean;
   includeSchema?: boolean;
@@ -3216,7 +3473,7 @@ interface CloseOptions {
 function queryCloseState(q: QueryWorkspaceTab) {
   return [
     q.id, q.console?.id, q.execution?.id, q.pending?.id, q.pendingCachedExport?.id,
-    q.edit.busy, q.edit.changes, q.edit.inserts
+    q.edit.busy, q.edit.pendingInputs, q.edit.changes, q.edit.inserts
   ];
 }
 async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}) {
@@ -3263,6 +3520,7 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
   const current = () =>
     !disposed &&
     scope === connection &&
+    (!options.checkIdleOnRelease || options.checkIdleOnRelease()) &&
     (!options.includeSchema || (mongoWorkspace.value === mongo && (!mongoReview || mongoReview.current()))) &&
     source().every(q => sqlDrafts.get(q) === q.sql &&
       (q.pinnedSource || revisions.get(q) === q.console?.transaction?.revision)) &&
@@ -3271,12 +3529,12 @@ async function reviewClose(list: QueryWorkspaceTab[], options: CloseOptions = {}
     before === signature();
   const states = new Map<string, string>();
   const owners = [...new Map(list.filter(q => !q.pinnedSource && q.console).map(q => [q.console!.id, q])).values()];
-  if (!options.keepConnection) {
+  if (!options.keepConnection && !options.checkIdleOnRelease) {
     await Promise.all(owners.map(async (q) => {
       const c = q.console!;
       if (c.state !== "ready") return;
       if (session.value?.dialect === "clickhouse" && c.transaction?.supported === false && !c.transaction.manual) return;
-      if (c.transaction?.supported || needsCloseTransactionCheck(q)) {
+      if (c.purpose === "browse" || c.transaction?.supported || c.idle_release_checked === true || needsCloseTransactionCheck(q)) {
         try { states.set(c.id, (await api.transactionState(c.id)).state); }
         catch { states.set(c.id, "unknown"); }
       }
@@ -3407,23 +3665,101 @@ async function respondToRollback(query: QueryWorkspaceTab, policy: GoExecution, 
   if (isCurrent(query) && query.closeReceipt === receipt) await verifyCloseReceipt(query);
 }
 
-// Apply the same identity and transaction checks to the POST response and a later lookup.
-function settleRollback(query: QueryWorkspaceTab, receipt: CloseReceipt, result: GoExecution) {
+function rollbackMatches(receipt: CloseReceipt, result: GoExecution) {
+  return !!result.id && (!receipt.executionId || receipt.executionId === result.id) &&
+    result.console_id === receipt.consoleId && (!result.request_id || result.request_id === receipt.requestId) &&
+    (!result.transaction?.action || result.transaction.action === "rollback");
+}
+
+// Transaction revision and execution revision advance independently. An older
+// server can finish audit at the same execution revision or omit the revision.
+function mergeRollbackAudit(receipt: CloseReceipt, result: GoExecution) {
   const tx = result.transaction;
+  if (!rollbackMatches(receipt, result) || result.status !== "succeeded") return false;
+  if (tx ? tx.outcome !== "rolled_back" || tx.state !== "idle" || !(tx.revision > receipt.revision) ||
+      (receipt.rollbackRevision !== undefined && tx.revision !== receipt.rollbackRevision) :
+      receipt.outcome !== "rolled_back") return false;
+  if (receipt.executionRevision !== undefined && (result.revision === undefined || result.revision < receipt.executionRevision))
+    return true;
+  receipt.executionId = result.id;
+  if (tx) receipt.rollbackRevision = tx.revision;
+  receipt.executionRevision = result.revision;
+  if (result.audit_status === "failed") receipt.auditStatus = "failed";
+  else if (result.audit_status === "recorded" && receipt.auditStatus !== "failed") receipt.auditStatus = "recorded";
+  else receipt.auditStatus ??= "pending";
+  return true;
+}
+
+function reportRollbackAudit(query: QueryWorkspaceTab, receipt: CloseReceipt, previous?: GoExecution["audit_status"]) {
+  const status = receipt.auditStatus!;
+  const title = t("Chen.Transaction.RolledBack");
+  const description = [t("Chen.GoV1Audit"), t(`Chen.GoV1Audit_${status}`)].join(" · ");
+  const level = status === "failed" ? "error" : status === "pending" ? "warning" : "info";
+  appendLog(query.id, query.title, level, [title, description, receipt.executionId].join(" · "));
+  // The tab (or entire session surface) can disappear as soon as close succeeds.
+  const id = `chen-rollback-${receipt.executionId}`;
+  if (level !== "info") toast.add({ id, title, description, color: level, duration: 0 });
+  else if (previous === "pending") toast.remove(id);
+}
+
+function acceptRollbackEvent(query: QueryWorkspaceTab, result: GoExecution) {
+  const receipt = query.closeReceipt;
+  if (!receipt || !(receipt.executionId ? receipt.executionId === result.id : receipt.requestId === result.request_id)) return false;
+  if (!isCurrent(query) || session.value?.id !== receipt.sessionId || query.console?.id !== receipt.consoleId ||
+      query.console.state !== "ready" || !rollbackMatches(receipt, result)) return true;
+  const previous = receipt.auditStatus;
+  if (receipt.outcome !== "rolled_back") {
+    // The stream can beat the POST, or be the only surviving receipt.
+    if (!settleRollback(query, receipt, result, true)) return false;
+    if (query.closeActivity !== "rollback") {
+      const owner = programOwner(query);
+      if (owner) finishProgramTransaction(owner, "rolled_back", true);
+      if (receipt.auditStatus === "pending" && result.audit_status) reportRollbackAudit(query, receipt);
+    }
+    return true;
+  }
+  mergeRollbackAudit(receipt, result);
+  if (receipt.auditStatus !== previous) reportRollbackAudit(query, receipt, previous);
+  return true;
+}
+
+async function followRollbackAudit(query: QueryWorkspaceTab, receipt: CloseReceipt, current: () => boolean) {
+  const signal = AbortSignal.timeout(1600);
+  const pending = () => current() && receipt.auditStatus === "pending";
+  for (const delay of [0, 120, 300, 600]) {
+    if (!pending() || signal.aborted) break;
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    if (!pending() || signal.aborted) break;
+    try {
+      const update = await api.execution(receipt.executionId!, signal);
+      if (!pending() || signal.aborted || !rollbackMatches(receipt, update)) break;
+      acceptRollbackEvent(query, update);
+    } catch {
+      // A lost audit response cannot undo the already confirmed ROLLBACK.
+      break;
+    }
+  }
+  if (pending()) reportRollbackAudit(query, receipt);
+}
+
+// Apply the same identity and transaction checks to the POST response and a later lookup.
+function settleRollback(query: QueryWorkspaceTab, receipt: CloseReceipt, result: GoExecution, fromEvent = false) {
+  const tx = result.transaction;
+  const confirmed = mergeRollbackAudit(receipt, result);
+  if (!confirmed && fromEvent) return false;
   rollbackPolicies.delete(query);
-  if (!result.id || (receipt.executionId && result.id !== receipt.executionId) ||
-      result.console_id !== receipt.consoleId || (tx?.action && tx.action !== "rollback")) {
+  if (!rollbackMatches(receipt, result)) {
     receipt.outcome = "unknown";
     return false;
   }
   receipt.executionId = result.id;
-  if (result.status === "succeeded" && tx?.outcome === "rolled_back" &&
-      tx.state === "idle" && tx.revision > receipt.revision) {
+  if (confirmed && tx) {
     receipt.outcome = "rolled_back";
     receipt.error = undefined;
     query.error = "";
+    if (query.rows && tx.revision > (query.resultTransactionRevision ?? -1)) finishResultTransaction(query, "rolled_back");
     acceptConsole(query, { ...query.console!, transaction: tx });
-    appendLog(query.id, query.title, "info", t("Chen.Transaction.RolledBack"));
+    if (receipt.auditStatus !== "pending" || !result.audit_status) reportRollbackAudit(query, receipt);
     return true;
   }
   const originalActive = tx?.action === "rollback" && tx.manual && tx.state === "active" &&
@@ -3441,8 +3777,9 @@ function settleRollback(query: QueryWorkspaceTab, receipt: CloseReceipt, result:
 // A close intent sends one rollback. Only GET may be repeated while waiting for that receipt.
 async function rollbackForClose(query: QueryWorkspaceTab): Promise<number | false> {
   const c = query.console;
-  if (!c || c.state !== "ready" || !c.transaction || query.pending || query.busy ||
-      executionActive(query.execution)) return false;
+  if (!c || c.state !== "ready" || !c.transaction || !["active", "failed"].includes(c.transaction.state) ||
+      query.pending || query.busy || query.closeActivity === "rollback" || executionActive(query.execution) ||
+      (query.closeReceipt?.rollbackRevision ?? -1) >= c.transaction.revision) return false;
   const retry = query.closeReceipt?.outcome === "unknown";
   if (retry && !retryableRollback(query)) return false;
   const sessionId = session.value?.id;
@@ -3454,24 +3791,36 @@ async function rollbackForClose(query: QueryWorkspaceTab): Promise<number | fals
   query.closeActivity = "rollback";
   const current = () => isCurrent(query) && session.value?.id === sessionId && session.value.state !== "closed" &&
     connection === scope && query.console?.id === c.id && query.console.state === "ready" &&
-    query.closeReceipt?.requestId === receipt.requestId;
+    query.closeReceipt === receipt;
   const signal = AbortSignal.timeout(12_000);
   const closeApi = api;
+  const confirmed = async () => {
+    if (receipt.auditStatus === "pending") await followRollbackAudit(query, receipt, current);
+    return current() && receipt.rollbackRevision!;
+  };
   let submitted = false;
   try {
     let result = await closeApi.execute(c.id, "ROLLBACK", 0, receipt.requestId, false, false, false,
       { action: "rollback", revision: receipt.revision }, false, session.value?.exclusive_execution === true, signal);
     submitted = true;
-    if (!result.id || result.console_id !== c.id) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
+    if (!current() || !rollbackMatches(receipt, result)) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
     receipt.executionId = result.id;
-    while (current() && executionActive(result) && result.status !== "waiting_review" && !signal.aborted) {
+    while (current() && !receipt.rollbackRevision && executionActive(result) && result.status !== "waiting_review" && !signal.aborted) {
       await new Promise(resolve => setTimeout(resolve, 150));
+      if (receipt.rollbackRevision || !current() || signal.aborted) break;
       result = await closeApi.execution(receipt.executionId, signal);
+      if (!rollbackMatches(receipt, result)) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
     }
+    if (receipt.rollbackRevision !== undefined) return confirmed();
     if (!current() || signal.aborted) throw new Error(t("Chen.CloseLifecycle.RollbackUnknown"));
-    if (settleRollback(query, receipt, result)) return result.transaction!.revision;
+    if (settleRollback(query, receipt, result)) {
+      if (receipt.auditStatus === "pending" && result.audit_status) await followRollbackAudit(query, receipt, current);
+      return current() && result.transaction!.revision;
+    }
     if (rollbackPolicies.has(query)) return false;
   } catch (cause) {
+    if (!current()) return false;
+    if (receipt.rollbackRevision !== undefined) return confirmed();
     receipt.outcome = !retry && !submitted && cause instanceof ChenGoError && cause.status >= 400 && cause.status < 500 &&
       ![404, 410].includes(cause.status) && !ambiguousCloseErrors.has(cause.code) ? "failed" : "unknown";
     receipt.error = failureText(cause);
@@ -3485,7 +3834,8 @@ async function rollbackForClose(query: QueryWorkspaceTab): Promise<number | fals
 
 async function verifyCloseReceipt(query: QueryWorkspaceTab) {
   const receipt = query.closeReceipt;
-  if (receipt?.outcome !== "unknown" || query.busy || query.closeActivity || query.console?.id !== receipt.consoleId ||
+  const auditOnly = receipt?.outcome === "rolled_back" && receipt.auditStatus === "pending" && !!receipt.executionId;
+  if (!receipt || (!auditOnly && receipt.outcome !== "unknown") || query.busy || query.closeActivity || query.console?.id !== receipt.consoleId ||
       session.value?.id !== receipt.sessionId || !sessionReady.value) return;
   const scope = connection;
   const current = () => isCurrent(query) && scope === connection && sessionReady.value &&
@@ -3494,11 +3844,12 @@ async function verifyCloseReceipt(query: QueryWorkspaceTab) {
   query.busy = true;
   receipt.notReceived = false;
   try {
+    if (auditOnly) return await followRollbackAudit(query, receipt, current);
     const signal = AbortSignal.timeout(4000);
     const lookup: { execution?: GoExecution; not_received?: boolean } = receipt.executionId
       ? { execution: await api.execution(receipt.executionId, signal) }
       : await api.rollbackReceipt(receipt.consoleId, receipt.requestId, receipt.revision, signal);
-    if (!current()) return;
+    if (!current() || receipt.rollbackRevision !== undefined) return;
     const result = lookup.execution;
     if (!result) {
       if (lookup.not_received === true && !receipt.executionId &&
@@ -3512,13 +3863,14 @@ async function verifyCloseReceipt(query: QueryWorkspaceTab) {
     if (settleRollback(query, receipt, result)) {
       const owner = programOwner(query);
       if (owner) finishProgramTransaction(owner, "rolled_back", true);
+      if (receipt.auditStatus === "pending" && result.audit_status) await followRollbackAudit(query, receipt, current);
     } else if (query.closeReceipt?.outcome !== "unknown") {
       query.error = [t("Chen.CloseLifecycle.RollbackFailed"), result.error?.message].filter(Boolean).join(" · ");
     }
   } catch (cause) {
-    if (current()) query.error = failureText(cause);
+    if (current() && receipt.rollbackRevision === undefined) query.error = failureText(cause);
   } finally {
-    if (isCurrent(query)) query.busy = false;
+    if (isCurrent(query) && query.closeReceipt === receipt) query.busy = false;
   }
 }
 
@@ -3605,16 +3957,13 @@ async function closePinned(owner: QueryWorkspaceTab, query: QueryWorkspaceTab) {
   query.loadGeneration++;
   owner.pinnedResults = owner.pinnedResults.filter((item) => item !== query);
   if (owner.pinnedResultId === query.id) owner.pinnedResultId = null;
-  const retained = new Set(
-    queries.value.flatMap((item) => [
-      item.rows?.id,
-      item.cachedResult?.id,
-      ...item.resultTabs.map((result) => result.id)
-    ])
-  );
-  for (const id of new Set([query.rows?.id, query.cachedResult?.id, ...query.resultTabs.map((result) => result.id)])) {
-    if (id && !retained.has(id)) void api.releaseResult(id).catch(() => {});
-  }
+  if (query.console)
+    retireResults(api, queries, query.console.id, [
+      query.rows?.id, query.cachedResult?.id, ...query.resultTabs.map((result) => result.id),
+      ...(query.resultLoadError?.execution.result_ids || []),
+      ...(query.execution && query.execution.id !== query.loadedExecutionId && executionRowsReady(query.execution)
+        ? query.execution.result_ids : [])
+    ]);
 }
 // A tab still waiting for its console may close: connectQuery releases a console that arrives for a closed owner.
 function closeBlocked(query: QueryWorkspaceTab) {
@@ -3641,13 +3990,53 @@ function tabDraftGuard(tab: ChenWorkspaceTab) {
   return () => query === workspaceQuery(tab) && query?.sql === sql && state === snapshot() &&
     (tab.kind !== "program" || tab.source.draft === definition);
 }
+// A single table can use the revision-checked idle DELETE before its first
+// metadata response. confirmClose still prompts for unvalidated input. Waiting
+// for the same console here could let the response invalidate that prompt.
+function checkedTableRelease(tab: ChenWorkspaceTab, q: QueryWorkspaceTab) {
+  const c = q.console;
+  const tx = c?.transaction;
+  const owner = session.value;
+  const scope = connection;
+  const execution = q.execution;
+  if (tab.kind !== "object" || tab.object.kind !== "table" || !owner || !scope ||
+      !c?.id || c.idle_release_checked !== true || !tx || !Number.isSafeInteger(tx.revision) ||
+      tx.revision <= 0 || !execution) return;
+  const { id } = c;
+  const { revision } = tx;
+  const owns = () =>
+    connection === scope && scope.api === api && session.value?.id === tab.sessionId &&
+    tab.data === q && q.console === c && c.id === id;
+  const current = () =>
+    owns() && ownerActive() && owner === session.value && sessionReady.value &&
+    eventConnected.value && !eventController.signal.aborted && !scope.controller.signal.aborted &&
+    tab.section === "data" && q.kind === "preview" && q.browseObject === tab.object && !q.pinnedSource &&
+    !q.pinnedResults.length && !queries.value.some(other => other !== q && other.console?.id === id) &&
+    c.state === "ready" && c.idle_release_checked === true && c.transaction === tx &&
+    tx.supported === (c.purpose !== "browse") && tx.manual === false && tx.state === "idle" && tx.revision === revision && !tx.notice &&
+    q.resultTransactionRevision === revision && !q.closeReceipt && !q.history?.length && !q.error &&
+    q.execution === execution && execution.console_id === id && execution.status === "succeeded" &&
+    execution.audit_status === "recorded" && !pendingRunReceipts(q).length && !execution.edit &&
+    !!q.executionBrowse && q.executionBrowse.table === tab.object.name && q.executionBrowse.schema === tab.object.schema &&
+    !q.executionBrowse.source_result_id && !q.executionRefresh && q.loadedExecutionId === execution.id &&
+    q.rows?.browse?.supported === true && q.rows.id === q.resultId && execution.result_ids.length === 1 &&
+    execution.result_ids[0] === q.resultId && !q.loadingRows && !q.resultLoadError && q.sql === q.baselineSql &&
+    !q.edit.busy && !q.edit.status && !q.edit.metadata && !q.edit.plan && !q.edit.refreshRequired &&
+    !q.exportJobs.length && !Object.keys(q.exportActions).length &&
+    Object.entries(closeWarnings([q])).every(([kind, active]) =>
+      !active || (kind === "data" && q.edit.pendingInputs > 0 && !hasStagedEdits(q.edit))
+    );
+  if (current()) return { id, revision, owns, current };
+}
 async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
   const query = workspaceQuery(tab);
   if (query) {
+    const checked = confirmed ? undefined : checkedTableRelease(tab, query);
     if (
       closeBlocked(query) ||
       (!confirmed &&
         !(await confirmClose([query, ...query.pinnedResults], {
+          checkIdleOnRelease: checked?.current,
           target:
             tab.kind === "program"
               ? "program"
@@ -3655,6 +4044,7 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
                 ? "table"
                 : query.kind
         }))) ||
+      (checked && !checked.current()) ||
       !isCurrent(query)
     )
       return;
@@ -3666,22 +4056,30 @@ async function closeTab(tab: ChenWorkspaceTab, confirmed = false) {
       query.error = t("Chen.GoV1CloseCancelUnsupported");
       return;
     }
-    const unchanged = tabDraftGuard(tab);
     query.busy = true;
+    // Locking the grid synchronously releases explicitly discarded input.
+    const unchanged = tabDraftGuard(tab);
     const queryApi = api;
     try {
       for (const item of [query, ...query.pinnedResults]) {
         if (item.execution && executionActive(item.execution)) await queryApi.cancel(item.execution.id);
         for (const job of item.exportJobs.filter(exportActive)) await queryApi.cancelExport(job.id);
       }
-      if (query.console && query.console.state !== "closed" && session.value?.state !== "closed")
+      if (checked) await queryApi.closeConsole(checked.id, checked.revision);
+      else if (query.console && query.console.state !== "closed" && session.value?.state !== "closed")
         await releaseConsole(queryApi, query.console);
     } catch (cause) {
+      // Never retry an ambiguous DELETE. The next explicit attempt must probe.
+      if (checked && checked.owns() && query.console) query.console.idle_release_checked = false;
       query.error = failureText(cause);
       query.busy = false;
       return;
     }
     if (!isCurrent(query)) return;
+    if (checked && !checked.owns()) {
+      query.busy = false;
+      return;
+    }
     if (!unchanged()) {
       // The server released the console, but the user edited the buffer after confirming.
       for (const item of [query, ...query.pinnedResults]) closeWorkspaceQuery(item);
@@ -3743,7 +4141,14 @@ function replaceQueryOwner(query: QueryWorkspaceTab, sessionId: string) {
 }
 function releaseConsole(client: typeof api, console: GoConsole) {
   const lost = console.state === "lost" && confirmedLost.has(console);
-  return client.closeConsole(console.id, !lost && console.transaction?.supported ? console.transaction.revision : undefined);
+  // A logical table still owns a revision even though it has no manual transaction controls.
+  const checked = console.purpose === "browse" || console.transaction?.supported === true;
+  const revision = checked ? console.transaction?.revision : undefined;
+  // Never turn an incomplete checked release into an unconditional DELETE.
+  if (!lost && (console.idle_release_checked === true || checked) &&
+      (revision === undefined || !Number.isSafeInteger(revision) || revision <= 0))
+    throw new Error(t("Chen.CloseLifecycle.PendingVerification", { connection: console.id }));
+  return client.closeConsole(console.id, lost ? undefined : revision);
 }
 async function reconnect(query: QueryWorkspaceTab): Promise<void> {
   const parent = queries.value.find(item => item.pinnedResults.includes(query));
@@ -3851,7 +4256,7 @@ function startSession(): Promise<void> {
         for (const tab of tabs.value) if (tab.kind === "object" || tab.kind === "program") tab.sessionId = authenticated.id;
         // Only SQL pages reconnect eagerly. Object data connects on its next explicit visit.
         const sqlQueries = tabs.value.filter(isQueryWorkspaceTab);
-        if (sqlQueries.length) await Promise.all(sqlQueries.map(connectQuery));
+        if (sqlQueries.length) await Promise.all(sqlQueries.map((query) => connectQuery(query)));
         else if (!tabs.value.length) await newQuery();
         const active = activeTab.value;
         if (active?.kind === "program" && active.ownsConsole) await ensureProgramConsole(active);
@@ -3937,6 +4342,7 @@ onBeforeUnmount(() => {
   window.removeEventListener("beforeunload", beforeUnload);
   if (single) window.removeEventListener("pagehide", closeStandaloneDocumentSession);
   eventController.abort();
+  resultsController.abort();
   for (const query of queries.value) {
     query.closed = true;
     query.loadGeneration++;
