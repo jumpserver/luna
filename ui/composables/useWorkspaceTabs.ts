@@ -1446,6 +1446,22 @@ export const useWorkspaceTabs = () => {
     }
   };
 
+  const toggleFullscreen = async () => {
+    if (workspaceFullscreen.value) {
+      await exitFocusMode();
+      return;
+    }
+    if (nativeFullscreen.value) {
+      if (desktopRuntime) await desktopWindow.setFullscreen(false);
+      return;
+    }
+    if (activeTabId.value) {
+      await enterFullscreenMode(activeTabId.value);
+      return;
+    }
+    if (desktopRuntime) await desktopWindow.toggleFullscreen();
+  };
+
   const setActivePane = (paneId: string) => {
     activatePane(paneId);
   };
@@ -1500,6 +1516,7 @@ export const useWorkspaceTabs = () => {
     enterFocusMode,
     enterFullscreenMode,
     exitFocusMode,
+    toggleFullscreen,
     focusMode,
     getTabById,
     isPaneAwaitingAssetSelection,

@@ -21,10 +21,14 @@ const messageScope = computed(() => {
   if (ready && !locked && !loggingOut && !logoutAt) return session?.scope;
 });
 const { enabled: deviceAiEnabled } = useAiPreferences();
+const { activeTabId, nativeFullscreen, toggleFullscreen, workspaceFullscreen } = useWorkspaceTabs();
 const showAiButton = computed(() => loggedIn.value && !isUtilityRoute.value && deviceAiEnabled.value);
 const showRightPanelButton = computed(
   () => loggedIn.value && !isUtilityRoute.value && activeWorkspaceMode.value !== "files"
 );
+const isFullscreen = computed(() => workspaceFullscreen.value || nativeFullscreen.value);
+const showFullscreenButton = computed(() => loggedIn.value && !isUtilityRoute.value && Boolean(activeTabId.value));
+const fullscreenLabel = computed(() => t("TabMenu.FullscreenCurrent"));
 
 const aiButtonLabel = computed(() =>
   t(
@@ -37,6 +41,10 @@ const headerIconButtonActiveClass = "bg-[var(--app-hover-soft)] text-[var(--app-
 
 const handleToggleAi = () => {
   toggleAi();
+};
+
+const handleToggleFullscreen = () => {
+  void toggleFullscreen();
 };
 </script>
 
@@ -75,6 +83,20 @@ const handleToggleAi = () => {
       </UTooltip>
 
       <Profile v-if="props.showProfile" />
+
+      <UTooltip v-if="showFullscreenButton" arrow :text="fullscreenLabel">
+        <UButton
+          :icon="isFullscreen ? 'i-lucide-minimize' : 'i-lucide-fullscreen'"
+          :aria-label="fullscreenLabel"
+          :aria-pressed="isFullscreen"
+          size="sm"
+          color="neutral"
+          variant="ghost"
+          :class="[headerIconButtonClass, isFullscreen ? headerIconButtonActiveClass : '']"
+          :ui="{ leadingIcon: 'm-0 size-(--workspace-header-icon-size)' }"
+          @click="handleToggleFullscreen"
+        />
+      </UTooltip>
 
       <UTooltip v-if="showRightPanelButton" arrow :text="rightPanelOpen ? t('RightPanel.Close') : t('RightPanel.Open')">
         <UButton
