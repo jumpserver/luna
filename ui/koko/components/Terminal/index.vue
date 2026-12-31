@@ -87,7 +87,7 @@ watchPostEffect((cleanup) => {
 function toggleX11() {
   minimized.value = !minimized.value;
   if (minimized.value) focusTerminal();
-  else nextTick(() => x11.value?.focus());
+  else nextTick(() => x11.value?.focus?.());
 }
 
 watch(commandSuggestions.selectedIndex, (index) => {
@@ -355,7 +355,7 @@ onMittEvent(TerminalMittEvent.OpenHistorySearch, openHistorySearch);
       class="h-full w-full min-h-0"
       :class="{ 'overflow-x-auto': unref(sessionContext)?.wsQuery?.type === 'monitor' }"
       :data-command-suggestions="commandSuggestions.open.value || commandSuggestions.ghost.value ? 'open' : undefined"
-      @focusin="!minimized && x11?.focus()"
+      @focusin="!minimized && x11?.focus?.()"
     />
     <div
       v-if="ghostRows.length && commandSuggestions.ghost.value"

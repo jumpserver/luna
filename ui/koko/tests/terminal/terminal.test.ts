@@ -9,6 +9,7 @@ import {
   buildTerminalInput,
   ENVELOPE_TERMINAL_COMMAND,
   ENVELOPE_TERMINAL_X11,
+  ENVELOPE_TERMINAL_X11_WATCH,
   parseEnvelope,
   parseJSONPayload,
   parseTerminalPayload
@@ -32,7 +33,7 @@ import {
 } from "#koko/composables/terminal/useTerminalAiSessions";
 import { useKokoTerminalInput } from "#koko/composables/terminal/useTerminalInput";
 import { useKokoTerminalMessageHandler } from "#koko/composables/terminal/useTerminalMessageHandler";
-import { createX11Channel } from "#koko/composables/terminal/x11Channel";
+import { createX11Channel, createX11Watch } from "#koko/composables/terminal/x11Channel";
 import { useKokoZmodemTransfer } from "#koko/composables/terminal/useZmodemTransfer";
 import { saveZmodemPacketsToDisk, sendZmodemFiles } from "#koko/composables/terminal/zmodemBrowser";
 import { installAgentSessionHarness } from "#koko/tests/agent/sessionHarness";
@@ -696,6 +697,40 @@ it("routes the X11 handshake to its terminal without writing binary data to xter
     target.remove();
     otherPane.remove();
   }
+});
+
+it("renders only the newest pending X11 watch frame and clears it on close", async () => {
+  const target = document.createElement("div");
+  const display = createX11Watch();
+  const onTerminalOutput = vi.fn();
+  const handler = useKokoTerminalMessageHandler(
+    {},
+    {
+      onTerminalOutput,
+      onX11(id, data, watch) {
+        expect([id, watch]).toEqual([7, true]);
+        if (data.length) display.receive(data);
+        else display.close();
+      }
+    }
+  );
+  const frames = await Promise.all(
+    [1, 2, 3].map(async (width) => {
+      const source = document.createElement("canvas");
+      source.width = width;
+      source.height = 1;
+      const jpeg = await new Promise<Blob>((resolve) => source.toBlob((blob) => resolve(blob!), "image/jpeg"));
+      return buildTerminalInput(7, new Uint8Array(await jpeg.arrayBuffer()), ENVELOPE_TERMINAL_X11_WATCH);
+    })
+  );
+  const decode = vi.spyOn(window, "createImageBitmap");
+  frames.forEach(handler.handleEnvelopeMessage);
+  display.attach(target);
+  await vi.waitFor(() => expect(target.querySelector("canvas")?.width).toBe(3));
+  expect(decode).toHaveBeenCalledTimes(2);
+  expect(onTerminalOutput).not.toHaveBeenCalled();
+  handler.handleEnvelopeMessage(buildTerminalInput(7, "", ENVELOPE_TERMINAL_X11_WATCH));
+  expect(target.childElementCount).toBe(0);
 });
 
 async function openX11Clipboard() {

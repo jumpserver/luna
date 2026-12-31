@@ -95,17 +95,17 @@ describe("koko pane connection isolation", () => {
     clearWorkspaceSessionDetails(PANE_B);
   });
 
-  it("requests X11 only on terminals where Koko advertises support", () => {
-    for (const enabled of [true, false]) {
-      const pane = createPaneHandlers(enabled ? PANE_A : PANE_B);
+  it("requests only the X11 mode advertised by Koko", () => {
+    for (const capabilities of [{ x11: true }, { x11Watch: true }, undefined]) {
+      const pane = createPaneHandlers(PANE_A);
       pane.handlers[MESSAGE_TYPE.CONNECT]({
         id: "",
         type: MESSAGE_TYPE.CONNECT,
-        data: JSON.stringify({ setting: {}, capabilities: enabled ? { x11: true } : undefined })
+        data: JSON.stringify({ setting: {}, capabilities })
       });
       const sent = vi.mocked(pane.socket.send).mock.calls[0]![0] as ArrayBuffer;
-      const { params } = parseJSONPayload<{ params: { x11?: boolean } }>(parseEnvelope(sent).payload);
-      expect(params.x11).toBe(enabled ? true : undefined);
+      const { params } = parseJSONPayload<{ params: unknown }>(parseEnvelope(sent).payload);
+      expect(params).toEqual({ type: "primary", cols: 80, rows: 24, ...capabilities });
     }
   });
 

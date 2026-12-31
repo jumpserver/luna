@@ -1,5 +1,6 @@
 import type { TerminalMessageHandlers } from "#koko/composables/terminal/useTerminalMessageHandler";
 import type { OnlineUser, SettingConfig, ShareUserOptions } from "#koko/types/session";
+import type { X11Display } from "./x11Channel";
 import type { KokoZmodemSentry } from "./zmodemTypes";
 import { connectorSessionKey, FORMATTER_MESSAGE_TYPE, HOST_MESSAGE_TYPE } from "@jumpserver/connectors-core";
 import { useDebounceFn, useIntersectionObserver, useResizeObserver } from "@vueuse/core";
@@ -71,7 +72,7 @@ import {
 import { formatMessage, preprocessInput } from "#koko/utils/terminalUtils";
 import { useMobile } from "~/composables/useMobile";
 import { normalizeConnectionFailure } from "~/utils/connectionFailure";
-import { createX11Channel } from "./x11Channel";
+import { createX11Channel, createX11Watch } from "./x11Channel";
 import {
   createKokoStartupOutputCapture,
   describeTerminalClose,
@@ -130,7 +131,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
   const connectionError = ref("");
   const sentryRef = ref<KokoZmodemSentry | null>(null);
   const socketRef = transport.socket;
-  const x11 = shallowRef<ReturnType<typeof createX11Channel> | null>(null);
+  const x11 = shallowRef<X11Display | null>(null);
   let x11Paused = false;
   const featureSetting = ref<Partial<SettingConfig>>({});
   const warningInterval = ref<ReturnType<typeof setInterval> | null>(null);
@@ -361,7 +362,7 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     onTerminalReady: startupOutput.markReady,
     onPauseChange(paused) {
       x11Paused = paused;
-      x11.value?.setPaused(paused);
+      x11.value?.setPaused?.(paused);
     },
     onMonitorResize: () => {
       monitorSizeReceived = true;
@@ -439,16 +440,18 @@ export const useKokoTerminalSocket = (matchesShortcut: (id: KokoTerminalShortcut
     }
   };
   const messageHandler = useKokoTerminalMessageHandler(terminalMessageHandlers, {
-    onX11: (id, data) => {
+    onX11: (id, data, watch) => {
       const socket = socketRef.value;
       if (id !== Number(terminalId.value) || !socket || !isSocketOpen(socket)) return;
+      const role = unref(sessionCtxRef)?.wsQuery?.type;
+      if (watch !== (role === "monitor" || role === "share")) return;
       if (!data.length) {
         x11.value = null;
         return;
       }
       if (!x11.value) {
-        x11.value = createX11Channel(socket, id, () => (x11.value = null));
-        x11.value.setPaused(x11Paused);
+        x11.value = watch ? createX11Watch() : createX11Channel(socket, id, () => (x11.value = null));
+        x11.value.setPaused?.(x11Paused);
       }
       x11.value.receive(data);
     },
